@@ -18,7 +18,7 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
       <div><label htmlFor="coupon-partner-store">Cửa hàng <span>*</span></label><div className="kc-proposal-store"><span className="kc-proposal-logo">{selected?.logoUrl ? <img src={selected.logoUrl} alt="" onError={event => { event.currentTarget.hidden = true; }} /> : <Store size={18} />}</span><Select id="coupon-partner-store" aria-label="Chọn cửa hàng đề xuất mã" value={storeId} onChange={event => setStoreId(event.target.value)} disabled={!stores.length || busy} searchable={stores.length > 5}>
         {!stores.length && <option value="">Chưa có cửa hàng phù hợp</option>}
         {stores.map(s => <option key={s.id || s.storeId} value={s.id || s.storeId}>{s.name || s.storeName || 'Cửa hàng đối tác'}</option>)}
-      </Select></div>{!stores.length && <p className="kc-proposal-help">Cần Deal toàn cửa hàng đã duyệt để đề xuất mã.</p>}</div>
+      </Select></div>{!stores.length && <p className="kc-proposal-help">Bạn cần được Shop chấp thuận hợp tác để đề xuất mã độc quyền. Không yêu cầu Deal toàn cửa hàng.</p>}</div>
       <div><div className="kc-proposal-label"><label htmlFor="coupon-proposal-code">Mã mong muốn <span>*</span></label><span>{code.length}/20</span></div>
         <input id="coupon-proposal-code" aria-describedby="coupon-code-feedback" aria-invalid={Boolean(code && !valid)} value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, ''))} maxLength={20} autoComplete="off" placeholder="Ví dụ: ANNHI10" required disabled={busy} />
         <p id="coupon-code-feedback" className={code && !valid ? 'kc-proposal-error' : 'kc-proposal-help'}>{code && !valid ? validationError : '4–20 ký tự, gồm chữ và số; có ít nhất một chữ cái.'}</p>

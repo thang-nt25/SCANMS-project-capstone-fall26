@@ -690,7 +690,7 @@ export class CouponsService {
   // =========================================================================
 
   /**
-   * Lấy danh sách Gian hàng mà KOL đã được duyệt (APPROVED) và có chính sách hoa hồng hoạt động
+   * List existing stores with an approved KOL partnership, independently of deals.
    */
   async getEligibleStores(collaboratorId: string) {
     const storeCollabs = await this.prisma.storeCollaborator.findMany({
@@ -699,21 +699,6 @@ export class CouponsService {
         status: 'APPROVED',
         store: {
           isDeleted: false,
-          OR: [
-            {
-              commissionRules: {
-                some: {
-                  isDeleted: false,
-                  isActive: true,
-                },
-              },
-            },
-            {
-              defaultCommissionRate: {
-                gt: 0,
-              },
-            },
-          ],
         },
       },
       include: {
@@ -739,13 +724,7 @@ export class CouponsService {
     const stores = storeCollabs
       .map((sc) => sc.store)
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
-    if (!stores.length) return [];
-    const deals = await this.prisma.exclusiveDealProposal.findMany({
-      where: { collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE', storeId: { in: stores.map(store => store.id) } },
-      select: { storeId: true },
-    });
-    const dealStores = new Set(deals.map(deal => deal.storeId));
-    return stores.filter(store => dealStores.has(store.id));
+    return stores;
   }
 
   /**
@@ -802,27 +781,7 @@ export class CouponsService {
       );
     }
     if (dto.campaignId || (dto.scopeType && dto.scopeType !== 'STORE_WIDE'))
-      throw new ForbiddenException('Mã mới chỉ được cấp theo deal toàn Shop đã duyệt.');
-    const approvedDeal = await this.prisma.exclusiveDealProposal.findFirst({
-      where: { storeId: dto.storeId, collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE' },
-      select: { id: true },
-    });
-    if (!approvedDeal)
-      throw new ForbiddenException('Bạn cần có deal toàn Shop được duyệt trước khi đề xuất mã độc quyền.');
-
-    // 5.1 Kiểm tra Shop có chính sách hoa hồng đang hiệu lực không
-    const hasActiveRules = await this.prisma.commissionRule.findFirst({
-      where: {
-        storeId: dto.storeId,
-        isDeleted: false,
-        isActive: true,
-      },
-    });
-    if (!hasActiveRules && Number(store.defaultCommissionRate || 0) <= 0) {
-      throw new BadRequestException(
-        'Gian hàng hiện chưa có chính sách hoa hồng đang hiệu lực để áp dụng mã giảm giá riêng.',
-      );
-    }
+      throw new BadRequestException('Mã độc quyền áp dụng toàn cửa hàng, không gắn chiến dịch.');
 
     // 6. Check quotas (Section 34)
     const [
@@ -1503,7 +1462,49 @@ export class CouponsService {
     dto: CreateStoreCouponDto,
     ipAddress?: string,
   ) {
-    return retiredVoucherFeature();
+    // Generic shop vouchers remain retired. This endpoint only issues a
+    // named collaborator's exclusive code for an approved partnership.
+    if (!dto.collaboratorId) return retiredVoucherFeature();
+    const collaboratorId = dto.collaboratorId;
+    if (role !== UserRole.SHOP_MANAGER) throw new ForbiddenException('Chỉ Shop Manager được cấp mã cho đối tác.');
+    await this.verifyStoreAccess(storeId, userId, role);
+    const partnership = await this.prisma.storeCollaborator.findUnique({
+      where: { storeId_collaboratorId: { storeId, collaboratorId } },
+    });
+    if (partnership?.status !== 'APPROVED') throw new ForbiddenException('KOL chưa được chấp thuận hợp tác với cửa hàng.');
+    const collaborator = await this.prisma.user.findUnique({ where: { id: collaboratorId } });
+    if (!collaborator || collaborator.role !== UserRole.COLLABORATOR || !collaborator.isActive || collaborator.isDeleted)
+      throw new ForbiddenException('Tài khoản đối tác không hợp lệ hoặc đã bị khóa.');
+    if (dto.campaignId || (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE) || (dto.benefitType && dto.benefitType !== 'GOODS'))
+      throw new BadRequestException('Chỉ cấp mã độc quyền giảm tiền hàng cho đối tác tại cửa hàng.');
+    const codeNormalized = this.normalizeAndValidateCode(dto.code);
+    const { requiresAdminApproval } = this.validateKolCouponBounds(dto.discountType, Number(dto.discountValue), Number(dto.minimumOrderAmount || 0), Number(dto.maximumDiscountAmount || 0));
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : new Date();
+    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+    if (expiresAt && (expiresAt <= startsAt || expiresAt <= new Date()))
+      throw new BadRequestException('Ngày hết hạn phải sau ngày bắt đầu và thời điểm hiện tại.');
+    const status = requiresAdminApproval ? CouponStatus.PENDING_ADMIN_APPROVAL : CouponStatus.ACTIVE;
+    const coupon = await this.prisma.$transaction(async tx => {
+      if (await tx.coupon.findUnique({ where: { codeNormalized } })) throw new ConflictException('Mã đã tồn tại. Vui lòng chọn mã khác.');
+      const created = await tx.coupon.create({ data: {
+        codeNormalized, displayCode: codeNormalized, collaboratorId, storeId,
+        status, benefitType: 'GOODS', scopeType: CouponScope.STORE_WIDE,
+        fundingSource: CouponFundingSource.SHOP_FUNDED, shopFundingRate: 100, platformFundingRate: 0,
+        discountType: dto.discountType, discountValue: dto.discountValue,
+        minimumOrderAmount: dto.minimumOrderAmount ?? null, maximumDiscountAmount: dto.maximumDiscountAmount ?? null,
+        startsAt, expiresAt, approvedBy: userId, approvedAt: new Date(),
+        stackableWithProductDiscount: !!dto.stackableWithProductDiscount,
+        stackableWithShopVoucher: false, stackableWithPlatformVoucher: false,
+      } });
+      if (status === CouponStatus.ACTIVE) await tx.coupon.updateMany({
+        where: { storeId, collaboratorId, id: { not: created.id }, status: { in: [CouponStatus.ACTIVE, CouponStatus.PAUSED, CouponStatus.PENDING_BLOCK_APPROVAL] } },
+        data: { status: CouponStatus.EXPIRED, blockedReason: `Đã thay thế bởi mã định danh mới: ${codeNormalized}` },
+      });
+      await tx.auditLog.create({ data: { userId, action: 'COUPON_ISSUED', details: { couponId: created.id, storeId, collaboratorId, code: codeNormalized }, ipAddress: ipAddress || null } });
+      return created;
+    });
+    await this.cacheService?.delPrefix?.('coupons:');
+    return coupon;
   }
 
   /**

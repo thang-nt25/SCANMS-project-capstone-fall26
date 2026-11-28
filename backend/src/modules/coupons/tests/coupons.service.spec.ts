@@ -43,6 +43,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       findFirst: jest.fn(),
     },
     storeCollaborator: {
+      findMany: jest.fn(),
       findUnique: jest.fn(),
     },
     exclusiveDealProposal: {
@@ -230,17 +231,23 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     });
   });
 
+  it('lists approved partner stores without a deal', async () => {
+    mockPrisma.storeCollaborator.findMany.mockResolvedValue([{ store: { id: 'shop-no-deal' } }]);
+    await expect(service.getEligibleStores('kol')).resolves.toEqual([{ id: 'shop-no-deal' }]);
+    expect(mockPrisma.storeCollaborator.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ collaboratorId: 'kol', status: 'APPROVED' }),
+    }));
+  });
+
   describe('Section 5 & 6: proposeCoupon', () => {
     const collaboratorId = 'collab-uuid-1';
     const storeId = 'store-uuid-1';
 
-    it('rejects KOL coupon proposals without an approved store-wide deal', async () => {
+    it.each(['PENDING', 'REJECTED', 'TERMINATED'])('rejects a %s partnership even with an approved deal', async status => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
       mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, isDeleted: false });
-      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status: 'APPROVED' });
-      mockPrisma.exclusiveDealProposal.findFirst.mockResolvedValueOnce(null);
-      await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'THANGVIP10' }))
-        .rejects.toThrow(ForbiddenException);
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status });
+      await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'THANGVIP10' })).rejects.toThrow(ForbiddenException);
       expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
     });
 
@@ -292,7 +299,8 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it('should successfully propose coupon with PENDING_APPROVAL status', async () => {
+    it('allows an approved partner without any deal to propose a pending coupon', async () => {
+      mockPrisma.exclusiveDealProposal.findFirst.mockResolvedValue(null);
       mockPrisma.user.findUnique.mockResolvedValue({
         id: collaboratorId,
         isActive: true,
@@ -324,6 +332,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       });
 
       expect(result.coupon.status).toBe(CouponStatus.PENDING_APPROVAL);
+      expect(mockPrisma.exclusiveDealProposal.findFirst).not.toHaveBeenCalled();
       expect(mockPrisma.auditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({

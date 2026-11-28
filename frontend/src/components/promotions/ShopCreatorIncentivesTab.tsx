@@ -154,6 +154,7 @@ export function ShopCreatorIncentivesTab() {
         const list = Array.isArray(raw)
           ? raw.map((item: any) => ({
               id: item.collaboratorId || item.collaborator?.id || item.id,
+              status: item.status,
               fullName: item.collaborator?.fullName || item.fullName || 'Nhà Sáng Tạo',
               email: item.collaborator?.email || item.email || '',
               avatarUrl: item.collaborator?.avatarUrl || item.collaborator?.collaboratorProfile?.avatarUrl || item.avatarUrl || '',
@@ -918,7 +919,7 @@ export function ShopCreatorIncentivesTab() {
       {/* SECTION 2: MONTHLY MILESTONE RULES (FR-09) - CHUẨN DOANH SỐ THÁNG */}
       {activeSection === 'milestones' && <ShopMonthlyBonusPanel storeId={currentStoreId} />}
 
-      {/* Chỉ cấp mã cho KOL đã có deal toàn Shop được duyệt. */}
+      {/* Only approved partners can receive exclusive coupons. */}
       {isIssueCouponOpen && <IssueDealCouponModal partners={partnerKols} storeId={currentStoreId} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
 
       {/* Modal Duyệt Đề Xuất Mã KOC */}
