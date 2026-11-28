@@ -102,7 +102,11 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
     case "storefront":
       return <StorefrontScreen params={route.params} />;
     case "coupons":
-      return <CouponsScreen />;
+      return <CouponsScreen key={route.params.collaboratorId ?? "all"} partner={route.params.collaboratorId && route.params.storeId ? {
+        collaboratorId: route.params.collaboratorId,
+        name: route.params.collaboratorName,
+        storeId: route.params.storeId,
+      } : undefined} />;
     case "manual-orders":
       return <ManualOrdersScreen />;
     case "fraud":

@@ -1,15 +1,58 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { statusText } from "../src/types/contracts";
+import { DealSchema, statusText } from "../src/types/contracts";
 import {
   couponActions,
+  canIssuePartnerCoupon,
   isCustomerKolCoupon,
 } from "../src/features/coupons/coupon-policy";
 import {
   CouponSchema,
   CouponTermsSchema,
   ProposalSchema,
+  QuickCouponIssueSchema,
 } from "../src/features/coupons/coupon-contracts";
+import { couponProposalStores } from "../src/features/coupons/coupon-proposal-stores";
+
+test("direct issuance requires an approved store-wide deal for the selected partner and shop", () => {
+  const deal = DealSchema.parse({
+    id: "deal", storeId: "sora", collaboratorId: "kol", status: "APPROVED",
+    scopeType: "STORE_WIDE", proposedCommissionRate: 14, closedAt: null,
+  });
+  assert.equal(canIssuePartnerCoupon([deal], "sora", "kol"), true);
+  assert.equal(canIssuePartnerCoupon([deal], "eco", "kol"), false);
+  assert.equal(canIssuePartnerCoupon([deal], "sora", "different-kol"), false);
+  assert.equal(canIssuePartnerCoupon([{ ...deal, scopeType: "SINGLE_PRODUCT" }], "sora", "kol"), false);
+  assert.equal(canIssuePartnerCoupon([{ ...deal, status: "PENDING" }], "sora", "kol"), false);
+  assert.equal(canIssuePartnerCoupon([{ ...deal, closedAt: "2026-11-27T00:00:00Z" }], "sora", "kol"), false);
+});
+
+test("quick coupon issuance validates the code, discount, cap and expiry", () => {
+  const input = {
+    code: " maianh10 ", discountValue: "10", maximumDiscountAmount: "50000",
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  };
+  assert.equal(QuickCouponIssueSchema.parse(input).code, "MAIANH10");
+  for (const patch of [
+    { code: "1234" }, { discountValue: "2" }, { discountValue: "21" },
+    { maximumDiscountAmount: "0" }, { expiresAt: "2020-01-01T00:00:00Z" },
+  ]) assert.equal(QuickCouponIssueSchema.safeParse({ ...input, ...patch }).success, false);
+});
+
+test("coupon proposals display approved partnerships while keeping eligibility from the server", () => {
+  const eligible = { id: "sora", name: "Sora" };
+  const partner = { id: "eco", name: "EcoLiving" };
+  assert.deepEqual(
+    couponProposalStores([eligible], [
+      { status: "APPROVED", store: { id: eligible.id, name: "Tên cũ" } },
+      { status: "APPROVED", store: partner },
+      { status: "PENDING", store: { id: "pending", name: "Chờ phản hồi" } },
+      { status: "APPROVED", store: null },
+    ]),
+    [{ ...eligible, eligible: true }, { ...partner, eligible: false }],
+  );
+});
+
 test("customer discovery shows only explicitly typed KOL goods coupons", () => {
   assert.equal(
     isCustomerKolCoupon({
@@ -62,6 +105,10 @@ test("KOL proposals normalize the code and validate the registered Shop and perc
     note: "Mã cho người theo dõi",
   };
   assert.equal(ProposalSchema.parse(proposal).code, "THINH10");
+  const nameOnly = ProposalSchema.parse({ storeId: proposal.storeId, code: "THINH10" });
+  assert.equal(nameOnly.note, undefined);
+  assert.equal(nameOnly.discountValue, 10);
+  assert.equal(ProposalSchema.parse({ ...proposal, note: "  " }).note, undefined);
   for (const patch of [
     { code: "12345" },
     { storeId: "wrong" },

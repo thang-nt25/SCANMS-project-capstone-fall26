@@ -188,6 +188,7 @@ export const CooperationSchema = z.object({
   storeId: z.string(),
   collaboratorId: z.string(),
   note: z.string().nullish(),
+  hasHistory: z.boolean().optional(),
   store: StoreSchema.nullish(),
   collaborator: UserSchema.partial().nullish(),
 });
@@ -195,6 +196,8 @@ export type Cooperation = z.infer<typeof CooperationSchema>;
 export const DealSchema = z.object({
   id: z.string(),
   status: z.string(),
+  storeId: z.string().optional(),
+  collaboratorId: z.string().optional(),
   productId: z.string().optional(),
   proposedCommissionRate: MoneySchema,
   approvedCommissionRate: MoneySchema.nullish(),
@@ -202,6 +205,7 @@ export const DealSchema = z.object({
   targetOrders: z.number().int().nonnegative().nullish(),
   commitmentDays: z.number().optional(),
   scopeType: z.string().optional(),
+  scopeKey: z.string().nullish(),
   scopeProducts: z.array(z.object({ productId: z.string() })).optional(),
   createdAt: z.string().nullish(),
   commitmentStartedAt: z.string().nullish(),
@@ -251,6 +255,7 @@ export type Message = z.infer<typeof MessageSchema>;
 export const ConversationSchema = z.object({
   id: z.string(),
   store: StoreSchema,
+  collaboratorId: z.string().nullish(),
   collaborator: UserSchema.partial().nullish(),
   customer: UserSchema.partial().nullish(),
   _count: z.object({ chatMessages: z.number() }).optional(),
@@ -317,6 +322,7 @@ export const statusLabels: Record<string, string> = {
   REJECTED: "Từ chối",
   PENDING: "Chờ xử lý",
   PENDING_APPROVAL: "Chờ Shop duyệt",
+  PENDING_BLOCK_APPROVAL: "Chờ duyệt ngừng mã",
   DELETED: "Đã xóa",
   SHIPPING: "Đang giao",
   DELIVERED: "Đã giao",

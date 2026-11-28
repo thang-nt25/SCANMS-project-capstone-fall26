@@ -1,5 +1,6 @@
 import { KolCouponsScreen } from "./KolCouponsScreen";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Text } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
@@ -25,18 +26,24 @@ import {
 } from "../common/shared";
 import { ExpandableRecord, FilterTabs } from "../../components/RecordList";
 import { IconButton } from "../../components/commerce";
-import { couponActions } from "./coupon-policy";
+import { canIssuePartnerCoupon, couponActions } from "./coupon-policy";
+import { deals } from "../../services/scanms";
+import { useCooperations } from "../cooperation/useCooperations";
 import {
-  CouponSchema,
   CouponPageSchema,
   CouponTermsSchema,
   ProposalSchema,
+  QuickCouponExpirySchema,
+  QuickCouponIssueSchema,
+  QuickCouponTermsSchema,
   type Coupon,
 } from "./coupon-contracts";
 
 const filters = [
   { value: "", label: "Tất cả" },
   { value: "PENDING_APPROVAL", label: "Chờ duyệt" },
+  { value: "PENDING_ADMIN_APPROVAL", label: "Chờ Admin" },
+  { value: "PENDING_BLOCK_APPROVAL", label: "Chờ duyệt ngừng" },
   { value: "ACTIVE", label: "Đang dùng" },
   { value: "PAUSED", label: "Tạm dừng" },
   { value: "BLOCKED", label: "Đã khóa" },
@@ -94,8 +101,36 @@ function termFields(item: Coupon): FormField[] {
   return fields;
 }
 
-export function CouponsScreen({ onScrollOffset }: { onScrollOffset?: (offset: number) => void } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} /> : <CouponManagementScreen />; }
-function CouponManagementScreen() {
+interface CouponPartner {
+  storeId: string;
+  collaboratorId: string;
+  name?: string;
+}
+
+export function CouponsScreen({ onScrollOffset, partner }: {
+  onScrollOffset?: (offset: number) => void;
+  partner?: CouponPartner;
+} = {}) {
+  const { user } = useActor();
+  return user.role === "COLLABORATOR"
+    ? <KolCouponsScreen onScrollOffset={onScrollOffset} />
+    : <CouponManagementScreen partner={partner} />;
+}
+
+const nextExpiry = (expiresAt?: string | null) => new Date(
+  Math.max(Date.now(), Date.parse(expiresAt ?? "") || 0) + 14 * 86_400_000,
+).toISOString();
+
+function quickTermFields(item?: Coupon): FormField[] {
+  return [
+    { key: "discountValue", label: "Mức giảm (3–20%, trên 10% chuyển Admin)", numeric: true,
+      initial: item?.discountType === "PERCENTAGE" ? String(Math.max(3, Math.min(Number(item.discountValue) || 10, 20))) : "10" },
+    { key: "maximumDiscountAmount", label: "Giảm tối đa mỗi đơn (VNĐ)", numeric: true, initial: String(item?.maximumDiscountAmount ?? 50_000) },
+    { key: "expiresAt", label: "Hạn dùng (ISO có múi giờ)", initial: nextExpiry() },
+  ];
+}
+
+function CouponManagementScreen({ partner }: { partner?: CouponPartner }) {
   const { user, store, reviewer } = useActor();
   const customer = user.role === "CUSTOMER",
     koc = user.role === "COLLABORATOR";
@@ -104,6 +139,16 @@ function CouponManagementScreen() {
     [status, setStatus] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [form, setForm] = useState<CommandFormSpec | null>(null);
+  const shopScopeMatches = !partner || (user.role === "SHOP_MANAGER" && partner.storeId === store?.id);
+  const cooperation = useCooperations(store?.id, Boolean(partner && shopScopeMatches));
+  const partnerApproved = partner && cooperation.isSuccess && cooperation.data.some(
+    (relation) => relation.storeId === partner.storeId && relation.collaboratorId === partner.collaboratorId && relation.status === "APPROVED",
+  );
+  const shopDeals = useQuery({
+    queryKey: [user.id, "deals"],
+    queryFn: ({ signal }) => deals(user.role, signal),
+    enabled: Boolean(partnerApproved),
+  });
   const base = reviewer
     ? "/admin/coupons"
     : koc
@@ -111,9 +156,9 @@ function CouponManagementScreen() {
       : `/stores/${store?.id}/coupons`;
   const list = useResource(
     "kol-coupon-management-v2",
-    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}`,
+    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}${partner ? `&collaboratorId=${encodeURIComponent(partner.collaboratorId)}` : ""}`,
     CouponPageSchema,
-    !customer && (user.role !== "SHOP_MANAGER" || Boolean(store)),
+    !customer && shopScopeMatches && (user.role !== "SHOP_MANAGER" || Boolean(store)),
   );
   const eligible = useResource(
     "coupon-stores",
@@ -139,6 +184,48 @@ function CouponManagementScreen() {
       fields: termFields(item),
       schema: CouponTermsSchema,
     });
+  const quickApprove = (item: Coupon) => setForm({
+    title: "Duyệt mã ưu đãi định danh KOL",
+    path: `${base}/${item.id}/approve`,
+    fields: quickTermFields(item),
+    schema: QuickCouponTermsSchema.transform((body) => ({
+      ...body, discountType: "PERCENTAGE", scopeType: "STORE_WIDE",
+    })),
+  });
+  const extend = (item: Coupon) => setForm({
+    title: "Gia hạn mã ưu đãi",
+    path: `${base}/${item.id}/policy`,
+    fields: [{ key: "expiresAt", label: "Hạn dùng mới (ISO có múi giờ)", initial: nextExpiry(item.expiresAt) }],
+    schema: QuickCouponExpirySchema.refine(
+      (body) => !item.expiresAt || Date.parse(body.expiresAt) > Date.parse(item.expiresAt), "Hạn mới phải sau hạn hiện tại.",
+    ),
+  });
+  const canIssue = Boolean(partner && partnerApproved && shopDeals.isSuccess &&
+    canIssuePartnerCoupon(shopDeals.data, partner.storeId, partner.collaboratorId));
+  const issue = () => {
+    if (!canIssue || !partner) return;
+    setForm({
+      title: "Phát hành hoặc thay mã ưu đãi",
+      path: base,
+      method: "POST",
+      fields: [{ key: "code", label: "Mã ưu đãi (4–20 ký tự)" }, ...quickTermFields()],
+      schema: QuickCouponIssueSchema.transform((body) => ({
+        ...body, collaboratorId: partner.collaboratorId,
+        discountType: "PERCENTAGE", scopeType: "STORE_WIDE", benefitType: "GOODS",
+      })),
+    });
+  };
+  const review = (item: Coupon, type: "approve-exception" | "review-block", approve: boolean) => setForm({
+    title: type === "approve-exception"
+      ? (approve ? "Duyệt ngoại lệ mã KOL" : "Từ chối ngoại lệ mã KOL")
+      : (approve ? "Duyệt ngừng mã KOL" : "Từ chối ngừng mã KOL"),
+    path: `${base}/${item.id}/${type}`,
+    fields: approve ? [] : [{ key: "reason", label: "Lý do", multiline: true }],
+    schema: z.object({ reason: approve ? required.max(255).optional() : required.min(5).max(255) })
+      .transform((body) => ({ ...body, approve })),
+  });
+
+  if (!shopScopeMatches) return <Empty text="Hãy quay lại mạng lưới đối tác của cửa hàng đang quản lý." />;
 
   return (
     <Screen scroll compact>
@@ -147,6 +234,17 @@ function CouponManagementScreen() {
           ? "Nhập mã bạn nhận từ KOL hoặc KOC khi thanh toán."
           : "Bấm mã để xem điều kiện và quản lý."}
       </Caption>
+      {partner && <>
+        <Caption>Đối tác · {partner.name || "KOL/KOC"}</Caption>
+        <QueryState loading={cooperation.isLoading || shopDeals.isLoading}
+          error={cooperation.error || (partnerApproved ? shopDeals.error : null)}
+          retry={() => { void cooperation.refetch(); if (partnerApproved) void shopDeals.refetch(); }} />
+        {cooperation.isSuccess && !partnerApproved && <Caption>Hai bên cần ở trạng thái Đang hợp tác để phát hành mã.</Caption>}
+        {partnerApproved && shopDeals.isSuccess && <Caption>{canIssue
+          ? "Mã mới thay mã cũ khi được kích hoạt. Mức giảm trên 10% chuyển System Admin duyệt."
+          : "Cần có thỏa thuận VIP toàn cửa hàng đang hiệu lực để Shop phát hành mã trực tiếp."}</Caption>}
+        <Button title="Phát hành / Thay mã" disabled={!canIssue} onPress={issue} />
+      </>}
       {user.role === "SHOP_MANAGER" && !store && (
         <Empty text="Chọn gian hàng được phân công trong tab Tôi trước khi xử lý mã KOL." />
       )}
@@ -219,6 +317,9 @@ function CouponManagementScreen() {
       )}
       {rows?.map((item) => {
         const actions = couponActions(user.role, item.status);
+        const reviewType = user.role === "SYSTEM_ADMIN" && item.status === "PENDING_ADMIN_APPROVAL"
+          ? "approve-exception"
+          : reviewer && item.status === "PENDING_BLOCK_APPROVAL" ? "review-block" : null;
         return (
           <ExpandableRecord
             key={item.id}
@@ -319,9 +420,9 @@ function CouponManagementScreen() {
             {actions.approve && (
               <>
                 <Button
-                  title="Duyệt & cấp ngân sách"
+                  title={partner ? "Duyệt đề xuất mã" : "Duyệt & cấp ngân sách"}
                   disabled={command.busy}
-                  onPress={() => policyForm(item, true)}
+                  onPress={() => partner ? quickApprove(item) : policyForm(item, true)}
                 />
                 <Button
                   title="Từ chối đề xuất"
@@ -335,12 +436,17 @@ function CouponManagementScreen() {
             )}
             {actions.edit && (
               <Button
-                title="Chỉnh chính sách & ngân sách"
+                title={partner ? "Gia hạn mã" : "Chỉnh chính sách & ngân sách"}
                 secondary
                 disabled={command.busy}
-                onPress={() => policyForm(item, false)}
+                onPress={() => partner ? extend(item) : policyForm(item, false)}
               />
             )}
+            {reviewType && <>
+              <Button title={reviewType === "approve-exception" ? "Duyệt ngoại lệ" : "Duyệt ngừng mã"}
+                onPress={() => review(item, reviewType, true)} />
+              <Button title="Từ chối yêu cầu" secondary onPress={() => review(item, reviewType, false)} />
+            </>}
             {actions.block && (
               <Button
                 title="Khóa mã KOL"

@@ -28,6 +28,7 @@ import { CacheService } from '../../../core/cache/cache.service';
 
 describe('ReferralLinksService (FR-10 Unit Tests)', () => {
   let service: ReferralLinksService;
+  let cache: CacheService;
   let prisma: any;
 
   const mockPrismaService = {
@@ -109,6 +110,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
     }).compile();
 
     service = module.get<ReferralLinksService>(ReferralLinksService);
+    cache = module.get<CacheService>(CacheService);
     prisma = module.get<PrismaService>(PrismaService);
     jest.clearAllMocks();
   });
@@ -222,6 +224,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
         channel: SocialPlatform.TIKTOK,
       });
 
+      const clearList = jest.spyOn(cache, 'delPrefix').mockResolvedValue(undefined);
       const result = await service.createReferralLink(validCollabId, {
         productId: validProdId,
         label: 'Video review TikTok 9.9',
@@ -231,6 +234,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
       expect(result).toBeDefined();
       expect(result.shortUrl).toContain('https://scanms.vn/r/');
       expect(prisma.referralLink.create).toHaveBeenCalled();
+      expect(clearList).toHaveBeenCalledWith(`ref:kol:${validCollabId}:`);
     });
 
     it('Bắt buộc phải có nhãn (label) và kênh (channel)', async () => {

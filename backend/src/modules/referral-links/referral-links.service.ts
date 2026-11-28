@@ -632,6 +632,11 @@ export class ReferralLinksService {
       }
     }
 
+    // The list can be cached when the KOL opens the create form.
+    // A caller-owned transaction must be committed before clearing its list cache.
+    if (!transaction) {
+      await this.cacheService?.delPrefix?.(`ref:kol:${collaboratorId}:`);
+    }
     return {
       ...createdLink,
       shortUrl: `${publicAppUrl}/r/${createdLink.shortCode}`,

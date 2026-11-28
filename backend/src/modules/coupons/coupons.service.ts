@@ -742,16 +742,9 @@ export class CouponsService {
       },
     });
 
-    const stores = storeCollabs
+    return storeCollabs
       .map((sc) => sc.store)
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
-    if (!stores.length) return [];
-    const deals = await this.prisma.exclusiveDealProposal.findMany({
-      where: { collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE', storeId: { in: stores.map(store => store.id) } },
-      select: { storeId: true },
-    });
-    const dealStores = new Set(deals.map(deal => deal.storeId));
-    return stores.filter(store => dealStores.has(store.id));
   }
 
   /**
@@ -807,14 +800,8 @@ export class CouponsService {
         'Bạn chưa được Gian hàng phê duyệt hợp tác để tạo mã giảm giá riêng',
       );
     }
-    if (dto.campaignId || (dto.scopeType && dto.scopeType !== 'STORE_WIDE'))
-      throw new ForbiddenException('Mã mới chỉ được cấp theo deal toàn Shop đã duyệt.');
-    const approvedDeal = await this.prisma.exclusiveDealProposal.findFirst({
-      where: { storeId: dto.storeId, collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE' },
-      select: { id: true },
-    });
-    if (!approvedDeal)
-      throw new ForbiddenException('Bạn cần có deal toàn Shop được duyệt trước khi đề xuất mã độc quyền.');
+    if (dto.campaignId || (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE))
+      throw new ForbiddenException('Đề xuất mã độc quyền chỉ áp dụng cho toàn gian hàng.');
 
     // 5.1 Kiểm tra Shop có chính sách hoa hồng đang hiệu lực không
     const hasActiveRules = await this.prisma.commissionRule.findFirst({
@@ -830,106 +817,104 @@ export class CouponsService {
       );
     }
 
-    // 6. Check quotas (Section 34)
-    const [
-      pendingStoreCount,
-      pendingGlobalCount,
-      activeStoreCount,
-      activeGlobalCount,
-    ] = await Promise.all([
-      this.prisma.coupon.count({
-        where: {
+    const coupon = await this.prisma.$transaction(async (tx) => {
+      // 6. Check quotas (Section 34)
+      const [
+        pendingStoreCount,
+        pendingGlobalCount,
+        activeGlobalCount,
+      ] = await Promise.all([
+        tx.coupon.count({
+          where: {
+            collaboratorId,
+            storeId: dto.storeId,
+            status: { in: [CouponStatus.PENDING_APPROVAL, CouponStatus.PENDING_ADMIN_APPROVAL] },
+          },
+        }),
+        tx.coupon.count({
+          where: {
+            collaboratorId,
+            status: CouponStatus.PENDING_APPROVAL,
+          },
+        }),
+        tx.coupon.count({
+          where: {
+            collaboratorId,
+            status: CouponStatus.ACTIVE,
+          },
+        }),
+      ]);
+
+      if (pendingStoreCount >= 1) {
+        throw new BadRequestException(
+          'Bạn đã có đề xuất mã đang chờ duyệt tại Cửa hàng này. Mỗi KOC chỉ được phép có 1 đề xuất chờ duyệt trên mỗi cửa hàng.',
+        );
+      }
+      if (pendingGlobalCount >= 20) {
+        throw new BadRequestException(
+          'Bạn đang có tối đa 20 mã chờ duyệt trên toàn hệ thống.',
+        );
+      }
+      // Keep the previous code usable until approval activates its replacement.
+      if (activeGlobalCount >= 100) {
+        throw new BadRequestException(
+          'Bạn đã đạt giới hạn tối đa 100 mã hoạt động trên toàn hệ thống.',
+        );
+      }
+
+      // 7. Check uniqueness (Section 9 & 33: includes soft-deleted codes)
+      const existing = await tx.coupon.findUnique({
+        where: { codeNormalized },
+      });
+      if (existing) {
+        throw new ConflictException(
+          `Mã "${codeNormalized}" đã tồn tại trong hệ thống. Vui lòng chọn mã khác.`,
+        );
+      }
+
+      // 8. Create Coupon with PENDING_APPROVAL status (Section 6 & 7)
+      return tx.coupon.create({
+        data: {
+          codeNormalized,
+          displayCode: codeNormalized,
           collaboratorId,
           storeId: dto.storeId,
-          status: { in: [CouponStatus.PENDING_APPROVAL, CouponStatus.PENDING_ADMIN_APPROVAL] },
-        },
-      }),
-      this.prisma.coupon.count({
-        where: {
-          collaboratorId,
+          campaignId: dto.campaignId || null,
           status: CouponStatus.PENDING_APPROVAL,
+          discountType: dto.discountType || 'PERCENTAGE',
+          discountValue:
+            dto.discountValue !== undefined ? Number(dto.discountValue) : 0,
+          minimumOrderAmount: dto.minimumOrderAmount
+            ? Number(dto.minimumOrderAmount)
+            : null,
+          maximumDiscountAmount: dto.maximumDiscountAmount
+            ? Number(dto.maximumDiscountAmount)
+            : null,
+          startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+          expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+          scopeType: CouponScope.STORE_WIDE,
+          stackableWithShopVoucher: false,
+          stackableWithPlatformVoucher: false,
         },
-      }),
-      this.prisma.coupon.count({
-        where: {
-          collaboratorId,
-          storeId: dto.storeId,
-          status: { in: [CouponStatus.ACTIVE, CouponStatus.PAUSED, CouponStatus.PENDING_BLOCK_APPROVAL] },
-        },
-      }),
-      this.prisma.coupon.count({
-        where: {
-          collaboratorId,
-          status: CouponStatus.ACTIVE,
-        },
-      }),
-    ]);
-
-    if (pendingStoreCount >= 1) {
-      throw new BadRequestException(
-        'Bạn đã có đề xuất mã đang chờ duyệt tại Cửa hàng này. Mỗi KOC chỉ được phép có 1 mã tồn tại trên mỗi cửa hàng.',
-      );
-    }
-    if (pendingGlobalCount >= 20) {
-      throw new BadRequestException(
-        'Bạn đang có tối đa 20 mã chờ duyệt trên toàn hệ thống.',
-      );
-    }
-    if (activeStoreCount >= 1) {
-      throw new BadRequestException(
-        'Đã có mã ưu đãi của bạn đang tồn tại tại Cửa hàng này. Mỗi KOC chỉ được phép có 1 mã trên mỗi cửa hàng.',
-      );
-    }
-    if (activeGlobalCount >= 100) {
-      throw new BadRequestException(
-        'Bạn đã đạt giới hạn tối đa 100 mã hoạt động trên toàn hệ thống.',
-      );
-    }
-
-    // 7. Check uniqueness (Section 9 & 33: includes soft-deleted codes)
-    const existing = await this.prisma.coupon.findUnique({
-      where: { codeNormalized },
-    });
-    if (existing) {
-      throw new ConflictException(
-        `Mã "${codeNormalized}" đã tồn tại trong hệ thống. Vui lòng chọn mã khác.`,
-      );
-    }
-
-    // 8. Create Coupon with PENDING_APPROVAL status (Section 6 & 7)
-    const coupon = await this.prisma.coupon.create({
-      data: {
-        codeNormalized,
-        displayCode: codeNormalized,
-        collaboratorId,
-        storeId: dto.storeId,
-        campaignId: dto.campaignId || null,
-        status: CouponStatus.PENDING_APPROVAL,
-        discountType: dto.discountType || 'PERCENTAGE',
-        discountValue:
-          dto.discountValue !== undefined ? Number(dto.discountValue) : 0,
-        minimumOrderAmount: dto.minimumOrderAmount
-          ? Number(dto.minimumOrderAmount)
-          : null,
-        maximumDiscountAmount: dto.maximumDiscountAmount
-          ? Number(dto.maximumDiscountAmount)
-          : null,
-        startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-        scopeType: (dto.scopeType as any) || 'STORE_WIDE',
-        stackableWithShopVoucher: false,
-        stackableWithPlatformVoucher: false,
-      },
-      include: {
-        store: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            logoUrl: true,
+        include: {
+          store: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              logoUrl: true,
+            },
           },
         },
-      },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Đề xuất mã vừa thay đổi. Hãy làm mới và thử lại.');
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Mã đã tồn tại trong hệ thống. Vui lòng chọn mã khác.');
+      }
+      throw error;
     });
 
     // 9. Write audit log (Section 36)

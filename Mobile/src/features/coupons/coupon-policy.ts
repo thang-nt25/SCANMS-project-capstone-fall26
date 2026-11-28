@@ -1,4 +1,10 @@
-import type { Role } from "../../types/contracts";
+import type { Deal, Role } from "../../types/contracts";
+
+export function canIssuePartnerCoupon(deals: Deal[], storeId: string, collaboratorId: string) {
+  return deals.some((deal) => deal.storeId === storeId &&
+    (deal.collaboratorId ?? deal.collaborator?.id) === collaboratorId &&
+    deal.status === "APPROVED" && deal.scopeType === "STORE_WIDE" && !deal.closedAt);
+}
 
 /** Copy-only discovery. Legacy cached retail vouchers are excluded. */
 export function isCustomerKolCoupon(value: {

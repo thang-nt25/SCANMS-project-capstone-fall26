@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { SampleRequestStatus } from '@prisma/client';
+import { SampleRequestStatus, StoreCollaboratorStatus } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
@@ -118,7 +118,13 @@ export class SamplesService {
       this.prisma.product.findMany({
         where: {
           isDeleted: false, isActive: true, moderationStatus: 'APPROVED',
-          store: { isDeleted: false, isActive: true },
+          store: {
+            isDeleted: false,
+            isActive: true,
+            storeCollaborators: {
+              some: { collaboratorId, status: StoreCollaboratorStatus.APPROVED },
+            },
+          },
           OR: [{ sampleEnabled: true }, { variants: { some: { isActive: true, sampleEnabled: true } } }],
         },
         select: {
@@ -306,6 +312,17 @@ export class SamplesService {
     }
 
     const request = await this.prisma.$transaction(async (tx) => {
+      const cooperation = await tx.storeCollaborator.findUnique({
+        where: {
+          storeId_collaboratorId: { storeId: product.storeId, collaboratorId },
+        },
+        select: { status: true },
+      });
+      if (cooperation?.status !== StoreCollaboratorStatus.APPROVED) {
+        throw new ForbiddenException(
+          'Gian hàng cần duyệt hợp tác với bạn trước khi bạn có thể xin mẫu.',
+        );
+      }
       return tx.sampleProductRequest.create({
         data: {
           collaboratorId,

@@ -8,12 +8,12 @@ import { ProductSchema } from "../../types/contracts";
 import { Icon } from "../../components/commerce";
 import { Button, ErrorNotice, Field } from "../../components/ui";
 import { colors as c } from "../../theme/tokens";
-import { AddressSchema } from "../customer/customer-contracts";
+import { AddressSchema, type Address } from "../customer/customer-contracts";
+import { RegionPicker } from "../addresses/RegionPicker";
 import { QueryState, useCommand, useResource } from "../common/shared";
 import { SelectField } from "../common/SelectField";
 import { MarketingProductPicker } from "../marketing/MarketingProductPicker";
-import { useMobileNavigation } from "../../navigation/router";
-import { CreateSample, Eligibility, Sample } from "./sample-contracts";
+import { CreateSample, Eligibility, Sample, sampleDeliveryFromAddress, SampleRecipientPhone, SAMPLE_PHONE_ERROR } from "./sample-contracts";
 import { sampleStyles as s } from "./sample-styles";
 import { SampleVariantPicker } from "./SampleVariantPicker";
 import { SampleChannelPicker } from "./SampleChannelPicker";
@@ -24,11 +24,12 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
   eligibility?: z.infer<typeof Eligibility>;
   done(): void;
 }) {
-  const command = useCommand(), navigation = useMobileNavigation();
+  const command = useCommand();
   const toast = useSuccessToast();
   const [productId, setProductId] = useState(initialProductId || "");
   const [variantId, setVariantId] = useState(initialSample?.productVariant?.id || "");
   const [addressId, setAddressId] = useState(initialSample ? "snapshot" : "");
+  const [addressDraft, setAddressDraft] = useState<Partial<Address> | null>(null);
   const [channel, setChannel] = useState(initialSample?.socialChannelId || initialSample?.socialChannel?.id || "");
   const [content, setContent] = useState(initialSample?.contentType || "");
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
@@ -39,9 +40,33 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
   const product = detail.data?.product || catalog.data?.items.find(item => item.id === productId);
   const selectedAddress = addresses.data?.find(item => item.id === addressId);
   const useSnapshot = addressId === "snapshot" && Boolean(initialSample);
-  const recipientName = useSnapshot ? initialSample?.recipientName : selectedAddress?.fullName;
-  const recipientPhone = useSnapshot ? initialSample?.recipientPhone : selectedAddress?.phoneNumber;
-  const addressText = useSnapshot ? initialSample?.shippingAddress : selectedAddress ? [selectedAddress.detailAddress, selectedAddress.wardName, selectedAddress.districtName, selectedAddress.provinceName].join(", ") : "";
+  const address: Partial<Address> = addressDraft ?? selectedAddress ?? {};
+  const delivery = useSnapshot && initialSample ? {
+    recipientName: initialSample.recipientName,
+    recipientPhone: initialSample.recipientPhone,
+    shippingAddress: initialSample.shippingAddress,
+    ghnProvinceId: initialSample.ghnProvinceId,
+    ghnDistrictId: initialSample.ghnDistrictId,
+    ghnWardCode: initialSample.ghnWardCode,
+  } : sampleDeliveryFromAddress(address);
+  const validPhone = SampleRecipientPhone.safeParse(delivery.recipientPhone).success;
+  const savedAddresses = [
+    ...(initialSample ? [{ value: "snapshot", label: "Địa chỉ đã lưu trên yêu cầu" }] : []),
+    ...(addresses.data ?? []).map(item => ({
+      value: item.id,
+      label: `${item.fullName} · ${item.detailAddress}, ${item.wardName}, ${item.districtName}, ${item.provinceName}`,
+    })),
+  ];
+  const chooseAddress = (id: string) => {
+    setAddressId(id);
+    setAddressDraft(null);
+    setPhoneConfirmed(false);
+  };
+  const editAddress = (value: Partial<Address>) => {
+    if (value.phoneNumber !== address.phoneNumber) setPhoneConfirmed(false);
+    setAddressDraft(value);
+    setAddressId("manual");
+  };
   const variants = product?.variants?.filter(item => item.isActive !== false && item.sampleAvailable !== false) || [];
   const variant = variants.find(item => item.id === variantId);
   const inCatalog = catalog.data?.items.some(item => item.id === productId) === true;
@@ -49,10 +74,7 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
   const schema = initialSample ? CreateSample.omit({ productId: true, productVariantId: true }) : CreateSample;
   const payload = {
     ...(!initialSample ? { productId, ...(variantId ? { productVariantId: variantId } : {}) } : {}),
-    recipientName, recipientPhone, recipientPhoneConfirmed: phoneConfirmed, shippingAddress: addressText,
-    ghnProvinceId: useSnapshot ? initialSample?.ghnProvinceId : Number(selectedAddress?.provinceCode),
-    ghnDistrictId: useSnapshot ? initialSample?.ghnDistrictId : Number(selectedAddress?.districtCode),
-    ghnWardCode: useSnapshot ? initialSample?.ghnWardCode : selectedAddress?.wardCode,
+    ...delivery, recipientPhoneConfirmed: phoneConfirmed,
     socialChannelId: channel, contentType: content.trim(), termsAccepted: accepted,
   };
   const ready = schema.safeParse(payload).success && (Boolean(initialSample) || (eligibility?.canRequest && policyAvailable && !detail.isFetching));
@@ -75,10 +97,10 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
         <Pressable accessibilityRole="button" accessibilityLabel="Đóng yêu cầu mẫu" disabled={command.busy} onPress={close} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="x" size={21} color={c.muted} /></Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 24 }}>
-        <QueryState loading={catalog.isLoading || addresses.isLoading} error={catalog.error || addresses.error} retry={() => { void catalog.refetch(); void addresses.refetch(); }} />
+        <QueryState loading={catalog.isLoading} error={catalog.error} retry={() => void catalog.refetch()} />
         <View style={s.card}>
           <Step number="1" title="Sản phẩm muốn trải nghiệm" />
-          <MarketingProductPicker showSampleQuota error={catalog.error} onRefresh={() => { void catalog.refetch(); if (productId) void detail.refetch(); }} label="Chọn sản phẩm mẫu" description="Chỉ mẫu Shop đã mở và còn suất · Cần Shop duyệt yêu cầu" pricePrefix="Giá bán: " emptyNote="Chưa có mẫu Shop đang mở và còn suất phù hợp. Sản phẩm đã xin hoặc đã nhận hoàn tất sẽ không hiện lại. Hãy cập nhật để kiểm tra suất mới." products={initialSample ? [initialSample.product] : pickerProducts} value={productId} onChange={value => { setProductId(value); setVariantId(""); }} disabled={command.busy || Boolean(initialSample)} loading={catalog.isLoading} />
+          <MarketingProductPicker showSampleQuota error={catalog.error} onRefresh={() => { void catalog.refetch(); if (productId) void detail.refetch(); }} label="Chọn sản phẩm mẫu" description="Mẫu còn suất từ các Shop đã duyệt hợp tác với bạn." pricePrefix="Giá bán: " emptyNote="Chưa có sản phẩm mẫu phù hợp từ Shop đã duyệt hợp tác." products={initialSample ? [initialSample.product] : pickerProducts} value={productId} onChange={value => { setProductId(value); setVariantId(""); }} disabled={command.busy || Boolean(initialSample)} loading={catalog.isLoading} />
           {Boolean(variants.length) && !initialSample && <SampleVariantPicker variants={variants} value={variantId} onChange={setVariantId} disabled={command.busy} productName={product?.title || "Sản phẩm mẫu"} productImage={product?.imageUrl} />}
           {initialSample?.productVariant && <Text style={s.note}>Phân loại: {initialSample.productVariant.name}</Text>}
           {productId && !initialSample && <>
@@ -88,10 +110,43 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
         </View>
         <View style={s.card}>
           <Step number="2" title="Thông tin nhận hàng" />
-          <SelectField label="Địa chỉ nhận mẫu" hideLabel value={addressId} options={[...(initialSample ? [{ value: "snapshot", label: "Địa chỉ đã lưu trên yêu cầu" }] : []), ...(addresses.data || []).map(item => ({ value: item.id, label: `${item.fullName} · ${item.phoneNumber} · ${item.detailAddress}, ${item.wardName}, ${item.districtName}, ${item.provinceName}` }))]} onChange={value => { setAddressId(value); setPhoneConfirmed(false); }} disabled={command.busy} renderTrigger={open => <Pressable accessibilityRole="button" accessibilityLabel="Chọn địa chỉ nhận mẫu" onPress={open} disabled={command.busy} style={s.select}><Icon name="map-pin" size={19} color={c.strong} /><View style={s.flex}><Text style={s.name}>{recipientName ? `${recipientName} · ${recipientPhone || "Chưa có SĐT"}` : "Chọn địa chỉ nhận"}</Text><Text style={s.note}>{addressText || "Dùng địa chỉ và số điện thoại liên hệ được"}</Text></View><Icon name="chevron-right" size={17} color={c.muted} /></Pressable>} />
-          <Pressable accessibilityRole="button" disabled={command.busy} onPress={() => { done(); navigation.navigate("Business", { feature: "addresses" }); }} style={{ minHeight: 38, justifyContent: "center", alignSelf: "flex-end" }}><Text style={s.link}>Quản lý sổ địa chỉ ↗</Text></Pressable>
-          {addressId && (!Number.isInteger(payload.ghnProvinceId) || Number(payload.ghnProvinceId) <= 0 || !Number.isInteger(payload.ghnDistrictId) || Number(payload.ghnDistrictId) <= 0 || !payload.ghnWardCode) && <Text style={[s.note, { color: c.danger }]}>Địa chỉ thiếu mã giao hàng GHN. Hãy cập nhật trong sổ địa chỉ hoặc chọn địa chỉ khác.</Text>}
-          <Check value={phoneConfirmed} disabled={command.busy || !recipientPhone} onChange={setPhoneConfirmed} label="Số điện thoại người nhận chính xác và liên hệ được." />
+          {savedAddresses.length > 0 && (
+            <SelectField
+              label="Địa chỉ đã lưu"
+              hideLabel
+              compact
+              value={addressId}
+              options={savedAddresses}
+              onChange={chooseAddress}
+              disabled={command.busy}
+              renderTrigger={open => (
+                <Button title="Dùng địa chỉ đã lưu" secondary disabled={command.busy} onPress={open} />
+              )}
+            />
+          )}
+          {useSnapshot ? (
+            <View style={s.soft}>
+              <Text style={s.name}>{delivery.recipientName} · {delivery.recipientPhone}</Text>
+              <Text style={s.note}>{delivery.shippingAddress}</Text>
+              {(!payload.ghnProvinceId || !payload.ghnDistrictId || !payload.ghnWardCode) && (
+                <Text style={[s.note, { color: c.danger }]}>Địa chỉ đã lưu thiếu mã giao hàng GHN.</Text>
+              )}
+              <Button title="Nhập địa chỉ khác" secondary disabled={command.busy} onPress={() => editAddress({
+                fullName: delivery.recipientName ?? "",
+                phoneNumber: delivery.recipientPhone ?? "",
+              })} />
+            </View>
+          ) : (
+            <>
+              <Field label="Họ tên người nhận *" value={address.fullName ?? ""} onChangeText={fullName => editAddress({ ...address, fullName })} autoComplete="name" maxLength={150} editable={!command.busy} placeholder="Nguyễn Văn A" />
+              <Field label="Số điện thoại nhận hàng *" value={address.phoneNumber ?? ""} onChangeText={phoneNumber => editAddress({ ...address, phoneNumber })} autoComplete="tel" keyboardType="phone-pad" maxLength={20} editable={!command.busy} placeholder="09xx xxx xxx" />
+              {!!address.phoneNumber && !validPhone && <Text style={[s.tiny, { color: c.danger }]}>{SAMPLE_PHONE_ERROR}</Text>}
+              <Text style={s.name}>Địa chỉ nhận hàng GHN</Text>
+              <RegionPicker value={address} onChange={editAddress} disabled={command.busy} />
+              <Field label="Địa chỉ chi tiết *" value={address.detailAddress ?? ""} onChangeText={detailAddress => editAddress({ ...address, detailAddress })} maxLength={500} editable={!command.busy} placeholder="Số nhà, tên đường, tòa nhà, căn hộ…" />
+            </>
+          )}
+          <Check value={phoneConfirmed && validPhone} disabled={command.busy || !validPhone} onChange={setPhoneConfirmed} label="Số điện thoại người nhận chính xác và liên hệ được." />
         </View>
         <View style={s.card}>
           <Step number="3" title="Kế hoạch video review" />

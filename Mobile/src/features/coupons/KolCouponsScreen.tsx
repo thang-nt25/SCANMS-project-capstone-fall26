@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
+import { useQuery } from "@tanstack/react-query";
 import { useSuccessToast } from "../../components/SuccessToast";
 import {
   Button,
@@ -19,13 +20,15 @@ import {
 import { CouponPageSchema } from "./coupon-contracts";
 import { CouponProposalSheet } from "./CouponProposalSheet";
 import { KolCouponCard } from "./KolCouponCard";
+import { cooperations } from "../../services/scanms";
+import { couponProposalStores } from "./coupon-proposal-stores";
 
 /** KOL manages their own exclusive codes. Retail voucher creation/saving is retired. */
 export function KolCouponsScreen({
   onScrollOffset,
 }: { onScrollOffset?: (offset: number) => void } = {}) {
   const showSuccess = useSuccessToast();
-  const { user } = useActor();
+  const { user, store } = useActor();
   const isKol = user.role === "COLLABORATOR";
   const command = useCommand();
   const [page, setPage] = useState(1);
@@ -42,8 +45,13 @@ export function KolCouponsScreen({
     "coupon-stores",
     "/collaborator/coupons/eligible-stores",
     z.array(z.object({ id: z.string(), name: z.string() })),
-    isKol,
+    isKol && proposal,
   );
+  const partnerships = useQuery({
+    queryKey: [user.id, "cooperation", store?.id],
+    queryFn: ({ signal }) => cooperations("COLLABORATOR", undefined, signal),
+    enabled: isKol && proposal,
+  });
   useEffect(() => {
     if (!copiedId) return;
     const timer = setTimeout(() => setCopiedId(null), 3000);
@@ -53,7 +61,7 @@ export function KolCouponsScreen({
   return (
     <Screen scroll onScrollOffset={onScrollOffset}>
       <Button
-        title="Đề xuất mã độc quyền"
+        title="Đề xuất mã"
         secondary
         onPress={() => setProposal(true)}
       />
@@ -101,10 +109,15 @@ export function KolCouponsScreen({
       />
       {proposal && (
         <CouponProposalSheet
-          stores={eligible.data || []}
+          stores={couponProposalStores(eligible.data ?? [], partnerships.data ?? [])}
           loading={eligible.isLoading}
+          loadingPartnerships={partnerships.isLoading}
           error={eligible.error}
-          retry={() => void eligible.refetch()}
+          partnershipError={partnerships.error}
+          retry={() => {
+            void eligible.refetch();
+            void partnerships.refetch();
+          }}
           close={() => setProposal(false)}
         />
       )}

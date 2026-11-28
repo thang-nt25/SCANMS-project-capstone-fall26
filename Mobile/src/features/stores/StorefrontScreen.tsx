@@ -17,7 +17,8 @@ import {
 import { Empty, ErrorNotice, PageControls } from "../../components/ui";
 import { ProductSchema } from "../../types/contracts";
 import { useMobileNavigation } from "../../navigation/router";
-import { conversations, startConversation } from "../../services/scanms";
+import { openConversation } from "../../services/scanms";
+import { StoreCooperationPanel } from "../cooperation/StoreCooperationPanel";
 import {
   QueryState,
   amount,
@@ -135,17 +136,10 @@ export function StorefrontScreen({ params }: { params: BusinessParams }) {
                 disabled={command.busy}
                 onPress={() =>
                   void command.run(async () => {
-                    const created = await startConversation({
+                    const row = await openConversation(user.id, {
                       storeId: id,
                       ...(user.role === "CUSTOMER" ? { asCustomer: true } : {}),
                     });
-                    const row = (await conversations()).find(
-                      (item) => item.id === created.id,
-                    );
-                    if (!row)
-                      throw new Error(
-                        "Chưa tải được hội thoại. Hãy mở lại danh sách tin nhắn.",
-                      );
                     navigation.navigate("Chat", { conversation: row });
                   })
                 }
@@ -174,6 +168,9 @@ export function StorefrontScreen({ params }: { params: BusinessParams }) {
               </View>
             ))}
           </View>
+          {user.role === "COLLABORATOR" && <View style={{ padding: 12 }}>
+            <StoreCooperationPanel key={id} storeId={id} />
+          </View>}
         </>
       )}
       <View style={{ padding: 12 }}>

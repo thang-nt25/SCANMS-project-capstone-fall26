@@ -68,7 +68,7 @@ export class CreateCouponDto {
   @IsOptional()
   expiresAt?: string;
 
-  @ApiPropertyOptional({ description: 'Phạm vi áp dụng (STORE_WIDE | PRODUCTS)', example: 'STORE_WIDE' })
+  @ApiPropertyOptional({ description: 'Phạm vi áp dụng của mã KOL (STORE_WIDE)', example: 'STORE_WIDE' })
   @IsOptional()
   @IsString()
   scopeType?: string;

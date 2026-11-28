@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   canRespondToDeal,
+  DealCommitmentSchema,
   DealInputSchema,
   dealKpiDisplay,
+  storeWideProposalBlock,
 } from "../src/features/deals/deal-policy";
 import {
   ProductInputSchema,
   validEan13,
 } from "../src/features/catalog/product-input";
-import { BootstrapSchema, RoleSchema } from "../src/types/contracts";
+import { BootstrapSchema, DealSchema, RoleSchema } from "../src/types/contracts";
 import { ROLE_TABS } from "../src/navigation/role-tabs";
 import { canReviewVipExceptions } from "../src/features/workspace/policy";
 import { mergeMessages } from "../src/services/realtime/messages";
@@ -91,6 +93,18 @@ test("VIP uses an integer order KPI and rates above 16 while rejecting rates bey
     false,
   );
 });
+test("VIP commitment shows a Vietnamese message for short or whitespace-only input", () => {
+  for (const value of ["", "    ", "  ABC  "]) {
+    const result = DealCommitmentSchema.safeParse(value);
+    assert.equal(result.success, false);
+    if (!result.success) {
+      assert.equal(result.error.issues[0].message, "Nhập ít nhất 5 ký tự cho kế hoạch hợp tác.");
+    }
+  }
+  assert.equal(DealInputSchema.parse({ ...deal, salesCommitment: "  ABCDE  " }).salesCommitment, "ABCDE");
+  assert.equal(DealCommitmentSchema.safeParse("a".repeat(1000)).success, true);
+  assert.equal(DealCommitmentSchema.safeParse("a".repeat(1001)).success, false);
+});
 test("VIP display preserves the KPI unit of existing agreements", () => {
   assert.deepEqual(
     dealKpiDisplay({ targetOrders: 30, targetRevenue: 1000000 }),
@@ -101,6 +115,26 @@ test("VIP display preserves the KPI unit of existing agreements", () => {
     value: "1.000.000 đ",
   });
   assert.equal(dealKpiDisplay({}).value, "Chưa có dữ liệu");
+});
+test("a store-wide proposal checks open deals for the selected store only", () => {
+  const now = Date.parse("2026-11-26T12:00:00Z");
+  const active = DealSchema.parse({
+    id: "deal",
+    storeId: "eco",
+    status: "APPROVED",
+    proposedCommissionRate: 14,
+    scopeKey: "PRODUCT:robot",
+    commitmentEndsAt: "2026-12-10T10:58:41Z",
+  });
+  assert.match(storeWideProposalBlock([active], "eco", now) ?? "", /10\/12\/2026/);
+  assert.equal(storeWideProposalBlock([active], "sora", now), null);
+  assert.equal(storeWideProposalBlock([active], "eco", Date.parse(active.commitmentEndsAt!)), null);
+  assert.equal(storeWideProposalBlock([{ ...active, scopeKey: "STORE_WIDE" }], "eco", now), null);
+  assert.equal(storeWideProposalBlock([{ ...active, closedAt: "2026-11-26T11:00:00Z" }], "eco", now), null);
+  assert.match(
+    storeWideProposalBlock([{ ...active, status: "PENDING_ADMIN_APPROVAL" }], "eco", now) ?? "",
+    /chờ xử lý/,
+  );
 });
 test("group scope needs at least two distinct products", () => {
   assert.equal(

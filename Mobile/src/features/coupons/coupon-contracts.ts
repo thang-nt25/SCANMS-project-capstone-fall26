@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, required } from "../common/validation";
+import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
@@ -25,24 +25,34 @@ export const CouponPageSchema = z.object({
   data: z.array(CouponSchema),
   meta: z.object({ totalPages: z.number() }),
 });
+const CouponCodeSchema = z.string().trim()
+  .min(4, "Mã ưu đãi cần ít nhất 4 ký tự.")
+  .max(20, "Mã ưu đãi tối đa 20 ký tự.")
+  .regex(/^(?=.*[a-z])[a-z0-9]+$/i, "Mã cần có chữ, chỉ dùng chữ Latin và số.")
+  .transform((code) => code.toUpperCase());
+
+const FutureExpiry = z.string().datetime({ offset: true })
+  .refine((value) => Date.parse(value) > Date.now(), "Hạn dùng phải ở tương lai.");
+
+export const QuickCouponTermsSchema = z.object({
+  discountValue: z.coerce.number().min(3, "Mức giảm tối thiểu 3%.").max(20, "Mức giảm tối đa 20%."),
+  maximumDiscountAmount: z.coerce.number().int().positive("Mức giảm tối đa phải lớn hơn 0."),
+  expiresAt: FutureExpiry,
+});
+export const QuickCouponExpirySchema = z.object({ expiresAt: FutureExpiry });
+export const QuickCouponIssueSchema = QuickCouponTermsSchema.extend({ code: CouponCodeSchema });
+
 export const ProposalSchema = z
   .object({
-    storeId: z.string().uuid(),
-    code: z
-      .string()
-      .trim()
-      .min(4)
-      .max(20)
-      .regex(
-        /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
-        "Mã cần có chữ, chỉ dùng chữ Latin và số.",
-      ),
-    discountValue: z.coerce.number().min(1).max(100),
-    note: required.max(1000),
+    storeId: z.string().uuid("Vui lòng chọn cửa hàng nhận đề xuất."),
+    code: CouponCodeSchema,
+    // Match the web's pending proposal default. The Shop sets the approved discount.
+    discountValue: z.coerce.number().min(1).max(100).default(10),
+    note: z.string().trim().max(1000, "Lời nhắn tối đa 1.000 ký tự.").optional(),
   })
   .transform((body) => ({
     ...body,
-    code: body.code.toUpperCase(),
+    note: body.note || undefined,
     discountType: "PERCENTAGE",
     scopeType: "STORE_WIDE",
   }));

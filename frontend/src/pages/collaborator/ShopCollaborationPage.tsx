@@ -187,6 +187,11 @@ export default function ShopCollaborationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shopParam = searchParams.get('shop') || searchParams.get('storeId');
   const tabParam = searchParams.get('tab') || 'messages';
+  const approvedPartnerIds = useMemo(
+    () => new Set(cooperations.filter((relation) => relation.status === 'APPROVED').map((relation) => relation.storeId)),
+    [cooperations],
+  );
+  const sampleLinkShopApproved = Boolean(shopParam && approvedPartnerIds.has(shopParam));
 
   // Product context from query params
   const productId = searchParams.get('productId');
@@ -543,10 +548,11 @@ export default function ShopCollaborationPage() {
   };
 
   useEffect(() => {
-    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext) return;
+    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext || !sampleLinkShopApproved) return;
     setRequestSampleModalProduct({
       ...initialProductContext,
       imageUrl: initialProductContext.image,
+      sampleStoreId: shopParam,
     });
     setSampleTermsAccepted(false);
     setSampleRecipientName('');
@@ -554,7 +560,7 @@ export default function ShopCollaborationPage() {
     setSampleRecipientPhoneConfirmed(false);
     setShippingAddress('');
     setActiveTab('products');
-  }, [initialProductContext, searchParams]);
+  }, [initialProductContext, sampleLinkShopApproved, searchParams, shopParam]);
 
   // Load conversations & stores (Tối ưu hóa: Bỏ quét toàn sàn /stores/marketplace, dùng targeted single-store fetch và sync module cache)
   const loadConversationsAndStores = useCallback(async () => {
@@ -741,6 +747,7 @@ export default function ShopCollaborationPage() {
     }
     return stores[0] || activeTargetStore || null;
   }, [stores, selectedStoreId, activeTargetStore]);
+  const sampleShopApproved = Boolean(selectedStore?.id && approvedPartnerIds.has(selectedStore.id));
   const tabScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tabScrollRef.current) tabScrollRef.current.scrollTop = 0;
@@ -1047,6 +1054,10 @@ export default function ShopCollaborationPage() {
       return;
     }
     if (!requestSampleModalProduct) return;
+    if (!editingRequest && !approvedPartnerIds.has(requestSampleModalProduct.sampleStoreId)) {
+      toast.error('Cần được Shop duyệt hợp tác trước khi xin mẫu.');
+      return;
+    }
     const missingAddressIndex = !sampleProvinceId ? 0 : !sampleDistrictId ? 1 : !sampleWardCode ? 2 : -1;
     if (missingAddressIndex >= 0) {
       const message = `Vui lòng chọn ${['Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã'][missingAddressIndex]} nhận hàng trước khi gửi yêu cầu.`;
@@ -1789,7 +1800,7 @@ setActiveTab('samples');
                             const displayedSample = activeSample || productSamples[0];
                             const hasCompletedSample = Boolean(productSamples.some((s) => s.status === 'COMPLETED'));
                             const canRequestThisProduct = Boolean(
-                              selectedStore.cooperationStatus === 'APPROVED' && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
+                              sampleShopApproved && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
                             );
                             const isSelectedForBundle = selectedProductIds.includes(prod.id);
                             const activeDeal = exclusiveDeals.find(
@@ -1806,6 +1817,8 @@ setActiveTab('samples');
                               ? 'Đã xin'
                               : hasCompletedSample
                               ? 'Đã nhận'
+                              : !sampleShopApproved
+                              ? 'Cần duyệt hợp tác'
                               : !canRequestSample
                               ? 'Khóa'
                               : canRequestThisProduct
@@ -1914,11 +1927,11 @@ setActiveTab('samples');
                                         setSampleRecipientPhone('');
                                         setSampleRecipientPhoneConfirmed(false);
                                         setShippingAddress('');
-                                        setRequestSampleModalProduct(prod);
+                                        setRequestSampleModalProduct({ ...prod, sampleStoreId: selectedStore?.id });
                                       }}
                                       disabled={!canRequestThisProduct}
                                       className="inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-bold hover:bg-[#FAF8F5] hover:border-[#C59B58] transition cursor-pointer disabled:bg-[#FAF8F5] disabled:text-[#9A8E7C] disabled:cursor-not-allowed whitespace-nowrap"
-                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
+                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !sampleShopApproved ? 'Cần được Shop duyệt hợp tác trước khi xin mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
                                     >
                                       <Package className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                       <span className="whitespace-nowrap truncate">{sampleButtonText}</span>

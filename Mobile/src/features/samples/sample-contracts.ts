@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { required } from "../common/validation";
+import type { Address } from "../customer/customer-contracts";
 export const Sample = z.object({
   id: z.string(),
   status: z.string(),
@@ -75,11 +76,32 @@ export const Eligibility = z.object({
     }),
   ),
 });
+export const SAMPLE_PHONE_ERROR = "Nhập số di động Việt Nam 10 chữ số hoặc dùng +84.";
+export const SampleRecipientPhone = z.string().transform(value => {
+  const phone = value.trim().replace(/[\s().-]/g, "");
+  if (phone.startsWith("+84")) return `0${phone.slice(3)}`;
+  if (phone.startsWith("84")) return `0${phone.slice(2)}`;
+  return phone;
+}).pipe(z.string().regex(/^0[35789]\d{8}$/, SAMPLE_PHONE_ERROR));
+
+export function sampleDeliveryFromAddress(address: Partial<Address>) {
+  const detail = address.detailAddress?.trim() ?? "";
+  const parts = [detail, address.wardName?.trim(), address.districtName?.trim(), address.provinceName?.trim()];
+  return {
+    recipientName: address.fullName,
+    recipientPhone: address.phoneNumber,
+    shippingAddress: detail.length >= 5 && parts.every(Boolean) ? parts.join(", ") : "",
+    ghnProvinceId: Number(address.provinceCode),
+    ghnDistrictId: Number(address.districtCode),
+    ghnWardCode: address.wardCode,
+  };
+}
+
 export const CreateSample = z.object({
   productId: z.string().uuid(),
   productVariantId: z.string().uuid().optional(),
   recipientName: required.min(2).max(150),
-  recipientPhone: z.string().regex(/^(?:0[35789]\d{8}|\+84[35789]\d{8})$/),
+  recipientPhone: SampleRecipientPhone,
   recipientPhoneConfirmed: z.literal(true),
   shippingAddress: required.min(10).max(500),
   ghnProvinceId: z.number().int().positive(),

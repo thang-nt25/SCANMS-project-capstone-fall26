@@ -80,6 +80,8 @@ export type BusinessParams = {
   orderId?: string;
   productId?: string;
   storeId?: string;
+  collaboratorId?: string;
+  collaboratorName?: string;
   pendingOnly?: boolean;
   returnQueue?: "disputes";
 };

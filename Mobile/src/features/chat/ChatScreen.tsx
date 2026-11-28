@@ -27,6 +27,7 @@ import { api } from "../../services/api";
 import { useChat } from "../../services/realtime/ChatProvider";
 import { mergeMessages } from "../../services/realtime/messages";
 import { useAuth } from "../auth/AuthProvider";
+import { useCooperations } from "../cooperation/useCooperations";
 import {
   Button,
   Caption,
@@ -80,6 +81,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => messages(id, pageParam, signal),
     getNextPageParam: (page) => (page.length >= 30 ? page[0]?.id : undefined),
+    gcTime: 5 * 60_000,
   });
   const rows = useMemo(
     () => mergeMessages(result.data?.pages || [], id).reverse(),
@@ -87,6 +89,12 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   );
   const conversation = route.params.conversation;
   const shop = session!.user.role === "SHOP_MANAGER";
+  const partnerId = conversation.collaboratorId ?? conversation.collaborator?.id;
+  const relations = useCooperations(conversation.store.id, Boolean(partnerId && !conversation.customer));
+  const cooperation = relations.data?.find((row) =>
+    row.storeId === conversation.store.id && row.collaboratorId === partnerId,
+  );
+  const blocked = cooperation?.status === "BLOCKED";
   const partnerName = shop ? conversation.customer?.fullName || conversation.collaborator?.fullName || "Đối tác" : conversation.store.name;
   const summary = (message: { messageText?: string | null; mediaName?: string | null }) =>
     message.messageText?.startsWith("{") ? "Thông tin hợp tác" : message.messageText || message.mediaName || "Tệp đính kèm";
@@ -168,7 +176,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     };
   }, [socket, ready, id]);
   const send = () => {
-    if (lock.current || !socket || !ready || (!text.trim() && !attachment))
+    if (blocked || lock.current || !socket || !ready || (!text.trim() && !attachment))
       return;
     if (text.trim().length > 4000) {
       setError("Tin nhắn tối đa 4.000 ký tự.");
@@ -342,7 +350,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
                 {own && <Text style={styles.connection}>{item.isRead ? "Đã xem" : "Đã gửi"}</Text>}
               </Pressable>
               <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4, justifyContent: own ? "flex-end" : "flex-start" }}>
-                {capabilities.data?.messageReplies && <Pressable accessibilityRole="button" accessibilityLabel="Trả lời tin nhắn này" disabled={sending} onPress={() => beginReply(item)} style={styles.messageAction}><Icon name="corner-up-left" size={13} color={colors.muted} /><Text style={styles.actionText}>Trả lời</Text></Pressable>}
+                {!blocked && capabilities.data?.messageReplies && <Pressable accessibilityRole="button" accessibilityLabel="Trả lời tin nhắn này" disabled={sending} onPress={() => beginReply(item)} style={styles.messageAction}><Icon name="corner-up-left" size={13} color={colors.muted} /><Text style={styles.actionText}>Trả lời</Text></Pressable>}
                 {capabilities.data?.messageReactions && <Pressable accessibilityRole="button" accessibilityLabel="Thả cảm xúc" onPress={() => setSelectedMessage(item)} style={styles.messageAction}><Icon name="smile" size={14} color={colors.muted} /><Text style={styles.actionText}>Cảm xúc</Text></Pressable>}
               </View>
               {Boolean(item.reactions?.length) && <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", justifyContent: own ? "flex-end" : "flex-start" }}>
@@ -353,7 +361,9 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           }}
         />
       )}
-      <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
+      {blocked ? <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
+        <Caption>Quan hệ hợp tác đang bị khóa. Bạn vẫn có thể xem lịch sử hội thoại.</Caption>
+      </View> : <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
         {reply && <View style={[styles.quote, { flexDirection: "row", alignItems: "center" }]}>
           <View style={{ flex: 1 }}><Text style={styles.quoteName}>Trả lời {reply.sender?.fullName || "đối tác"}</Text><Text numberOfLines={1} style={styles.quoteText}>{summary(reply)}</Text></View>
           <Pressable accessibilityLabel="Hủy trả lời" accessibilityRole="button" onPress={() => setReply(null)} style={styles.iconButton}><Icon name="x" size={18} /></Pressable>
@@ -395,7 +405,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           <Icon name={sending ? "clock" : "send"} size={19} color={colors.ink} />
         </Pressable>
         </View>
-      </View>
+      </View>}
       <Modal transparent visible={Boolean(selectedMessage)} animationType="fade" onRequestClose={() => setSelectedMessage(null)}>
         <Pressable style={styles.overlay} onPress={() => setSelectedMessage(null)}>
           <Pressable style={styles.menu} onPress={() => {}}>
@@ -406,7 +416,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
             </View>}
             {reactionOperation.busy && <Caption>Đang lưu cảm xúc…</Caption>}
             <ErrorNotice error={reactionOperation.error} />
-            {capabilities.data?.messageReplies && <Button title="Trả lời trích dẫn" secondary disabled={sending} onPress={() => { if (selectedMessage) beginReply(selectedMessage); }} />}
+            {!blocked && capabilities.data?.messageReplies && <Button title="Trả lời trích dẫn" secondary disabled={sending} onPress={() => { if (selectedMessage) beginReply(selectedMessage); }} />}
             {selectedMessage?.messageText && !selectedMessage.messageText.startsWith("{") && <Button title="Sao chép nội dung" secondary onPress={() => {
               const value = selectedMessage.messageText!;
               setSelectedMessage(null);
