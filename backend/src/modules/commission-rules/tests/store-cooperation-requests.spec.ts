@@ -10,6 +10,7 @@ describe('Store cooperation requests', () => {
         findUnique: jest.fn().mockResolvedValue({ role: 'SHOP_MANAGER' }),
       },
       store: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'store', ownerId: 'owner' }),
         findFirst: jest
           .fn()
           .mockResolvedValue({ id: 'store', ownerId: 'owner' }),
@@ -291,7 +292,10 @@ describe('Store cooperation requests', () => {
     );
   });
 
-  it('lists only the records counted as blockers for the selected shop and KOC', async () => {
+  it.each([
+    ['owner', UserRole.SHOP_MANAGER],
+    ['kol', UserRole.COLLABORATOR],
+  ] as const)('lists only the selected relationship blockers for %s', async (actorId, role) => {
     prisma.storeCollaborator.findUnique.mockResolvedValue({
       id: 'rel', storeId: 'store', collaboratorId: 'kol', status: 'APPROVED',
     });
@@ -306,10 +310,10 @@ describe('Store cooperation requests', () => {
     prisma.coupon = { findMany: jest.fn().mockResolvedValue([{ id: 'voucher', displayCode: 'NHIQA2311', status: 'ACTIVE' }]) };
     prisma.sampleProductRequest = { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([{ id: 'sample' }]) };
 
-    const { counts } = await service.getTerminationEligibility('owner', UserRole.SHOP_MANAGER, 'rel', 'store');
+    const { counts } = await service.getTerminationEligibility(actorId, role, 'rel', 'store');
     expect(counts).toEqual({ openDealsCount: 2, pendingKpiCount: 21, activeVouchersCount: 1, openSamplesCount: 1 });
     const getDetails = (kind: string, page = 1) =>
-      service.getTerminationBlockerDetails('owner', UserRole.SHOP_MANAGER, 'rel', kind, 'store', page);
+      service.getTerminationBlockerDetails(actorId, role, 'rel', kind, 'store', page);
     await expect(getDetails('DEAL')).resolves.toMatchObject({
       hasMore: false,
       items: [{ id: 'deal-one', waitingFor: 'KOL' }, { id: 'deal-two', waitingFor: 'ADMIN' }],
@@ -324,7 +328,10 @@ describe('Store cooperation requests', () => {
       expect(model.findMany.mock.calls[0][0].where).toEqual(model.count.mock.calls[0][0].where);
     }
     expect(prisma.coupon.findMany.mock.calls[1][0].where).toEqual(prisma.coupon.findMany.mock.calls[0][0].where);
-    expect(prisma.commission.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 20, take: 21 }));
+    expect(prisma.commission.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      skip: 20, take: 21,
+      select: expect.objectContaining({ order: { select: { id: role === UserRole.SHOP_MANAGER, externalOrderSn: true } } }),
+    }));
   });
 
   it('rejects blocker details for other stores and roles before querying the blockers', async () => {
@@ -332,7 +339,9 @@ describe('Store cooperation requests', () => {
       id: 'rel', storeId: 'store', collaboratorId: 'kol', status: 'APPROVED',
     });
     prisma.exclusiveDealProposal = { findMany: jest.fn() };
-    await expect(service.getTerminationBlockerDetails('kol', UserRole.COLLABORATOR, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 403 });
+    await expect(service.getTerminationBlockerDetails('other-kol', UserRole.COLLABORATOR, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 403 });
+    await expect(service.getTerminationBlockerDetails('kol', UserRole.COLLABORATOR, 'rel', 'DEAL', 'other-store')).rejects.toMatchObject({ status: 404 });
+    await expect(service.getTerminationBlockerDetails('customer', UserRole.CUSTOMER, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 403 });
     await expect(service.getTerminationBlockerDetails('owner', UserRole.SHOP_MANAGER, 'rel', 'DEAL', 'other-store')).rejects.toMatchObject({ status: 404 });
     prisma.store.findFirst.mockResolvedValue(null);
     await expect(service.getTerminationBlockerDetails('other-owner', UserRole.SHOP_MANAGER, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 404 });

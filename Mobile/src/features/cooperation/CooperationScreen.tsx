@@ -27,6 +27,8 @@ import { useAuth } from "../auth/AuthProvider";
 import { useStoreScope } from "../auth/StoreScope";
 import { useOperation } from "../../hooks/useOperation";
 import { statusText, type Cooperation } from "../../types/contracts";
+import { TerminateCooperationSheet } from "./TerminateCooperationSheet";
+import { KolCouponTermsSheet } from "../coupons/KolCouponTermsSheet";
 
 function QuickAction({ title, onPress }: { title: string; onPress(): void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title.replace("\n", " ")} onPress={onPress} style={({ pressed }) => [quickStyles.tile, pressed && { backgroundColor: colors.soft, borderColor: colors.strong }]}>
@@ -39,8 +41,8 @@ const quickStyles = StyleSheet.create({
   label: { fontSize: 12, lineHeight: 17, fontWeight: "600", textAlign: "center", color: colors.muted },
 });
 
-function PartnerCard({ item, busy, onChat, onRespond }: {
-  item: Cooperation; busy: boolean; onChat(): void; onRespond(accept: boolean): void;
+function PartnerCard({ item, busy, onChat, onRespond, onTerminate }: {
+  item: Cooperation; busy: boolean; onChat(): void; onRespond(accept: boolean): void; onTerminate(): void;
 }) {
   const approved = item.status === "APPROVED";
   const pending = item.status === "PENDING";
@@ -69,6 +71,7 @@ function PartnerCard({ item, busy, onChat, onRespond }: {
         <Text style={partnerStyles.chatLabel}>Nhắn tin</Text>
       </Pressable>
     </View>
+    {approved && <Button title="Chấm dứt hợp tác" secondary disabled={busy} onPress={onTerminate} />}
     {pending && !item.requestedByKol && <View style={partnerStyles.response}>
       <View style={{ flex: 1 }}><Button title="Chấp nhận" loading={busy} onPress={() => onRespond(true)} /></View>
       <View style={{ flex: 1 }}><Button title="Từ chối" secondary disabled={busy} onPress={() => onRespond(false)} /></View>
@@ -96,6 +99,8 @@ export function CooperationScreen() {
     { store } = useStoreScope(),
     operation = useOperation();
   const navigation = useMobileNavigation();
+  const [terminating, setTerminating] = useState<Cooperation | null>(null);
+  const [couponPartner, setCouponPartner] = useState<Cooperation | null>(null);
   const [email, setEmail] = useState(""),
     [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false), [search, setSearch] = useState("");
@@ -185,7 +190,7 @@ export function CooperationScreen() {
             ) : undefined
           }
           renderItem={({ item }) => {
-            if (!shop) return <PartnerCard item={item} busy={operation.busy} onChat={() => void chat(item)} onRespond={(accept) => void respond(item, accept)} />;
+            if (!shop) return <PartnerCard item={item} busy={operation.busy} onChat={() => void chat(item)} onRespond={(accept) => void respond(item, accept)} onTerminate={() => setTerminating(item)} />;
             const canRespond =
               item.status === "PENDING" &&
               (shop ? item.requestedByKol : !item.requestedByKol);
@@ -240,12 +245,19 @@ export function CooperationScreen() {
                     }
                   /></View>
                 )}</View>
+                {item.status === "APPROVED" && <Button title="Chấm dứt hợp tác" secondary disabled={operation.busy} onPress={() => setTerminating(item)} />}
+                {item.status === "APPROVED" && <Button title="Cấp hoặc thay mã KOC" secondary onPress={() => setCouponPartner(item)} />}
               </Card>
             );
           }}
         />
       )}
       {shop && inviteOpen && <BottomSheet title="Mời đối tác tiếp thị" close={() => { if (!operation.busy) setInviteOpen(false); }}><Text style={partnerStyles.detailText}>Gửi lời mời cho tài khoản KOL/KOC trên SCANMS. Quan hệ hợp tác bắt đầu sau khi đối tác chấp nhận.</Text><Field label="Email KOL/KOC *" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email tài khoản đối tác" editable={!operation.busy} /><Field label="Nội dung lời mời" value={note} onChangeText={setNote} maxLength={255} multiline placeholder="Giới thiệu ngắn về kế hoạch hợp tác…" editable={!operation.busy} /><ErrorNotice error={operation.error} /><Button title="Gửi lời mời hợp tác" soft loading={operation.busy} disabled={!store || !email.trim()} onPress={() => void invite()} /></BottomSheet>}
+      {terminating && <TerminateCooperationSheet item={terminating} close={() => setTerminating(null)}
+        onTerminated={() => { setTerminating(null); void result.refetch(); }} />}
+      {couponPartner && <KolCouponTermsSheet storeId={couponPartner.storeId} initialKolId={couponPartner.collaboratorId}
+        partners={[{ value: couponPartner.collaboratorId, label: couponPartner.collaborator?.fullName || "KOC" }]}
+        close={() => setCouponPartner(null)} />}
     </Screen>
   );
 }

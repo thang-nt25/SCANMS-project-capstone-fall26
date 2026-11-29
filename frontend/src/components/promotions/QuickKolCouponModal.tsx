@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import { couponService, type CouponItem } from '../../services/coupon.service';
-import { referralLinksService, type ExclusiveDealProposal } from '../../services/referral-links.service';
 import { DateTimePicker } from '../common/DateTimePicker';
 import VndAmountInput from '../wallet/TopUpAmountInput';
 import { parseVietnamDateTime, toVietnamDateTime, vietnamPickerNow } from '../../utils/date-time.utils';
@@ -34,7 +33,6 @@ interface QuickKolCouponModalProps {
   };
   onClose: () => void;
   onUpdated?: () => void;
-  onRequestOpenDealModal?: () => void;
 }
 
 const defaultExpiryInput = (days = 14) => toVietnamDateTime(new Date(Date.now() + days * 86_400_000));
@@ -57,13 +55,11 @@ export function QuickKolCouponModal({
   kol,
   onClose,
   onUpdated,
-  onRequestOpenDealModal,
 }: QuickKolCouponModalProps) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [storeWideDeal, setStoreWideDeal] = useState<ExclusiveDealProposal | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Renew / Extend
@@ -89,23 +85,10 @@ export function QuickKolCouponModal({
     setLoading(true);
     setError('');
     try {
-      const [couponsRes, deals] = await Promise.all([
-        couponService.getStoreCoupons(storeId, { collaboratorId: kol.id, limit: 50 }),
-        referralLinksService.getShopExclusiveDeals(),
-      ]);
+      const couponsRes = await couponService.getStoreCoupons(storeId, { collaboratorId: kol.id, limit: 50 });
       const raw = (couponsRes as any)?.data?.data || (couponsRes as any)?.data?.items || (couponsRes as any)?.items || (couponsRes as any)?.data || couponsRes || [];
       const list: CouponItem[] = Array.isArray(raw) ? raw : [];
       setCoupons(list);
-
-      const eligibleDeal = deals.find(
-        (d) =>
-          d.storeId === storeId &&
-          (d.collaboratorId || d.collaborator?.id) === kol.id &&
-          d.status === 'APPROVED' &&
-          d.scopeType === 'STORE_WIDE' &&
-          !d.closedAt,
-      ) || null;
-      setStoreWideDeal(eligibleDeal);
 
       const currentActive = list.find((c) => ['ACTIVE', 'PAUSED', 'PENDING_BLOCK_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status));
       if (currentActive) {
@@ -138,7 +121,7 @@ export function QuickKolCouponModal({
   );
   const pendingProposal = coupons.find((c) => c.status === 'PENDING_APPROVAL');
   const isApprovedCoop = kol.cooperationStatus === 'APPROVED';
-  const showIssueForm = issueFormOverride ?? (!activeCoupon && !pendingProposal && Boolean(storeWideDeal) && isApprovedCoop);
+  const showIssueForm = isApprovedCoop && (issueFormOverride ?? (!activeCoupon && !pendingProposal));
   const expiryPickerProps = {
     compact: true,
     smallCalendar: true,
@@ -327,45 +310,19 @@ export function QuickKolCouponModal({
                   <h4 className="m-0 text-sm font-semibold text-[#1A1612]">Chưa xác nhận hợp tác</h4>
                   <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để cấp hoặc duyệt mã KOC.</p>
                 </div>
-              ) : !storeWideDeal ? (
-                <div className="flex flex-col gap-2.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <h4 className="m-0 text-sm font-semibold text-[#1A1612]">Chưa có Deal toàn cửa hàng</h4>
-                    <p className="m-0 mt-0.5 text-xs text-[#7D715E]">Cần Deal đã duyệt để cấp mã.</p>
-                  </div>
-                  {onRequestOpenDealModal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onRequestOpenDealModal();
-                        }}
-                        className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#C59B58] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
-                      >
-                        <Handshake size={15} aria-hidden="true" />
-                        <span>Tạo Deal</span>
-                      </button>
-                  )}
-                </div>
               ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-white text-[#8C6226]">
                       <Handshake size={16} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <h4 className="m-0 text-xs font-bold text-[#1A1612]">Deal toàn cửa hàng</h4>
+                      <h4 className="m-0 text-xs font-bold text-[#1A1612]">Đang hợp tác</h4>
                       <p className="m-0 mt-0.5 flex items-center gap-1 text-[11px] text-[#7D715E]">
                         <CheckCircle2 size={12} className="shrink-0 text-[#059669]" aria-hidden="true" />
                         Đủ điều kiện cấp mã
                       </p>
                     </div>
-                  </div>
-                  <div className="border-l border-[#EEDFC6] pl-3 text-right sm:pl-4">
-                    <span className="block text-[10px] leading-tight text-[#7D715E]">Thù lao Deal</span>
-                    <strong className="block text-base leading-tight font-bold text-[#79592C] tabular-nums">
-                      {storeWideDeal.approvedCommissionRate ?? storeWideDeal.proposedCommissionRate}%
-                    </strong>
                   </div>
                   <button
                     type="button"
@@ -594,7 +551,7 @@ export function QuickKolCouponModal({
                     <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOC / cửa hàng</p>
                     <button
                       type="submit"
-                      disabled={issuing || !storeWideDeal || !isApprovedCoop}
+                      disabled={issuing || !isApprovedCoop}
                       className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#C59B58] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:opacity-45"
                     >
                       {issuing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />

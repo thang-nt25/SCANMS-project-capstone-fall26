@@ -34,7 +34,7 @@ export function KolCouponsScreen({
   const base = "/collaborator/coupons";
   const list = useResource(
     "kol-exclusive-codes",
-    `${base}?page=${page}&limit=20`,
+    `${base}?page=${page}&limit=10`,
     CouponPageSchema,
     isKol,
   );

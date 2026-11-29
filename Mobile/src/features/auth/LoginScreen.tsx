@@ -146,6 +146,9 @@ export function LoginScreen() {
               disabled={busy}
               onPress={() => void submit("google")}
             />
+            <Pressable accessibilityRole="link" onPress={() => router.push("/tracking")} style={{ paddingVertical: 8, alignSelf: "center" }}>
+              <Text style={{ color: colors.strong, fontSize: 13, fontWeight: "700" }}>Tra cứu đơn hàng</Text>
+            </Pressable>
             <View style={styles.registerRow}>
               <Text style={styles.subtitle}>Chưa có tài khoản?</Text>
               <Pressable accessibilityRole="link" accessibilityLabel="Đăng ký tài khoản" disabled={busy} onPress={() => router.push("/register")} style={{ paddingVertical: 10, paddingHorizontal: 4 }}>

@@ -916,7 +916,7 @@ export class StoreCollaboratorsService {
     storeId?: string,
     page = 1,
   ) {
-    if (role !== UserRole.SHOP_MANAGER) throw new ForbiddenException();
+    if (role !== UserRole.SHOP_MANAGER && role !== UserRole.COLLABORATOR) throw new ForbiddenException();
     const pageSize = 20;
     if (!Number.isSafeInteger(page) || page < 1 || page > Math.floor(2_147_483_647 / pageSize)) {
       throw new BadRequestException('Trang không hợp lệ.');
@@ -956,7 +956,11 @@ export class StoreCollaboratorsService {
         const rows = await this.prisma.commission.findMany({
           ...query,
           where: filters.KPI,
-          select: { id: true, dealBonusAmount: true, order: { select: { id: true, externalOrderSn: true } } },
+          select: {
+            id: true,
+            dealBonusAmount: true,
+            order: { select: { id: role === UserRole.SHOP_MANAGER, externalOrderSn: true } },
+          },
         });
         return { kind, items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
       }

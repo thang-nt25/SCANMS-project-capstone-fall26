@@ -14,6 +14,29 @@ describe('monthly finance reports', () => {
     expect(report.items).toHaveLength(1);
   });
 
+  it('lists only certificate metadata for actual taxed payouts when requested', async () => {
+    const row = { amount: d(200000), taxAmount: d(20000), netAmount: d(180000), collaborator: {} };
+    const issuedAt = new Date('2026-11-29T00:00:00+07:00');
+    const findMany = jest.fn().mockResolvedValue([
+      { ...row, id: 'taxed' },
+      { ...row, id: 'no-tax', taxAmount: d(0) },
+      { ...row, id: 'legacy', bankRefCode: 'SBX-demo' },
+    ]);
+    const certificates = jest.fn().mockResolvedValue([
+      { payoutId: 'taxed', issuer: 'Kế toán', certificateNumber: 'CT-01', issuedAt },
+    ]);
+    const service = new FinanceReportService({ payoutRequest: { findMany }, payoutTaxCertificate: { findMany: certificates } } as any);
+    const report = await service.monthlyTax('2026-11', true);
+    expect(certificates).toHaveBeenCalledWith({
+      where: { payoutId: { in: ['taxed'] } },
+      select: { payoutId: true, issuer: true, certificateNumber: true, issuedAt: true },
+    });
+    expect(report.items).toMatchObject([
+      { id: 'taxed', certificate: { issuer: 'Kế toán', certificateNumber: 'CT-01', issuedAt } },
+      { id: 'no-tax', certificate: null },
+    ]);
+  });
+
   it('compares only monthly movements, including reservations spanning months', async () => {
     const tx = {
       customerWithdrawal: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: d(0) } }) },

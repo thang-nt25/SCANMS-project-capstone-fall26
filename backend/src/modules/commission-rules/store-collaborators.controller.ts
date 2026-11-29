@@ -102,7 +102,7 @@ export class StoreCollaboratorsController {
   }
 
   @Get(':id/termination-eligibility/:kind')
-  @Roles(UserRole.SHOP_MANAGER)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.COLLABORATOR)
   getTerminationBlockerDetails(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,

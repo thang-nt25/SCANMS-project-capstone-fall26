@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, required } from "../common/validation";
+import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
@@ -19,6 +19,7 @@ export const CouponSchema = z.object({
   benefitType: z.string().optional(),
   scopeType: z.string().optional(),
   store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
+  collaborator: z.object({ fullName: z.string().nullish() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
 export const CouponPageSchema = z.object({
@@ -37,8 +38,7 @@ export const ProposalSchema = z
         /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
         "Mã cần có chữ, chỉ dùng chữ Latin và số.",
       ),
-    discountValue: z.coerce.number().min(1).max(100),
-    note: required.max(1000),
+    note: z.string().trim().max(1000).optional(),
   })
   .transform((body) => ({
     ...body,

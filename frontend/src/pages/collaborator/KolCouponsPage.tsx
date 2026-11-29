@@ -106,7 +106,11 @@ export const KolCouponsPage: React.FC = () => {
 
 
   const fetchCouponsRef = useRef<(retryCount?: number) => Promise<void>>(() => Promise.resolve());
-  const fetchApprovedStoresRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const fetchApprovedStoresRef = useRef<(fresh?: boolean) => Promise<void>>(() => Promise.resolve());
+
+  useEffect(() => {
+    if (isModalOpen) void fetchApprovedStoresRef.current(true);
+  }, [isModalOpen]);
 
   useEffect(() => {
     fetchCouponsRef.current();
@@ -183,14 +187,18 @@ export const KolCouponsPage: React.FC = () => {
   };
   fetchCouponsRef.current = fetchCoupons;
 
-  const fetchApprovedStores = async () => {
+  const fetchApprovedStores = async (fresh = false) => {
     try {
 
-      const res = await api.get('/collaborator/coupons/eligible-stores');
+      const res = await api.get('/collaborator/coupons/eligible-stores', {
+        headers: fresh ? { 'x-skip-cache': 'true' } : undefined,
+      });
       const storeList = res.data?.data || res.data || [];
       setApprovedStores(storeList);
       if (storeList.length > 0) {
-        setSelectedStoreId(storeList[0].id || storeList[0].storeId);
+        setSelectedStoreId(current => storeList.some((store: EligibleStore) => (store.id || store.storeId) === current)
+          ? current
+          : storeList[0].id || storeList[0].storeId);
       } else {
         setSelectedStoreId('');
       }

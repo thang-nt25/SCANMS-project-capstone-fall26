@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Ticket, X, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Check, Send, ShieldCheck, Store, Ticket, X } from 'lucide-react';
 import { couponService } from '../../services/coupon.service';
 
 interface ProposeCouponInChatModalProps {
@@ -24,6 +24,7 @@ export function ProposeCouponInChatModal({
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
   const trimmedCode = code.trim().toUpperCase();
   const isLengthValid = trimmedCode.length >= 4 && trimmedCode.length <= 20;
@@ -45,16 +46,41 @@ export function ProposeCouponInChatModal({
   ].some((word) => trimmedCode === word || trimmedCode.includes(word));
 
   const isCodeValid = isLengthValid && isAlphanumeric && hasLetter && !isBanned;
+  const codeFeedback = isBanned ? 'Mã có từ không được phép.'
+    : trimmedCode && !isLengthValid ? 'Mã cần từ 4 đến 20 ký tự.'
+    : trimmedCode && (!isAlphanumeric || !hasLetter) ? 'Chỉ dùng chữ và số, có ít nhất một chữ cái.'
+    : isCodeValid ? 'Mã hợp lệ'
+    : '4–20 ký tự chữ và số, có ít nhất một chữ cái.';
 
   useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    dialog.current?.focus({ preventScroll: true });
+    return () => { previous?.focus({ preventScroll: true }); };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !loading) {
         onClose();
       }
+      if (e.key !== 'Tab') return;
+      const controls = dialog.current?.querySelectorAll<HTMLElement>('button:enabled, input:enabled, textarea:enabled');
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [loading, onClose]);
+  }, [isOpen, loading, onClose]);
 
   if (!isOpen) return null;
 
@@ -124,163 +150,109 @@ export function ProposeCouponInChatModal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#231D15]/45 p-4 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading) onClose();
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#231D15]/40 p-4"
+      onClick={event => {
+        if (event.target === event.currentTarget && !loading) onClose();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="bg-white w-full max-w-2xl rounded-2xl border border-[#EAE4D7] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto text-left flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header: Gọn gàng, loại bỏ câu chữ rườm rà */}
-        <div className="px-5 py-3.5 border-b border-[#EAE4D7] flex items-center justify-between bg-[#FAF8F5] shrink-0">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#FBF5EB] text-[#B88E4F] border border-[#EEDFC6]">
-              <Ticket className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-bold text-[#1A1612]">
-                Đề xuất mã ưu đãi định danh KOL
-              </h3>
-              <p className="text-[11px] text-[#7D715E]">
-                Cửa hàng nhận đề xuất: <strong className="text-[#1A1612]">{storeName}</strong>
-              </p>
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="chat-coupon-title" tabIndex={-1}
+        className="flex h-[min(760px,85dvh)] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-left shadow-xl outline-none">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EAE4D7] px-5 py-5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]"><Ticket size={19} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <h2 id="chat-coupon-title" className="text-lg font-semibold text-[#1A1612] sm:text-xl">Đề xuất mã ưu đãi KOL</h2>
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-[#7D715E]" title={storeName}><Store size={13} className="shrink-0" aria-hidden="true" /><span className="truncate">{storeName}</span></p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[#7D715E] hover:text-[#1A1612] p-1.5 rounded-lg hover:bg-[#F3EFE6] transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
+          <button type="button" onClick={onClose} aria-label="Đóng đề xuất mã" disabled={loading}
+            className="shrink-0 rounded-lg p-2 text-[#7D715E] hover:bg-[#F3EFE6] disabled:opacity-50">
+            <X size={20} aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        {/* Form Body: 2 Cột song song, không cuộn */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {error && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4.5 items-start">
-            {/* CỘT TRÁI: Nhập mã, điều kiện & Lời nhắn */}
-            <div className="space-y-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="in-chat-coupon-code" className="text-xs font-bold text-[#1A1612]">
-                    Mã ưu đãi mong muốn <span className="text-red-500">*</span>
-                  </label>
-                  <span className="text-[10px] text-[#7D715E] font-mono">{trimmedCode.length}/20</span>
-                </div>
-                <input
-                  id="in-chat-coupon-code"
-                  type="text"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
-                  placeholder="VD: MAIVIP10 hoặc YENNHI5"
-                  maxLength={20}
-                  className="w-full px-3.5 py-2 text-sm font-mono font-bold tracking-wider bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl focus:border-[#C59B58] focus:bg-white outline-none transition uppercase"
-                  autoFocus
-                />
-
-                {/* Quick Chips */}
-                <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                  <span className="text-[10px] text-[#7D715E]">Gợi ý:</span>
-                  {['+VIP10', '+SALE10', '+DEAL5'].map((sug) => (
-                    <button
-                      key={sug}
-                      type="button"
-                      onClick={() => setCode(sug.replace('+', ''))}
-                      className="px-2 py-0.5 text-[10px] rounded-md border border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E] hover:border-[#C59B58] hover:text-[#B88E4F] hover:bg-white transition cursor-pointer font-mono"
-                    >
-                      {sug}
-                    </button>
-                  ))}
-                </div>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+            {error && (
+              <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
+                <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+                <span>{error}</span>
               </div>
+            )}
 
-              {/* Điều kiện hợp lệ: Thu gọn mini badges */}
-              <div className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] grid grid-cols-2 gap-1.5 text-[10.5px] text-[#7D715E]">
-                <span className={`flex items-center gap-1 ${isLengthValid ? 'text-[#059669] font-medium' : ''}`}>
-                  <CheckCircle2 size={11} className={isLengthValid ? 'text-[#059669]' : 'text-[#7D715E]'} /> 4 - 20 ký tự
-                </span>
-                <span className={`flex items-center gap-1 ${isAlphanumeric ? 'text-[#059669] font-medium' : ''}`}>
-                  <CheckCircle2 size={11} className={isAlphanumeric ? 'text-[#059669]' : 'text-[#7D715E]'} /> Chỉ chữ & số
-                </span>
-                <span className={`flex items-center gap-1 ${hasLetter ? 'text-[#059669] font-medium' : ''}`}>
-                  <CheckCircle2 size={11} className={hasLetter ? 'text-[#059669]' : 'text-[#7D715E]'} /> Ít nhất 1 chữ cái
-                </span>
-                <span className={`flex items-center gap-1 ${!isBanned && trimmedCode ? 'text-[#059669] font-medium' : isBanned ? 'text-red-500' : ''}`}>
-                  <CheckCircle2 size={11} className={!isBanned && trimmedCode ? 'text-[#059669]' : 'text-[#7D715E]'} /> Không từ cấm
-                </span>
-              </div>
-
-              {/* Lời nhắn gửi Shop */}
-              <div>
-                <label htmlFor="in-chat-coupon-note" className="block text-xs font-bold text-[#1A1612] mb-1">
-                  Lời nhắn gửi Shop (Tùy chọn)
-                </label>
-                <textarea
-                  id="in-chat-coupon-note"
-                  rows={2}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Gắn bio, video review chiến dịch..."
-                  maxLength={150}
-                  className="w-full px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl focus:border-[#C59B58] focus:bg-white outline-none resize-none leading-relaxed"
-                />
-              </div>
-            </div>
-
-            {/* CỘT PHẢI: Quy trình duyệt & Hạch toán chuẩn hóa */}
-            <div className="space-y-3.5">
-              <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] space-y-2 text-xs">
-                <p className="font-bold text-[#1A1612]">Điều kiện do Shop Manager thiết lập khi duyệt</p>
-                <p className="text-[11px] text-[#7D715E] leading-relaxed">
-                  Bạn chỉ cần đề xuất <strong>tên mã gắn thương hiệu</strong> và ghi chú. Shop Manager sẽ ấn định mức giảm (3%–20%), trần giảm tối đa/đơn và ngày hết hạn chiến dịch (trên 10% tự động chuyển System Admin duyệt).
-                </p>
-                <div className="pt-2 border-t border-[#EAE4D7] space-y-1.5">
-                  <div className="flex items-center justify-between text-[#7D715E]">
-                    <span>Áp dụng:</span>
-                    <span className="font-semibold text-[#1A1612]">Toàn cửa hàng</span>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <section aria-labelledby="chat-coupon-form-heading" className="flex min-w-0 flex-col rounded-xl border border-[#EAE4D7] bg-white">
+                <h3 id="chat-coupon-form-heading" className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold text-[#1A1612]">Thông tin đề xuất</h3>
+                <div className="grid flex-1 content-start gap-4 p-4">
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label htmlFor="in-chat-coupon-code" className="text-sm font-semibold text-[#1A1612]">Mã mong muốn <span className="text-[#DC2626]">*</span></label>
+                      <span className="rounded-md bg-[#FAF8F5] px-1.5 py-0.5 text-[11px] text-[#7D715E] tabular-nums">{trimmedCode.length}/20</span>
+                    </div>
+                    <input id="in-chat-coupon-code" type="text" value={code}
+                      onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, ''))}
+                      placeholder="VD: MAIVIP10" maxLength={20} autoComplete="off" spellCheck={false} required
+                      aria-describedby="chat-coupon-code-rules"
+                      aria-invalid={Boolean(trimmedCode) && !isCodeValid}
+                      className="h-11 w-full rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 font-mono text-sm font-semibold tracking-wide text-[#1A1612] outline-none focus:border-[#C59B58] focus:bg-white focus:ring-2 focus:ring-[#FBF5EB]"
+                    />
+                    <p id="chat-coupon-code-rules" className={`mt-1.5 flex min-h-8 items-start gap-1.5 text-xs leading-4 ${isBanned ? 'text-[#B91C1C]' : 'text-[#7D715E]'}`}>
+                      {isCodeValid && <Check size={14} className="shrink-0 text-[#059669]" aria-hidden="true" />}
+                      {codeFeedback}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Gợi ý mã ưu đãi">
+                      {['VIP10', 'SALE10', 'DEAL5'].map(suggestion => <button key={suggestion} type="button" aria-pressed={trimmedCode === suggestion} onClick={() => setCode(suggestion)}
+                        className="min-h-8 rounded-md border border-[#EAE4D7] bg-white px-2.5 font-mono text-xs text-[#715126] hover:border-[#C59B58] aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]">
+                        {suggestion}
+                      </button>)}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-[#7D715E]">
-                    <span>Số lượt dùng:</span>
-                    <span className="font-semibold text-[#1A1612]">Không giới hạn trong hạn dùng</span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#7D715E]">
-                    <span>Hạch toán:</span>
-                    <span className="font-semibold text-[#B88E4F]">Trừ doanh thu đơn hàng</span>
+                  <div className="border-t border-[#EAE4D7] pt-3">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label htmlFor="in-chat-coupon-note" className="text-sm font-semibold text-[#1A1612]">Lời nhắn <span className="text-xs font-normal text-[#7D715E]">(tùy chọn)</span></label>
+                      <span className="text-[11px] text-[#7D715E] tabular-nums">{note.length}/150</span>
+                    </div>
+                    <textarea id="in-chat-coupon-note" rows={3} value={note} onChange={event => setNote(event.target.value)}
+                      placeholder="VD: Mã dùng cho video review" maxLength={150}
+                      className="block w-full resize-none rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5 text-sm outline-none focus:border-[#C59B58] focus:bg-white focus:ring-2 focus:ring-[#FBF5EB]"
+                    />
                   </div>
                 </div>
-              </div>
+              </section>
+
+              <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-[#FAF8F5]" aria-labelledby="chat-coupon-terms">
+                <h3 id="chat-coupon-terms" className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold text-[#1A1612]">Điều kiện ưu đãi</h3>
+                <dl className="m-4 grid grid-cols-2 overflow-hidden rounded-lg border border-[#EAE4D7] bg-white text-xs">
+                  {[
+                    ['Phạm vi', 'Toàn cửa hàng'],
+                    ['Mức giảm', '3%–20%'],
+                    ['Lượt dùng', 'Không giới hạn trong hạn dùng'],
+                    ['Hạch toán', 'Trừ doanh thu đơn hàng'],
+                  ].map(([label, value]) => <div key={label} className="grid min-w-0 content-start gap-1 border-[#EAE4D7] p-2.5 even:border-l nth-[n+3]:border-t">
+                    <dt className="text-[#7D715E]">{label}</dt><dd className="font-semibold leading-relaxed text-[#1A1612]">{value}</dd>
+                  </div>)}
+                </dl>
+                <div className="mx-4 mb-4 mt-auto flex items-start gap-2.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs leading-5 text-[#715126]">
+                  <ShieldCheck size={17} className="mt-0.5 shrink-0 text-[#B88E4F]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#1A1612]">Phê duyệt mã</p>
+                    <p>Shop đặt mức giảm, trần giảm mỗi đơn và hạn dùng. Mức giảm trên <strong>10%</strong> cần Admin duyệt.</p>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
 
-          {/* Action buttons: Dùng icon Send chuẩn, không dùng icon AI */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EAE4D7]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl transition cursor-pointer"
-            >
+          <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#EAE4D7] px-5 py-3 sm:px-6">
+            <button type="button" onClick={onClose} disabled={loading}
+              className="min-h-9 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-50">
               Hủy
             </button>
-            <button
-              type="submit"
-              disabled={loading || !isCodeValid}
-              className="px-5 py-2 text-xs font-bold bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-            >
-              <Send size={13} />
-              <span>{loading ? 'Đang gửi...' : 'Gửi đề xuất mã'}</span>
+            <button type="submit" disabled={loading || !isCodeValid} aria-busy={loading}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#C59B58] bg-[#C59B58] px-3 text-xs font-semibold text-[#231D15] hover:enabled:bg-[#B88E4F] disabled:border-[#EEDFC6] disabled:bg-[#FBF5EB] disabled:text-[#7D715E]">
+              <Send size={14} aria-hidden="true" /> {loading ? 'Đang gửi…' : 'Gửi đề xuất mã'}
             </button>
-          </div>
+          </footer>
         </form>
       </div>
     </div>

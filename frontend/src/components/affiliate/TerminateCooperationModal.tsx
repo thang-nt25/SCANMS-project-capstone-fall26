@@ -202,6 +202,7 @@ export function TerminateCooperationModal({
               key={selectedRow.key}
               endpoint={`/store-collaborators/${encodeURIComponent(targetId)}/termination-eligibility/${selectedRow.key}${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`}
               title={selectedRow.label}
+              showShopLinks={mode === 'shop'}
               onBack={returnToChecklist}
             />
           ) : loading ? (
@@ -236,7 +237,7 @@ export function TerminateCooperationModal({
                 <ul className="m-0 list-none divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] p-0">
                   {checklistRows.map((row) => {
                     const blocked = row.count > 0;
-                    const canView = blocked && mode === 'shop';
+                    const canView = blocked;
                     const Icon = row.icon;
                     const rowClass = 'grid min-h-14 w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-2 text-left text-sm';
                     const content = (

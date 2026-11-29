@@ -1,18 +1,12 @@
 import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
 import { z } from "zod";
 import { Button, Caption, ErrorNotice } from "../../components/ui";
 import { api } from "../../services/api";
 import { useOperation } from "../../hooks/useOperation";
 import type { ReactNode } from "react";
 export function filePart(asset: ImagePicker.ImagePickerAsset) {
-  return {
-    uri: asset.uri,
-    name:
-      asset.fileName ||
-      (asset.type === "video" ? "evidence.mp4" : "evidence.jpg"),
-    type:
-      asset.mimeType || (asset.type === "video" ? "video/mp4" : "image/jpeg"),
-  } as unknown as Blob;
+  return new File(asset.uri);
 }
 export function MediaPicker({
   label,

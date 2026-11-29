@@ -285,11 +285,8 @@ export function ManualOrdersScreen() {
                   throw new Error("Chọn file .xlsx tối đa 5 MB.");
                 const data = new FormData();
                 data.append("storeId", storeId);
-                data.append("file", {
-                  uri: file.uri,
-                  name: file.name,
-                  type: file.mimeType || XLSX_MIME,
-                } as unknown as Blob);
+                const { File } = await import("expo-file-system");
+                data.append("file", new File(file.uri), file.name);
                 setImported(
                   ImportResult.parse(
                     await api.request("/orders/import-excel", {

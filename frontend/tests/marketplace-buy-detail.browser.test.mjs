@@ -91,8 +91,9 @@ test('homepage buy opens product detail before checkout and preserves the chosen
     assert.match(await page.$eval('.psp-details', el => el.textContent), /chưa công bố điều kiện bảo hành/);
     await page.click('.psp-toggle');
     assert.equal(await page.$eval('.psp-details', el => el.hidden), true);
-    assert.match(await page.$eval('[data-product-availability]', el => el.textContent), /Chọn phân loại để xem tồn kho/);
-    assert.doesNotMatch(await page.$eval('[data-product-availability]', el => el.textContent), /35 sản phẩm|Tồn kho tức thời/);
+    assert.match(await page.$eval('[data-product-availability]', el => el.textContent), /Có phân loại còn hàng/);
+    assert.match(await page.$eval('[data-required] [data-variant-stock-hint]', el => el.textContent), /Chọn phân loại để xem số lượng còn hàng/);
+    assert.doesNotMatch(await page.$eval('[data-product-availability]', el => el.textContent), /35 sản phẩm|Tồn kho tức thời|Chọn phân loại/);
     assert.equal(await page.$$eval('[data-required] button[aria-pressed=true]', buttons => buttons.length), 0, 'no variant is selected by default');
     await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Mua sản phẩm này')).click());
     await page.waitForFunction(() => document.querySelector('[data-required=true] [role=alert]')?.textContent.includes('Vui lòng chọn phân loại'));
@@ -100,6 +101,7 @@ test('homepage buy opens product detail before checkout and preserves the chosen
     assert.equal(new URL(page.url()).searchParams.has('checkout'), false);
     await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('50 ml / Hộp quà')).click());
     assert.match(await page.$eval('[data-product-availability]', el => el.textContent), /Còn 15 sản phẩm/);
+    assert.equal(await page.$('[data-variant-stock-hint]'), null);
     assert.equal(await page.$('[data-required=true]'), null, 'choosing a variant clears the warning');
     await page.click('button[aria-label="Tăng số lượng"]');
     assert.equal(await page.$eval('input[role=spinbutton]', el => el.value), '2');

@@ -4,8 +4,8 @@ import api from '../../services/api';
 
 type Item = { id: string };
 type BlockerPage = { hasMore: boolean } & (
-  | { kind: 'DEAL'; items: (Item & { status: string; scopeType: string; waitingFor: 'SHOP' | 'KOL' | 'ADMIN' | null; proposedCommissionRate: string; approvedCommissionRate: string | null; commitmentEndsAt: string | null; settlementEndsAt: string | null; product: { title: string } })[] }
-  | { kind: 'KPI'; items: (Item & { order: { id: string; externalOrderSn: string }; dealBonusAmount: string | null })[] }
+  | { kind: 'DEAL'; items: (Item & { status: string; scopeType: string; waitingFor: 'SHOP' | 'KOL' | 'ADMIN' | null; proposedCommissionRate: string; approvedCommissionRate: string | null; commitmentEndsAt: string | null; settlementEndsAt: string | null; product: { title: string } | null })[] }
+  | { kind: 'KPI'; items: (Item & { order: { id?: string; externalOrderSn: string }; dealBonusAmount: string | null })[] }
   | { kind: 'VOUCHER'; items: (Item & { displayCode: string; status: string; expiresAt: string | null; discountType: string; discountValue: string; maximumDiscountAmount: string | null; usageCount: number })[] }
   | { kind: 'SAMPLE'; items: (Item & { status: string; deadlineAt: string | null; revisionDeadlineAt: string | null; product: { title: string }; productVariant: { name: string } | null })[] }
 );
@@ -30,7 +30,7 @@ function blockerRows(data: BlockerPage) {
       return data.items.map(item => ({
         id: item.id,
         title: item.scopeType === 'STORE_WIDE' ? 'Deal toàn cửa hàng'
-          : item.scopeType === 'SELECTED_PRODUCTS' ? `Nhóm sản phẩm · ${item.product.title}` : item.product.title,
+          : item.scopeType === 'SELECTED_PRODUCTS' ? (item.product ? `Nhóm sản phẩm · ${item.product.title}` : 'Nhóm sản phẩm') : item.product?.title ?? 'Sản phẩm',
         status: item.waitingFor ? `Chờ ${{ SHOP: 'shop', KOL: 'KOC', ADMIN: 'Admin' }[item.waitingFor]} duyệt`
           : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? 'Chờ khép Deal' : 'Đã duyệt',
         facts: [
@@ -43,7 +43,7 @@ function blockerRows(data: BlockerPage) {
       return data.items.map(item => ({
         id: item.id, title: item.order.externalOrderSn, status: 'Chờ quyết toán KPI',
         facts: [['Thưởng KPI tạm giữ', item.dealBonusAmount === null ? 'Chưa ghi nhận' : money(item.dealBonusAmount)]],
-        href: `/merchant/orders?orderId=${encodeURIComponent(item.order.id)}`, action: 'Xem đơn hàng',
+        href: item.order.id ? `/merchant/orders?orderId=${encodeURIComponent(item.order.id)}` : undefined, action: 'Xem đơn hàng',
       }));
     case 'VOUCHER':
       return data.items.map(item => ({
@@ -68,9 +68,10 @@ function blockerRows(data: BlockerPage) {
   }
 }
 
-export function TerminationBlockerDetails({ endpoint, title, onBack }: {
+export function TerminationBlockerDetails({ endpoint, title, showShopLinks, onBack }: {
   endpoint: string;
   title: string;
+  showShopLinks: boolean;
   onBack: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -127,7 +128,7 @@ export function TerminationBlockerDetails({ endpoint, title, onBack }: {
               <dl className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
                 {row.facts.map(([label, value]) => <div key={label}><dt className="text-[#7D715E]">{label}</dt><dd className="mt-0.5 font-semibold text-[#1A1612]">{value}</dd></div>)}
               </dl>
-              {row.href && <a className={buttonClass} href={row.href} target="_blank" rel="noopener noreferrer">{row.action}<ArrowUpRight size={13} aria-hidden="true" /></a>}
+              {showShopLinks && row.href && <a className={buttonClass} href={row.href} target="_blank" rel="noopener noreferrer">{row.action}<ArrowUpRight size={13} aria-hidden="true" /></a>}
             </li>
           ))}
         </ul>

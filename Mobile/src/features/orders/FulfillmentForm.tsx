@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { View } from "react-native";
 import { z } from "zod";
 import { api } from "../../services/api";
 import {
@@ -12,6 +13,9 @@ import {
 import { useOperation } from "../../hooks/useOperation";
 import { validateInput } from "../../utils/validate-input";
 import type { Order } from "../../types/contracts";
+import { confirmAction } from "../common/shared";
+import { useSuccessToast } from "../../components/SuccessToast";
+import { fulfillmentStage, type GhnEnvironment } from "./fulfillment-policy";
 const Input = z.object({
   trackingNumber: z
     .string()
@@ -33,7 +37,17 @@ export function FulfillmentForm({
     [trackingNumber, setTrackingNumber] = useState(""),
     [carrierName, setCarrierName] = useState(""),
     [note, setNote] = useState("");
-  if (order.status !== "PENDING") return null;
+  const [showManual, setShowManual] = useState(false);
+  const success = useSuccessToast();
+  const stage = fulfillmentStage(order);
+  if (!stage) return null;
+  const confirm = () =>
+    void operation.run(async () => {
+      const response = await api.request(`/orders/${order.id}/confirm`, { method: "POST" });
+      z.object({ success: z.literal(true), shopConfirmedAt: z.string().min(1) }).parse(response);
+      await refresh();
+      success("Đã xác nhận đơn hàng");
+    });
   const submit = () =>
     operation.run(async () => {
       const input = validateInput(Input, { trackingNumber, carrierName, note });
@@ -42,59 +56,105 @@ export function FulfillmentForm({
         body: { ...input, status: "SHIPPING" },
       });
     }, refresh);
-  const sandbox = () =>
-    operation.run(
-      () =>
-        api.request(`/shipping/ghn/create-order/${order.id}`, {
-          method: "POST",
-          body: { environment: "TEST", note },
-          timeout: 45000,
-        }),
-      refresh,
-    );
+  const create = (environment: GhnEnvironment) =>
+    void operation.run(async () => {
+      try {
+        const result = await api.request(
+          `/shipping/ghn/create-order/${order.id}`,
+          {
+            method: "POST",
+            body: { environment, note: note.trim() },
+            timeout: 65000,
+          },
+        );
+        const { trackingNumber } = z
+          .object({ trackingNumber: z.string().min(1) })
+          .parse(result);
+        success(
+          `Đã tạo vận đơn ${environment === "LIVE" ? "GHN" : "thử nghiệm"} · ${trackingNumber}`,
+        );
+      } finally {
+        // A lost response can still leave a valid waybill on the server.
+        await refresh();
+      }
+    });
   return (
     <Card style={{ marginHorizontal: 0 }}>
       <Title>Bàn giao vận chuyển</Title>
-      <Caption>
-        Nhập mã đã được đơn vị vận chuyển cấp, hoặc tạo vận đơn GHN sandbox để
-        kiểm thử.
-      </Caption>
-      <Field
-        label="Đơn vị vận chuyển"
-        value={carrierName}
-        onChangeText={setCarrierName}
-        maxLength={80}
-        editable={!operation.busy}
-      />
-      <Field
-        label="Mã vận đơn"
-        value={trackingNumber}
-        onChangeText={setTrackingNumber}
-        maxLength={50}
-        editable={!operation.busy}
-        autoCapitalize="characters"
-      />
-      <Field
-        label="Ghi chú"
-        value={note}
-        onChangeText={setNote}
-        maxLength={500}
-        editable={!operation.busy}
-      />
-      <ErrorNotice error={operation.error} />
-      <Button
-        title="Lưu mã và xác nhận đã gửi"
-        loading={operation.busy}
-        onPress={() => void submit()}
-      />
-      {!order.trackingNumber && (
-        <Button
-          title="Tạo vận đơn GHN TEST"
-          secondary
-          disabled={operation.busy}
-          onPress={() => void sandbox()}
-        />
+      {stage === "confirm" ? (
+        <>
+          <Caption>Xác nhận đơn để chuẩn bị hàng và tạo vận đơn.</Caption>
+          <Button
+            title="Xác nhận đơn hàng"
+            loading={operation.busy}
+            soft
+            onPress={confirm}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label="Ghi chú giao hàng · Tùy chọn"
+            value={note}
+            onChangeText={setNote}
+            maxLength={500}
+            editable={!operation.busy}
+          />
+          {stage === "create" && (
+            <View style={{ gap: 8 }}>
+              <Button
+                title="Tạo vận đơn GHN thật"
+                soft
+                loading={operation.busy}
+                onPress={() =>
+                  confirmAction(
+                    "Tạo vận đơn GHN thật?",
+                    `Đơn ${order.externalOrderSn} sẽ được gửi sang GHN để giao hàng.`,
+                    () => create("LIVE"),
+                  )
+                }
+              />
+              <Button
+                title="GHN thử nghiệm"
+                secondary
+                disabled={operation.busy}
+                onPress={() => create("TEST")}
+              />
+            </View>
+          )}
+          <Button
+            title={showManual ? "Ẩn nhập mã vận đơn" : "Nhập mã vận đơn có sẵn"}
+            secondary
+            disabled={operation.busy}
+            onPress={() => setShowManual(!showManual)}
+          />
+          {showManual && (
+            <>
+              <Field
+                label="Đơn vị vận chuyển"
+                value={carrierName}
+                onChangeText={setCarrierName}
+                maxLength={80}
+                editable={!operation.busy}
+              />
+              <Field
+                label="Mã vận đơn"
+                value={trackingNumber}
+                onChangeText={setTrackingNumber}
+                maxLength={50}
+                editable={!operation.busy}
+                autoCapitalize="characters"
+              />
+              <Button
+                title="Lưu mã và xác nhận đã gửi"
+                loading={operation.busy}
+                onPress={() => void submit()}
+              />
+            </>
+          )}
+        </>
       )}
+      <ErrorNotice error={operation.error} />
     </Card>
   );
 }

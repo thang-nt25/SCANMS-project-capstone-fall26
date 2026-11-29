@@ -36,12 +36,33 @@ export const CartItemSchema = z.object({
   stockQuantity: z.number(),
   isActive: z.boolean(),
   store: z.object({ id: z.string(), name: z.string() }),
+  availableVariants: z.array(z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    stockQuantity: z.number(),
+    isActive: z.boolean(),
+  })).nullish(),
 });
 export const CartSchema = z.object({
   items: z.array(CartItemSchema),
   warnings: z.array(z.string()).optional(),
 });
 export type CartItem = z.infer<typeof CartItemSchema>;
+export function replaceCartVariant(items: CartItem[], cartItemId: string, variantId: string) {
+  const current = items.find((item) => item.cartItemId === cartItemId);
+  if (!current) throw new Error("Sản phẩm không còn trong giỏ hàng.");
+
+  const variant = current.availableVariants?.find((item) => item.id === variantId);
+  if (!variant?.isActive || variant.stockQuantity < 1)
+    throw new Error("Phân loại này hiện không còn hàng.");
+
+  const otherItems = items.filter((item) => item.cartItemId !== cartItemId);
+  const existing = otherItems.find((item) => item.productId === current.productId && item.variantId === variantId);
+  const available = Math.max(0, Math.min(999, variant.stockQuantity) - (existing?.quantity ?? 0));
+  if (available === 0) throw new Error("Phân loại này đã đủ số lượng có thể mua trong giỏ.");
+
+  return addCartLine(otherItems, current.productId, variantId, Math.min(current.quantity, available));
+}
 export function addCartLine(
   items: CartItem[],
   productId: string,

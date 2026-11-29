@@ -2,19 +2,12 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { z } from "zod";
+import { ProposalSchema } from "./coupon-contracts";
 import { Icon } from "../../components/commerce";
 import { Button, ErrorNotice } from "../../components/ui";
 import { colors } from "../../theme/tokens";
 import { useCommand } from "../common/shared";
 import { useSuccessToast } from "../../components/SuccessToast";
-
-const Proposal = z.object({
-  storeId: z.string().uuid("Vui lòng chọn gian hàng."),
-  code: z.string().trim().min(4, "Mã cần ít nhất 4 ký tự.").max(20, "Mã tối đa 20 ký tự.").regex(/^(?=.*[A-Z])[A-Z0-9]+$/, "Chỉ dùng chữ Latin và số; mã phải có chữ."),
-  discountValue: z.coerce.number().min(1, "Mức giảm từ 1 đến 100%.").max(100, "Mức giảm không vượt 100%."),
-  note: z.string().trim().min(1, "Hãy nhập mục đích sử dụng.").max(1000),
-});
 
 export function CouponProposalSheet({ stores, loading, error, retry, close }: {
   stores: readonly { id: string; name: string }[]; loading: boolean; error: unknown; retry(): void; close(): void;
@@ -25,18 +18,17 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
   const [storeId, setStoreId] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [code, setCode] = useState("");
-  const [discount, setDiscount] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const selected = stores.find(store => store.id === storeId);
   const submit = () => {
-    const parsed = Proposal.safeParse({ storeId, code, discountValue: discount, note });
+    const parsed = ProposalSchema.safeParse({ storeId, code, note: note.trim() || undefined });
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), issue.message])));
       return;
     }
     setErrors({});
-    void command.execute("/collaborator/coupons", "POST", { ...parsed.data, discountType: "PERCENTAGE", scopeType: "STORE_WIDE" }, () => { close(); showSuccess("Đã gửi đề xuất mã đến Shop"); });
+    void command.execute("/collaborator/coupons", "POST", parsed.data, () => { close(); showSuccess("Đã gửi đề xuất mã đến Shop"); });
   };
   return <Modal visible animationType="slide" onRequestClose={() => { if (!command.busy) close(); }}>
     <StatusBar style="dark" />
@@ -59,11 +51,8 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
           <TextInput accessibilityLabel="Mã đề xuất" editable={!command.busy} value={code} onChangeText={value => setCode(value.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={20} placeholder="VD: YENNHI10" placeholderTextColor={colors.muted} style={s.input} />
           <Text style={s.hint}>4–20 ký tự, gồm chữ Latin và số, không có khoảng trắng.</Text>
           {errors.code && <Text style={s.error}>{errors.code}</Text>}
-          <Text style={s.label}>Mức giảm đề xuất *</Text>
-          <View style={s.percent}><TextInput accessibilityLabel="Mức giảm phần trăm" editable={!command.busy} value={discount} onChangeText={setDiscount} keyboardType="decimal-pad" placeholder="VD: 10" placeholderTextColor={colors.muted} style={s.percentInput} /><Text style={s.percentSign}>%</Text></View>
-          {errors.discountValue && <Text style={s.error}>{errors.discountValue}</Text>}
-          <Text style={s.label}>Mục đích sử dụng *</Text>
-          <TextInput accessibilityLabel="Mục đích sử dụng" editable={!command.busy} value={note} onChangeText={setNote} multiline maxLength={1000} placeholder="VD: Chia sẻ mã trong video review để khách nhập khi thanh toán." placeholderTextColor={colors.muted} textAlignVertical="top" style={[s.input, s.note]} />
+          <Text style={s.label}>Ghi chú · Tùy chọn</Text>
+          <TextInput accessibilityLabel="Ghi chú gửi cửa hàng" editable={!command.busy} value={note} onChangeText={setNote} multiline maxLength={1000} placeholder="VD: Chia sẻ mã trong video review để khách nhập khi thanh toán." placeholderTextColor={colors.muted} textAlignVertical="top" style={[s.input, s.note]} />
           <Text style={[s.hint, { textAlign: "right" }]}>{note.length}/1000</Text>
           {errors.note && <Text style={s.error}>{errors.note}</Text>}
         </View>
@@ -91,8 +80,6 @@ const s = StyleSheet.create({
   optionText: { flex: 1, fontSize: 13, color: colors.ink }, active: { backgroundColor: colors.soft, borderColor: colors.brand },
   input: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.ink, backgroundColor: colors.white },
   hint: { fontSize: 11, lineHeight: 17, color: colors.muted },
-  percent: { minHeight: 48, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12 },
-  percentInput: { flex: 1, minHeight: 46, fontSize: 14, color: colors.ink }, percentSign: { fontSize: 15, color: colors.strong, fontWeight: "700" },
   note: { minHeight: 90 }, error: { fontSize: 12, color: colors.danger, lineHeight: 18 },
   info: { flexDirection: "row", gap: 8, padding: 12, backgroundColor: colors.soft, borderRadius: 12, borderWidth: 1, borderColor: colors.brandBorder },
   infoText: { flex: 1, fontSize: 11, lineHeight: 18, color: colors.muted },

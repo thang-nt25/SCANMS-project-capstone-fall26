@@ -696,7 +696,7 @@ export class CouponsService {
   // =========================================================================
 
   /**
-   * Lấy danh sách Gian hàng mà KOL đã được duyệt (APPROVED) và có chính sách hoa hồng hoạt động
+   * Lấy danh sách gian hàng đang hợp tác với KOL.
    */
   async getEligibleStores(collaboratorId: string) {
     const storeCollabs = await this.prisma.storeCollaborator.findMany({
@@ -705,21 +705,6 @@ export class CouponsService {
         status: 'APPROVED',
         store: {
           isDeleted: false,
-          OR: [
-            {
-              commissionRules: {
-                some: {
-                  isDeleted: false,
-                  isActive: true,
-                },
-              },
-            },
-            {
-              defaultCommissionRate: {
-                gt: 0,
-              },
-            },
-          ],
         },
       },
       include: {
@@ -742,16 +727,9 @@ export class CouponsService {
       },
     });
 
-    const stores = storeCollabs
+    return storeCollabs
       .map((sc) => sc.store)
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
-    if (!stores.length) return [];
-    const deals = await this.prisma.exclusiveDealProposal.findMany({
-      where: { collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE', storeId: { in: stores.map(store => store.id) } },
-      select: { storeId: true },
-    });
-    const dealStores = new Set(deals.map(deal => deal.storeId));
-    return stores.filter(store => dealStores.has(store.id));
   }
 
   /**
@@ -804,29 +782,12 @@ export class CouponsService {
     });
     if (!storeCollab || storeCollab.status !== 'APPROVED') {
       throw new ForbiddenException(
-        'Bạn chưa được Gian hàng phê duyệt hợp tác để tạo mã giảm giá riêng',
+        'Cần chấp nhận hợp tác với cửa hàng trước khi đề xuất mã ưu đãi.',
       );
     }
-    if (dto.campaignId || (dto.scopeType && dto.scopeType !== 'STORE_WIDE'))
-      throw new ForbiddenException('Mã mới chỉ được cấp theo deal toàn Shop đã duyệt.');
-    const approvedDeal = await this.prisma.exclusiveDealProposal.findFirst({
-      where: { storeId: dto.storeId, collaboratorId, status: 'APPROVED', scopeType: 'STORE_WIDE' },
-      select: { id: true },
-    });
-    if (!approvedDeal)
-      throw new ForbiddenException('Bạn cần có deal toàn Shop được duyệt trước khi đề xuất mã độc quyền.');
-
-    // 5.1 Kiểm tra Shop có chính sách hoa hồng đang hiệu lực không
-    const hasActiveRules = await this.prisma.commissionRule.findFirst({
-      where: {
-        storeId: dto.storeId,
-        isDeleted: false,
-        isActive: true,
-      },
-    });
-    if (!hasActiveRules && Number(store.defaultCommissionRate || 0) <= 0) {
+    if (dto.campaignId || (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE)) {
       throw new BadRequestException(
-        'Gian hàng hiện chưa có chính sách hoa hồng đang hiệu lực để áp dụng mã giảm giá riêng.',
+        'Mã ưu đãi KOL mới chỉ áp dụng trong phạm vi cửa hàng hợp tác.',
       );
     }
 
@@ -1535,7 +1496,7 @@ export class CouponsService {
   }
 
   /**
-   * Shop chủ động phát hành hoặc thay thế mã ưu đãi độc quyền cho KOC đã ký Deal toàn Shop.
+   * Shop chủ động phát hành hoặc thay thế mã ưu đãi độc quyền cho KOC đang hợp tác.
    * Mọi luồng voucher công khai ngoài KOL vẫn bị vô hiệu hóa (`retiredVoucherFeature`).
    */
   async createStoreCoupon(
@@ -1562,7 +1523,7 @@ export class CouponsService {
     const codeNormalized = this.normalizeAndValidateCode(dto.code);
     const collaboratorId = dto.collaboratorId;
 
-    const [collaborator, storeCollab, approvedDeal, existingCode, pendingAdminCount] =
+    const [collaborator, storeCollab, existingCode, pendingAdminCount] =
       await Promise.all([
         this.prisma.user.findUnique({
           where: { id: collaboratorId },
@@ -1570,16 +1531,6 @@ export class CouponsService {
         }),
         this.prisma.storeCollaborator.findUnique({
           where: { storeId_collaboratorId: { storeId, collaboratorId } },
-        }),
-        this.prisma.exclusiveDealProposal.findFirst({
-          where: {
-            storeId,
-            collaboratorId,
-            status: 'APPROVED',
-            scopeType: 'STORE_WIDE',
-            closedAt: null,
-          },
-          select: { id: true },
         }),
         this.prisma.coupon.findUnique({ where: { codeNormalized } }),
         this.prisma.coupon.count({
@@ -1602,11 +1553,6 @@ export class CouponsService {
     if (!storeCollab || storeCollab.status !== 'APPROVED') {
       throw new ForbiddenException(
         'KOL chưa xác nhận hợp tác với cửa hàng, chưa thể phát hành mã độc quyền.',
-      );
-    }
-    if (!approvedDeal) {
-      throw new ForbiddenException(
-        'Cần có Thỏa thuận Độc quyền (Deal) toàn cửa hàng đang hiệu lực trước khi phát hành mã KOC.',
       );
     }
     if (existingCode) {

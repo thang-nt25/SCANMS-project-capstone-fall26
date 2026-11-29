@@ -26,7 +26,6 @@ import {
   ShoppingCart,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   Minus,
   Plus,
   Store,
@@ -406,7 +405,6 @@ export default function ProductDetailPage() {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [hoveredImage, setHoveredImage] = useState<string | null>(null);
-  const [expandedDescriptionId, setExpandedDescriptionId] = useState<string | null>(null);
   const [reportProductId, setReportProductId] = useState<string | null>(null);
 
   const [selectedVariant, setSelectedVariant] = useState<ProductVariantItem | null>(null);
@@ -1179,6 +1177,9 @@ export default function ProductDetailPage() {
       ? activeVariants.find(variant => variant.id === selectedVariant.id)?.stockQuantity ?? 0
       : stockSnapshot?.stockQuantity ?? data?.availability?.stockQuantity ?? 0;
   const needsVariantChoice = activeVariants.length > 0 && !selectedVariant;
+  const purchaseInStock = needsVariantChoice
+    ? activeVariants.some(variant => variant.stockQuantity > 0)
+    : currentStock > 0;
   const availableVariantPrices = activeVariants.filter(variant => variant.stockQuantity > 0)
     .map(variant => Number(variant.price ?? currentPrice)).filter(price => Number.isFinite(price) && price >= 0);
   const summaryPrice = needsVariantChoice && availableVariantPrices.length ? Math.min(...availableVariantPrices) : currentPrice;
@@ -1301,11 +1302,6 @@ export default function ProductDetailPage() {
     .replace(/<[^>]+>/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  const descriptionExpanded = expandedDescriptionId === product.id;
-  const longDescription = Boolean(description && description.length > 360);
-  const descriptionPreview = longDescription && !descriptionExpanded
-    ? `${description?.slice(0, 350).replace(/\s+\S*$/, '')}…`
-    : description;
   const batteryCapacity = description?.match(/\bpin\b[^.\n\d]{0,36}(\d[\d.,]*\s*mAh)\b/i)?.[1];
   const highlights = [
     description?.match(/\b\d+\s+chế độ kết nối/iu)?.[0],
@@ -1453,7 +1449,9 @@ export default function ProductDetailPage() {
                     title="Messenger"
                     aria-label="Chia sẻ qua Messenger"
                   >
-                    <span className="text-[10px] font-bold">M</span>
+                    <svg viewBox="0 0 16 16" fill="currentColor" className="size-3.5" aria-hidden="true">
+                      <path d="M0 7.76C0 3.301 3.493 0 8 0s8 3.301 8 7.76-3.493 7.76-8 7.76c-.81 0-1.586-.107-2.316-.307a.64.64 0 0 0-.427.03l-1.588.702a.64.64 0 0 1-.898-.566l-.044-1.423a.64.64 0 0 0-.215-.456C.956 12.108 0 10.092 0 7.76m5.546-1.459-2.35 3.728c-.225.358.214.761.551.506l2.525-1.916a.48.48 0 0 1 .578-.002l1.869 1.402a1.2 1.2 0 0 0 1.735-.32l2.35-3.728c.226-.358-.214-.761-.551-.506L9.728 7.381a.48.48 0 0 1-.578.002L7.281 5.98a1.2 1.2 0 0 0-1.735.32z" />
+                    </svg>
                   </button>
                   <button
                     type="button"
@@ -1559,12 +1557,12 @@ export default function ProductDetailPage() {
           <div className="min-w-0 lg:col-span-7 pl-0 lg:pl-5 pt-4 lg:pt-0 flex flex-col justify-between">
             <div>
               {/* Product Title */}
-              <h1 className="mb-1.5 text-xl leading-snug font-extrabold tracking-tight text-[#1A1612] sm:text-[23px]">
+              <h1 className="mb-2 text-[clamp(1.25rem,2.5vw,1.75rem)] leading-[1.18] font-bold tracking-tight text-balance wrap-anywhere text-[#1A1612]">
                 {product.title}
               </h1>
 
               {/* SCANMS UI Reference: Rating, Review Count, Sold Count & Report */}
-              <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[#EAE4D7] pb-2 text-xs text-[#7D715E]">
+              <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#7D715E]">
                 {reviews.totalReviews > 0 && reviews.averageRating != null && (
                   <span className="inline-flex items-center gap-1 border-r border-[#EAE4D7] pr-2.5 font-semibold text-[#715126]">
                     <Star size={13} className="fill-[#C59B58] text-[#B88E4F]" aria-hidden="true" />
@@ -1600,10 +1598,8 @@ export default function ProductDetailPage() {
 
               <ProductPurchaseSummary
                 price={summaryPrice}
-                originalPrice={product.originalPrice}
-                fromPrice={needsVariantChoice}
                 stock={currentStock}
-                variantName={selectedVariant?.name}
+                inStock={purchaseInStock}
                 needsVariantChoice={needsVariantChoice}
                 inactive={!product.isActive || product.status === 'INACTIVE'}
                 quantity={quantity}
@@ -1611,8 +1607,8 @@ export default function ProductDetailPage() {
               />
 
               {/* Ưu Đãi Độc Quyền KOL */}
-              <div className="divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] bg-white">
-              <section aria-label="Ưu đãi KOL/KOC" className="space-y-2 px-3 py-2.5 sm:px-3.5">
+              <div className="space-y-2">
+              <section aria-label="Ưu đãi KOL/KOC" className="space-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A1612]">
                       <Tag size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
@@ -1694,33 +1690,40 @@ export default function ProductDetailPage() {
                   )}
               </section>
 
-                <section aria-label="Vận chuyển" className="flex items-start gap-2 px-3 py-2.5 sm:px-3.5">
-                  <Truck size={15} className="mt-0.5 shrink-0 text-[#B88E4F]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <p className="flex flex-wrap items-baseline gap-x-2">
-                        <strong className="font-semibold text-[#1A1612]">Vận chuyển</strong>
-                        <span className="text-[#7D715E]">Dự kiến nhận <strong className="font-semibold whitespace-nowrap tabular-nums text-[#715126]">{estimatedDeliveryWindow}</strong></span>
-                      </p>
-                      <p className="text-[#7D715E]">Phí dự kiến <strong className="font-semibold whitespace-nowrap tabular-nums text-[#1A1612]">16.500–22.000 ₫</strong></p>
+                <div className="divide-y divide-[#EAE4D7] overflow-hidden rounded-xl border border-[#EAE4D7] bg-white">
+                  <section aria-label="Vận chuyển" className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 px-3 py-2.5 sm:px-3.5">
+                    <span className="grid size-8 place-items-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226]">
+                      <Truck size={16} aria-hidden="true" />
+                    </span>
+                    <div className="grid min-w-0 gap-x-3 gap-y-2 text-xs min-[480px]:grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="min-w-0 space-y-0.5">
+                        <h2 className="font-bold text-[#1A1612]">Vận chuyển</h2>
+                        <p className="text-[#7D715E]">Dự kiến nhận <strong className="font-semibold whitespace-nowrap tabular-nums text-[#715126]">{estimatedDeliveryWindow}</strong></p>
+                        <p className="text-[11px] wrap-anywhere text-[#7D715E]">GHN · Kho {store.name}</p>
+                      </div>
+                      <div className="min-w-0 self-center border-t border-[#EAE4D7] pt-1.5 min-[480px]:border-t-0 min-[480px]:border-l min-[480px]:pt-0 min-[480px]:pl-3">
+                        <p className="text-[11px] text-[#7D715E]">Phí dự kiến</p>
+                        <p className="font-semibold tabular-nums text-[#1A1612]">16.500–22.000 ₫</p>
+                        <p className="text-[11px] text-[#7D715E]">Tính theo địa chỉ khi thanh toán</p>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap justify-between gap-x-3 text-[11px] text-[#7D715E]">
-                      <p className="min-w-0 wrap-anywhere">GHN · Kho {store.name}</p>
-                      <p>Phí tính theo địa chỉ khi thanh toán</p>
-                    </div>
-                  </div>
-                </section>
+                  </section>
 
-                <section aria-label="Đổi trả" className="flex items-start gap-2 px-3 py-2.5 sm:px-3.5">
-                  <ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#B88E4F]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <strong className="font-semibold text-[#1A1612]">Đổi trả miễn phí 14 ngày</strong>
-                      <Link to="/customer/orders" className="rounded-sm font-semibold text-[#715126] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[#B88E4F]">Gửi yêu cầu</Link>
+                  <section aria-label="Đổi trả" className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 px-3 py-2.5 sm:px-3.5">
+                    <span className="grid size-8 place-items-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226]">
+                      <ShieldCheck size={16} aria-hidden="true" />
+                    </span>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs leading-relaxed">
+                      <div className="min-w-0 basis-48 grow space-y-0.5">
+                        <h2 className="font-bold text-[#1A1612]">Đổi trả miễn phí 14 ngày</h2>
+                        <p className="wrap-anywhere whitespace-pre-line text-[11px] text-[#7D715E]">{policies?.returnPolicy || 'Trong 14 ngày từ khi nhận hàng, kèm ảnh và video mở hộp.'}</p>
+                      </div>
+                      <Link to="/customer/orders" className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1 font-semibold text-[#715126] transition-colors hover:border-[#C59B58] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
+                        Gửi yêu cầu <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
                     </div>
-                    <p className="wrap-anywhere whitespace-pre-line text-[11px] text-[#7D715E]">{policies?.returnPolicy || 'Trong 14 ngày từ khi nhận hàng, kèm ảnh và video mở hộp.'}</p>
-                  </div>
-                </section>
+                  </section>
+                </div>
               </div>
 
               {/* SCANMS UI Reference: Phân Loại (2-Tier Cascading Selector or 1-Tier List) */}
@@ -1925,6 +1928,11 @@ export default function ProductDetailPage() {
                       </div>
                     </div>
                   )}
+                  {needsVariantChoice && purchaseInStock && product.isActive && product.status !== 'INACTIVE' && !variantSelectionRequired && (
+                    <p className="mt-2.5 text-xs text-[#7D715E] sm:pl-32" data-variant-stock-hint>
+                      Chọn phân loại để xem số lượng còn hàng.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1978,13 +1986,13 @@ export default function ProductDetailPage() {
                     </button>
                   </div>
 
-                  <span className="text-sm text-[#757575] font-normal">
-                    {needsVariantChoice && currentStock > 0 ? 'Vui lòng chọn phân loại' : currentStock > 0 ? (
+                  {(!needsVariantChoice || !purchaseInStock) && <span className="text-sm text-[#757575] font-normal">
+                    {purchaseInStock ? (
                       `${currentStock} sản phẩm có sẵn`
                     ) : (
                       <span className="text-[#DC2626]">Hết hàng</span>
                     )}
-                  </span>
+                  </span>}
                 </div>
               </div>
             </div>
@@ -2099,10 +2107,11 @@ export default function ProductDetailPage() {
 
         {/* ===================== KHỐI THÔNG SỐ KỸ THUẬT & MÔ TẢ CHI TIẾT SẢN PHẨM ===================== */}
         <div id="product-details-specs" className="mt-5 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white shadow-xs">
-          <div className="grid divide-y divide-[#EAE4D7] lg:grid-cols-[5fr_7fr] lg:divide-x lg:divide-y-0">
+          <div className="grid divide-y divide-[#EAE4D7] lg:grid-cols-[5fr_7fr] lg:grid-rows-[auto_1fr] lg:gap-y-3 lg:divide-y-0">
 
             {/* CỘT TRÁI (45%): BẢNG THÔNG SỐ KỸ THUẬT & QUY CÁCH VẬT LÝ (REACTIVE THEO PHÂN LOẠI) */}
-            <section aria-labelledby="product-specs-title" className="min-w-0 space-y-3 p-4 sm:p-5">
+            <section aria-labelledby="product-specs-title" className="grid min-w-0 gap-3 p-4 sm:p-5 lg:row-span-2 lg:grid-rows-subgrid">
+              <div className="space-y-3">
               <header className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]">
@@ -2123,6 +2132,7 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
               )}
+              </div>
 
               {/* Bảng Key-Value Specifications */}
               <div className="overflow-hidden rounded-xl border border-[#EAE4D7] text-xs">
@@ -2192,9 +2202,9 @@ export default function ProductDetailPage() {
               </div>
             </section>
 
-            {/* CỘT PHẢI (55%): MÔ TẢ CHI TIẾT SẢN PHẨM & CAM KẾT CHÍNH HÃNG */}
-            <section aria-labelledby="product-description-title" className="min-w-0 space-y-3 p-4 sm:p-5">
-              <header className="flex items-center gap-2.5">
+            {/* Mô tả chi tiết sản phẩm */}
+            <section aria-labelledby="product-description-title" className="grid min-w-0 gap-3 p-4 sm:p-5 lg:row-span-2 lg:grid-rows-subgrid lg:border-l lg:border-[#EAE4D7]">
+              <header className="flex items-center gap-2.5 self-start">
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]">
                   <FileText size={16} aria-hidden="true" />
                 </span>
@@ -2203,24 +2213,18 @@ export default function ProductDetailPage() {
                 </div>
               </header>
 
+              <div className="flex min-w-0 flex-col gap-3">
               {/* Nội dung mô tả */}
-              <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3.5 sm:p-4">
+              <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3.5 sm:p-4 lg:flex-1">
                 {highlights.length > 0 && (
                   <ul className="mb-3 flex flex-wrap gap-1.5">
                     {highlights.map(highlight => <li key={highlight} className="rounded-md border border-[#EEDFC6] bg-white px-2.5 py-1 text-[11px] font-medium text-[#715126]">{highlight}</li>)}
                   </ul>
                 )}
                 <p id="product-description-text" className="whitespace-pre-line wrap-anywhere text-[13px] leading-relaxed text-[#1A1612]">
-                  {descriptionPreview || 'Chưa có mô tả sản phẩm.'}
+                  {description || 'Chưa có mô tả sản phẩm.'}
                 </p>
-                {longDescription && (
-                  <button type="button" aria-expanded={descriptionExpanded} aria-controls="product-description-text" onClick={() => setExpandedDescriptionId(descriptionExpanded ? null : product.id)} className="mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-md text-xs font-semibold text-[#715126] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
-                    {descriptionExpanded ? 'Thu gọn' : 'Xem thêm'}
-                    <ChevronDown size={14} aria-hidden="true" className={descriptionExpanded ? 'rotate-180' : undefined} />
-                  </button>
-                )}
               </div>
-
               {/* Cam kết thương hiệu SCANMS */}
               <div className="grid divide-y divide-[#EEDFC6] rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 <div className="flex items-start gap-2.5 p-3">
@@ -2243,8 +2247,8 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
               </div>
+              </div>
             </section>
-
           </div>
         </div>
 

@@ -122,6 +122,7 @@ export const OrderSchema = z.object({
   couponCodeSnapshot: z.string().nullish(),
   trackingNumber: z.string().nullish(),
   carrierName: z.string().nullish(),
+  shopConfirmedAt: z.string().nullish(),
   ghnEnvironment: z.enum(["LIVE", "TEST"]).nullish(),
   rawPayload: z
     .object({

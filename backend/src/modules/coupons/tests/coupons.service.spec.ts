@@ -44,9 +44,11 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     },
     storeCollaborator: {
       findUnique: jest.fn(),
+      findMany: jest.fn(),
     },
     exclusiveDealProposal: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'approved-deal' }),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
     },
     coupon: {
       findUnique: jest.fn(),
@@ -55,6 +57,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     couponProduct: {
       deleteMany: jest.fn(),
@@ -234,11 +237,10 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     const collaboratorId = 'collab-uuid-1';
     const storeId = 'store-uuid-1';
 
-    it('rejects KOL coupon proposals without an approved store-wide deal', async () => {
+    it.each(['PENDING', 'REJECTED', 'TERMINATED', 'BLOCKED'])('rejects coupon proposals while cooperation is %s', async (status) => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
       mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, isDeleted: false });
-      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status: 'APPROVED' });
-      mockPrisma.exclusiveDealProposal.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status });
       await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'THANGVIP10' }))
         .rejects.toThrow(ForbiddenException);
       expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
@@ -292,7 +294,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it('should successfully propose coupon with PENDING_APPROVAL status', async () => {
+    it('accepts a proposal from an approved partner without a deal or commission configuration', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         id: collaboratorId,
         isActive: true,
@@ -302,7 +304,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         id: storeId,
         name: 'Sora Skin Official',
         isDeleted: false,
-        defaultCommissionRate: 15,
+        defaultCommissionRate: 0,
       });
       mockPrisma.storeCollaborator.findUnique.mockResolvedValue({
         status: 'APPROVED',
@@ -324,6 +326,8 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       });
 
       expect(result.coupon.status).toBe(CouponStatus.PENDING_APPROVAL);
+      expect(mockPrisma.exclusiveDealProposal.findFirst).not.toHaveBeenCalled();
+      expect(mockPrisma.commissionRule.findFirst).not.toHaveBeenCalled();
       expect(mockPrisma.auditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -332,6 +336,47 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('Cooperation-based coupon eligibility', () => {
+    it('lists approved partner stores without looking up deals', async () => {
+      const store = { id: 'store-1', name: 'Sora', defaultCommissionRate: 0 };
+      mockPrisma.storeCollaborator.findMany.mockResolvedValue([{ store }]);
+
+      await expect(service.getEligibleStores('kol-1')).resolves.toEqual([store]);
+      expect(mockPrisma.storeCollaborator.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { collaboratorId: 'kol-1', status: 'APPROVED', store: { isDeleted: false } },
+      }));
+      expect(mockPrisma.exclusiveDealProposal.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['APPROVED', true],
+      ['PENDING', false],
+      ['REJECTED', false],
+    ])('allows shop issuance only for approved cooperation (%s)', async (status, allowed) => {
+      mockPrisma.store.findUnique.mockResolvedValue({ id: 'store-1', ownerId: 'shop-1' });
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 'kol-1', role: UserRole.COLLABORATOR, isActive: true, isDeleted: false });
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status });
+      mockPrisma.coupon.findUnique.mockResolvedValue(null);
+      mockPrisma.coupon.count.mockResolvedValue(0);
+      mockPrisma.coupon.create.mockResolvedValue({ id: 'issued-code', status: CouponStatus.ACTIVE });
+
+      const result = service.createStoreCoupon('store-1', 'shop-1', UserRole.SHOP_MANAGER, {
+        collaboratorId: 'kol-1',
+        code: 'THANGVIP10',
+        discountType: DiscountType.PERCENTAGE,
+        discountValue: 10,
+        maximumDiscountAmount: 50000,
+      });
+      if (allowed) {
+        await expect(result).resolves.toMatchObject({ coupon: { status: CouponStatus.ACTIVE } });
+      } else {
+        await expect(result).rejects.toThrow(ForbiddenException);
+        expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
+      }
+      expect(mockPrisma.exclusiveDealProposal.findFirst).not.toHaveBeenCalled();
     });
   });
 

@@ -448,7 +448,7 @@ export default function OrdersManagementPage({
           search: orderSearchQuery.trim() || undefined,
           searchField,
           page: ordersPage,
-          limit: 12,
+          limit: 10,
           storeId,
         }, !background && isManualFresh);
         if (active && res && requestedRevision === fulfillmentRevision.current) {
@@ -1815,28 +1815,26 @@ export default function OrdersManagementPage({
             )}
 
             {/* Pagination */}
-            {ordersTotalPages > 1 && (
-              <div className="p-3.5 border-t border-[#EAE4D7] bg-[#FAF8F5]/50 flex items-center justify-between text-xs text-[#7D715E]">
-                <span>
-                  Trang <strong className="text-[#1A1612] font-bold">{ordersPage}</strong> / {ordersTotalPages} (Tổng {ordersTotal} đơn)
-                </span>
-                <div className="flex items-center gap-1.5">
+            {ordersTotal > 0 && (
+              <nav aria-label="Phân trang đơn hàng" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] bg-white px-4 py-3 text-xs text-[#7D715E]">
                   <button
+                    type="button"
                     disabled={ordersPage <= 1}
                     onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
-                    className="w-8 h-8 rounded-xl border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] hover:border-[#B88E4F] text-[#7D715E] hover:text-[#B88E4F] disabled:opacity-30 disabled:pointer-events-none transition grid place-items-center shadow-2xs cursor-pointer"
+                    className="inline-flex min-h-9 w-[4.5rem] items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-white font-medium text-[#1A1612] transition-colors hover:enabled:bg-[#FBF5EB] disabled:opacity-45"
                   >
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronLeft size={14} aria-hidden="true" /> Trước
                   </button>
+                  <span className="min-w-16 text-center tabular-nums" aria-current="page" aria-live="polite">Trang {ordersPage} / {ordersTotalPages}</span>
                   <button
+                    type="button"
                     disabled={ordersPage >= ordersTotalPages}
                     onClick={() => setOrdersPage((p) => Math.min(ordersTotalPages, p + 1))}
-                    className="w-8 h-8 rounded-xl border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] hover:border-[#B88E4F] text-[#7D715E] hover:text-[#B88E4F] disabled:opacity-30 disabled:pointer-events-none transition grid place-items-center shadow-2xs cursor-pointer"
+                    className="inline-flex min-h-9 w-[4.5rem] items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-white font-medium text-[#1A1612] transition-colors hover:enabled:bg-[#FBF5EB] disabled:opacity-45"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    Sau <ChevronRight size={14} aria-hidden="true" />
                   </button>
-                </div>
-              </div>
+              </nav>
             )}
           </div>
           {!action && noticeView}

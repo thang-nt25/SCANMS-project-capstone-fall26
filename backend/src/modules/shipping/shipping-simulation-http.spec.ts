@@ -24,8 +24,32 @@ describe('shipping simulation HTTP authorization and error contract', () => {
     startCustomerSimulation: jest.fn(),
     completeCustomerSimulation: jest.fn(),
     sandboxSampleState: jest.fn(),
+    generatePrintToken: jest.fn(),
   };
-  const prisma = { store: { findFirst: jest.fn() } };
+  const prisma = { store: { findFirst: jest.fn() }, order: { findMany: jest.fn() } };
+  it('groups authorized labels by GHN environment and never requests a token for a foreign order', async () => {
+    const otherId = '00000000-0000-4000-8000-000000000002';
+    prisma.order.findMany.mockResolvedValueOnce([
+      { rawPayload: { ghnOrderCode: 'LIVE123', ghnEnvironment: 'LIVE' } },
+      { rawPayload: { ghnOrderCode: 'STAGE123', ghnEnvironment: 'TEST' } },
+    ]);
+    service.generatePrintToken.mockResolvedValue({ printA6Url: 'https://fixture.test/label' });
+    await request(app.getHttpServer()).post('/api/shipping/ghn/print-batch')
+      .set('x-test-role', 'SHOP_MANAGER').send({ orderIds: [orderId, otherId] }).expect(200);
+    expect(prisma.order.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [orderId, otherId] }, store: managedStoreWhere('actor') },
+      select: { rawPayload: true },
+    });
+    expect(service.generatePrintToken).toHaveBeenCalledWith(['LIVE123'], 'LIVE');
+    expect(service.generatePrintToken).toHaveBeenCalledWith(['STAGE123'], 'TEST');
+    service.generatePrintToken.mockClear();
+    prisma.order.findMany.mockResolvedValueOnce([]);
+    await request(app.getHttpServer()).post('/api/shipping/ghn/print-batch')
+      .set('x-test-role', 'SHOP_MANAGER').send({ orderIds: [otherId] }).expect(403);
+    await request(app.getHttpServer()).post('/api/shipping/ghn/print-batch')
+      .set('x-test-role', 'CUSTOMER').send({ orderIds: [orderId] }).expect(403);
+    expect(service.generatePrintToken).not.toHaveBeenCalled();
+  });
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [ShippingController],

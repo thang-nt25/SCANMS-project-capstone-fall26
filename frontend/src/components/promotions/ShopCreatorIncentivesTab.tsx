@@ -24,9 +24,10 @@ import { storeService } from '../../services/store.service';
 import { couponService } from '../../services/coupon.service';
 import { toVietnamDateTime, parseVietnamDateTime, vietnamPickerNow } from '../../utils/date-time.utils';
 import { DateTimePicker } from '../common/DateTimePicker';
+import VndAmountInput from '../wallet/TopUpAmountInput';
 import { toast } from '../../utils/toast';
 import { ShopMonthlyBonusPanel } from './ShopMonthlyBonusPanel';
-import { IssueDealCouponModal } from './IssueDealCouponModal';
+import { IssueKolCouponModal } from './IssueKolCouponModal';
 
 interface CreatorCoupon {
   id: string;
@@ -101,12 +102,12 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   // Proposal Review Modal states
   const [reviewingProposal, setReviewingProposal] = useState<CreatorCoupon | null>(null);
   const [reviewDiscountPercent, setReviewDiscountPercent] = useState<number>(10);
-  const [reviewMaxDiscount, setReviewMaxDiscount] = useState<number>(50000);
-  const [reviewMinOrder, setReviewMinOrder] = useState<number>(0);
-  const [reviewExpiresAt, setReviewExpiresAt] = useState<string>(() => {
-    const d = new Date(Date.now() + 14 * 86_400_000);
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  });
+  const [reviewMaxDiscount, setReviewMaxDiscount] = useState('50000');
+  const [reviewMinOrder, setReviewMinOrder] = useState('0');
+  const [reviewExpiresAt, setReviewExpiresAt] = useState(() =>
+    toVietnamDateTime(new Date(Date.now() + 14 * 86_400_000)),
+  );
+  const reviewCalendarRef = useRef<HTMLDivElement>(null);
   const [isApproving, setIsApproving] = useState<boolean>(false);
 
   // Proposal Reject Modal states
@@ -137,7 +138,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       const [couponsRes, pendingRes, partnersRes] = await Promise.allSettled([
         sId ? couponService.getStoreCoupons(sId, { limit: 100 }) : api.get('/coupons'),
         sId ? couponService.getStoreCoupons(sId, { status: 'PENDING_APPROVAL', limit: 100 }) : Promise.resolve([]),
-        api.get('/store-collaborators/shop'),
+        api.get('/store-collaborators/shop', { params: sId ? { storeId: sId } : undefined }),
       ]);
       if (couponsRes.status === 'rejected' || partnersRes.status === 'rejected')
         setLoadError('Chưa tải đủ mã ưu đãi và đối tác. Dữ liệu đang hiển thị có thể chưa được cập nhật.');
@@ -166,7 +167,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         const body = (partnersRes.value as any)?.data?.data || (partnersRes.value as any)?.data || partnersRes.value;
         const raw = body?.members || body?.items || (Array.isArray(body) ? body : []);
         const list = Array.isArray(raw)
-          ? raw.map((item: any) => ({
+          ? raw.filter((item: any) => item.status === 'APPROVED').map((item: any) => ({
               id: item.collaboratorId || item.collaborator?.id || item.id,
               fullName: item.collaborator?.fullName || item.fullName || 'Nhà Sáng Tạo',
               email: item.collaborator?.email || item.email || '',
@@ -303,17 +304,24 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   };
 
   const handleConfirmApprove = async () => {
-    if (!reviewingProposal || !currentStoreId) return;
+    if (!reviewingProposal || !currentStoreId || isApproving) return;
     if (reviewDiscountPercent < 3 || reviewDiscountPercent > 20) {
       toast.error('Mức giảm giá phải từ 3% đến tối đa 20%.');
       return;
     }
-    if (!reviewMaxDiscount || reviewMaxDiscount < 10000) {
+    const maximumDiscountAmount = Number(reviewMaxDiscount);
+    const minimumOrderAmount = Number(reviewMinOrder);
+    if (!Number.isSafeInteger(maximumDiscountAmount) || maximumDiscountAmount < 10000) {
       toast.error('Giảm tối đa / đơn phải từ 10.000₫ trở lên.');
       return;
     }
-    if (!reviewExpiresAt || new Date(reviewExpiresAt).getTime() <= Date.now()) {
-      toast.error('Vui lòng chọn ngày hết hạn chiến dịch hợp lệ ở tương lai.');
+    if (!Number.isSafeInteger(minimumOrderAmount) || minimumOrderAmount < 0) {
+      toast.error('Vui lòng nhập giá trị đơn tối thiểu hợp lệ.');
+      return;
+    }
+    const expiresAt = parseVietnamDateTime(reviewExpiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      toast.error('Chọn hạn dùng sau thời điểm hiện tại.');
       return;
     }
     setIsApproving(true);
@@ -321,9 +329,9 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       await couponService.approveCoupon(currentStoreId, reviewingProposal.id, {
         discountType: 'PERCENTAGE',
         discountValue: reviewDiscountPercent,
-        maximumDiscountAmount: reviewMaxDiscount,
-        minimumOrderAmount: reviewMinOrder,
-        expiresAt: new Date(reviewExpiresAt).toISOString(),
+        maximumDiscountAmount,
+        minimumOrderAmount,
+        expiresAt: new Date(expiresAt).toISOString(),
         scopeType: 'STORE_WIDE',
       } as any);
       toast.success(
@@ -843,158 +851,115 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       {/* SECTION 2: MONTHLY MILESTONE RULES (FR-09) - CHUẨN DOANH SỐ THÁNG */}
       {activeSection === 'milestones' && <ShopMonthlyBonusPanel storeId={currentStoreId} />}
 
-      {/* Chỉ cấp mã cho KOL đã có deal toàn Shop được duyệt. */}
-      {isIssueCouponOpen && <IssueDealCouponModal partners={partnerKols} storeId={currentStoreId} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
+      {isIssueCouponOpen && <IssueKolCouponModal partners={partnerKols} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
 
-      {/* Modal Duyệt Đề Xuất Mã KOC */}
       {reviewingProposal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl shadow-2xl border border-[#EAE4D7] w-full max-w-md p-5 sm:p-6 text-left animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[#EAE4D7]">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
-                  <Ticket className="w-4 h-4" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-[#1A1612] m-0">Xét duyệt mã KOC</h3>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReviewingProposal(null)}
-                className="w-8 h-8 rounded-lg text-[#7D715E] hover:bg-[#FAF8F5] flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
+        <Modal
+          isOpen
+          stickyHeader
+          maxWidth="2xl"
+          title="Xét duyệt mã KOC"
+          icon={<Ticket size={18} aria-hidden="true" />}
+          onClose={() => { if (!isApproving) setReviewingProposal(null); }}
+          bodyClassName="space-y-4"
+          footer={
+            <div className="flex flex-wrap justify-end gap-2.5">
+              <button type="button" disabled={isApproving} onClick={() => setReviewingProposal(null)} className="min-h-10 min-w-24 rounded-[10px] border border-[#EAE4D7] bg-white px-4 text-sm font-medium text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-50">
+                Hủy
+              </button>
+              <button type="button" onClick={handleConfirmApprove} disabled={isApproving} className="inline-flex min-h-10 min-w-36 items-center justify-center gap-2 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#1A1612] hover:bg-[#F3EFE6] disabled:opacity-50">
+                <Check size={16} aria-hidden="true" />
+                {isApproving ? 'Đang xử lý…' : reviewDiscountPercent > 10 ? 'Chuyển Admin duyệt' : 'Phê duyệt'}
               </button>
             </div>
+          }
+        >
+          <dl className="m-0 grid gap-3 rounded-[14px] border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 sm:grid-cols-[1fr_1.4fr_1.2fr] sm:gap-0 sm:divide-x sm:divide-[#EEDFC6] sm:px-0">
+            <div className="min-w-0 sm:px-4">
+              <dt className="text-xs text-[#7D715E]">Mã đề xuất</dt>
+              <dd className="m-0 mt-1 break-all font-mono text-base font-bold text-[#79592C]">{reviewingProposal.displayCode || reviewingProposal.codeNormalized}</dd>
+            </div>
+            <div className="min-w-0 sm:px-4">
+              <dt className="text-xs text-[#7D715E]">KOC đề xuất</dt>
+              <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">{reviewingProposal.collaborator?.fullName || 'KOC đối tác'}</dd>
+            </div>
+            <div className="min-w-0 sm:px-4">
+              <dt className="text-xs text-[#7D715E]">Phạm vi mã</dt>
+              <dd className="m-0 mt-1 text-sm font-semibold">Toàn cửa hàng</dd>
+            </div>
+          </dl>
 
-            <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[#7D715E]">Mã đề xuất:</span>
-                  <span className="font-mono font-black text-sm text-[#B88E4F]">
-                    {reviewingProposal.displayCode || reviewingProposal.codeNormalized}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[#7D715E]">KOC đề xuất:</span>
-                  <span className="font-semibold text-xs text-[#1A1612]">
-                    {reviewingProposal.collaborator?.fullName || 'KOC Đối Tác'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[#7D715E]">Phạm vi áp dụng:</span>
-                  <span className="font-bold text-xs text-[#B88E4F]">
-                    Toàn bộ sản phẩm của gian hàng
-                  </span>
-                </div>
+          <fieldset disabled={isApproving} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="review-coupon-discount" className="text-sm font-semibold">Mức giảm</label>
+                <span className="text-xs text-[#7D715E]">3%–20%</span>
               </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-bold text-[#1A1612]">
-                    Mức giảm giá (3% – 20%) <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <span className="text-xs font-extrabold text-[#B88E4F]">Giảm {reviewDiscountPercent}%</span>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[5, 10, 15, 20].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => setReviewDiscountPercent(pct)}
-                      className={`py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                        reviewDiscountPercent === pct
-                          ? 'bg-[#FBF5EB] border-[#C59B58] text-[#8C6226]'
-                          : 'bg-white border-[#EAE4D7] text-[#7D715E]'
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                {[5, 10, 15, 20].map(pct => (
+                  <button
+                    key={pct}
+                    type="button"
+                    aria-pressed={reviewDiscountPercent === pct}
+                    onClick={() => setReviewDiscountPercent(pct)}
+                    className="min-h-10 min-w-0 rounded-[10px] border border-[#EAE4D7] bg-white px-1 text-xs font-semibold text-[#79592C] transition-colors hover:bg-[#FAF8F5] aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]"
+                  >{pct}%</button>
+                ))}
+                <div className="flex min-w-0 items-center gap-0.5 rounded-[10px] border border-[#EAE4D7] bg-white px-1.5 focus-within:border-[#C59B58] sm:gap-1 sm:px-2">
                   <input
+                    id="review-coupon-discount"
                     type="number"
                     min={3}
                     max={20}
-                    value={reviewDiscountPercent}
-                    onChange={(e) => setReviewDiscountPercent(Math.min(20, Math.max(3, Number(e.target.value) || 3)))}
-                    aria-label="Nhập phần trăm giảm giá"
-                    className="py-1.5 px-2 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-center text-xs font-bold text-[#1A1612] outline-none focus:border-[#C59B58]"
+                    value={reviewDiscountPercent || ''}
+                    onChange={event => setReviewDiscountPercent(Number(event.target.value))}
+                    className="w-full min-w-0 appearance-none bg-transparent text-center text-xs font-semibold outline-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
+                  <span aria-hidden="true" className="text-xs text-[#7D715E]">%</span>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#1A1612] block mb-1">
-                    Giảm tối đa / đơn (₫) <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={10000}
-                    step={10000}
-                    value={reviewMaxDiscount}
-                    onChange={(e) => setReviewMaxDiscount(Math.max(10000, Number(e.target.value) || 10000))}
-                    className="w-full h-9 px-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-xs font-bold text-[#1A1612] outline-none focus:border-[#C59B58]"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#1A1612] block mb-1">
-                    Đơn tối thiểu (₫)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={50000}
-                    value={reviewMinOrder}
-                    onChange={(e) => setReviewMinOrder(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full h-9 px-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-xs font-bold text-[#1A1612] outline-none focus:border-[#C59B58]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#1A1612] block mb-1">
-                  Ngày hết hạn chiến dịch <span className="text-[#DC2626]">*</span>
-                </label>
-                <input
-                  type="datetime-local"
-                  value={reviewExpiresAt}
-                  onChange={(e) => setReviewExpiresAt(e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-xs font-bold text-[#1A1612] outline-none focus:border-[#C59B58]"
-                />
-              </div>
-
-              {reviewDiscountPercent > 10 ? (
-                <p className="m-0 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] font-semibold text-[#D97706]">
-                  Mức giảm {reviewDiscountPercent}% (&gt; 10%): Sau khi xác nhận sẽ tự động chuyển System Admin phê duyệt ngoại lệ.
-                </p>
-              ) : (
-                <p className="m-0 text-[11px] text-[#7D715E]">
-                  Mức giảm {reviewDiscountPercent}% (3%–10%): Kích hoạt ngay, không giới hạn lượt dùng trong thời hạn chiến dịch (hạch toán trừ doanh thu đơn hàng).
-                </p>
-              )}
-
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#EAE4D7]">
-                <button
-                  type="button"
-                  onClick={() => setReviewingProposal(null)}
-                  className="px-4 py-2 rounded-xl border border-[#EAE4D7] text-xs font-semibold text-[#7D715E] hover:bg-[#F3EFE6] transition cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmApprove}
-                  disabled={isApproving}
-                  className="px-5 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
-                >
-                  {isApproving ? 'Đang duyệt...' : 'Phê duyệt'}
-                </button>
               </div>
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                Giảm tối đa / đơn
+                <span className="flex min-h-11 items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#C59B58]">
+                  <VndAmountInput value={reviewMaxDiscount} onAmountChange={setReviewMaxDiscount} className="w-full min-w-0 bg-transparent tabular-nums outline-none" />
+                  <span className="text-xs font-normal text-[#7D715E]">₫</span>
+                </span>
+              </label>
+              <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+                Đơn tối thiểu
+                <span className="flex min-h-11 items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#C59B58]">
+                  <VndAmountInput value={reviewMinOrder} onAmountChange={setReviewMinOrder} className="w-full min-w-0 bg-transparent tabular-nums outline-none" />
+                  <span className="text-xs font-normal text-[#7D715E]">₫</span>
+                </span>
+              </label>
+            </div>
+
+            <div className="min-w-0">
+              <DateTimePicker
+                label="Hạn dùng"
+                popoverTitle="Giờ Việt Nam (UTC+7)"
+                value={reviewExpiresAt}
+                onChange={setReviewExpiresAt}
+                minDateTime={toVietnamDateTime(new Date())}
+                getCurrentDate={vietnamPickerNow}
+                inlinePopoverRef={reviewCalendarRef}
+                disabled={isApproving}
+                compact
+                smallCalendar
+                required
+              />
+              <div ref={reviewCalendarRef} className="mt-2 empty:hidden" />
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5 text-xs">
+            <strong className="text-[#79592C]">{reviewDiscountPercent > 10 ? 'Admin duyệt khi giảm trên 10%' : 'Kích hoạt sau khi Shop duyệt'}</strong>
+            <span className="text-[#7D715E]">· Không giới hạn tổng lượt dùng · Shop chịu chi phí giảm giá</span>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Modal Từ Chối Đề Xuất Mã KOC */}
