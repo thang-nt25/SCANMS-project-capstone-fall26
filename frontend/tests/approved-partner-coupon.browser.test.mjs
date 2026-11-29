@@ -15,7 +15,7 @@ test('approved partners without deals can be selected on desktop and mobile', { 
       onCode={()=>{}} onDiscount={()=>{}} onMaxDiscount={()=>{}} onExpiresAt={()=>{}} onClose={()=>{}}
       onSubmit={e=>{e.preventDefault();document.body.dataset.submitted=id;}}/>;}
     createRoot(document.getElementById('root')).render(<App/>);`;
-  const server = await createServer({ server: { port: 5189, host: '127.0.0.1', hmr: { clientPort: 5189 } }, plugins: [{
+  const server = await createServer({ cacheDir: 'node_modules/.vite-qa-approved-partner', server: { port: 5189, host: '127.0.0.1', hmr: { clientPort: 5189 } }, plugins: [{
     name: 'coupon-fixture',
     resolveId(id) { if (id === '/qa-coupon.tsx') return id; },
     load(id) { if (id === '/qa-coupon.tsx') return entry; },

@@ -56,7 +56,8 @@ test('coupon proposal requires and retains the selected products on desktop and 
   const route = '/qa-coupon-scope';
   const entry = '/qa-coupon-scope.tsx';
   const server = await createServer({
-    server: { port: 5291, host: '127.0.0.1', hmr: false },
+    cacheDir: 'node_modules/.vite-qa-coupon-scope',
+    server: { port: 5291, host: '127.0.0.1', hmr: { clientPort: 5291 } },
     plugins: [{
       name: 'coupon-scope-fixture',
       resolveId(id) { if (id === entry) return id; },
