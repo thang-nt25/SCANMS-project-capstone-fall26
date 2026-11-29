@@ -43,7 +43,7 @@ export function DealEditorScreen({
     [days, setDays] = useState("14"),
     [plan, setPlan] = useState("");
   const [scope, setScope] = useState<
-    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS" | "STORE_WIDE"
+    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS"
   >("SINGLE_PRODUCT");
   const [selected, setSelected] = useState<Product[]>([]),
     [commit, setCommit] = useState(false),
@@ -206,7 +206,7 @@ export function DealEditorScreen({
             <Icon name="chevron-down" size={18} color={colors.muted} />
           </Pressable>
           <View style={{ flexDirection: "row", gap: 6 }}>
-            {(["SINGLE_PRODUCT", "STORE_WIDE"] as const).map((value, index) => (
+            {(["SINGLE_PRODUCT", "SELECTED_PRODUCTS"] as const).map((value, index) => (
               <Pressable
                 key={value}
                 accessibilityRole="radio"
@@ -234,7 +234,7 @@ export function DealEditorScreen({
                     { textAlign: "center", fontSize: 11, lineHeight: 16 },
                   ]}
                 >
-                  {["Một sản phẩm", "Toàn gian hàng"][index]}
+                  {["Một sản phẩm", "Nhóm sản phẩm"][index]}
                 </Text>
               </Pressable>
             ))}
@@ -281,11 +281,6 @@ export function DealEditorScreen({
                 giữ.
               </Text>
             </>
-          )}
-          {scope === "STORE_WIDE" && (
-            <Text style={d.tiny}>
-              Áp dụng cho gian hàng của sản phẩm chính đã chọn.
-            </Text>
           )}
         </View>
         <View style={d.section}>

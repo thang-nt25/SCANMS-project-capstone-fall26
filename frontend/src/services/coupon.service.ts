@@ -68,6 +68,8 @@ export interface CouponItem {
   campaignId?: string | null;
   campaign?: { id: string; name: string; isActive: boolean; startDate: string; endDate: string } | null;
   status: CouponStatus;
+  statusBeforeBlock?: CouponStatus | null;
+  pendingPolicy?: Partial<ApproveCouponPayload> | null;
   discountType: DiscountType;
   discountValue: number | string;
   minimumOrderAmount?: number | string | null;
@@ -162,6 +164,7 @@ export interface CreateCouponPayload {
   startsAt?: string;
   expiresAt?: string;
   scopeType?: CouponScope;
+  productIds: string[];
   note?: string;
 }
 
@@ -208,6 +211,7 @@ export interface ApproveCouponPayload {
 }
 
 export interface CouponFilterParams {
+  pendingPolicy?: 'true';
   search?: string;
   status?: CouponStatus;
   storeId?: string;
@@ -264,9 +268,26 @@ export const couponService = {
     return res.data;
   },
 
-  togglePauseCoupon: async (id: string) => {
-    const res = await api.patch(`/collaborator/coupons/${id}/pause`);
-    return res.data;
+  getScopeProducts: async (storeId: string, page: number, search: string, signal: AbortSignal) => {
+    type Result = {
+      items: { id: string; title: string; imageUrl?: string | null; store: { id: string } }[];
+      pagination: { totalPages: number };
+    };
+    const response = await api.get('/public/products', {
+      params: { storeId, page, limit: 12, search },
+      signal,
+    });
+    const result: Result = response.data?.items ? response.data : response;
+    return {
+      items: result.items.filter(product => product.store.id === storeId),
+      totalPages: result.pagination.totalPages,
+    };
+  },
+
+  setStoreCouponPaused: async (storeId: string, id: string, paused: boolean) => {
+    type Result = { coupon: Pick<CouponItem, 'id' | 'status' | 'updatedAt'>; message?: string };
+    const response = await api.patch(`/stores/${storeId}/coupons/${id}/pause`, { paused });
+    return (response.data ?? response) as Result;
   },
 
   deleteCoupon: async (id: string, reason?: string) => {
@@ -274,6 +295,11 @@ export const couponService = {
       data: { reason },
     });
     return res.data;
+  },
+
+  requestCancellation: async (id: string, reason: string) => {
+    const response = await api.patch(`/collaborator/coupons/${id}/request-cancellation`, { reason });
+    return (response.data ?? response) as { coupon: Pick<CouponItem, 'id' | 'status' | 'statusBeforeBlock' | 'blockedReason' | 'updatedAt'> };
   },
 
 
@@ -374,6 +400,10 @@ export const couponService = {
   reviewBlockRequest: async (id: string, approve: boolean, reason?: string) => {
     const res = await api.patch(`/admin/coupons/${id}/review-block`, { approve, reason });
     return res.data;
+  },
+
+  reviewCouponPolicy: async (storeId: string, id: string, approve: boolean) => {
+    await api.patch(`/admin/coupons/${storeId}/${id}/review-policy`, { approve });
   },
 
   adminApproveException: async (id: string, approve: boolean, reason?: string) => {

@@ -939,10 +939,10 @@ export class GhnService {
   /**
    * Sinh Token in phiếu giao hàng chuẩn khổ A6 / A5 của GHN
    */
-  async generatePrintToken(orderCodes: string[]) {
-    const environment = orderCodes[0]
+  async generatePrintToken(orderCodes: string[], explicitEnvironment?: GhnEnvironment) {
+    const environment = explicitEnvironment ?? (orderCodes[0]
       ? await this.getOrderEnvironment(orderCodes[0])
-      : GhnEnvironment.LIVE;
+      : GhnEnvironment.LIVE);
     try {
       const res = await this.ghnFetch<{
         code: number;

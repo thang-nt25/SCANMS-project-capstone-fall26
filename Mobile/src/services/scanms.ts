@@ -100,10 +100,10 @@ export async function orders(
       );
     // Customer endpoint currently returns a complete collection, not server pagination.
     return {
-      items: result.orders.slice((page - 1) * 20, page * 20),
+      items: result.orders.slice((page - 1) * 10, page * 10),
       page,
       total: result.total,
-      totalPages: Math.ceil(result.total / 20),
+      totalPages: Math.ceil(result.total / 10),
     };
   }
   const result = z
@@ -111,7 +111,7 @@ export async function orders(
     .parse(
       await api.request(
         "/orders/my-store" +
-          query({ page, limit: 20, search, storeId, status }),
+          query({ page, limit: 10, search, storeId, status }),
         { signal },
       ),
     );

@@ -14,6 +14,7 @@ export const modules = {
     roles: all.filter((role) => role !== "CUSTOMER"),
   },
   cart: { title: "Giỏ hàng", roles: ["CUSTOMER"] },
+  leaderboard: { title: "Bảng xếp hạng KOL", roles: ["COLLABORATOR", "SHOP_MANAGER", ...operations] },
   addresses: { title: "Sổ địa chỉ", roles: ["CUSTOMER", "COLLABORATOR"] },
   profile: { title: "Hồ sơ & bảo mật", roles: all },
   notifications: { title: "Thông báo", roles: all },
@@ -40,6 +41,7 @@ export const modules = {
     roles: ["SHOP_MANAGER", ...operations],
   },
   "finance-reports": { title: "Thuế, Escrow & đối soát", roles: operations },
+  "customer-payouts": { title: "Duyệt rút tiền khách hàng", roles: operations },
   pricing: {
     title: "Giá sàn & khuyến mãi",
     roles: ["SHOP_MANAGER", ...operations],
@@ -55,6 +57,7 @@ export const modules = {
   staff: { title: "Nhân sự & gian hàng", roles: ["SYSTEM_ADMIN"] },
   shop: { title: "Cài đặt gian hàng", roles: ["SHOP_MANAGER"] },
   "product-edit": { title: "Chỉnh sửa sản phẩm", roles: ["SHOP_MANAGER"] },
+  "product-reports": { title: "Báo cáo sản phẩm", roles: operations },
   storefront: {
     title: "Gian hàng đối tác",
     roles: ["CUSTOMER", "COLLABORATOR"],

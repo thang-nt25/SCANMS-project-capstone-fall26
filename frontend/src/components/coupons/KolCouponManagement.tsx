@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Check, Copy, Search, Tag, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, Check, Clock3, Copy, Eye, Search, ShieldAlert, Store, Tag, UserRound, X, ChevronLeft, ChevronRight } from "lucide-react";
 import api from "@/services/api";
 import { authService } from "@/services/auth.service";
 import {
@@ -15,8 +15,8 @@ import { CouponOversightDetails, couponDate, couponExpiry, couponLimit } from ".
 
 const labels: Record<string, string> = {
   PENDING_APPROVAL: "Chờ Shop duyệt",
-  PENDING_ADMIN_APPROVAL: "Chờ Admin duyệt (>10%)",
-  PENDING_BLOCK_APPROVAL: "Chờ duyệt ngừng",
+  PENDING_ADMIN_APPROVAL: "Chờ System Manager duyệt",
+  PENDING_BLOCK_APPROVAL: "Chờ duyệt hủy",
   ACTIVE: "Đang áp dụng",
   PAUSED: "Tạm dừng",
   BLOCKED: "Đã khóa",
@@ -32,12 +32,13 @@ const input =
   "w-full rounded-xl border border-[#EAE4D7] bg-white px-3 py-2 text-sm text-[#1A1612]";
 type Action = {
   item: CouponItem;
-  kind: "APPROVE" | "POLICY" | "REJECT" | "BLOCK" | "UNBLOCK" | "DETAIL" | "ADMIN_APPROVE" | "ADMIN_REJECT" | "REVIEW_BLOCK";
+  kind: "APPROVE" | "POLICY" | "REJECT" | "BLOCK" | "UNBLOCK" | "DETAIL" | "ADMIN_APPROVE" | "ADMIN_REJECT" | "REVIEW_BLOCK" | "POLICY_APPROVE" | "POLICY_REJECT";
 };
 
 /** Shared KOL-only oversight. Generic retail issuance and platform subsidy screens are retired. */
 export function KolCouponManagement({ shop }: { shop: boolean }) {
   const user = authService.getCurrentUser();
+  const manager = !shop && user?.role === "SYSTEM_MANAGER";
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
@@ -78,7 +79,8 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
         : couponService.getAdminCoupons({
             page,
             limit: 10,
-            status: (status || undefined) as CouponStatus | undefined,
+            status: (status === "POLICY_PENDING" ? undefined : status || undefined) as CouponStatus | undefined,
+            pendingPolicy: status === "POLICY_PENDING" ? "true" : undefined,
             search,
           }),
   });
@@ -152,7 +154,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
           (terms.discountType === "PERCENTAGE" &&
             (Number(terms.discountValue) < 3 || Number(terms.discountValue) > 20))
         )
-          throw new Error("Voucher % phải từ 3% đến tối đa 20% (trên 10% chuyển Admin duyệt).");
+          throw new Error("Mức giảm phải từ 3% đến 20%.");
         if (
           terms.discountType === "FIXED_AMOUNT" &&
           (Number(terms.discountValue) < 10000 ||
@@ -182,6 +184,8 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
         else await couponService.updatePolicy(item.storeId, item.id, body);
       } else if (kind === "ADMIN_APPROVE") {
         await couponService.adminApproveException(item.id, true);
+      } else if (kind === "POLICY_APPROVE" || kind === "POLICY_REJECT") {
+        await couponService.reviewCouponPolicy(item.storeId, item.id, kind === "POLICY_APPROVE");
       } else if (kind === "UNBLOCK")
         await couponService.adminUnblockCoupon(item.id);
       else {
@@ -291,6 +295,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
           }}
         >
           <option value="">Tất cả trạng thái</option>
+          {manager && <option value="POLICY_PENDING">Chỉnh sửa chờ duyệt</option>}
           {Object.entries(labels).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -302,7 +307,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
         <div role="group" aria-label="Lọc trạng thái mã ưu đãi" className="mb-4 grid grid-cols-2 gap-2 rounded-xl border border-[#EAE4D7] bg-white p-2.5 sm:grid-cols-5 sm:p-3">
           {[
             { value: "", label: "Tất cả" },
-            { value: "PENDING_BLOCK_APPROVAL", label: "Chờ duyệt ngừng", count: pendingBlockCount },
+            { value: "PENDING_BLOCK_APPROVAL", label: labels.PENDING_BLOCK_APPROVAL, count: pendingBlockCount },
             { value: "ACTIVE", label: "Đang áp dụng" },
             { value: "BLOCKED", label: "Đã khóa" },
             { value: "EXPIRED", label: "Hết hạn" },
@@ -359,19 +364,16 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
               <div className="kol-coupon-code"><Tag size={17}/><strong>{item.displayCode}</strong><button type="button" aria-label={`Sao chép mã ${item.displayCode}`} title={copiedId === item.id ? 'Đã sao chép' : 'Sao chép mã'} onClick={() => { void navigator.clipboard.writeText(item.displayCode).then(() => setCopiedId(item.id)).catch(() => setError('Không sao chép được mã.')); }}>{copiedId === item.id ? <Check size={15}/> : <Copy size={15}/>}</button></div>
               <span className={`kol-coupon-status status-${item.status.toLowerCase()}`}>{labels[item.status] || item.status}</span>
             </header>
-            <div className="kol-coupon-owner"><strong>{item.collaborator?.fullName || 'Chưa có thông tin KOL'}</strong>{!shop && <span>{item.store?.name || 'Chưa có thông tin cửa hàng'}</span>}</div>
+            <div className="kol-coupon-owner">
+              <strong>{item.collaborator?.fullName || 'Chưa có thông tin KOL'}</strong>
+              {!shop && <span><Store size={13} aria-hidden="true"/>{item.store?.name || 'Chưa có thông tin cửa hàng'}</span>}
+            </div>
             {!shop && item.status==='PENDING_APPROVAL' && <p className="coupon-pending-shop">Chờ cửa hàng duyệt điều kiện và ngân sách mã.</p>}
             {item.status === "PENDING_BLOCK_APPROVAL" && (
-              <div className="my-2 rounded-xl border border-amber-200 bg-[#FBF5EB] px-3 py-2 text-xs text-[#1A1612]">
-                <p className="m-0 font-semibold text-[#92400E]">
-                  Shop đề nghị ngừng mã · Chờ Vận hành xét duyệt
-                </p>
-                {item.blockedReason && (
-                  <p className="mt-0.5 mb-0 text-[11px] text-[#7D715E] line-clamp-2">
-                    Lý do: {item.blockedReason}
-                  </p>
-                )}
-              </div>
+              <details className="coupon-card-request">
+                <summary><Clock3 size={14} aria-hidden="true"/><span>Đang chờ duyệt hủy</span><ChevronRight size={14} aria-hidden="true"/></summary>
+                <p>{item.blockedReason || "Chưa có lý do"}</p>
+              </details>
             )}
             <dl className="kol-coupon-terms">
               <div><dt>Mức giảm</dt><dd>{item.discountType === 'PERCENTAGE' ? `${Number(item.discountValue)}%` : formatMoney(Number(item.discountValue))}</dd></div>
@@ -380,8 +382,8 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
             </dl>
             <p className="kol-coupon-start">Bắt đầu: {couponDate(item.startsAt, 'Không ấn định')} · Giảm tối đa: {couponLimit(item.maximumDiscountAmount)}</p>
             <dl className="kol-coupon-stats">
-              <div><dt>Lượt sử dụng</dt><dd>{item.usageCount} <span>/ {item.usageLimitTotal ?? 'Không giới hạn'}</span></dd><small>{item.usageLimitTotal == null ? 'Không giới hạn lượt' : `Còn ${Math.max(0, item.usageLimitTotal - item.usageCount)} lượt`}</small></div>
-              <div><dt>Ngân sách đã dùng</dt><dd>{formatMoney(Number(item.budgetUsed))} <span>/ {couponLimit(item.budgetTotal)}</span></dd><small>{item.budgetTotal == null ? 'Không giới hạn ngân sách' : `Còn ${formatMoney(Math.max(0, Number(item.budgetTotal) - Number(item.budgetUsed)))}`}</small></div>
+              <div><dt>Lượt sử dụng</dt><dd>{item.usageCount} <span>/ {item.usageLimitTotal ?? 'Không giới hạn'}</span></dd>{item.usageLimitTotal != null && <small>Còn {Math.max(0, item.usageLimitTotal - item.usageCount)} lượt</small>}</div>
+              <div><dt>Ngân sách đã dùng</dt><dd>{formatMoney(Number(item.budgetUsed))} <span>/ {couponLimit(item.budgetTotal)}</span></dd>{item.budgetTotal != null && <small>Còn {formatMoney(Math.max(0, Number(item.budgetTotal) - Number(item.budgetUsed)))}</small>}</div>
             </dl>
             <div className="kol-coupon-card-actions">
               <button
@@ -389,7 +391,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                 className={button}
                 onClick={() => open({ item, kind: "DETAIL" })}
               >
-                Xem chi tiết
+                <Eye size={14} aria-hidden="true"/> Xem chi tiết
               </button>
               {shop && item.status === "PENDING_APPROVAL" && (
                 <>
@@ -427,14 +429,14 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                   Khóa mã
                 </button>
               )}
-              {!shop && item.status === "PENDING_ADMIN_APPROVAL" && user?.role === "SYSTEM_ADMIN" && (
+              {manager && item.status === "PENDING_ADMIN_APPROVAL" && (
                 <>
                   <button
                     type="button"
                     className={button + " !bg-[#C59B58] !text-[#231D15] font-semibold"}
                     onClick={() => open({ item, kind: "ADMIN_APPROVE" })}
                   >
-                    Duyệt ngoại lệ (&gt;10%)
+                    Duyệt mã
                   </button>
                   <button
                     type="button"
@@ -445,13 +447,18 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                   </button>
                 </>
               )}
-              {!shop && item.status === "PENDING_BLOCK_APPROVAL" && (
+              {item.pendingPolicy && <span className="text-xs text-[#79592C]">Chỉnh sửa chờ duyệt</span>}
+              {manager && item.pendingPolicy && <>
+                {["ACTIVE", "PAUSED"].includes(item.status) && <button type="button" className={button} onClick={() => open({ item, kind: "POLICY_APPROVE" })}>Duyệt chỉnh sửa</button>}
+                <button type="button" className={button} onClick={() => open({ item, kind: "POLICY_REJECT" })}>Từ chối chỉnh sửa</button>
+              </>}
+              {manager && item.status === "PENDING_BLOCK_APPROVAL" && (
                 <button
                   type="button"
-                  className={button + " !bg-[#C59B58] !border-[#B88E4F] !text-[#1A1612] font-semibold cursor-pointer"}
+                  className={button + " coupon-review-action"}
                   onClick={() => open({ item, kind: "REVIEW_BLOCK" })}
                 >
-                  Xem &amp; Duyệt ngừng
+                  Xét yêu cầu hủy <ArrowRight size={14} aria-hidden="true"/>
                 </button>
               )}
               {!shop && item.status === "BLOCKED" && (
@@ -504,17 +511,23 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="kol-coupon-dialog"
-            className="coupon-action-dialog max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6"
+            className={`coupon-action-dialog max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white ${action.kind === "REVIEW_BLOCK" ? "coupon-cancel-dialog" : ""}`}
           >
             <header className="mb-4 flex items-center justify-between">
-              <h2 id="kol-coupon-dialog" className="font-bold">
+              {action.kind === "REVIEW_BLOCK" ? (
+                <div className="coupon-cancel-title">
+                  <span className="coupon-oversight-icon"><ShieldAlert size={20} aria-hidden="true"/></span>
+                  <div className="min-w-0">
+                    <h2 id="kol-coupon-dialog">Xét yêu cầu hủy mã</h2>
+                    <span>Chờ System Manager quyết định</span>
+                  </div>
+                </div>
+              ) : <h2 id="kol-coupon-dialog" className="font-bold">
                 {action.kind === "DETAIL"
                   ? "Chi tiết mã KOL"
-                  : action.kind === "REVIEW_BLOCK"
-                  ? "Thẩm định yêu cầu ngừng mã KOC"
                   : "Xác nhận cập nhật mã"}{" "}
                 · {action.item.displayCode}
-              </h2>
+              </h2>}
               <button
                 type="button"
                 aria-label="Đóng"
@@ -527,60 +540,71 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
             {action.kind === "DETAIL" ? (
               <CouponOversightDetails key={action.item.id} item={action.item} shop={shop}/>
             ) : action.kind === "REVIEW_BLOCK" ? (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3.5 text-xs space-y-1.5">
-                  <div className="font-bold text-[#1A1612]">Cam kết đang chạy với KOC</div>
-                  <div className="grid grid-cols-2 gap-2 text-[#7D715E]">
-                    <div>Cửa hàng: <strong className="text-[#1A1612]">{action.item.store?.name || "—"}</strong></div>
-                    <div>KOC/KOL: <strong className="text-[#1A1612]">{action.item.collaborator?.fullName || "—"}</strong></div>
-                    <div>Mức giảm: <strong className="text-[#B88E4F]">{action.item.discountType === "PERCENTAGE" ? `${Number(action.item.discountValue)}%` : formatMoney(Number(action.item.discountValue))}</strong></div>
-                    <div>Đã dùng: <strong className="text-[#1A1612]">{action.item.usageCount} lượt</strong></div>
-                    <div className="col-span-2">Hiệu lực: <strong className="text-[#1A1612]">{couponExpiry(action.item)}</strong></div>
+              <>
+                <div className="coupon-cancel-body">
+                  <section className="coupon-cancel-summary" aria-label="Thông tin mã yêu cầu hủy">
+                    <div className="coupon-cancel-code">
+                      <Tag size={17} aria-hidden="true"/>
+                      <strong>{action.item.displayCode}</strong>
+                      <span>Chờ duyệt hủy</span>
+                    </div>
+                    <dl className="coupon-cancel-parties">
+                      <div><span className="coupon-party-icon"><Store size={17} aria-hidden="true"/></span><div><dt>Cửa hàng</dt><dd>{action.item.store?.name || "—"}</dd></div></div>
+                      <div><span className="coupon-party-icon"><UserRound size={17} aria-hidden="true"/></span><div><dt>KOC</dt><dd>{action.item.collaborator?.fullName || "—"}</dd></div></div>
+                    </dl>
+                    <dl className="coupon-cancel-terms">
+                      <div><dt>Mức giảm</dt><dd>{action.item.discountType === "PERCENTAGE" ? `${Number(action.item.discountValue)}%` : formatMoney(Number(action.item.discountValue))}</dd></div>
+                      <div><dt>Giảm tối đa</dt><dd>{couponLimit(action.item.maximumDiscountAmount)}</dd></div>
+                      <div><dt>Đơn tối thiểu</dt><dd>{Number(action.item.minimumOrderAmount ?? 0) === 0 ? "Không yêu cầu" : formatMoney(Number(action.item.minimumOrderAmount))}</dd></div>
+                      <div><dt>Đã dùng</dt><dd>{action.item.usageCount} lượt</dd></div>
+                      <div><dt>Hết hạn</dt><dd>{couponExpiry(action.item)}</dd></div>
+                    </dl>
+                  </section>
+                  <div className="coupon-cancel-notice">
+                    <div className="min-w-0">
+                      <strong><ShieldAlert size={15} aria-hidden="true"/> Lý do yêu cầu hủy</strong>
+                      <p>{action.item.blockedReason || "Chưa có lý do"}</p>
+                    </div>
                   </div>
+                  <label className="coupon-cancel-feedback">
+                    <span>Phản hồi cho Shop và KOC <small>Tùy chọn</small></span>
+                    <textarea
+                      rows={3}
+                      className={input}
+                      disabled={busy}
+                      placeholder="Nhập phản hồi…"
+                      value={terms.reason}
+                      onChange={(event) =>
+                        setTerms({ ...terms, reason: event.target.value })
+                      }
+                    />
+                  </label>
+                  {error && (
+                    <p role="alert" className="text-sm text-[#DC2626]">
+                      {error}
+                    </p>
+                  )}
                 </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-1">
-                  <div className="font-bold text-[#92400E]">Lý do Cửa hàng đề nghị ngừng mã</div>
-                  <p className="m-0 text-[#1A1612] leading-relaxed">
-                    {action.item.blockedReason || "Không có lý do chi tiết."}
-                  </p>
-                </div>
-                <label className="block text-xs font-semibold text-[#1A1612]">
-                  Ghi chú phản hồi của Vận hành (gửi tới Shop &amp; KOC)
-                  <textarea
-                    rows={3}
-                    className={input + " mt-1.5"}
-                    disabled={busy}
-                    placeholder="Nhập nhận xét hoặc lý do chấp thuận / từ chối (tùy chọn)..."
-                    value={terms.reason}
-                    onChange={(event) =>
-                      setTerms({ ...terms, reason: event.target.value })
-                    }
-                  />
-                </label>
-                {error && (
-                  <p role="alert" className="text-sm text-[#DC2626]">
-                    {error}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EAE4D7]">
+                <div className="coupon-cancel-actions">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void submitReviewBlock(false)}
-                    className="rounded-xl border border-[#EAE4D7] bg-white px-4 py-2 text-xs font-semibold text-[#1A1612] hover:bg-[#F3EFE6] transition cursor-pointer disabled:opacity-50"
+                    className={button}
                   >
-                    {busy ? "Đang xử lý…" : "Từ chối ngừng (Giữ mã cho KOC)"}
+                    <X size={16} aria-hidden="true"/> Từ chối hủy
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void submitReviewBlock(true)}
-                    className="rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] px-4 py-2 text-xs font-bold text-[#1A1612] transition cursor-pointer disabled:opacity-50"
+                    className={button + " coupon-review-action"}
                   >
-                    {busy ? "Đang xử lý…" : "Chấp thuận ngừng mã"}
+                    <Check size={16} aria-hidden="true"/> Duyệt hủy mã
                   </button>
+                  {busy && <span role="status" className="sr-only">Đang xử lý…</span>}
                 </div>
-              </div>
+              </>
             ) : (
               <form
                 className="space-y-4"
@@ -646,7 +670,8 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                     <p className="text-xs text-[#7D715E]">Mã hoạt động không giới hạn số lượt trong suốt thời hạn hiệu lực (trừ doanh thu đơn hàng, bảo vệ bằng trần giảm tối đa/đơn).</p>
                   </>
                 ) : (
-                  action.kind !== "UNBLOCK" && action.kind !== "ADMIN_APPROVE" && (
+                  action.kind !== "UNBLOCK" && action.kind !== "ADMIN_APPROVE" &&
+                  action.kind !== "POLICY_APPROVE" && action.kind !== "POLICY_REJECT" && (
                     <label className="block text-sm">
                       Lý do
                       <textarea
@@ -662,6 +687,20 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                     </label>
                   )
                 )}
+                {["ADMIN_APPROVE", "POLICY_APPROVE", "POLICY_REJECT"].includes(action.kind) && (() => {
+                  const change = action.kind === "ADMIN_APPROVE" ? undefined : action.item.pendingPolicy;
+                  const rate = change?.discountValue ?? action.item.discountValue;
+                  const type = change?.discountType ?? action.item.discountType;
+                  const cap = change?.maximumDiscountAmount ?? action.item.maximumDiscountAmount;
+                  const floor = change?.minimumOrderAmount ?? action.item.minimumOrderAmount;
+                  const expiry = change?.expiresAt ?? action.item.expiresAt;
+                  return <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[#FAF8F5] p-4 text-sm">
+                    <div><dt>Mức giảm</dt><dd>{type === "PERCENTAGE" ? `${rate}%` : formatMoney(Number(rate))}</dd></div>
+                    <div><dt>Giảm tối đa / đơn</dt><dd>{formatMoney(Number(cap || 0))}</dd></div>
+                    <div><dt>Đơn tối thiểu</dt><dd>{floor ? formatMoney(Number(floor)) : "Không yêu cầu"}</dd></div>
+                    <div><dt>Hạn dùng</dt><dd>{expiry ? new Date(expiry).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Không giới hạn"}</dd></div>
+                  </dl>;
+                })()}
                 {error && (
                   <p role="alert" className="text-sm text-[#DC2626]">
                     {error}

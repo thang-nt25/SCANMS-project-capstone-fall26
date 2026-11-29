@@ -8,15 +8,20 @@ import {
 } from "../src/features/checkout/checkout-contracts";
 import {
   PurchaseCoordinator,
+  quoteCart,
   quotePurchase,
+  removePurchasedCartLines,
   type AttemptStorage,
 } from "../src/features/checkout/checkout-service";
+import { purchaseStorage } from "../src/features/checkout/checkout-storage";
 
 const productId = "755a6327-d6f4-4d3f-9191-467d1c56a7fa";
 const variantId = "9f63888a-3078-4055-818b-63271db236bc";
 const storeId = "b648fda0-8e4c-43fb-90bd-321341da474a";
 const key = "82be1c8f-c2e7-4a79-b8f8-e312b7ed1ebd";
 const line = { productId, variantId, quantity: 2 };
+const secondStore = "b648fda0-8e4c-43fb-90bd-321341da474b";
+const secondProduct = "755a6327-d6f4-4d3f-9191-467d1c56a7fb";
 const product = {
   id: productId,
   title: "Bàn phím",
@@ -130,6 +135,7 @@ test("quote uses server price and selected line only, then GHN and a manually en
             items: [
               {
                 productId,
+                variantId,
                 currentPrice: 800000,
                 stockQuantity: 3,
                 isAvailable: true,
@@ -186,31 +192,37 @@ test("without a manually entered code, checkout keeps the full GHN fee and never
         return {
           isValid: true,
           warnings: [],
-          items: [{
-            productId,
-            currentPrice: 800000,
-            stockQuantity: 3,
-            isAvailable: true,
-            store: { id: storeId },
-          }],
+          items: [
+            {
+              productId,
+              variantId,
+              currentPrice: 800000,
+              stockQuantity: 3,
+              isAvailable: true,
+              store: { id: storeId },
+            },
+          ],
         };
       assert.equal(path, "/shipping/ghn/quote-address");
       return { totalFee: 25000 };
     },
   };
-  assert.deepEqual(await quotePurchase(client, {
-    line,
-    storeId,
-    address: payload.shippingAddress,
-    phone: payload.customerPhone,
-    couponCode: "   ",
-  }), {
-    subtotal: 1600000,
-    shippingFee: 25000,
-    discount: 0,
-    total: 1625000,
-    couponCode: undefined,
-  });
+  assert.deepEqual(
+    await quotePurchase(client, {
+      line,
+      storeId,
+      address: payload.shippingAddress,
+      phone: payload.customerPhone,
+      couponCode: "   ",
+    }),
+    {
+      subtotal: 1600000,
+      shippingFee: 25000,
+      discount: 0,
+      total: 1625000,
+      couponCode: undefined,
+    },
+  );
   assert.deepEqual(paths, [
     "/orders/validate-cart",
     "/shipping/ghn/quote-address",
@@ -248,6 +260,168 @@ test("unavailable stock or wrong shop stops the quote before shipping/payment", 
     /hết hàng/,
   );
   assert.equal(calls, 1);
+});
+
+test("cart quote totals multiple variants and stores with independent shipping and coupons", async () => {
+  const otherVariant = { ...line, variantId: secondProduct, quantity: 1 };
+  const otherLine = { productId: secondProduct, quantity: 1 };
+  const client = new ApiClient(
+    "http://localhost:3000/api",
+    { get: () => "test", onUnauthorized() {} },
+    async (url, request) => {
+      const path = new URL(String(url)).pathname;
+      const body = JSON.parse(String(request?.body));
+      if (path.endsWith("/validate-cart"))
+        return Response.json({
+          isValid: true,
+          warnings: [],
+          items: body.items
+            .map((item: typeof otherVariant, index: number) => ({
+              ...item,
+              currentPrice: index === 1 ? 300 : 200,
+              stockQuantity: 10,
+              isAvailable: true,
+              store: {
+                id: item.productId === productId ? storeId : secondStore,
+              },
+            }))
+            .reverse(),
+        });
+      if (path.endsWith("/quote-address"))
+        return Response.json({ totalFee: body.storeId === storeId ? 30 : 40 });
+      assert.equal(body.storeId, secondStore);
+      assert.deepEqual(body.items, [otherLine]);
+      return Response.json({ valid: true, code: "KOL5", discountAmount: 10 });
+    },
+  );
+  const result = await quoteCart(
+    client,
+    [
+      { storeId, lines: [line, otherVariant] },
+      { storeId: secondStore, lines: [otherLine] },
+    ],
+    payload.shippingAddress,
+    payload.customerPhone,
+    { [secondStore]: "KOL5" },
+  );
+  assert.equal(result.total, 960);
+  assert.equal(result.stores[0].couponCode, undefined);
+  assert.equal(result.stores[1].couponCode, "KOL5");
+  assert.equal(
+    PurchaseInput.safeParse({
+      ...payload,
+      items: [line, otherVariant, otherLine],
+      couponsByStore: { [secondStore]: "KOL5" },
+    }).success,
+    true,
+  );
+});
+
+test("cart cleanup keeps unselected lines and cart entries changed since checkout", async () => {
+  const make = (
+    productId: string,
+    variantId: string | null,
+    quantity: number,
+  ) => ({
+    cartItemId: `${productId}:${variantId}`,
+    productId,
+    variantId,
+    quantity,
+    title: "Mẫu",
+    price: 100,
+    stockQuantity: 8,
+    isActive: true,
+    store: { id: storeId, name: "Shop" },
+  });
+  const client = new ApiClient(
+    "http://localhost:3000/api",
+    { get: () => "test", onUnauthorized() {} },
+    async (_url, request) => {
+      if (request?.method === "PUT") {
+        assert.deepEqual(JSON.parse(String(request.body)).items, [
+          { productId, variantId: secondProduct, quantity: 3 },
+          { productId: secondProduct, quantity: 1 },
+        ]);
+        return Response.json({ items: [] });
+      }
+      return Response.json({
+        items: [
+          make(productId, variantId, 2),
+          make(productId, secondProduct, 3),
+          make(secondProduct, null, 1),
+        ],
+      });
+    },
+  );
+  await removePurchasedCartLines(client, [
+    line,
+    { ...line, variantId: secondProduct, quantity: 2 },
+  ]);
+});
+
+test("restoring a multi-store purchase keeps each order code and never resubmits a completed cart", async () => {
+  const storage = memoryStorage();
+  const submitted = {
+    ...payload,
+    items: [line, { productId: secondProduct, quantity: 1 }],
+  };
+  const childOrders = ["DH-A", "DH-B"].map((publicOrderCode) => ({
+    publicOrderCode,
+    finalAmount: 910000,
+    store: { name: `Gian hàng ${publicOrderCode}` },
+  }));
+  let calls = 0;
+  const client = new ApiClient(
+    "http://localhost:3000/api",
+    { get: () => "test", onUnauthorized() {} },
+    async (_url, request) => {
+      calls++;
+      assert.deepEqual(JSON.parse(String(request?.body)), submitted);
+      return Response.json({
+        ...result,
+        publicOrderCode: "DH-A, DH-B",
+        isMultiStore: true,
+        orders: childOrders,
+      });
+    },
+  );
+  const first = new PurchaseCoordinator(client, storage);
+  assert.deepEqual((await first.submit(submitted)).orders, childOrders);
+  const reopened = new PurchaseCoordinator(client, storage);
+  await reopened.restore();
+  assert.deepEqual((await reopened.submit()).orders, childOrders);
+  assert.equal(calls, 1);
+});
+
+test("large purchase recovery keeps the last complete encrypted snapshot on a failed update", async () => {
+  const values = new Map<string, string>();
+  let fail = false;
+  const storage = purchaseStorage(
+    {
+      async getItemAsync(key) {
+        return values.get(key) ?? null;
+      },
+      async setItemAsync(key, value) {
+        if (fail && key.endsWith(".1.1")) throw new Error("write interrupted");
+        assert.ok(Buffer.byteLength(value) < 2048);
+        values.set(key, value);
+      },
+      async deleteItemAsync(key) {
+        values.delete(key);
+      },
+    },
+    "cart",
+    true,
+  );
+  const payload = "Đặt hàng tại cửa hàng 🛒 ".repeat(220);
+  await storage.set(payload);
+  assert.equal(await storage.get(), payload);
+  fail = true;
+  await assert.rejects(storage.set(payload + "next"), /write interrupted/);
+  assert.equal(await storage.get(), payload);
+  await storage.remove();
+  assert.equal(await storage.get(), null);
+  assert.equal(values.size, 0);
 });
 test("a timed-out order survives remount and retries the identical key/payload, never the cart API", async () => {
   const storage = memoryStorage();

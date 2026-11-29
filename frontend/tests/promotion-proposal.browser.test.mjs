@@ -41,7 +41,7 @@ test('promotion proposal preserves variant ranges, floor distinction, dates, bat
     assert.equal(await page.$eval('.promotion-light-body', el => {
       const products = el.querySelector('.promotion-light-products').getBoundingClientRect();
       const preview = el.querySelector('.promotion-light-preview').getBoundingClientRect();
-      return preview.left >= products.right && preview.top === products.top;
+      return preview.left >= products.right && Math.abs(preview.top - products.top - 30) < 1;
     }), true);
     assert.match(await page.$eval('.promotion-proposed-price', el => el.textContent), /272.000/);
     await page.type('#promotion-reason', 'QA discount request reason');

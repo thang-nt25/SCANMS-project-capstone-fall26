@@ -1,3 +1,4 @@
+import { partnershipPreview } from "./deal-card";
 import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMobileNavigation } from "../../navigation/router";
@@ -14,7 +15,7 @@ function preview(item: Conversation, userId: string) {
   const last = item.chatMessages?.[0];
   if (!last) return "Chưa có tin nhắn · Bắt đầu trao đổi";
   const text = last.messageText?.trim();
-  const content = text?.startsWith("{") ? "Thông tin hợp tác" : text ||
+  const content = text ? partnershipPreview(text) :
     (last.mediaType?.toUpperCase() === "IMAGE" ? "Đã gửi ảnh" : last.mediaType?.toUpperCase() === "VIDEO" ? "Đã gửi video" : last.mediaType ? "Đã gửi tài liệu" : "Tin nhắn mới");
   return `${last.senderId === userId ? "Bạn: " : ""}${content}`;
 }

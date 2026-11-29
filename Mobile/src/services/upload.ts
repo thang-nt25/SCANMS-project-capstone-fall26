@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ImagePickerAsset } from "expo-image-picker";
+import { File } from "expo-file-system";
 import { api } from "./api";
 
 export async function uploadImage(
@@ -9,12 +10,7 @@ export async function uploadImage(
   if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024)
     throw new Error("Ảnh không được vượt quá 5 MB.");
   const form = new FormData();
-  // React Native's FormData accepts a file URI descriptor; DOM's Blob type cannot express it.
-  form.append("file", {
-    uri: asset.uri,
-    name: asset.fileName || "scanms-image.jpg",
-    type: asset.mimeType || "image/jpeg",
-  } as unknown as Blob);
+  form.append("file", new File(asset.uri), asset.fileName || undefined);
   const response = await api.request(
     cover ? "/upload/product-cover" : "/upload/image?folder=scanms/products",
     { method: "POST", body: form, timeout: 45000 },

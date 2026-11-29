@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Image, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { z } from "zod";
 import {
   Badge,
@@ -8,6 +8,7 @@ import {
   Empty,
   ErrorNotice,
   Field,
+  PageControls,
   Screen,
   Title,
 } from "../../components/ui";
@@ -24,7 +25,8 @@ import {
 import { BottomSheet } from "../../components/BottomSheet";
 import { validateInput } from "../../utils/validate-input";
 import { useOperation } from "../../hooks/useOperation";
-import { Avatar, Icon } from "../../components/commerce";
+import { Avatar, Icon, IconButton } from "../../components/commerce";
+import { ProductPhoto } from "../../components/ProductPhoto";
 import { colors as c } from "../../theme/tokens";
 import { profileStyles as ps } from "./profile-styles";
 import { MediaPicker } from "../common/MediaPicker";
@@ -170,44 +172,58 @@ export { NotificationsScreen } from "./NotificationInbox";
 const Wishlist = z.array(
   z.object({ wishlistId: z.string(), product: ProductSchema }),
 );
+const searchText = (value: string) => value.toLocaleLowerCase("vi")
+  .normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+
 export function WishlistScreen() {
   const result = useResource("wishlist", "/customer/wishlist", Wishlist),
     command = useCommand(),
     navigation = useMobileNavigation();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const term = searchText(search.trim());
+  const results = (result.data ?? []).filter(({ product }) =>
+    searchText(`${product.title} ${product.store?.name ?? ""}`).includes(term),
+  );
+  const pages = Math.max(1, Math.ceil(results.length / 10));
+  const currentPage = Math.min(page, pages);
   return (
     <Screen scroll>
       <Title>Sản phẩm yêu thích</Title>
+      <Field label="Tìm sản phẩm hoặc cửa hàng" value={search} onChangeText={(value) => {
+        setSearch(value);
+        setPage(1);
+      }} />
       <QueryState
         loading={result.isLoading}
         error={result.error}
         retry={() => void result.refetch()}
       />
       <ErrorNotice error={command.error} />
-      {result.data?.length === 0 && <Empty />}
-      {result.data?.map(({ wishlistId, product }) => (
+      {result.data && results.length === 0 && <Empty text={term ? "Không tìm thấy sản phẩm phù hợp." : "Chưa có sản phẩm yêu thích."} />}
+      {results.slice((currentPage - 1) * 10, currentPage * 10).map(({ wishlistId, product }) => (
         <Card key={wishlistId}>
-          {product.imageUrl && (
-            <Image
-              source={{ uri: product.imageUrl }}
-              style={{ width: 100, height: 100 }}
-            />
-          )}
-          <Title>{product.title}</Title>
-          <Text>{money(product.price)}</Text>
-          <Button
-            title="Xem sản phẩm"
-            onPress={() => navigation.navigate("ProductDetail", { product })}
-          />
-          <Button
-            title="Bỏ yêu thích"
-            secondary
-            loading={command.busy}
-            onPress={() =>
-              void command.execute(`/customer/wishlist/${product.id}`, "DELETE")
-            }
-          />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Xem ${product.title}`}
+              onPress={() => navigation.navigate("ProductDetail", { product })}
+              style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}
+            >
+              <ProductPhoto uri={product.imageUrl} style={{ width: 58, height: 58, borderRadius: 10 }} />
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <Text numberOfLines={2} style={{ color: c.ink, fontSize: 14, fontWeight: "600" }}>{product.title}</Text>
+                {product.store?.name && <Text numberOfLines={1} style={ps.note}>{product.store.name}</Text>}
+                <Text style={{ color: c.strong, fontSize: 14, fontWeight: "700" }}>{money(product.price)}</Text>
+                {(product.isActive === false || product.stockQuantity === 0) && <Text style={ps.note}>{product.isActive === false ? "Ngừng bán" : "Tạm hết hàng"}</Text>}
+              </View>
+            </Pressable>
+            <IconButton name="heart" label={`Bỏ yêu thích ${product.title}`} disabled={command.busy}
+              onPress={() => void command.execute(`/customer/wishlist/${product.id}`, "DELETE")} />
+          </View>
         </Card>
       ))}
+      <PageControls page={currentPage} totalPages={pages} loading={result.isFetching} onChange={setPage} />
     </Screen>
   );
 }

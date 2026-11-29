@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Prisma } from '@prisma/client';
 import { FinanceReportController } from './finance-report.controller';
 import { AdminPayoutsController } from './admin-payouts.controller';
 import { PayoutsModule } from './payouts.module';
@@ -33,5 +34,30 @@ describe('manual-only payout operations', () => {
     const controller = new FinanceReportController({} as any, { $transaction: (work: any) => work(tx) } as any);
     await expect(controller.attachCertificate('payout', { id:'operator' } as any, { buffer: Buffer.from('%PDF-1.7\n') } as any, { issuer:'Accounting', certificateNumber:'CERT-1', issuedAt:'2026-11-13' })).rejects.toThrow('thử nghiệm');
     expect(create).not.toHaveBeenCalled();
+  });
+  it('attaches an issued PDF and audits it once, with a readable conflict on duplicate', async () => {
+    const buffer = Buffer.from('%PDF-1.7\nfixture');
+    const create = jest.fn().mockImplementation(({ data }) => ({
+      id: 'cert-id', sha256: data.sha256,
+    }));
+    const audit = jest.fn();
+    const tx = {
+      payoutRequest: { findFirst: jest.fn().mockResolvedValue({ transferProvider: 'MANUAL' }) },
+      payoutTaxCertificate: { create },
+      auditLog: { create: audit },
+    };
+    const controller = new FinanceReportController({} as any, { $transaction: async (work: any) => work(tx) } as any);
+    const attach = () => controller.attachCertificate('payout', { id: 'operator' } as any, { buffer } as any, {
+      certificateNumber: ' CT-42 ', issuer: ' Kế toán ', issuedAt: '2026-11-29T00:00:00+07:00',
+    });
+    await expect(attach()).resolves.toMatchObject({ id: 'cert-id', sha256: expect.any(String) });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ certificateNumber: 'CT-42', issuer: 'Kế toán', fileData: new Uint8Array(buffer) }),
+    }));
+    create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('duplicate', {
+      code: 'P2002', clientVersion: 'test',
+    }));
+    await expect(attach()).rejects.toMatchObject({ status: 409 });
+    expect(audit).toHaveBeenCalledTimes(1);
   });
 });

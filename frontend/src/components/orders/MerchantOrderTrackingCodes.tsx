@@ -21,7 +21,7 @@ export function MerchantOrderTrackingCodes({ order, copiedTrackingId, onCopy, on
   ];
   if (!codes.length) return null;
   return <div className={`merchant-waybills${compact ? ' merchant-waybills-compact' : ''}${inline ? ' merchant-waybills-inline' : ''}`} aria-label="Mã vận đơn của đơn hàng">
-    {codes.map(({ tracking, label, carrier, replacement }) => <div className="merchant-waybill" key={`${label}-${tracking}`}>
+    {codes.map(({ tracking, label, carrier, replacement }) => <div className={`merchant-waybill${compact && replacement ? ' merchant-waybill-exchange' : ''}`} key={`${label}-${tracking}`}>
       {(exchange || inline) && <span className="merchant-waybill-label">{inline && !exchange ? 'Vận đơn' : label}{compact && carrier ? ` · ${/GHN|Giao Hàng Nhanh/i.test(carrier) ? 'GHN' : carrier}` : ''}</span>}
       <div className="merchant-waybill-line">
       {!(compact && replacement) && <><Truck size={15} className="merchant-waybill-icon" aria-hidden="true" />

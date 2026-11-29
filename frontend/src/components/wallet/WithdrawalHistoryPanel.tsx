@@ -1,15 +1,17 @@
-import { Copy, CheckCircle2, Clock3, AlertCircle, ReceiptText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, CheckCircle2, Clock3, AlertCircle, ReceiptText } from 'lucide-react';
 import { PartnerTaxStatements } from './FinanceReports';
 import { PayoutRejectionDetails } from './PayoutRejectionDetails';
 import { payoutDisplayCode } from '@/utils/payout-display-code';
 import type { PayoutStatus, WithdrawalHistory } from '@/types/wallet.types';
+
+const paginationButtonClass = 'inline-flex h-9 w-[4.5rem] items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-white font-medium text-[#1A1612] transition-colors hover:enabled:bg-[#FBF5EB]';
 
 export function WithdrawalHistoryPanel({ history, loading, page, status, onStatus, onPage, onCopy, onCreateNew, canCreateNew }: {
   history: WithdrawalHistory | null; loading: boolean; page: number; status: PayoutStatus | ''; onStatus: (status: PayoutStatus | '') => void; onPage: (page: number) => void;
   onCopy: (id: string) => void; onCreateNew: () => void; canCreateNew: boolean;
 }) {
   const money = (amount: string) => `${Number(amount).toLocaleString('vi-VN')} ₫`;
-  const pages = Math.ceil((history?.total ?? 0) / 10);
+  const pages = Math.max(1, Math.ceil((history?.total ?? 0) / (history?.limit ?? 10)));
   return <section className="wallet-withdraw-history" aria-label="Lịch sử rút tiền" aria-busy={loading}>
     <header id="wallet-withdrawal-details"><h2><ReceiptText size={19} />Lịch sử rút tiền <span>{history?.total ?? 0} yêu cầu</span></h2>
       <select value={status} onChange={e => onStatus(e.target.value as PayoutStatus | '')} aria-label="Lọc trạng thái yêu cầu rút" disabled={loading}>
@@ -37,6 +39,16 @@ export function WithdrawalHistoryPanel({ history, loading, page, status, onStatu
       })}
     </tbody></table></div>
     {!history?.requests.length && <p className="wallet-history-empty">{loading ? 'Đang tải yêu cầu…' : 'Chưa có yêu cầu trong trạng thái này.'}</p>}
-    <footer><span>{history?.total ? `${(page - 1) * 10 + 1}–${Math.min(page * 10, history.total)} / ${history.total} yêu cầu` : '0 yêu cầu'}</span>{pages > 1 && <div><button type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>Trước</button><span>Trang {page}/{pages}</span><button type="button" disabled={loading || page >= pages} onClick={() => onPage(page + 1)}>Sau</button></div>}</footer>
+    {Boolean(history?.total) && (
+      <nav aria-label="Phân trang lịch sử rút tiền" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] bg-white px-4 py-3 text-xs text-[#7D715E]">
+        <button type="button" className={paginationButtonClass} disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>
+          <ChevronLeft size={14} aria-hidden="true" /> Trước
+        </button>
+        <span aria-current="page" aria-live="polite" className="min-w-[4rem] text-center tabular-nums">Trang {page} / {pages}</span>
+        <button type="button" className={paginationButtonClass} disabled={loading || page >= pages} onClick={() => onPage(page + 1)}>
+          Sau <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </nav>
+    )}
   </section>;
 }

@@ -107,6 +107,14 @@ function withAndroidDemo(config) {
     return mod;
   });
   config = withAndroidManifest(config, (mod) => {
+    const manifest = mod.modResults.manifest;
+    manifest.queries ??= [{}];
+    manifest.queries[0].package ??= [];
+    for (const name of ["com.android.vending", "com.google.android.gms"]) {
+      if (!manifest.queries[0].package.some(item => item.$?.["android:name"] === name)) {
+        manifest.queries[0].package.push({ $: { "android:name": name } });
+      }
+    }
     const app = mod.modResults.manifest.application[0].$;
     app["android:networkSecurityConfig"] = "@xml/scanms_network_security";
     app["android:usesCleartextTraffic"] = "false";

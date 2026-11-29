@@ -348,7 +348,7 @@ export class FinanceReportService {
     });
   }
 
-  async monthlyTax(yearMonth: string) {
+  async monthlyTax(yearMonth: string, includeCertificates = false) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth ?? ''))
       throw new BadRequestException('Kỳ thuế phải có dạng YYYY-MM');
     const [year, month] = yearMonth.split('-').map(Number);
@@ -376,13 +376,25 @@ export class FinanceReportService {
     });
     const realItems = items.filter(row => !isTestPayout(row));
     const sandboxItems = items.filter(isTestPayout);
+    const taxedIds = includeCertificates
+      ? realItems.filter(row => row.taxAmount.gt(0)).map(row => row.id)
+      : [];
+    const certificates = taxedIds.length
+      ? await this.prisma.payoutTaxCertificate.findMany({
+          where: { payoutId: { in: taxedIds } },
+          select: { payoutId: true, issuer: true, certificateNumber: true, issuedAt: true },
+        })
+      : [];
+    const certificatesByPayout = new Map(certificates.map(row => [row.payoutId, row]));
     const total = (rows: typeof items, key: 'amount' | 'taxAmount' | 'netAmount') =>
       rows
         .reduce((sum, row) => sum.plus(row[key]), new Prisma.Decimal(0))
         .toFixed(2);
     return {
       yearMonth,
-      items: realItems,
+      items: includeCertificates
+        ? realItems.map(row => ({ ...row, certificate: certificatesByPayout.get(row.id) ?? null }))
+        : realItems,
       gross: total(realItems, 'amount'),
       tax: total(realItems, 'taxAmount'),
       net: total(realItems, 'netAmount'),
@@ -717,12 +729,20 @@ export class FinanceReportService {
     });
     if (!payout)
       throw new NotFoundException('Không tìm thấy bảng kê chi trả của bạn');
+    const sandbox = isTestPayout(payout);
+    const certificate = !sandbox && payout.taxAmount.gt(0)
+      ? await this.prisma.payoutTaxCertificate.findUnique({
+          where: { payoutId: id },
+          select: { issuer: true, certificateNumber: true, issuedAt: true },
+        })
+      : null;
     return {
       ...payout,
       bankAccountNumber: `••••${payout.bankAccountNumber?.slice(-4) ?? ''}`,
-      documentType: payout.transferProvider === 'BIDV_SANDBOX' ? 'SANDBOX_PAYOUT_STATEMENT' : 'PAYOUT_STATEMENT',
-      environment: payout.transferProvider === 'BIDV_SANDBOX' ? 'SANDBOX' : 'LIVE',
+      documentType: sandbox ? 'SANDBOX_PAYOUT_STATEMENT' : 'PAYOUT_STATEMENT',
+      environment: sandbox ? 'SANDBOX' : 'LIVE',
       legalTaxCertificate: false,
+      certificate,
     };
   }
 }

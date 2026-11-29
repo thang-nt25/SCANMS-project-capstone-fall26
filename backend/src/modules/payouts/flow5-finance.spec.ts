@@ -403,6 +403,36 @@ describe('Flow 5 accounting and access', () => {
       }),
     );
   });
+  it.each([
+    ['BANK-123', 'LIVE'],
+    ['SBX-OLD', 'SANDBOX'],
+  ])('keeps %s receipt metadata scoped and masks the bank account', async (bankRefCode, environment) => {
+    const certificate = {
+      issuer: 'Kế toán',
+      certificateNumber: 'CT-42',
+      issuedAt: new Date('2026-11-29T00:00:00+07:00'),
+    };
+    const findUnique = jest.fn().mockResolvedValue(certificate);
+    const prisma: any = {
+      payoutRequest: { findFirst: jest.fn().mockResolvedValue({
+        id: 'payout-id',
+        bankRefCode,
+        bankAccountNumber: '123456789',
+        taxAmount: new Prisma.Decimal(20000),
+      }) },
+      payoutTaxCertificate: { findUnique },
+    };
+    const receipt = await new FinanceReportService(prisma).receipt('owner', 'payout-id');
+    expect(receipt).toMatchObject({ bankAccountNumber: '••••6789', environment,
+      certificate: environment === 'LIVE' ? certificate : null,
+    });
+    if (environment === 'LIVE') {
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { payoutId: 'payout-id' },
+        select: { issuer: true, certificateNumber: true, issuedAt: true },
+      });
+    } else expect(findUnique).not.toHaveBeenCalled();
+  });
   it('accepts assigned shop staff but rejects another shop and legacy demo IDs', async () => {
     const db: any = {
       store: {

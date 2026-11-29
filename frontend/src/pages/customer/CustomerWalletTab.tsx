@@ -1,12 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Wallet,
   Plus,
   RefreshCw,
   Clock,
-  ChevronLeft,
-  ChevronRight,
   QrCode,
   Check,
   ArrowDownLeft,
@@ -16,6 +14,7 @@ import {
 } from 'lucide-react';
 import { walletService, type WalletSummary, type LedgerEntry, type LedgerHistory } from '../../services/wallet.service';
 import CustomerWithdrawals, { CustomerWithdrawalHistory } from '../../components/wallet/CustomerWithdrawals';
+import { CustomerListPagination } from '../../components/customer/CustomerListPagination';
 import TopUpAmountInput from '../../components/wallet/TopUpAmountInput';
 import CustomerPayosTopUp from './CustomerPayosTopUp';
 import { formatMoney } from '@/utils/marketplace.utils';
@@ -36,7 +35,8 @@ export const CustomerWalletTab: React.FC = () => {
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerHistory | null>(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
+  const currentPage = useRef(1);
+  const walletRequest = useRef(0);
   const [customAmount, setCustomAmount] = useState('');
   const sandboxAmount = Number(customAmount);
   const sandboxAmountInMillions = Number.isSafeInteger(sandboxAmount) && sandboxAmount >= 1_000_000
@@ -54,25 +54,32 @@ export const CustomerWalletTab: React.FC = () => {
     return () => { active = false; };
   }, []);
 
-  const fetchWalletData = async (background = false) => {
+  const fetchWalletData = useCallback(async (background = false) => {
+    const request = ++walletRequest.current;
     try {
       if (!background) setLoading(true);
       const [walletData, ledgerData] = await Promise.all([
         walletService.getMyWallet(true),
-        walletService.getMyLedger(page, true),
+        walletService.getMyLedger(currentPage.current, true),
       ]);
+      if (request !== walletRequest.current) return;
       setWallet(walletData);
       setLedger(ledgerData);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Không thể tải thông tin ví');
+      if (request === walletRequest.current) toast.error(err?.response?.data?.message || 'Không thể tải thông tin ví');
     } finally {
-      setLoading(false);
+      if (request === walletRequest.current) setLoading(false);
     }
+  }, []);
+
+  const changeTransactionPage = (nextPage: number) => {
+    currentPage.current = nextPage;
+    void fetchWalletData();
   };
 
   useEffect(() => {
     fetchWalletData();
-  }, [page]);
+  }, [fetchWalletData]);
 
   useEffect(() => {
     const refresh = () => {
@@ -89,7 +96,7 @@ export const CustomerWalletTab: React.FC = () => {
       document.removeEventListener('visibilitychange', refresh);
       window.clearInterval(timer);
     };
-  }, [page]);
+  }, [fetchWalletData]);
 
   const handleTopUp = async (amount: number) => {
     if (!demoAvailable || topUpLoading) return;
@@ -214,12 +221,13 @@ export const CustomerWalletTab: React.FC = () => {
             {/* Cột trái: Form nạp tiền */}
             <div className="space-y-4 min-w-0">
               {demoAvailable && (
-                <div className="grid w-full max-w-[400px] grid-cols-2 gap-2 rounded-xl border border-[#EAE4D7] bg-white p-1.5" role="group" aria-label="Phương thức nạp tiền">
+                <div className="grid grid-cols-2 gap-3 sm:-mx-2">
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Phương thức nạp tiền">
                   <button
                     type="button"
                     aria-pressed={topUpTab === 'SANDBOX'}
                     onClick={() => setTopUpTab('SANDBOX')}
-                    className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold cursor-pointer transition ${
+                    className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-1 py-2.5 rounded-lg border text-xs sm:px-3 sm:text-sm font-semibold cursor-pointer transition ${
                       topUpTab === 'SANDBOX'
                         ? 'bg-[#FBF5EB] text-[#1A1612] border-[#C59B58]'
                         : 'bg-white border-[#EAE4D7] text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#1A1612]'
@@ -231,15 +239,16 @@ export const CustomerWalletTab: React.FC = () => {
                     type="button"
                     aria-pressed={topUpTab === 'PAYOS'}
                     onClick={() => setTopUpTab('PAYOS')}
-                    className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold cursor-pointer transition ${
+                    className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 px-1 py-2.5 rounded-lg border text-xs sm:px-3 sm:text-sm font-semibold cursor-pointer transition ${
                       topUpTab === 'PAYOS'
                         ? 'bg-[#FBF5EB] text-[#1A1612] border-[#C59B58]'
                         : 'bg-white border-[#EAE4D7] text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#1A1612]'
                     }`}
                   >
-                    <QrCode size={14} />
+                    <QrCode size={14} className="hidden shrink-0 sm:block" aria-hidden="true" />
                     <span>payOS Ngân hàng</span>
                   </button>
+                </div>
                 </div>
               )}
 
@@ -357,9 +366,9 @@ export const CustomerWalletTab: React.FC = () => {
                 <thead className="bg-[#FAF8F5] text-[#7D715E] text-[11px] font-[550] border-b border-[#EAE4D7]">
                   <tr>
                     <th className="p-[11px_16px] font-[550]">Thời gian</th>
-                    <th className="p-[11px_16px] font-[550]">Giao dịch</th>
-                    <th className="p-[11px_16px] text-right font-[550]">Số tiền</th>
-                    <th className="p-[11px_16px] text-right font-[550]">Số dư trước → sau</th>
+                    <th className="p-[11px_16px] text-center font-[550]">Giao dịch</th>
+                    <th className="p-[11px_16px] text-center font-[550]">Số tiền</th>
+                    <th className="p-[11px_16px] text-center font-[550]">Số dư trước → sau</th>
                     <th className="p-[11px_16px] text-center font-[550]">Tham chiếu</th>
                   </tr>
                 </thead>
@@ -373,16 +382,18 @@ export const CustomerWalletTab: React.FC = () => {
                           <div className="font-medium text-[#1A1612]">{new Date(entry.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</div>
                           <div className="mt-1 text-xs text-[#7D715E]">{new Date(entry.createdAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</div>
                         </td>
-                        <td className="p-[11px_16px]">
-                          <span className="inline-flex items-center gap-3 font-medium text-[#1A1612]">
-                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FBF5EB] text-[#B88E4F]">{badge.sign === '+' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</span>{badge.label}
-                          </span>
-                          {entry.referenceType === 'CUSTOMER_WITHDRAWAL' && entry.referenceDetails?.withdrawalStatus === 'APPROVED' && entry.referenceDetails.processedAt && <div className="mt-1 pl-12 text-xs text-[#7D715E]">Đã chuyển khoản · {new Date(entry.referenceDetails.processedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' })}</div>}
+                        <td className="p-[11px_16px] text-center">
+                          <div className="inline-block text-left align-middle">
+                            <span className="inline-flex items-center gap-3 font-medium text-[#1A1612]">
+                              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FBF5EB] text-[#B88E4F]">{badge.sign === '+' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</span>{badge.label}
+                            </span>
+                            {entry.referenceType === 'CUSTOMER_WITHDRAWAL' && entry.referenceDetails?.withdrawalStatus === 'APPROVED' && entry.referenceDetails.processedAt && <div className="mt-1 pl-12 text-xs text-[#7D715E]">Đã chuyển khoản · {new Date(entry.referenceDetails.processedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' })}</div>}
+                          </div>
                         </td>
-                        <td className={`p-[11px_16px] text-right tabular-nums font-semibold whitespace-nowrap ${badge.colorClass}`}>
+                        <td className={`p-[11px_16px] text-center tabular-nums font-semibold whitespace-nowrap ${badge.colorClass}`}>
                           {badge.sign}{formatMoney(Math.abs(Number(entry.amount)))}
                         </td>
-                        <td className="p-[11px_16px] text-right tabular-nums whitespace-nowrap">
+                        <td className="p-[11px_16px] text-center tabular-nums whitespace-nowrap">
                           <span className="inline-flex items-center gap-2"><span className="text-xs text-[#7D715E]">{formatMoney(Number(entry.balanceBefore))}</span><ArrowRight size={13} className="text-[#B88E4F]" /><strong className="font-semibold text-[#1A1612]">{formatMoney(Number(entry.balanceAfter))}</strong></span>
                         </td>
                         <td className="p-[11px_16px] text-center text-[#7D715E] font-mono text-[11px]">
@@ -405,33 +416,15 @@ export const CustomerWalletTab: React.FC = () => {
             </div>
           )}
 
-          {/* Phân trang */}
-          {ledger && ledger.total > ledger.limit && (
-            <div className="flex items-center justify-between flex-wrap gap-[10px] p-[12px_16px] border-t border-[#EAE4D7] bg-[#FAF8F5] text-[11px]">
-              <span className="text-[#7D715E]">
-                Trang {ledger.page} / {Math.ceil(ledger.total / ledger.limit)}
-              </span>
-              <div className="flex items-center gap-[6px]">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-[10px] py-[5px] rounded-[7px] border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] disabled:opacity-40 transition cursor-pointer flex items-center gap-1 font-[550] text-[#1A1612]"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Trước</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= Math.ceil(ledger.total / ledger.limit)}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="px-[10px] py-[5px] rounded-[7px] border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] disabled:opacity-40 transition cursor-pointer flex items-center gap-1 font-[550] text-[#1A1612]"
-                >
-                  <span>Sau</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+          {ledger && ledger.total > 0 && (
+            <CustomerListPagination
+              page={ledger.page}
+              total={ledger.total}
+              limit={ledger.limit}
+              itemLabel="giao dịch"
+              busy={loading}
+              onPageChange={changeTransactionPage}
+            />
           )}
         </div>
         <div role="tabpanel" id="wallet-history-withdrawals" aria-labelledby="wallet-history-tab-withdrawals" hidden={historyTab !== 'withdrawals'}><CustomerWithdrawalHistory refreshKey={withdrawalRefresh} targetId={targetWithdrawalId}/></div>

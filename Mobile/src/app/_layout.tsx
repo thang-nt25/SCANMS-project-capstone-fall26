@@ -36,6 +36,7 @@ function SessionRoutes() {
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
       </Stack.Protected>
+      <Stack.Screen name="tracking" options={{ headerShown: true, title: "Tra cứu đơn hàng" }} />
       <Stack.Protected guard={Boolean(session)}>
         <Stack.Screen name="(private)" />
       </Stack.Protected>
