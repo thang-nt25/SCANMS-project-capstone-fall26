@@ -8,10 +8,12 @@ describe('Exclusive code issuance for approved partners', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ role: UserRole.COLLABORATOR, isActive: true, isDeleted: false }) },
       coupon: {
         findUnique: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'new-code', ...data })),
         updateMany: jest.fn(),
       },
       auditLog: { create: jest.fn() },
+      notification: { create: jest.fn() },
       $transaction: jest.fn(async cb => cb(db)),
     };
     const service = new CouponsService(db);
@@ -23,7 +25,7 @@ describe('Exclusive code issuance for approved partners', () => {
 
   it('issues a code without any deal and replaces the previous active code', async () => {
     const { db, run } = fixture();
-    await expect(run()).resolves.toMatchObject({ status: 'ACTIVE', collaboratorId: 'kol', storeId: 'shop' });
+    await expect(run()).resolves.toMatchObject({ coupon: { status: 'ACTIVE', collaboratorId: 'kol', storeId: 'shop' } });
     expect(db.coupon.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ collaboratorId: 'kol', storeId: 'shop', id: { not: 'new-code' } }),
     }));
@@ -37,7 +39,7 @@ describe('Exclusive code issuance for approved partners', () => {
 
   it('keeps high discounts pending Admin review without replacing the active code', async () => {
     const { db, dto, run } = fixture(); dto.discountValue = 15;
-    await expect(run()).resolves.toMatchObject({ status: 'PENDING_ADMIN_APPROVAL' });
+    await expect(run()).resolves.toMatchObject({ coupon: { status: 'PENDING_ADMIN_APPROVAL' } });
     expect(db.coupon.updateMany).not.toHaveBeenCalled();
   });
 
