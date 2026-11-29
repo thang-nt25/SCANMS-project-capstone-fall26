@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amount, required } from "../common/validation";
+import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
@@ -18,6 +18,7 @@ export const CouponSchema = z.object({
   fundingSource: z.string().optional(),
   benefitType: z.string().optional(),
   scopeType: z.string().optional(),
+  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string() }) })).optional(),
   store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
@@ -27,24 +28,25 @@ export const CouponPageSchema = z.object({
 });
 export const ProposalSchema = z
   .object({
-    storeId: z.string().uuid(),
+    storeId: z.string().uuid("Vui lòng chọn gian hàng."),
+    productIds: z.array(z.string().uuid()).min(1, "Vui lòng chọn sản phẩm áp dụng mã.").max(50),
     code: z
       .string()
       .trim()
-      .min(4)
-      .max(20)
+      .min(4, "Mã cần ít nhất 4 ký tự.")
+      .max(20, "Mã tối đa 20 ký tự.")
       .regex(
         /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
         "Mã cần có chữ, chỉ dùng chữ Latin và số.",
       ),
-    discountValue: z.coerce.number().min(1).max(100),
-    note: required.max(1000),
+    discountValue: z.coerce.number().min(1, "Mức giảm từ 1 đến 100%.").max(100, "Mức giảm không vượt 100%."),
+    note: z.string().trim().min(1, "Hãy nhập mục đích sử dụng.").max(1000),
   })
   .transform((body) => ({
     ...body,
     code: body.code.toUpperCase(),
     discountType: "PERCENTAGE",
-    scopeType: "STORE_WIDE",
+    scopeType: "PRODUCTS" as const,
   }));
 
 export const CouponTermsSchema = z
