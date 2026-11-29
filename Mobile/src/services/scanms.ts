@@ -90,7 +90,7 @@ export async function orders(
   signal?: AbortSignal,
   status?: string,
 ): Promise<Page<Order>> {
-  if (role === "CUSTOMER") {
+  if (role === "CUSTOMER" || role === "COLLABORATOR") {
     const result = z
       .object({ orders: z.array(OrderSchema), total: z.number() })
       .parse(

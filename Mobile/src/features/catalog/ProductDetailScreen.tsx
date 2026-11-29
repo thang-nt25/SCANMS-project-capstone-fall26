@@ -64,7 +64,8 @@ export function ProductDetailScreen({
     initial = route.params.product,
     shop = session!.user.role === "SHOP_MANAGER",
     koc = session!.user.role === "COLLABORATOR",
-    customer = session!.user.role === "CUSTOMER";
+    customer = session!.user.role === "CUSTOMER",
+    buyer = customer || koc;
   const detail = useQuery({
     queryKey: [session!.user.id, "landing", initial.id],
     queryFn: ({ signal }) => productDetail(initial.id, signal),
@@ -75,7 +76,7 @@ export function ProductDetailScreen({
   useEffect(() => {
     stack.setOptions({
       title: "Sản phẩm",
-      headerRight: customer
+      headerRight: buyer
         ? () => (
             <IconButton
               name="shopping-cart"
@@ -87,7 +88,7 @@ export function ProductDetailScreen({
           )
         : undefined,
     });
-  }, [stack, customer, navigation]);
+  }, [stack, buyer, navigation]);
   const chat = async () => {
     if (!store || lock.current) return;
     lock.current = true;
@@ -201,7 +202,7 @@ export function ProductDetailScreen({
             </View>
           )}
         </View>
-        {customer && variants.length > 0 && (
+        {buyer && variants.length > 0 && (
           <View style={styles.variantSection}>
             <Text style={styles.small}>{variants.length} phân loại có sẵn</Text>
             <ScrollView
@@ -282,7 +283,7 @@ export function ProductDetailScreen({
           </View>
           <ErrorNotice error={command.error} />
         </View>
-        {customer && (
+        {buyer && (
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -347,6 +348,7 @@ export function ProductDetailScreen({
         )}
         <View style={styles.section}>
           <SectionHeading title="Chi tiết sản phẩm" />
+          {koc && <Button title="Tạo link tiếp thị" onPress={() => navigation.navigate("Business", { feature: "marketing", productId: product.id })} />}
           {(customer || koc) && <Button title="Báo cáo sản phẩm" secondary onPress={() => setReportOpen(true)} />}
           <Text
             numberOfLines={expanded ? undefined : 5}
@@ -504,27 +506,19 @@ export function ProductDetailScreen({
         )}
         <View style={{ flex: 1 }}>
           <Button
-            title={
-              customer
-                ? "Thêm giỏ hàng"
-                : shop
-                  ? "Sửa sản phẩm & tồn kho"
-                  : "Tạo link tiếp thị"
-            }
-            secondary={customer}
+            title={shop ? "Sửa sản phẩm & tồn kho" : "Thêm giỏ hàng"}
+            secondary={buyer}
             onPress={() =>
-              customer
+              buyer
                 ? (setPurchaseMode("CART"), setCartOpen(true))
                 : navigation.navigate(
                     "Business",
-                    shop
-                      ? { feature: "product-edit", productId: product.id }
-                      : { feature: "marketing", productId: product.id },
+                    { feature: "product-edit", productId: product.id },
                   )
             }
           />
         </View>
-        {customer && (
+        {buyer && (
           <View style={{ flex: 1 }}>
             <Button
               title="Mua ngay"

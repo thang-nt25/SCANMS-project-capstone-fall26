@@ -81,7 +81,7 @@ export function OrdersScreen() {
     { value: "SHIPPING", label: "Đang giao" },
     { value: "DELIVERED", label: "Đã giao" },
     { value: "COMPLETED", label: "Hoàn tất" },
-    { value: role === "CUSTOMER" ? "RETURNED" : "RETURNS", label: "Đổi trả" },
+    { value: role === "CUSTOMER" || role === "COLLABORATOR" ? "RETURNED" : "RETURNS", label: "Đổi trả" },
     { value: "CANCELLED", label: "Đã hủy" },
   ];
   const submit = () => {
@@ -96,9 +96,9 @@ export function OrdersScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <AppBar
-        title={role === "CUSTOMER" ? "Đơn mua của tôi" : "Quản lý đơn hàng"}
+        title={role === "CUSTOMER" || role === "COLLABORATOR" ? "Đơn mua của tôi" : "Quản lý đơn hàng"}
       >
-        {role === "CUSTOMER" && <IconButton name="search" label="Tra cứu đơn hàng" onPress={() => router.push("/tracking")} />}
+        {(role === "CUSTOMER" || role === "COLLABORATOR") && <IconButton name="search" label="Tra cứu đơn hàng" onPress={() => router.push("/tracking")} />}
         {role === "SHOP_MANAGER" && <IconButton name="printer" label="In tem GHN hàng loạt" onPress={() => {
           setSelecting(!selecting); setPicked([]); printing.clearError();
         }} />}
@@ -339,7 +339,7 @@ const orderStyles = StyleSheet.create({
 
 export function OrderDetailScreen(props: ScreenProps<"OrderDetail">) {
   const { session } = useAuth();
-  if (session!.user.role === "CUSTOMER")
+  if (session!.user.role === "CUSTOMER" || session!.user.role === "COLLABORATOR")
     return <CustomerOrderDetailScreen {...props} />;
   if (!props.route.params.order)
     return (

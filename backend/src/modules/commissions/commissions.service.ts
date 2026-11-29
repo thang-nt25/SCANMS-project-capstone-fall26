@@ -471,6 +471,13 @@ export class CommissionsService {
               status: true,
               rawPayload: true,
               storeId: true,
+              customerId: true,
+              customerEmail: true,
+              customerPhone: true,
+              overrideReason: true,
+              attributedCollaborator: {
+                select: { id: true, email: true, phoneNumber: true },
+              },
               returnRequests: {
                 select: {
                   status: true,
@@ -487,6 +494,7 @@ export class CommissionsService {
         commission.status !== CommissionStatus.PENDING ||
         commission.availableAt.getTime() > now.getTime() ||
         !COMMISSION_ELIGIBLE_ORDER_STATUSES.includes(commission.order.status) ||
+        isSelfReferral(commission.order, commission.order.attributedCollaborator) ||
         requiresReferralReview(commission.order)
       ) {
         return false;

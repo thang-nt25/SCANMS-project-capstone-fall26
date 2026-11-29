@@ -56,6 +56,7 @@ export function isSelfReferral(
     customerId?: string | null;
     customerEmail?: string | null;
     customerPhone?: string | null;
+    overrideReason?: string | null;
     rawPayload?: unknown;
   },
   creator?: {
@@ -65,7 +66,13 @@ export function isSelfReferral(
   } | null,
 ) {
   const raw = order.rawPayload as Record<string, unknown> | null;
-  if (raw?.selfReferralDetected === true) return true;
+  if (
+    raw?.selfReferralDetected === true ||
+    (typeof raw?.selfReferralReason === 'string' &&
+      raw.selfReferralReason.length > 0) ||
+    order.overrideReason?.startsWith('SELF_REFERRAL_')
+  )
+    return true;
   if (!creator) return false;
   const email = (value?: string | null) => value?.trim().toLowerCase();
   const phone = (value?: string | null) =>

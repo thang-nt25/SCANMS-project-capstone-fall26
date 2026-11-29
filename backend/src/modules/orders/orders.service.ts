@@ -1800,6 +1800,7 @@ export class OrdersService {
         }
       }
     }
+    selfReferralDetected = selfReferralDetected || Boolean(selfReferral);
 
     const subtotalAmount = rawSubtotalAmount;
     const linePricing = priceVoucherLines(
@@ -1879,15 +1880,17 @@ export class OrdersService {
       );
       const campaign = attributedReferralLink?.campaign;
       const campaignBonus = campaignBonusRate(campaign, lockedStore.id);
+      const isBlockedSelfReferral = Boolean(
+        selfReferral || selfReferralDetected,
+      );
       const fundedCampaignBonus =
-        campaignBonus > Math.max(tierBonus, dealBonus) ? campaignBonus : 0;
+        !isBlockedSelfReferral && campaignBonus > Math.max(tierBonus, dealBonus)
+          ? campaignBonus
+          : 0;
       campaignLineBonuses[lineIndex] = {
         campaignId: fundedCampaignBonus && campaign ? campaign.id : null,
         campaignBonusRate: fundedCampaignBonus,
       };
-      const isBlockedSelfReferral = Boolean(
-        selfReferral || selfReferralDetected,
-      );
       const finalCommissionRate = isBlockedSelfReferral
         ? 0
         : precedenceCommissionRate(

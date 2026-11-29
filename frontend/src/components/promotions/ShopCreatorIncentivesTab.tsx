@@ -399,8 +399,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     let active = 0;
     let history = 0;
     for (const c of validKolCoupons) {
-      if (c.status === 'PENDING_APPROVAL') pending++;
-      else if (['ACTIVE', 'PENDING_ADMIN_APPROVAL', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)) active++;
+      if (['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status)) pending++;
+      else if (['ACTIVE', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)) active++;
       else history++;
     }
     return { all: validKolCoupons.length, pending, active, history };
@@ -409,10 +409,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   const filteredCoupons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return validKolCoupons.filter((c: any) => {
-      if (statusFilter === 'PENDING' && c.status !== 'PENDING_APPROVAL') return false;
+      if (statusFilter === 'PENDING' && !['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status)) return false;
       if (
         statusFilter === 'ACTIVE' &&
-        !['ACTIVE', 'PENDING_ADMIN_APPROVAL', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)
+        !['ACTIVE', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)
       )
         return false;
       if (
@@ -484,9 +484,9 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           '';
       }
 
-      if (c.status === 'PENDING_APPROVAL') {
+      if (['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status)) {
         group.pendingProposals.push(c);
-      } else if (['ACTIVE', 'PENDING_ADMIN_APPROVAL', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)) {
+      } else if (['ACTIVE', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)) {
         group.activeCoupons.push(c);
       } else {
         group.historyCoupons.push(c);
@@ -751,7 +751,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                         {group.pendingProposals.length > 0 && (
                           <div className="p-3.5 bg-[#FBF5EB]/60 space-y-2.5">
                             <div className="text-[11px] font-bold uppercase tracking-wide text-[#8C6226]">
-                              Yêu cầu đề xuất mã mới ({group.pendingProposals.length})
+                              Mã đang chờ duyệt ({group.pendingProposals.length})
                             </div>
                             <div className="grid gap-2.5">
                               {group.pendingProposals.map((p) => (
@@ -770,7 +770,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                     </div>
                                     {renderStatusBadge(p.status)}
                                   </div>
-                                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EAE4D7]">
+                                  {p.status === 'PENDING_APPROVAL' && <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EAE4D7]">
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -792,7 +792,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                       <Check className="w-3.5 h-3.5" />
                                       <span>Duyệt &amp; Gán %</span>
                                     </button>
-                                  </div>
+                                  </div>}
                                 </div>
                               ))}
                             </div>

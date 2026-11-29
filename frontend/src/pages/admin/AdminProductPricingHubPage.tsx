@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Flag, Package, ShieldCheck, Tag } from 'lucide-react';
 import { HubTabs, type HubTabItem } from '../../components/common/HubTabs';
 import { authService } from '../../services/auth.service';
@@ -64,6 +64,15 @@ export default function AdminProductPricingHubPage() {
         activeTab={activeTab}
         onChange={(tabId) => setActiveTab(tabId as ProductPricingTab)}
       />
+
+      {activeTab === 'promotions' && user.role === 'SYSTEM_MANAGER' && (
+        <Link
+          to="/admin/affiliate-oversight?tab=coupons"
+          className="self-start rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-2 text-sm font-semibold text-[#8C6226] hover:bg-[#F3EFE6]"
+        >
+          Duyệt mã ưu đãi KOC trong Giám sát tiếp thị →
+        </Link>
+      )}
 
       <div className="w-full min-w-0">
         <div role="tabpanel" aria-labelledby="hub-tab-moderation" hidden={activeTab !== 'moderation'}>

@@ -337,6 +337,7 @@ export class ChatService {
           select: {
             id: true,
             fullName: true,
+            email: true,
             role: true,
             avatarUrl: true,
             socialChannels: {

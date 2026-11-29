@@ -35,6 +35,7 @@ import { CreateShopDealOfferDto } from './dto/create-shop-deal-offer.dto';
 import { TerminateExclusiveDealDto } from './dto/terminate-exclusive-deal.dto';
 import { ApproveExclusiveDealDto } from './dto/approve-exclusive-deal.dto';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
+import { assertApprovedCooperation } from '../../common/policies/cooperation.policy';
 import { InviteExclusiveDealDto } from './dto/invite-exclusive-deal.dto';
 import {
   couponTerms,
@@ -715,12 +716,16 @@ export class AffiliateDealsService {
     if (!collaboratorId) {
       throw new BadRequestException('collaboratorId là bắt buộc');
     }
+    const approvedStores = await this.prisma.storeCollaborator.findMany({
+      where: { collaboratorId, status: 'APPROVED', ...(storeId ? { storeId } : {}) },
+      select: { storeId: true },
+    });
     const where: Prisma.ProductWhereInput = {
       isDeleted: false,
       isActive: true,
       isAffiliateEnabled: true,
       moderationStatus: 'APPROVED',
-      ...(storeId ? { storeId } : {}),
+      storeId: { in: approvedStores.map(relation => relation.storeId) },
     };
     const [products, activeDeals] = await Promise.all([
       this.prisma.product.findMany({
@@ -859,6 +864,7 @@ export class AffiliateDealsService {
       }
     }
     await this.assertStoreAccess(storeId, shopOwnerId, role);
+    await assertApprovedCooperation(this.prisma, storeId, dto.collaboratorId);
 
     const collaborator = await this.prisma.user.findUnique({
       where: { id: dto.collaboratorId },

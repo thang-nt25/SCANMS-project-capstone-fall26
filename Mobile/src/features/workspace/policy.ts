@@ -13,7 +13,8 @@ export const modules = {
     title: "Tổng quan & hiệu suất",
     roles: all.filter((role) => role !== "CUSTOMER"),
   },
-  cart: { title: "Giỏ hàng", roles: ["CUSTOMER"] },
+  cart: { title: "Giỏ hàng", roles: ["CUSTOMER", "COLLABORATOR"] },
+  purchases: { title: "Đơn mua của tôi", roles: ["COLLABORATOR"] },
   leaderboard: { title: "Bảng xếp hạng KOL", roles: ["COLLABORATOR", "SHOP_MANAGER", ...operations] },
   addresses: { title: "Sổ địa chỉ", roles: ["CUSTOMER", "COLLABORATOR"] },
   profile: { title: "Hồ sơ & bảo mật", roles: all },
@@ -28,6 +29,7 @@ export const modules = {
     roles: ["COLLABORATOR", "SHOP_MANAGER", ...operations],
   },
   marketing: { title: "Link tiếp thị & QR", roles: ["COLLABORATOR"] },
+  reports: { title: "Báo cáo tiếp thị", roles: ["COLLABORATOR"] },
   "referral-oversight": {
     title: "Giám sát link tiếp thị",
     roles: ["SHOP_MANAGER", ...operations],

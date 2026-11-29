@@ -166,6 +166,7 @@ export default function ReferralLinksPage({
 
 
   const [eligibleProducts, setEligibleProducts] = useState<EligibleProduct[]>([]);
+  const [approvedDealStoreIds, setApprovedDealStoreIds] = useState<Set<string>>(new Set());
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const [eligibleProductsPage, setEligibleProductsPage] = useState(1);
@@ -548,9 +549,22 @@ export default function ReferralLinksPage({
     setHasMoreEligibleProducts(false);
     setLoadProductsError(null);
     try {
-      const [prodsRes] = await Promise.allSettled([
+      const [prodsRes, cooperationsRes] = await Promise.allSettled([
         referralLinksService.getEligibleProducts({ page: 1, limit: 100 }),
+        api.get('/store-collaborators/my-invitations', { headers: { 'x-skip-cache': '1' } }),
       ]);
+
+      if (cooperationsRes.status === 'fulfilled') {
+        const body: any = cooperationsRes.value?.data ?? cooperationsRes.value;
+        setApprovedDealStoreIds(new Set(
+          (Array.isArray(body) ? body : [])
+            .filter((relation: any) => relation.status === 'APPROVED')
+            .map((relation: any) => relation.storeId),
+        ));
+      } else {
+        setApprovedDealStoreIds(new Set());
+        setLoadProductsError('Không thể kiểm tra trạng thái hợp tác. Vui lòng thử lại.');
+      }
 
       if (prodsRes.status === 'fulfilled') {
         setEligibleProducts(prodsRes.value || []);
@@ -2052,7 +2066,7 @@ export default function ReferralLinksPage({
       <Modal isOpen={dealPickerOpen} onClose={() => setDealPickerOpen(false)} title="Chọn sản phẩm đề xuất Deal" stickyHeader maxWidth="2xl" className="kol-deal-product-picker">
         <input aria-label="Tìm sản phẩm đề xuất Deal" placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={dealProductSearch} onChange={e => setDealProductSearch(e.target.value)} className="w-full h-11 px-3 mb-3 rounded-xl border border-[#EAE4D7] text-sm outline-none focus:border-[#C59B58]" />
         {loadingProducts ? <p className="text-sm text-[#7D715E] py-6 text-center">Đang tải sản phẩm…</p> : loadProductsError ? <p role="alert" className="text-sm text-red-600">{loadProductsError}</p> : <div className="kol-deal-picker-list overflow-y-auto rounded-xl border border-[#EAE4D7] divide-y divide-[#EAE4D7]">
-          {eligibleProducts.filter(product => `${product.title} ${product.sku} ${product.store.name}`.toLocaleLowerCase('vi-VN').includes(dealProductSearch.trim().toLocaleLowerCase('vi-VN'))).map(product => {
+          {eligibleProducts.filter(product => approvedDealStoreIds.has(product.store.id) && `${product.title} ${product.sku} ${product.store.name}`.toLocaleLowerCase('vi-VN').includes(dealProductSearch.trim().toLocaleLowerCase('vi-VN'))).map(product => {
             const nowMs = Date.now();
             const activeOrPendingDeal = dealProposals.find((d) => {
               if (d.closedAt) return false;
@@ -2089,7 +2103,7 @@ export default function ReferralLinksPage({
               </button>
             );
           })}
-          {!eligibleProducts.length && <p className="text-sm text-[#7D715E] p-6 text-center">Chưa có sản phẩm phù hợp.</p>}
+          {!eligibleProducts.some(product => approvedDealStoreIds.has(product.store.id)) && <p className="text-sm text-[#7D715E] p-6 text-center">Hãy hoàn tất hợp tác với Shop trước khi đề xuất Deal.</p>}
         </div>}
         {hasMoreEligibleProducts && <button type="button" disabled={loadingMoreProducts} onClick={() => void loadMoreEligibleProducts()} className="kol-create-link-button mt-3 w-full">{loadingMoreProducts ? 'Đang tải…' : 'Tải thêm sản phẩm'}</button>}
       </Modal>

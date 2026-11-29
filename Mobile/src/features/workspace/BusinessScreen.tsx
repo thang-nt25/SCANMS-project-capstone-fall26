@@ -4,12 +4,14 @@ import { canOpenModule } from "./policy";
 import { useActor } from "../common/shared";
 import { AddressesScreen } from "../addresses/AddressesScreen";
 import { CartScreen } from "../cart/CartScreen";
+import { OrdersScreen } from "../orders/OrdersScreen";
 import { PersonalScreen, WishlistScreen } from "../account/PersonalScreens";
 import { NotificationsScreen } from "../account/NotificationsScreen";
 import { ReturnsScreen } from "../returns/ReturnScreen";
 import { SamplesScreen } from "../samples/SamplesScreen";
 import { WalletScreen } from "../wallets/WalletScreen";
 import { MarketingScreen } from "../marketing/MarketingScreen";
+import { KolMarketingReportsScreen } from "../marketing/KolMarketingReportsScreen";
 import { PricingScreen } from "../pricing/PricingScreen";
 import {
   AuditScreen,
@@ -64,6 +66,8 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <AddressesScreen />;
     case "cart":
       return <CartScreen />;
+    case "purchases":
+      return <OrdersScreen />;
     case "profile":
       return <PersonalScreen />;
     case "notifications":
@@ -78,6 +82,8 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <MerchantOrPersonalWallet />;
     case "marketing":
       return <MarketingScreen params={route.params} />;
+    case "reports":
+      return <KolMarketingReportsScreen />;
     case "referral-oversight":
       return <ReferralOversightScreen />;
     case "pricing":

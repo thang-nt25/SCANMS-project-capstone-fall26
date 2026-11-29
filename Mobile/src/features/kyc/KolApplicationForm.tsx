@@ -10,11 +10,14 @@ import { api } from "../../services/api";
 import { useOperation } from "../../hooks/useOperation";
 import {
   applicationDraft,
+  ApplicationInput,
+  parseContentStyles,
   platforms,
   type KolApplication,
 } from "./kyc-contracts";
 import { createKycService } from "./kyc-service";
 import { colors } from "../../theme/tokens";
+import { BankSelect } from "../../components/BankSelect";
 
 export function KolApplicationForm({
   application,
@@ -26,7 +29,10 @@ export function KolApplicationForm({
   saved(): Promise<unknown>;
 }) {
   const [draft, setDraft] = useState(() => applicationDraft(application)),
+    [contentStylesInput, setContentStylesInput] = useState(() => applicationDraft(application).contentStyles.join(", ")),
+    [followerInputs, setFollowerInputs] = useState(() => applicationDraft(application).channels.map(channel => String(channel.followerCount))),
     [step, setStep] = useState(0),
+    [formError, setFormError] = useState(""),
     [agreed, setAgreed] = useState(false),
     [uploading, setUploading] = useState(false);
   const operation = useOperation(),
@@ -49,6 +55,8 @@ export function KolApplicationForm({
       label={label}
       value={draft[key]}
       editable={!busy}
+      keyboardType={key === "idCardNumber" || key === "bankAccountNumber" ? "numeric" : "default"}
+      maxLength={key === "idCardNumber" ? 12 : key === "taxCode" ? 30 : key === "bio" ? 1000 : key === "bankAccountNumber" ? 50 : undefined}
       onChangeText={(value) => setDraft((old) => ({ ...old, [key]: value }))}
       multiline={key === "bio"}
     />
@@ -72,12 +80,12 @@ export function KolApplicationForm({
           value: String(i),
           label: `${i + 1}. ${label}`,
         }))}
-        onChange={(value) => setStep(Number(value))}
+        onChange={(value) => { setFormError(""); setStep(Number(value)); }}
       />
       {step === 0 && (
         <>
           {field("idCardNumber", "CCCD · 12 chữ số *")}
-          {field("taxCode", "Mã số thuế (nếu có)")}
+          {field("taxCode", "Mã số thuế cá nhân *")}
           {field("bio", "Giới thiệu năng lực")}
           <MediaPicker
             label="Ảnh CCCD mặt trước *"
@@ -161,14 +169,9 @@ export function KolApplicationForm({
           </View>
           <Field
             label="Phong cách nội dung (cách nhau bằng dấu phẩy)"
-            value={draft.contentStyles.join(", ")}
-            editable={!operation.busy}
-            onChangeText={(value) =>
-              setDraft((old) => ({
-                ...old,
-                contentStyles: value.split(",").map((style) => style.trim()),
-              }))
-            }
+            value={contentStylesInput}
+            editable={!busy}
+            onChangeText={setContentStylesInput}
           />
           {draft.channels.map((channel, i) => (
             <View
@@ -215,28 +218,27 @@ export function KolApplicationForm({
                 <Field
                   key={key}
                   label={label}
-                  value={String(channel[key])}
-                  editable={!operation.busy}
+                  value={key === "followerCount" ? followerInputs[i] ?? "" : channel[key]}
+                  editable={!busy}
                   autoCapitalize="none"
                   keyboardType={key === "followerCount" ? "numeric" : "default"}
-                  onChangeText={(value) =>
+                  onChangeText={(value) => {
+                    if (key === "followerCount") {
+                      setFollowerInputs(old => old.map((count, index) => index === i ? value : count));
+                      return;
+                    }
                     setDraft((old) => ({
                       ...old,
                       channels: old.channels.map((ch, index) =>
                         index === i
                           ? {
                               ...ch,
-                              [key]:
-                                key === "followerCount"
-                                  ? value === ""
-                                    ? 0
-                                    : Number(value)
-                                  : value,
+                              [key]: value,
                             }
                           : ch,
                       ),
-                    }))
-                  }
+                    }));
+                  }}
                 />
               ))}
               <MediaPicker
@@ -258,12 +260,13 @@ export function KolApplicationForm({
                   title="Bỏ kênh này"
                   secondary
                   disabled={operation.busy}
-                  onPress={() =>
+                  onPress={() => {
+                    setFollowerInputs(old => old.filter((_, index) => index !== i));
                     setDraft((old) => ({
                       ...old,
                       channels: old.channels.filter((_, index) => index !== i),
-                    }))
-                  }
+                    }));
+                  }}
                 />
               )}
             </View>
@@ -272,7 +275,8 @@ export function KolApplicationForm({
             title="Thêm kênh xã hội"
             secondary
             disabled={operation.busy || draft.channels.length >= 5}
-            onPress={() =>
+            onPress={() => {
+              setFollowerInputs(old => [...old, ""]);
               setDraft((old) => ({
                 ...old,
                 channels: [
@@ -286,20 +290,17 @@ export function KolApplicationForm({
                     isPrimary: false,
                   },
                 ],
-              }))
-            }
+              }));
+            }}
           />
         </>
       )}
       {step === 2 && (
         <>
-          <Caption>
-            Có thể bổ sung ngân hàng sau. Nếu nhập, cần đủ thông tin tài khoản
-            chính chủ.
-          </Caption>
-          {field("bankName", "Ngân hàng")}
-          {field("bankAccountNumber", "Số tài khoản")}
-          {field("bankAccountName", "Tên chủ tài khoản")}
+          <Caption>Điền tài khoản ngân hàng chính chủ để nhận thù lao.</Caption>
+          <BankSelect value={draft.bankName} onChange={bankName => setDraft(old => ({ ...old, bankName }))} disabled={busy} />
+          {field("bankAccountNumber", "Số tài khoản *")}
+          {field("bankAccountName", "Tên chủ tài khoản *")}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: agreed, disabled: operation.busy }}
@@ -314,28 +315,41 @@ export function KolApplicationForm({
           </Pressable>
         </>
       )}
-      <ErrorNotice error={operation.error} />
+      <ErrorNotice error={formError || operation.error} />
       {step < 2 ? (
         <Button
           title="Tiếp tục"
           disabled={busy}
-          onPress={() => setStep((value) => value + 1)}
+          onPress={() => { setFormError(""); setStep((value) => value + 1); }}
         />
       ) : (
         <Button
           title="Gửi hồ sơ KOL"
           disabled={!agreed || uploading}
           loading={operation.busy}
-          onPress={() =>
+          onPress={() => {
+            const input = ApplicationInput.safeParse({
+              ...draft,
+              bankAccountName: draft.bankAccountName.trim().toUpperCase(),
+              contentStyles: parseContentStyles(contentStylesInput),
+              channels: draft.channels.map((channel, index) => ({
+                ...channel,
+                followerCount: followerInputs[index] === "" ? NaN : Number(followerInputs[index]),
+              })),
+            });
+            if (!input.success) {
+              const issue = input.error.issues[0];
+              setFormError(issue?.message || "Kiểm tra lại hồ sơ.");
+              setStep(["channels", "specialtyCategories", "contentStyles"].includes(String(issue?.path[0])) ? 1 : ["bankName", "bankAccountNumber", "bankAccountName"].includes(String(issue?.path[0])) ? 2 : 0);
+              return;
+            }
+            setFormError("");
             void operation.run(async () => {
-              await service.submit({
-                ...draft,
-                contentStyles: draft.contentStyles.filter(Boolean),
-              });
+              await service.submit(input.data);
               await saved();
               close();
-            })
-          }
+            });
+          }}
         />
       )}
       {step > 0 && (
@@ -343,7 +357,7 @@ export function KolApplicationForm({
           title="Quay lại"
           secondary
           disabled={operation.busy}
-          onPress={() => setStep((value) => value - 1)}
+          onPress={() => { setFormError(""); setStep((value) => value - 1); }}
         />
       )}
     </BottomSheet>
