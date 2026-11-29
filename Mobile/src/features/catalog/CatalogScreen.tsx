@@ -259,6 +259,7 @@ export function CatalogScreen({ onScrollOffset, storeSelection }: { onScrollOffs
             <ProductCard
               grid
               product={item}
+              showModerationStatus={shop}
               onPress={() =>
                 navigation.navigate("ProductDetail", { product: item })
               }

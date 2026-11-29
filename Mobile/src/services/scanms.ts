@@ -192,21 +192,6 @@ export async function deals(role: Role, signal?: AbortSignal) {
     );
 }
 
-export async function dealStoreProductId(
-  collaboratorId: string,
-  storeId: string,
-  signal?: AbortSignal,
-) {
-  const items = z.array(z.object({ id: z.string().uuid(), storeId: z.string() })).parse(
-    await api.request(
-      "/affiliate-deals/collaborator-products" + query({ collaboratorId, storeId }),
-      { signal },
-    ),
-  );
-  // The deal API still requires a product ID to identify the selected store.
-  return items.find((item) => item.storeId === storeId)?.id ?? null;
-}
-
 export const exceptions = async (signal?: AbortSignal) =>
   ExceptionQueueSchema.parse(
     await api.request("/affiliate-deals/exceptions", { signal }),
@@ -232,13 +217,32 @@ export const moderation = async (status: string, signal?: AbortSignal) =>
     ).items;
 export const users = async (signal?: AbortSignal) =>
   z.array(UserSchema).parse(await api.request("/users", { signal }));
-export const recommendKocs = async (productId: string, signal?: AbortSignal) =>
+export type KocRecommendationFilters = {
+  mode?: "PERFORMANCE" | "COLD_START";
+  priceRange?: "UNDER_200K" | "FROM_200K_TO_500K" | "FROM_500K_TO_1M" | "OVER_1M";
+  minTier?: "BRONZE" | "SILVER" | "GOLD" | "DIAMOND";
+  minConversionRate?: number;
+  limit?: number;
+};
+export const recommendKocs = async (
+  productId: string | undefined,
+  filters: KocRecommendationFilters,
+  signal?: AbortSignal,
+) =>
   z
     .object({
+      totalKolsScanned: z.number().optional(),
+      summaryCounts: z.object({
+        performanceCount: z.number(),
+        coldStartCount: z.number(),
+      }).optional(),
       recommendedKols: z.array(
         z.object({
           collaboratorId: z.string(),
           fullName: z.string(),
+          avatarUrl: z.string().nullish(),
+          bio: z.string().optional(),
+          matchedCategory: z.string().optional(),
           email: z.string().nullish(),
           cooperationId: z.string().optional(),
           cooperationStatus: z.string().optional(),
@@ -246,16 +250,25 @@ export const recommendKocs = async (productId: string, signal?: AbortSignal) =>
           matchScore: z.number(),
           aiReasoning: z.string(),
           tierName: z.string().optional(),
+          keyStrengths: z.array(z.string()).optional(),
+          socialChannels: z.array(z.object({
+            platform: z.string(),
+            followerCount: z.number(),
+            isPrimary: z.boolean(),
+          })).optional(),
           scoreBreakdown: z.record(z.string(), z.unknown()).optional(),
           lifetimeStats: z.object({
             conversionRate: z.number().optional(),
             primaryCategory: z.string().optional(),
+            totalOrders: z.number().optional(),
+            totalClicks: z.number().optional(),
+            avgSellingPrice: z.number().optional(),
           }).optional(),
         }),
       ),
     })
     .parse(
-      await api.request(`/ai/recommend-kols/${productId}`, {
+      await api.request((productId ? `/ai/recommend-kols/${productId}` : "/ai/recommend-kols") + query(filters), {
         signal,
         timeout: 95000,
       }),

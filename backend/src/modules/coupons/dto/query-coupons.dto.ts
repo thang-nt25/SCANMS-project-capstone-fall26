@@ -4,6 +4,14 @@ import { CouponStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 
 export class QueryCouponsDto {
+  @IsOptional()
+  @IsIn(['latest'])
+  view?: 'latest';
+
+  @IsOptional()
+  @IsIn(['pending', 'handled'])
+  queue?: 'pending' | 'handled';
+
   @ApiPropertyOptional({
     description: 'Từ khóa tìm kiếm theo mã coupon',
     example: 'THANG',

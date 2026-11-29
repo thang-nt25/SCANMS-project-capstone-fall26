@@ -95,13 +95,15 @@ function Dossier({ item }: { item: KolApplication }) {
 }
 export function KycScreen({
   pendingOnly = false,
-}: { pendingOnly?: boolean } = {}) {
+  finishRegistration,
+}: { pendingOnly?: boolean; finishRegistration?: () => void } = {}) {
   const { user, reviewer } = useActor(),
     { restore } = useAuth(),
     client = useQueryClient(),
     operation = useOperation();
   const [pending, setPending] = useState(pendingOnly),
     [edit, setEdit] = useState(false),
+    [registrationSubmitted, setRegistrationSubmitted] = useState(false),
     [form, setForm] = useState<CommandFormSpec | null>(null);
   const applications = useResource(
     "kyc-applications",
@@ -117,6 +119,28 @@ export function KycScreen({
   });
   const current = own.data?.kolApplication,
     status = reviewStatus(current);
+  if (finishRegistration && registrationSubmitted) {
+    return (
+      <Screen scroll>
+        <Title>Đã gửi hồ sơ KOL</Title>
+        <Caption>Hồ sơ đang được thẩm định. Bạn có thể theo dõi trong Tôi → Đăng ký KOL/KOC.</Caption>
+        <Button title="Vào trang Khách hàng" onPress={finishRegistration} />
+      </Screen>
+    );
+  }
+  if (finishRegistration && !reviewer && own.data && canEditApplication(current)) {
+    return (
+      <KolApplicationForm
+        application={current}
+        inline
+        close={finishRegistration}
+        saved={async () => {
+          setRegistrationSubmitted(true);
+          await client.invalidateQueries({ queryKey: [user.id] });
+        }}
+      />
+    );
+  }
   const decide = (id: string) =>
     setForm({
       title: "Thẩm định hồ sơ KOL",
@@ -147,6 +171,7 @@ export function KycScreen({
       <Title>
         {reviewer ? "Thẩm định đối tác" : "Trở thành đối tác KOL/KOC"}
       </Title>
+      {finishRegistration && <Button title="Vào trang Khách hàng" secondary onPress={finishRegistration} />}
       <QueryState
         loading={reviewer ? applications.isLoading : own.isLoading}
         error={reviewer ? applications.error : own.error}

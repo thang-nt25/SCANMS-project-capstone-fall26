@@ -43,6 +43,7 @@ import { customerService } from '@/services/customer.service';
 import { toast } from '@/utils/toast';
 import { useCart } from '@/context/CartContext';
 import { useScanmsChat } from '@/context/ScanmsChatContext';
+import { useStoreCooperations } from '@/hooks/useStoreCooperations';
 import { StoreActivityStatus } from '@/components/store/StoreActivityStatus';
 import { ProductBreadcrumbs } from '@/components/product/ProductBreadcrumbs';
 import { ProductPurchaseSummary } from '@/components/product/ProductPurchaseSummary';
@@ -289,6 +290,7 @@ export default function ProductDetailPage() {
     }
   })();
   const isKolUser = currentUser?.role === 'COLLABORATOR';
+  const sampleCooperations = useStoreCooperations(currentUser?.id, isKolUser);
   const [sampleEligibility, setSampleEligibility] = useState<any>(null);
   const [sampleRequestStatus, setSampleRequestStatus] = useState<any>(null);
   const [loadingSampleStatus, setLoadingSampleStatus] = useState(false);
@@ -356,6 +358,10 @@ export default function ProductDetailPage() {
       navigate('/collaborator/collaboration?tab=samples');
       return;
     }
+    if (!samplePartnerApproved) {
+      toast.info(sampleCooperationHint);
+      return;
+    }
     const query = new URLSearchParams({
       tab: 'products',
       storeId: data.store.id,
@@ -398,6 +404,14 @@ export default function ProductDetailPage() {
 
 
   const [data, setData] = useState<LandingData | null>(null);
+  const samplePartnerApproved = sampleCooperations.data.some(
+    (relation) => relation.storeId === data?.store?.id && relation.status === 'APPROVED',
+  );
+  const sampleCooperationHint = sampleCooperations.isPending
+    ? 'Đang kiểm tra trạng thái hợp tác…'
+    : sampleCooperations.isError
+      ? 'Chưa kiểm tra được trạng thái hợp tác. Vui lòng tải lại.'
+      : 'Cần được Shop duyệt hợp tác trước khi xin mẫu.';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -2016,6 +2030,7 @@ export default function ProductDetailPage() {
                       (sampleRequestStatus && !['REJECTED', 'CANCELLED'].includes(sampleRequestStatus.status)) ||
                       !sampleFeatureEnabled ||
                       !sampleQuotaAvailable ||
+                      !samplePartnerApproved ||
                       (sampleEligibility && !sampleEligibility.canRequest)
                     ))}
                     className="col-span-2 h-12 px-5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] disabled:opacity-60 disabled:cursor-not-allowed text-[#8C6226] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition"
@@ -2092,6 +2107,8 @@ export default function ProductDetailPage() {
                     'Shop hiện chưa bật cấp mẫu cho sản phẩm này.'
                   ) : !sampleQuotaAvailable ? (
                     'Sản phẩm đã hết suất mẫu được Shop cấp.'
+                  ) : !samplePartnerApproved ? (
+                    sampleCooperationHint
                   ) : sampleEligibility && !sampleEligibility.canRequest ? (
                     sampleEligibility.blockReason || 'Hoàn tất xác minh KYC và liên kết kênh mạng xã hội để xin mẫu.'
                   ) : (
@@ -2514,7 +2531,9 @@ export default function ProductDetailPage() {
                 <button
                   type="button"
                   onClick={handleRequestSample}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-white px-2.5 text-xs font-semibold text-[#715126] transition-colors hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"
+                  disabled={isKolUser && !samplePartnerApproved}
+                  title={isKolUser && !samplePartnerApproved ? sampleCooperationHint : undefined}
+                  className="shrink-0 px-4 py-2.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <Package className="w-4 h-4" />
                   <span>Đăng ký nhận mẫu</span>

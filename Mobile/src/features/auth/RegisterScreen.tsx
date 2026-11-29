@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, ErrorNotice, Field } from "../../components/ui";
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
@@ -14,6 +14,10 @@ import { GoogleAuthButton } from "./GoogleAuthButton";
 
 const service = createRegistrationService(api);
 const emptyDraft: RegistrationDraft = { fullName: "", email: "", phoneNumber: "", password: "", confirmPassword: "", agreeTerms: false };
+const registrationOptions = [
+  { value: "customer", label: "Khách hàng" },
+  { value: "kol", label: "Cộng tác viên / KOL" },
+] as const;
 
 function RegistrationPassword({ label, value, onChange, disabled }: { label: string; value: string; onChange(value: string): void; disabled: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -32,7 +36,17 @@ function RegistrationPassword({ label, value, onChange, disabled }: { label: str
 
 export function RegisterScreen() {
   const router = useRouter();
-  const { loginWithGoogle } = useAuth();
+  const { method, onboarding } = useLocalSearchParams<{ method?: string; onboarding?: string }>();
+  const [accountType, setAccountType] = useState<"customer" | "kol">(
+    onboarding === "kol" ? "kol" : "customer",
+  );
+  const startKolOnboarding = accountType === "kol";
+  const googleOnly = method === "google";
+  const detailsTitle = googleOnly ? "Đăng ký bằng Google" : "Bắt đầu cùng SCANMS";
+  const detailsDescription = googleOnly
+    ? "Đồng ý điều khoản rồi chọn tài khoản Google bạn vừa sử dụng để tạo tài khoản SCANMS."
+    : "Tạo tài khoản để theo dõi đơn hàng và kết nối với SCANMS.";
+  const { login, loginWithGoogle } = useAuth();
   const [form, setForm] = useState<RegistrationDraft>({ ...emptyDraft });
   const [pending, setPending] = useState<RegistrationDraft | null>(null);
   const [step, setStep] = useState<"details" | "otp" | "success">("details");
@@ -53,6 +67,9 @@ export function RegisterScreen() {
     return () => clearInterval(timer);
   }, [step]);
   const remaining = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const goToLogin = () => router.replace(startKolOnboarding
+    ? { pathname: "/login", params: { onboarding: "kol" } }
+    : "/login");
   const change = <K extends keyof RegistrationDraft>(key: K, value: RegistrationDraft[K]) => {
     setForm(previous => ({ ...previous, [key]: value }));
     setError(null);
@@ -86,9 +103,11 @@ export function RegisterScreen() {
     try {
       await service.register(pending, otp);
       if (!mounted.current) return;
-      // Registration creates no login session. Clear passwords from form state;
-      // authentication continues through the existing backend login endpoint.
       setForm({ ...emptyDraft }); setPending(null); setOtp(""); setStep("success");
+      if (startKolOnboarding) {
+        // The OTP endpoint creates a Customer. Use a normal login for the KYC session.
+        await login(pending.email, pending.password, true);
+      }
     } catch (caught) {
       if (mounted.current) setError(caught);
     } finally {
@@ -108,7 +127,7 @@ export function RegisterScreen() {
     setError(null);
     setGoogleError(null);
     try {
-      await loginWithGoogle("register");
+      await loginWithGoogle("register", startKolOnboarding);
     } catch (caught) {
       if (mounted.current) setGoogleError(caught);
     } finally {
@@ -126,30 +145,68 @@ export function RegisterScreen() {
       </Pressable>
       <Text style={s.headerTitle}>Đăng ký tài khoản</Text>
     </View>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
         {step === "success" ? <View style={s.success}>
           <View style={s.symbol}><Icon name="check-circle" size={34} color={colors.strong} /></View>
           <Text style={s.title}>Tạo tài khoản thành công</Text>
-          <Text style={s.subtitle}>Email đã được xác thực. Đăng nhập để sử dụng SCANMS. Nếu muốn trở thành KOL/KOC, vào Tôi → Đăng ký KOL/KOC để nộp hồ sơ.</Text>
-          <Button title="Đăng nhập ngay" onPress={() => router.replace("/login")} />
+          <Text style={s.subtitle}>{startKolOnboarding
+            ? "Email đã được xác thực. Đăng nhập để tiếp tục hoàn tất hồ sơ KOL và eKYC."
+            : "Email đã được xác thực. Đăng nhập để sử dụng SCANMS."}</Text>
+          <ErrorNotice error={error} />
+          <Button title={startKolOnboarding ? "Đăng nhập để hoàn tất hồ sơ" : "Đăng nhập ngay"} loading={busy} onPress={goToLogin} />
         </View> : <>
           <View style={{ gap: 7 }}>
-            <Text style={s.eyebrow}>SCANMS · TÀI KHOẢN KHÁCH HÀNG</Text>
-            <Text style={s.title}>{step === "details" ? "Bắt đầu cùng SCANMS" : "Xác thực email"}</Text>
-            <Text style={s.subtitle}>{step === "details" ? "Tạo tài khoản để theo dõi đơn hàng và kết nối với SCANMS." : `Nhập mã 6 số đã gửi đến ${pending?.email}. Mã có hiệu lực trong 5 phút.`}</Text>
+            <Text style={s.eyebrow}>SCANMS</Text>
+            <Text style={s.title}>{step === "details" ? detailsTitle : "Xác thực email"}</Text>
+            <Text style={s.subtitle}>{step === "details" ? detailsDescription : `Nhập mã 6 số đã gửi đến ${pending?.email}. Mã có hiệu lực trong 5 phút.`}</Text>
           </View>
-          <View style={s.steps} accessibilityLabel={step === "details" ? "Bước 1 trên 2: Thông tin tài khoản" : "Bước 2 trên 2: Xác thực email"}>
+          {!googleOnly && <View style={s.steps}>
             <Text style={[s.step, step === "details" && s.activeStep]}>1. Thông tin</Text>
             <Text style={[s.step, step === "otp" && s.activeStep]}>2. Xác thực email</Text>
-          </View>
+            {startKolOnboarding && <Text style={s.step}>3. Hồ sơ KOL</Text>}
+          </View>}
           {step === "details" ? <View style={s.fields}>
+            <View style={s.steps} accessibilityRole="radiogroup" accessibilityLabel="Loại đăng ký">
+              {registrationOptions.map((option) => {
+                const selected = accountType === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected, disabled: busy }}
+                    disabled={busy}
+                    onPress={() => { setAccountType(option.value); setError(null); setGoogleError(null); }}
+                    style={[s.accountOption, selected && s.selectedOption]}
+                  >
+                    <Text style={[s.optionText, selected && s.activeOptionText]}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {startKolOnboarding && <Text style={s.subtitle}>
+              Sau khi xác thực tài khoản, bạn có thể điền hồ sơ KOL và gửi eKYC để xét duyệt.
+            </Text>}
+            {googleOnly && <View style={s.googleInfo}>
+              <Icon name="shield" size={19} color={colors.strong} />
+              <Text style={s.googleInfoText}>Đăng ký bằng Google không cần nhập mật khẩu SCANMS hoặc mã OTP email.</Text>
+            </View>}
             <Pressable accessibilityRole="checkbox" accessibilityLabel="Đồng ý điều khoản sử dụng SCANMS" accessibilityState={{ checked: form.agreeTerms, disabled: busy }} disabled={busy} onPress={() => change("agreeTerms", !form.agreeTerms)} style={s.terms}>
               <View style={[s.checkbox, form.agreeTerms && s.checked]}>{form.agreeTerms && <Icon name="check" size={15} color={colors.ink} />}</View>
               <Text style={s.termsText}>Tôi đồng ý với điều khoản sử dụng SCANMS.</Text>
             </Pressable>
             <ErrorNotice error={googleError} />
-            <GoogleAuthButton intent="register" busy={googleBusy} disabled={busy} onPress={() => void registerWithGoogle()} />
+            <GoogleAuthButton intent="register" busy={googleBusy} disabled={busy || !form.agreeTerms} onPress={() => void registerWithGoogle()} />
+            {googleOnly ? <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => {
+                setError(null);
+                setGoogleError(null);
+                router.setParams({ method: "email" });
+              }}
+              style={s.textButton}
+            ><Text style={s.link}>Đăng ký bằng email</Text></Pressable> : <>
             <Field label="Họ và tên" placeholder="Nhập họ tên của bạn" value={form.fullName} onChangeText={value => change("fullName", value)} editable={!busy} maxLength={100} autoComplete="name" />
             <Field label="Email" placeholder="email@example.com" value={form.email} onChangeText={value => change("email", value)} editable={!busy} maxLength={254} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
             <Field label="Số điện thoại (tùy chọn)" placeholder="09xxxxxxxx" value={form.phoneNumber} onChangeText={value => change("phoneNumber", value)} editable={!busy} maxLength={40} keyboardType="phone-pad" autoComplete="tel" />
@@ -158,6 +215,7 @@ export function RegisterScreen() {
             <RegistrationPassword label="Xác nhận mật khẩu" value={form.confirmPassword} onChange={value => change("confirmPassword", value)} disabled={busy} />
             <ErrorNotice error={error} />
             <Button title="Tiếp tục · Gửi mã OTP" loading={busy && !googleBusy} disabled={busy} onPress={() => void sendCode()} />
+            </>}
           </View> : <View style={s.fields}>
             <Field label="Mã OTP" value={otp} onChangeText={value => { setOtp(value.replace(/\D/g, "").slice(0, 6)); setError(null); }} placeholder="Nhập mã gồm 6 số" keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6} editable={!busy} style={s.otp} />
             <ErrorNotice error={error} />
@@ -168,7 +226,7 @@ export function RegisterScreen() {
           </View>}
           <View style={s.loginRow}>
             <Text style={s.subtitle}>Đã có tài khoản?</Text>
-            <Pressable accessibilityRole="link" disabled={busy} onPress={() => router.replace("/login")} style={s.textButton}><Text style={s.link}>Đăng nhập</Text></Pressable>
+            <Pressable accessibilityRole="link" disabled={busy} onPress={goToLogin} style={s.textButton}><Text style={s.link}>Đăng nhập</Text></Pressable>
           </View>
         </>}
       </ScrollView>
@@ -187,6 +245,10 @@ const s = StyleSheet.create({
   steps: { flexDirection: "row", padding: 4, backgroundColor: colors.sand, borderRadius: 11, gap: 5 },
   step: { flex: 1, paddingVertical: 10, textAlign: "center", fontSize: 12, color: colors.muted, fontWeight: "600", borderRadius: 8 },
   activeStep: { backgroundColor: colors.white, color: colors.strong }, fields: { gap: 14 },
+  accountOption: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 6, borderWidth: 1, borderColor: "transparent", borderRadius: 8 },
+  selectedOption: { borderColor: colors.brand, backgroundColor: colors.white },
+  optionText: { color: colors.muted, fontWeight: "600", fontSize: 13, textAlign: "center" },
+  activeOptionText: { color: colors.ink },
   label: { color: colors.ink, fontSize: 14, fontWeight: "600" },
   passwordBox: { flexDirection: "row", alignItems: "center", backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
   passwordInput: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 13, paddingLeft: 14 },
@@ -199,4 +261,6 @@ const s = StyleSheet.create({
   loginRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap" },
   success: { gap: 18, justifyContent: "center", flex: 1 },
   symbol: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" },
+  googleInfo: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 11, backgroundColor: colors.soft, borderWidth: 1, borderColor: colors.brandBorder },
+  googleInfoText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 19 },
 });

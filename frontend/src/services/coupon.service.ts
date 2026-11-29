@@ -212,6 +212,7 @@ export interface ApproveCouponPayload {
 
 export interface CouponFilterParams {
   pendingPolicy?: 'true';
+  view?: 'latest';
   search?: string;
   status?: CouponStatus;
   storeId?: string;

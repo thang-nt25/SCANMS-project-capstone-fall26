@@ -64,6 +64,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
     },
     referralLink: {
       create: jest.fn(),
+      createMany: jest.fn(),
       findUnique: jest.fn(),
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -113,6 +114,39 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
     cache = module.get<CacheService>(CacheService);
     prisma = module.get<PrismaService>(PrismaService);
     jest.clearAllMocks();
+  });
+
+  describe('Automatic cooperation links', () => {
+    it('only selects eligible products from approved partnerships and reuses a stable row ID', async () => {
+      const product = { id: 'product-1', storeId: 'shop-1', title: 'Sản phẩm mẫu' };
+      mockPrismaService.product.findMany.mockResolvedValue([product]);
+      mockPrismaService.referralLink.createMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.syncCooperationLinks('kol-1', 'shop-1')).resolves.toEqual({ created: 1 });
+      await expect(service.syncCooperationLinks('kol-1', 'shop-1')).resolves.toEqual({ created: 0 });
+
+      expect(mockPrismaService.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          storeId: 'shop-1',
+          moderationStatus: 'APPROVED',
+          isAffiliateEnabled: true,
+          store: expect.objectContaining({
+            storeCollaborators: { some: expect.objectContaining({ collaboratorId: 'kol-1', status: 'APPROVED' }) },
+          }),
+        }),
+      }));
+      const [first, second] = mockPrismaService.referralLink.createMany.mock.calls.map(([query]) => query);
+      expect(first.skipDuplicates).toBe(true);
+      expect(first.data[0].id).toBe(second.data[0].id);
+      expect(first.data[0].destinationPath).toBe('/products/product-1');
+      expect(isValidShortCode(first.data[0].shortCode)).toBe(true);
+    });
+
+    it('makes no writes when no products qualify', async () => {
+      mockPrismaService.product.findMany.mockResolvedValue([]);
+      await expect(service.syncCooperationLinks('kol-1')).resolves.toEqual({ created: 0 });
+      expect(mockPrismaService.referralLink.createMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('Eligible product pagination', () => {

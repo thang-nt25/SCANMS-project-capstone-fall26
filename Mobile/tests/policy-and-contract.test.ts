@@ -5,13 +5,12 @@ import {
   DealCommitmentSchema,
   DealInputSchema,
   dealKpiDisplay,
-  storeWideProposalBlock,
 } from "../src/features/deals/deal-policy";
 import {
   ProductInputSchema,
   validEan13,
 } from "../src/features/catalog/product-input";
-import { BootstrapSchema, DealSchema, RoleSchema } from "../src/types/contracts";
+import { BootstrapSchema, RoleSchema } from "../src/types/contracts";
 import { ROLE_TABS } from "../src/navigation/role-tabs";
 import { canReviewVipExceptions } from "../src/features/workspace/policy";
 import { mergeMessages } from "../src/services/realtime/messages";
@@ -116,26 +115,6 @@ test("VIP display preserves the KPI unit of existing agreements", () => {
   });
   assert.equal(dealKpiDisplay({}).value, "Chưa có dữ liệu");
 });
-test("a store-wide proposal checks open deals for the selected store only", () => {
-  const now = Date.parse("2026-11-26T12:00:00Z");
-  const active = DealSchema.parse({
-    id: "deal",
-    storeId: "eco",
-    status: "APPROVED",
-    proposedCommissionRate: 14,
-    scopeKey: "PRODUCT:robot",
-    commitmentEndsAt: "2026-12-10T10:58:41Z",
-  });
-  assert.match(storeWideProposalBlock([active], "eco", now) ?? "", /10\/12\/2026/);
-  assert.equal(storeWideProposalBlock([active], "sora", now), null);
-  assert.equal(storeWideProposalBlock([active], "eco", Date.parse(active.commitmentEndsAt!)), null);
-  assert.equal(storeWideProposalBlock([{ ...active, scopeKey: "STORE_WIDE" }], "eco", now), null);
-  assert.equal(storeWideProposalBlock([{ ...active, closedAt: "2026-11-26T11:00:00Z" }], "eco", now), null);
-  assert.match(
-    storeWideProposalBlock([{ ...active, status: "PENDING_ADMIN_APPROVAL" }], "eco", now) ?? "",
-    /chờ xử lý/,
-  );
-});
 test("group scope needs at least two distinct products", () => {
   assert.equal(
     DealInputSchema.safeParse({
@@ -154,6 +133,10 @@ test("group scope needs at least two distinct products", () => {
     true,
   );
 });
+
+test("new mobile VIP proposals cannot use a whole-store scope", () => {
+  assert.equal(DealInputSchema.safeParse({ ...deal, scopeType: "STORE_WIDE" }).success, false);
+});
 test("validates EAN-13 using the checksum, not just the digit count", () => {
   assert.equal(validEan13("8938505974196"), false);
   assert.equal(validEan13("4006381333931"), true);
@@ -162,6 +145,27 @@ test("validates EAN-13 using the checksum, not just the digit count", () => {
 });
 test("invalid product input shows local field errors rather than pretending the server failed", () => {
   assert.throws(() => validateInput(ProductInputSchema, {}), /title/);
+});
+test("product submission requires one valid evidence link across both evidence groups", () => {
+  const product = {
+    storeId: "91545028-6b04-44e1-b2c1-b99701d9abe1",
+    title: "QA Product", sku: "QA-1", categoryName: "Thiết bị điện tử & Phụ kiện",
+    description: "QA product submission", ingredients: "ABS", origin: "Việt Nam",
+    labelInfo: "Nhãn mẫu QA", imageUrl: "https://example.com/cover.png", subImages: [],
+    barcode: "4006381333931", packageWeight: 250, packageLength: 15,
+    packageWidth: 10, packageHeight: 5, price: 150000, stockQuantity: 2,
+    isAffiliateEnabled: true, sampleEnabled: false, sampleQuota: 0,
+    variants: [{ name: "Mẫu A", sku: "QA-1-A", price: 150000, stockQuantity: 2,
+      imageUrl: "https://example.com/cover.png", attributes: { model: "A" } }],
+  };
+  const proof = ["https://example.com/qa-proof.png"];
+  assert.throws(
+    () => validateInput(ProductInputSchema, { ...product, originProofLinks: [], labelProofLinks: [] }),
+    /Thêm ít nhất một đường dẫn minh chứng/,
+  );
+  for (const [originProofLinks, labelProofLinks] of [[proof, []], [[], proof]]) {
+    assert.equal(ProductInputSchema.safeParse({ ...product, originProofLinks, labelProofLinks }).success, true);
+  }
 });
 test("chat reconnect merges duplicate IDs, preserves order, excludes another conversation", () => {
   const a = {

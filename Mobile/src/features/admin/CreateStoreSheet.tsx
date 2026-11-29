@@ -4,12 +4,13 @@ import { Button, Caption, ErrorNotice, Field } from "../../components/ui";
 import { BottomSheet } from "../../components/BottomSheet";
 import { RegionPicker } from "../addresses/RegionPicker";
 import { SelectField } from "../common/SelectField";
-import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
 import { QueryState, useCommand, useResource } from "../common/shared";
 import { StoreInput } from "./store-input";
 import { validateInput } from "../../utils/validate-input";
 export function CreateStoreSheet({ close }: { close(): void }) {
   const command = useCommand();
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [draft, setDraft] = useState({
     name: "",
     categoryName: "",
@@ -73,10 +74,12 @@ export function CreateStoreSheet({ close }: { close(): void }) {
           setDraft((old) => ({ ...old, description }))
         }
       />
-      <MediaPicker
-        label={draft.logoUrl ? "Đổi logo đã chọn" : "Chọn logo"}
+      <ImageUploadField
+        label="Logo cửa hàng"
+        url={draft.logoUrl}
         disabled={command.busy}
         onUploaded={(logoUrl) => setDraft((old) => ({ ...old, logoUrl }))}
+        onBusyChange={setUploadingLogo}
       />
       <Field
         label="Người liên hệ kho *"
@@ -121,6 +124,7 @@ export function CreateStoreSheet({ close }: { close(): void }) {
       <ErrorNotice error={command.error} />
       <Button
         title="Tạo cửa hàng"
+        disabled={uploadingLogo}
         loading={command.busy}
         onPress={() =>
           void command.execute(

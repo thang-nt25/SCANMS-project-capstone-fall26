@@ -31,13 +31,15 @@ const persistence = new TokenPersistence({
 interface Session {
   user: User;
   bootstrap: Bootstrap;
+  startKolOnboarding?: boolean;
 }
 interface AuthState {
   session: Session | null;
   restoring: boolean;
   restoreError: string;
-  login(identifier: string, password: string): Promise<void>;
-  loginWithGoogle(intent: GoogleAuthIntent): Promise<void>;
+  login(identifier: string, password: string, startKolOnboarding?: boolean): Promise<void>;
+  loginWithGoogle(intent: GoogleAuthIntent, startKolOnboarding?: boolean): Promise<void>;
+  finishKolOnboarding(): void;
   logout(): Promise<void>;
   restore(): Promise<void>;
 }
@@ -119,7 +121,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       api.cancelAll();
     };
   }, [logout, restore]);
-  const completeLogin = async (version: number, rawResponse: unknown) => {
+  const completeLogin = async (version: number, rawResponse: unknown, startKolOnboarding = false) => {
     if (version !== generation.current) return;
     const response = z.object({ accessToken: z.string().min(1) }).parse(rawResponse);
     tokenSession.set(response.accessToken);
@@ -132,7 +134,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       );
       if (version !== generation.current) return;
       queryClient.clear();
-      setSession(loaded);
+      // This preference only selects the first screen after login.
+      setSession({
+        ...loaded,
+        startKolOnboarding: startKolOnboarding && loaded.user.role === "CUSTOMER",
+      });
       setRestoreError("");
     } catch (error) {
       if (version === generation.current) {
@@ -142,16 +148,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       throw error;
     }
   };
-  const login = async (identifier: string, password: string) => {
+  const login = async (identifier: string, password: string, startKolOnboarding = false) => {
     const version = ++generation.current;
     const response = await api.request("/auth/login", {
       method: "POST",
       body: { identifier: identifier.trim(), password },
       anonymous: true,
     });
-    await completeLogin(version, response);
+    await completeLogin(version, response, startKolOnboarding);
   };
-  const loginWithGoogle = async (intent: GoogleAuthIntent) => {
+  const loginWithGoogle = async (intent: GoogleAuthIntent, startKolOnboarding = false) => {
     const version = ++generation.current;
     const idToken = await requestGoogleIdToken();
     if (!idToken || version !== generation.current) return;
@@ -160,11 +166,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       body: { idToken, intent },
       anonymous: true,
     });
-    await completeLogin(version, response);
+    await completeLogin(version, response, startKolOnboarding);
+  };
+  const finishKolOnboarding = () => {
+    setSession((current) => current?.startKolOnboarding
+      ? { ...current, startKolOnboarding: false }
+      : current);
   };
   return (
     <AuthContext.Provider
-      value={{ session, restoring, restoreError, login, loginWithGoogle, logout, restore }}
+      value={{ session, restoring, restoreError, login, loginWithGoogle, finishKolOnboarding, logout, restore }}
     >
       {children}
     </AuthContext.Provider>

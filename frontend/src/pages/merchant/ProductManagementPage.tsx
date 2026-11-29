@@ -1,4 +1,5 @@
 import { ProductRowActions } from '../../components/product/ProductRowActions';
+import { ProductPreviewDialog } from '../../components/product/ProductPreviewDialog';
 import { ProductAiMatchDrawer } from '../../components/product/ProductAiMatchDrawer';
 import { productGroupsForCategory } from '../../utils/product-groups';
 import { ProductIdentityWarning, type SimilarProduct } from '../../components/product/ProductIdentityWarning';
@@ -506,6 +507,7 @@ export default function ProductManagementPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [deleteConfirmProduct, setDeleteConfirmProduct] = useState<any | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -944,7 +946,16 @@ export default function ProductManagementPage() {
     loadProductsRef.current();
   }, []);
 
-  const openProductLanding = (product: Product) => {
+  const viewProduct = (product: Product) => {
+    if (
+      product.moderationStatus === 'DRAFT' ||
+      product.moderationStatus === 'REJECTED' ||
+      product.isActive === false
+    ) {
+      setPreviewProduct(product);
+      return;
+    }
+
     const productSlug = product.sku || product.id;
     window.open(
       `/products/${encodeURIComponent(productSlug)}`,
@@ -2611,7 +2622,7 @@ export default function ProductManagementPage() {
                           </>
                         )}
 
-                        <ProductRowActions name={title} approved={moderationStatus === 'APPROVED'} onEdit={() => openEditModal(p)} onSuggest={() => setAiDrawerProduct(p)} onDiscount={() => setDiscountModalProduct(p)} onView={() => openProductLanding(p)} onDelete={() => setDeleteConfirmProduct(p)} />
+                        <ProductRowActions name={title} approved={moderationStatus === 'APPROVED'} onEdit={() => openEditModal(p)} onSuggest={() => setAiDrawerProduct(p)} onDiscount={() => setDiscountModalProduct(p)} onView={() => viewProduct(p)} onDelete={() => setDeleteConfirmProduct(p)} />
                       </div>
                     )}
                   </TableCell>
@@ -2622,6 +2633,12 @@ export default function ProductManagementPage() {
         </Table>
       </Card>
 
+      {previewProduct && (
+        <ProductPreviewDialog
+          product={previewProduct}
+          onClose={() => setPreviewProduct(null)}
+        />
+      )}
 
       <Modal
         isOpen={showModal}

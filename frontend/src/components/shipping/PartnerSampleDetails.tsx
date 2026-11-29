@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SampleRequestItem } from '../../pages/merchant/ShopKolHubPage';
 import { SampleSandboxWaybills } from './SampleGhnEnvironmentPicker';
 import { CalendarDays, CalendarX, ExternalLink, Truck, Play, Copy, Check } from 'lucide-react';
+import { sampleVideoLink } from '../../utils/sample-video';
 
 function videoThumbnail(url: string): string | undefined {
   try {
@@ -15,7 +16,11 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
   const [copied, setCopied] = useState(false);
   const channelUrl = item.socialChannelUrlSnapshot || item.socialChannel?.channelUrl;
   const assets = item.videoAssets || [];
-  const videos = assets.length ? assets : item.reviewVideoUrl ? [{id:item.id,title:item.videoTitle || 'Video review đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}] : [];
+  // Keep the current submission first, even when its media record is delayed.
+  const current = assets.find(asset => asset.urlOrContent === item.reviewVideoUrl);
+  const videos = item.reviewVideoUrl
+    ? [current || {id:item.id,title:item.videoTitle || 'Video review đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}, ...assets.filter(asset => asset.urlOrContent !== item.reviewVideoUrl)]
+    : assets;
   const liveCharges = item.shippingCharges?.filter(charge => charge.environment !== 'TEST') || [];
   const testTracking = item.shippingCharges?.some(charge => charge.environment === 'TEST' && charge.trackingNumber === item.trackingCode);
   const copyTracking = async () => { try { await navigator.clipboard.writeText(item.trackingCode || ''); setCopied(true); setTimeout(()=>setCopied(false),2000); } catch { setCopied(false); } };
@@ -48,6 +53,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
         const date = submitted ? new Date(submitted) : null;
         const invalid = date && (!Number.isFinite(date.getTime()) || date.getTime()<new Date(item.createdAt).getTime());
         const poster = videoThumbnail(asset.urlOrContent);
+        const href = sampleVideoLink(asset.urlOrContent);
         const directVideo = /\.(mp4|webm|mov)(?:[?#]|$)|cloudinary\.com\/.*\/video\//i.test(asset.urlOrContent);
         const statusLabel = asset.status === 'APPROVED' ? 'Đã nghiệm thu'
           : asset.status === 'REJECTED' ? 'Cần chỉnh sửa' : 'Chờ duyệt';
@@ -80,9 +86,9 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
             </div>
             {asset.rejectionReason && <p className="text-xs text-[#DC2626]">{asset.rejectionReason}</p>}
           </div>
-          <a href={asset.urlOrContent} target="_blank" rel="noreferrer" className="partner-video-open">
+          {href && <a href={href} target="_blank" rel="noreferrer" className="partner-video-open">
             Xem video<ExternalLink size={13} aria-hidden="true"/>
-          </a>
+          </a>}
         </div>;
       })}
     </section>}

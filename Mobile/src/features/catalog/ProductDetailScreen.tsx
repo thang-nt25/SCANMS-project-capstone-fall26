@@ -465,7 +465,7 @@ export function ProductDetailScreen({
                 ? "Thêm giỏ hàng"
                 : shop
                   ? "Sửa sản phẩm & tồn kho"
-                  : "Tạo link tiếp thị"
+                  : "Xem link tiếp thị"
             }
             secondary={customer}
             onPress={() =>
@@ -475,7 +475,7 @@ export function ProductDetailScreen({
                     "Business",
                     shop
                       ? { feature: "product-edit", productId: product.id }
-                      : { feature: "marketing", productId: product.id },
+                      : { feature: "marketing", storeId: store?.id },
                   )
             }
           />

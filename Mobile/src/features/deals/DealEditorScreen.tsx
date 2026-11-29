@@ -1,4 +1,5 @@
 import { validateInput } from "../../utils/validate-input";
+import { parseDecimalInput } from "../../utils/decimal-input";
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,7 +8,7 @@ import { Avatar, Icon } from "../../components/commerce";
 import { d, DealProduct } from "./deal-presentation";
 import type { ScreenProps } from "../../navigation/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { deals, dealStoreProductId, products } from "../../services/scanms";
+import { products } from "../../services/scanms";
 import { useCooperations } from "../cooperation/useCooperations";
 import { api } from "../../services/api";
 import {
@@ -26,7 +27,6 @@ import {
   DEAL_COMMITMENT_MIN_LENGTH,
   DealCommitmentSchema,
   DealInputSchema,
-  storeWideProposalBlock,
 } from "./deal-policy";
 import type { Product } from "../../types/contracts";
 
@@ -57,39 +57,19 @@ export function DealEditorScreen({
   const [scope, setScope] = useState<
     "SINGLE_PRODUCT" | "SELECTED_PRODUCTS"
   >("SINGLE_PRODUCT");
-  const [storePicker, setStorePicker] = useState(false);
-  const [targetStoreId, setTargetStoreId] = useState<string>();
   const [selected, setSelected] = useState<Product[]>([]),
     [commit, setCommit] = useState(false),
     [budget, setBudget] = useState("1000000"),
     [discount, setDiscount] = useState("5");
-  const storeWide = scope === "STORE_WIDE";
   const partnerships = useCooperations(store?.id);
-  const partnerStores = (partnerships.data ?? []).flatMap(({ status, store: partner }) =>
-    status === "APPROVED" && partner ? [partner] : [],
-  );
-  const targetStore = shop ? store : partnerStores.find((partner) => partner.id === targetStoreId);
   const collaboratorId = shop ? route.params?.collaboratorId : userId;
-  const dealStoreId = storeWide ? targetStore?.id : (product?.storeId ?? product?.store?.id);
+  const dealStoreId = product?.storeId ?? product?.store?.id;
   const approvedPartner = Boolean(dealStoreId && partnerships.isSuccess && partnerships.data.some((relation) =>
     relation.status === "APPROVED" &&
     relation.storeId === dealStoreId &&
     (!shop || relation.collaboratorId === collaboratorId),
   ));
-  const anchor = useQuery({
-    queryKey: [userId, "deal-store-product", collaboratorId, targetStore?.id],
-    queryFn: ({ signal }) => dealStoreProductId(collaboratorId!, targetStore!.id, signal),
-    enabled: storeWide && approvedPartner && Boolean(targetStore && collaboratorId),
-  });
-  const existingDeals = useQuery({
-    queryKey: [userId, "deals"],
-    queryFn: ({ signal }) => deals(role, signal),
-    enabled: storeWide && !shop && Boolean(targetStore),
-  });
-  const storeBlock = storeWide && !shop && targetStore
-    ? storeWideProposalBlock(existingDeals.data ?? [], targetStore.id)
-    : null;
-  const submissionProductId = storeWide ? (anchor.error ? null : anchor.data) : product?.id;
+  const submissionProductId = product?.id;
   const catalogStoreId = shop
     ? store?.id
     : scope === "SELECTED_PRODUCTS"
@@ -99,13 +79,14 @@ export function DealEditorScreen({
     queryKey: [userId, "deal-products", catalogStoreId, page, search],
     queryFn: ({ signal }) =>
       products(role, page, search.trim(), catalogStoreId, signal),
-    enabled: picker && !storeWide && (!shop || Boolean(store)),
+    enabled: picker && (!shop || Boolean(store)),
   });
   const sameStore = (item: Product) =>
     (item.storeId || item.store?.id) ===
     (product?.storeId || product?.store?.id);
+  const commissionRate = parseDecimalInput(rate);
   const submit = () => {
-    if (!submissionProductId || storeBlock || !approvedPartner) return;
+    if (!submissionProductId || !approvedPartner) return;
     const commitment = DealCommitmentSchema.safeParse(plan);
     if (!commitment.success) {
       operation.clearError();
@@ -124,17 +105,17 @@ export function DealEditorScreen({
           );
         if (shop && !route.params?.collaboratorId)
           throw new Error(
-            "Mở đề nghị từ KOC trong AI Matching hoặc quan hệ hợp tác.",
+            "Mở đề nghị từ hồ sơ KOC trong mục Gợi ý KOC hoặc Hợp tác.",
           );
         if (shop && route.params?.storeId && route.params.storeId !== store?.id)
           throw new Error(
             "Gian hàng quản lý đã thay đổi. Hãy mở lại lời mời từ danh sách đối tác của Shop hiện tại.",
           );
-        if (shop && !storeWide && (product?.storeId || product?.store?.id) !== store?.id)
+        if (shop && (product?.storeId || product?.store?.id) !== store?.id)
           throw new Error("Chọn sản phẩm thuộc gian hàng đang quản lý.");
         const body = validateInput(DealInputSchema, {
           productId: submissionProductId,
-          proposedCommissionRate: rate,
+          proposedCommissionRate: commissionRate,
           targetOrders,
           commitmentDays: days,
           salesCommitment: commitment.data,
@@ -267,59 +248,29 @@ export function DealEditorScreen({
               </Pressable>
             ))}
           </View>
-          {storeWide ? (
-            <>
-              {shop ? (
-                <View style={d.row}>
-                  <Icon name="shopping-bag" size={19} color={colors.strong} />
-                  <Text style={[d.name, d.flex]}>{targetStore?.name ?? "Chưa chọn gian hàng quản lý"}</Text>
-                </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Chọn sản phẩm cho đề nghị VIP"
+            disabled={operation.busy}
+            onPress={() => setPicker(true)}
+            style={[d.row, { minHeight: 70 }]}
+          >
+            <View style={d.flex}>
+              {product ? (
+                <DealProduct
+                  title={product.title}
+                  imageUrl={product.imageUrl}
+                  store={product.store?.name || store?.name}
+                />
               ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Chọn gian hàng đã hợp tác"
-                  disabled={operation.busy}
-                  onPress={() => setStorePicker(true)}
-                  style={[d.row, { minHeight: 50 }]}
-                >
-                  <Icon name="shopping-bag" size={20} color={colors.strong} />
-                  <Text style={[d.name, d.flex]}>{targetStore?.name ?? "Chọn gian hàng đã hợp tác"}</Text>
-                  <Icon name="chevron-down" size={18} color={colors.muted} />
-                </Pressable>
+                <View style={d.row}>
+                  <Icon name="package" size={24} color={colors.strong} />
+                  <Text style={d.name}>Chọn sản phẩm</Text>
+                </View>
               )}
-              {targetStore && (anchor.isLoading || (!shop && existingDeals.isLoading)) && (
-                <Text style={d.tiny}>Đang kiểm tra điều kiện gửi đề nghị…</Text>
-              )}
-              {!storeBlock && anchor.data === null && !anchor.error && (
-                <Text style={d.note}>Gian hàng chưa có sản phẩm đã duyệt và bật tiếp thị liên kết.</Text>
-              )}
-              <ErrorNotice error={anchor.error} retry={() => void anchor.refetch()} />
-            </>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chọn sản phẩm cho đề nghị VIP"
-              disabled={operation.busy}
-              onPress={() => setPicker(true)}
-              style={[d.row, { minHeight: 70 }]}
-            >
-              <View style={d.flex}>
-                {product ? (
-                  <DealProduct
-                    title={product.title}
-                    imageUrl={product.imageUrl}
-                    store={product.store?.name || store?.name}
-                  />
-                ) : (
-                  <View style={d.row}>
-                    <Icon name="package" size={24} color={colors.strong} />
-                    <Text style={d.name}>Chọn sản phẩm</Text>
-                  </View>
-                )}
-              </View>
-              <Icon name="chevron-down" size={18} color={colors.muted} />
-            </Pressable>
-          )}
+            </View>
+            <Icon name="chevron-down" size={18} color={colors.muted} />
+          </Pressable>
           {scope === "SELECTED_PRODUCTS" && (
             <>
               <Pressable
@@ -430,7 +381,7 @@ export function DealEditorScreen({
                 Mục tiêu: {Number(targetOrders).toLocaleString("vi-VN")} đơn
               </Text>
             )}
-          {Number(rate) > 16 && (
+          {commissionRate !== null && commissionRate > 16 && (
             <View style={d.soft}>
               <Text style={d.note}>
                 Trên 16% cần Admin duyệt sau khi đối tác chấp thuận. Gửi đề nghị
@@ -538,58 +489,18 @@ export function DealEditorScreen({
           <Text style={d.note}>Shop và KOL cần xác nhận hợp tác trước khi gửi thỏa thuận VIP.</Text>
         )}
         <ErrorNotice error={partnerships.error} retry={() => void partnerships.refetch()} />
-        {storeBlock && (
-          <Text accessibilityLiveRegion="polite" style={d.note}>{storeBlock}</Text>
-        )}
         <ErrorNotice error={operation.error} />
         <Button
           title={shop ? "Gửi lời mời VIP" : "Gửi đề xuất đến Shop"}
           soft
           loading={operation.busy}
           disabled={
-            !submissionProductId || !commit || !collaboratorId || !approvedPartner ||
-            Boolean(storeBlock) || (storeWide && !shop && existingDeals.isLoading)
+            !submissionProductId || !commit || !collaboratorId || !approvedPartner
           }
           onPress={() => void submit()}
         />
       </SafeAreaView>
-      {storePicker && storeWide && !shop && (
-        <BottomSheet title="Gian hàng đã hợp tác" close={() => setStorePicker(false)}>
-          <ErrorNotice error={partnerships.error} retry={() => void partnerships.refetch()} />
-          {partnerships.isLoading && <Text style={d.note}>Đang tải gian hàng…</Text>}
-          {!partnerships.isLoading && !partnerships.error && partnerStores.length === 0 && (
-            <Text style={d.note}>Chưa có gian hàng nào duyệt hợp tác với bạn.</Text>
-          )}
-          {partnerStores.map((partner) => {
-            const checked = targetStoreId === partner.id;
-            return (
-              <Pressable
-                key={partner.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked }}
-                onPress={() => {
-                  setTargetStoreId(partner.id);
-                  setStorePicker(false);
-                  operation.clearError();
-                }}
-                style={[d.row, {
-                  minHeight: 54,
-                  padding: 9,
-                  borderWidth: 1,
-                  borderRadius: 10,
-                  borderColor: checked ? colors.strong : colors.line,
-                  backgroundColor: checked ? colors.soft : colors.white,
-                }]}
-              >
-                <Avatar uri={partner.logoUrl} name={partner.name} size={34} />
-                <Text style={[d.name, d.flex]}>{partner.name}</Text>
-                <Icon name={checked ? "check-circle" : "circle"} size={17} color={colors.strong} />
-              </Pressable>
-            );
-          })}
-        </BottomSheet>
-      )}
-      {picker && !storeWide && (
+      {picker && (
         <BottomSheet
           title={
             scope === "SELECTED_PRODUCTS" && product

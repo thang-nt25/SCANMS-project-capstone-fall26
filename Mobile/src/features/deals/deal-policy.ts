@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Deal, Role } from "../../types/contracts";
+import type { Role } from "../../types/contracts";
 export function canRespondToDeal(
   role: Role,
   status: string,
@@ -23,12 +23,12 @@ export const DealCommitmentSchema = z
 export const DealInputSchema = z
   .object({
     productId: z.string().uuid("Chọn sản phẩm hợp lệ."),
-    proposedCommissionRate: z.coerce.number().min(10).max(25),
-    targetOrders: z.coerce.number().int().min(1).max(1000000),
-    commitmentDays: z.coerce.number().int().min(1).max(366),
+    proposedCommissionRate: z.coerce.number().min(10, "Nhập tỷ lệ VIP từ 10 đến 25%.").max(25, "Nhập tỷ lệ VIP từ 10 đến 25%."),
+    targetOrders: z.coerce.number().int("KPI số đơn phải là số nguyên.").min(1, "Nhập KPI từ 1 đến 1.000.000 đơn.").max(1000000, "Nhập KPI từ 1 đến 1.000.000 đơn."),
+    commitmentDays: z.coerce.number().int("Số ngày cam kết phải là số nguyên.").min(1, "Nhập từ 1 đến 366 ngày cam kết.").max(366, "Nhập từ 1 đến 366 ngày cam kết."),
     salesCommitment: DealCommitmentSchema,
     videoReviewCommitment: z.literal(true),
-    scopeType: z.enum(["SINGLE_PRODUCT", "SELECTED_PRODUCTS", "STORE_WIDE"]),
+    scopeType: z.enum(["SINGLE_PRODUCT", "SELECTED_PRODUCTS"]),
     productIds: z.array(z.string().uuid()).max(100).optional(),
   })
   .superRefine((input, context) => {
@@ -42,23 +42,6 @@ export const DealInputSchema = z
         path: ["productIds"],
       });
   });
-
-export function storeWideProposalBlock(deals: readonly Deal[], storeId: string, now = Date.now()) {
-  const openDeals = deals.filter((deal) => (deal.storeId ?? deal.store?.id) === storeId && !deal.closedAt);
-  if (openDeals.some(({ status }) => status === "PENDING" || status === "PENDING_ADMIN_APPROVAL")) {
-    return "Gian hàng đang có đề nghị VIP chờ xử lý.";
-  }
-  // The server checks the latest approved deal whose commitment window is open.
-  const current = openDeals.find((deal) => deal.status === "APPROVED" &&
-    (!deal.commitmentEndsAt || Date.parse(deal.commitmentEndsAt) > now));
-  if (current?.scopeKey && current.scopeKey !== "STORE_WIDE") {
-    const until = current.commitmentEndsAt
-      ? ` đến ${new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(current.commitmentEndsAt))}`
-      : "";
-    return `Gian hàng còn thỏa thuận VIP theo sản phẩm${until}. Bạn có thể đề xuất phạm vi toàn gian hàng sau khi thỏa thuận này kết thúc.`;
-  }
-  return null;
-}
 
 /** New agreements use orders; preserve the unit of legacy revenue agreements. */
 export function dealKpiDisplay(deal: {

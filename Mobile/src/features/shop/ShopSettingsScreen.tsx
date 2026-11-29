@@ -12,7 +12,7 @@ import { useOperation } from "../../hooks/useOperation";
 import { validateInput } from "../../utils/validate-input";
 import { WarehouseEditor, WarehouseLocation } from "./WarehouseEditor";
 import { QueryState, required, useCommand, useResource, type CommandFormSpec } from "../common/shared";
-import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
 const Store = z.object({
   id: z.string(), name: z.string(), logoUrl: z.string().nullish(), description: z.string().nullish(), categoryName: z.string().nullish(),
   policyReturn: z.string().nullish(), policyWarranty: z.string().nullish(), policyShipping: z.string().nullish(), onboardingStatus: z.string().optional(),
@@ -79,7 +79,8 @@ export function ShopSettingsScreen() {
       </View>
       <View style={s.group}>
         <SettingRow icon="edit-3" title="Thông tin & liên hệ" subtitle={data?.contactPhone || "Tên Shop, giới thiệu, hotline, email"} onPress={() => edit("info")} />
-        <MediaPicker label="Đổi logo" hideHint disabled={command.busy} onUploaded={logoUrl => void command.execute("/stores/my-store", "PUT", { logoUrl })} renderTrigger={(open, busy) => <SettingRow icon="camera" title="Logo gian hàng" subtitle={busy ? "Đang tải ảnh…" : "Ảnh JPG, PNG · tối đa 5 MB"} onPress={open} disabled={busy} />} />
+        <ImageUploadField label="Logo gian hàng" url={item.logoUrl} disabled={command.busy}
+          onUploaded={(logoUrl) => command.execute("/stores/my-store", "PUT", { logoUrl })} />
         <SettingRow icon="map-pin" title="Kho hàng & bản đồ" subtitle={data?.warehouseAddress || "Thiết lập kho xuất và kho nhận trả"} onPress={() => setWarehouseOpen(true)} />
         <SettingRow icon="file-text" title="Chính sách bán hàng" subtitle="Vận chuyển · Đổi trả · Bảo hành" onPress={() => edit("policy")} last />
       </View>

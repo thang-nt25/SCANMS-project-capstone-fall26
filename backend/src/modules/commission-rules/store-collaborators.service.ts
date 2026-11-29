@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { InviteStoreCollaboratorDto } from './dto/invite-store-collaborator.dto';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
+import { ReferralLinksService } from '../referral-links/referral-links.service';
 
 const CLOSED_COOPERATION_STATUSES: StoreCollaboratorStatus[] = [
   StoreCollaboratorStatus.REJECTED,
@@ -42,10 +44,22 @@ function terminationBlockerFilters(storeId: string, collaboratorId: string) {
 
 @Injectable()
 export class StoreCollaboratorsService {
+  private readonly logger = new Logger(StoreCollaboratorsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly cacheService?: CacheService,
+    @Optional() private readonly referralLinks?: ReferralLinksService,
   ) {}
+
+  private async syncApprovedLinks(collaboratorId: string, storeId: string) {
+    try {
+      await this.referralLinks?.syncCooperationLinks(collaboratorId, storeId);
+    } catch {
+      // The link workspace retries provisioning when opened.
+      this.logger.warn(`Could not sync referral links for the approved cooperation in store ${storeId}`);
+    }
+  }
 
   private async invalidateStoreTeamCache(storeId: string) {
     if (this.cacheService) {
@@ -348,6 +362,7 @@ export class StoreCollaboratorsService {
       throw new BadRequestException(
         'Yêu cầu đã xử lý hoặc không phải yêu cầu do KOL gửi',
       );
+    if (accept) await this.syncApprovedLinks(request.collaboratorId, request.storeId);
     await this.invalidateStoreTeamCache(request.storeId);
     await this.notifyCooperation(
       request.collaboratorId,
@@ -729,6 +744,7 @@ export class StoreCollaboratorsService {
     if (!changed.count)
       throw new BadRequestException('Lời mời này đã được xử lý');
 
+    if (accept) await this.syncApprovedLinks(collaboratorId, invitation.storeId);
     await this.invalidateStoreTeamCache(invitation.storeId);
     const kolName = invitation.collaborator?.fullName || 'Cộng tác viên';
     await this.notifyCooperation(

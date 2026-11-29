@@ -250,6 +250,10 @@ export const referralLinksService = {
     return res?.data || res || [];
   },
 
+  async syncCooperationLinks(storeId?: string): Promise<void> {
+    await api.post('/collaborator/referral-links/sync-cooperation', {}, { params: { storeId } });
+  },
+
   async getMyLinks(params?: QueryReferralLinksParams): Promise<{ data: ReferralLinkItem[]; meta: any; summary?: { totalClicks: number; uniqueClicks: number; totalOrders: number } }> {
     const res: any = await api.get('/collaborator/referral-links', { params });
     const payload = res?.data || res;

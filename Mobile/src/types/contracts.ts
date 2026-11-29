@@ -211,6 +211,7 @@ export const DealSchema = z.object({
   scopeKey: z.string().nullish(),
   scopeProducts: z.array(z.object({ productId: z.string() })).optional(),
   createdAt: z.string().nullish(),
+  updatedAt: z.string().nullish(),
   commitmentStartedAt: z.string().nullish(),
   commitmentEndsAt: z.string().nullish(),
   closedAt: z.string().nullish(),
@@ -262,7 +263,7 @@ export const ConversationSchema = z.object({
   collaborator: UserSchema.partial().nullish(),
   customer: UserSchema.partial().nullish(),
   _count: z.object({ chatMessages: z.number() }).optional(),
-  lastMessageAt: z.string().optional(),
+  lastMessageAt: z.string().nullish(),
   // The conversation list selects a preview, not a full ChatMessage entity.
   chatMessages: z
     .array(MessageSchema.omit({ id: true, conversationId: true }))

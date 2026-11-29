@@ -27,7 +27,11 @@ export function BottomSheet({
       onRequestClose={close}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.overlay}>
+      <KeyboardAvoidingView
+        // Android Modal already resizes its window for the keyboard.
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.overlay}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Đóng ${title}`}

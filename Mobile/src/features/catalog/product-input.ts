@@ -24,8 +24,8 @@ export const ProductInputSchema = z
     labelInfo: text,
     imageUrl: z.string().url(),
     subImages: z.array(z.string().url()).max(4),
-    originProofLinks: z.array(z.string().url()).min(1),
-    labelProofLinks: z.array(z.string().url()).min(1),
+    originProofLinks: z.array(z.string().url()),
+    labelProofLinks: z.array(z.string().url()),
     barcode: z
       .string()
       .refine(validEan13, "Barcode EAN-13 sai định dạng hoặc số kiểm tra."),
@@ -53,6 +53,12 @@ export const ProductInputSchema = z
       .max(100),
   })
   .superRefine((input, context) => {
+    if (input.originProofLinks.length + input.labelProofLinks.length === 0)
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác.",
+        path: ["originProofLinks"],
+      });
     if (input.sampleEnabled && input.sampleQuota < 1)
       context.addIssue({
         code: z.ZodIssueCode.custom,

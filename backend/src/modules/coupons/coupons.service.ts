@@ -1056,7 +1056,7 @@ export class CouponsService {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
     const skip = (page - 1) * limit;
-    const cacheKey = `coupons:kol:${collaboratorId}:${page}:${limit}:${query.status || 'ALL'}:${query.storeId || 'ALL'}:${query.search?.trim() || ''}`;
+    const cacheKey = `coupons:kol:${collaboratorId}:${page}:${limit}:${query.status || 'ALL'}:${query.storeId || 'ALL'}:${query.search?.trim() || ''}:${query.view || 'all'}:${query.queue || 'all'}`;
     const cached = await this.cacheService?.get<any>(cacheKey);
     if (cached) return cached;
 
@@ -1070,6 +1070,21 @@ export class CouponsService {
 
     if (query.storeId) {
       where.storeId = query.storeId;
+    }
+
+    if (query.view === 'latest') {
+      const latest = await this.prisma.coupon.findMany({
+        where: { ...where, status: { not: CouponStatus.DELETED } },
+        distinct: ['storeId'],
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, storeId: true },
+      });
+      where.id = { in: latest.map((coupon) => coupon.id) };
+    }
+
+    if (query.queue) {
+      const pending = [CouponStatus.PENDING_APPROVAL, CouponStatus.PENDING_ADMIN_APPROVAL, CouponStatus.PENDING_BLOCK_APPROVAL];
+      where.AND = [{ status: query.queue === 'pending' ? { in: pending } : { notIn: pending } }];
     }
 
     if (query.search?.trim()) {

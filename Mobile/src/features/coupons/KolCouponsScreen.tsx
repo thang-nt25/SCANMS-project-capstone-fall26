@@ -32,21 +32,23 @@ import { money } from "../../types/contracts";
 export function KolCouponsScreen({
   onScrollOffset,
   storeSelection,
-}: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection } = {}) {
+  storeId: scopedStoreId,
+}: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection; storeId?: string } = {}) {
   const showSuccess = useSuccessToast();
   const { user } = useActor();
   const isKol = user.role === "COLLABORATOR";
   const command = useCommand();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
-  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection);
+  const { value: selectedStoreId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection);
+  const storeId = scopedStoreId || selectedStoreId;
   const [proposal, setProposal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [cancellation, setCancellation] = useState<CommandFormSpec | null>(null);
   const base = "/collaborator/coupons";
   const list = useResource(
     "kol-exclusive-codes",
-    `${base}?page=${page}&limit=10${status ? `&status=${status}` : ""}${storeId ? `&storeId=${storeId}` : ""}`,
+    `${base}?page=${page}&limit=10&view=latest${status ? `&queue=${status}` : ""}${storeId ? `&storeId=${storeId}` : ""}`,
     CouponPageSchema,
     isKol,
   );
@@ -68,17 +70,16 @@ export function KolCouponsScreen({
         Doanh số {money(list.data.summary.totalSales)} · Thù lao {money(list.data.summary.totalCommission)}
         {"\n"}{list.data.summary.totalOrders} đơn · {list.data.summary.activeCoupons}/3 mã hoạt động trên tất cả cửa hàng
       </Caption>}
-      <PartnerStoreFilter value={storeId} onChange={value => { setStoreId(value); setPage(1); }} />
+      {!scopedStoreId && <PartnerStoreFilter value={storeId} onChange={value => { setStoreId(value); setPage(1); }} />}
       <Button
         title="Đề xuất mã độc quyền"
         secondary
         onPress={() => { setProposal(true); void eligible.refetch(); }}
       />
       <FilterTabs label="Trạng thái mã" value={status} onChange={value => { setStatus(value); setPage(1); }} options={[
-        { value: "", label: "Tất cả" }, { value: "ACTIVE", label: "Đang chạy" },
-        { value: "PENDING_APPROVAL", label: "Chờ Shop" }, { value: "PENDING_ADMIN_APPROVAL", label: "Chờ Manager" },
-        { value: "PENDING_BLOCK_APPROVAL", label: "Chờ hủy" }, { value: "PAUSED", label: "Tạm ngưng" },
-        { value: "EXPIRED", label: "Hết hạn" }, { value: "BLOCKED", label: "Đã khóa" }, { value: "DELETED", label: "Đã hủy / xóa" },
+        { value: "", label: "Tất cả" },
+        { value: "pending", label: "Chờ xử lý" },
+        { value: "handled", label: "Đã xử lý" },
       ]} />
       <QueryState
         loading={list.isLoading}
@@ -125,7 +126,7 @@ export function KolCouponsScreen({
       {cancellation && <CompactCommandForm spec={cancellation} close={() => { setCancellation(null); void list.refetch(); }} />}
       {proposal && (
         <CouponProposalSheet
-          stores={eligible.data || []}
+          stores={(eligible.data || []).filter(item => !scopedStoreId || item.id === scopedStoreId)}
           loading={eligible.isLoading}
           error={eligible.error}
           retry={() => void eligible.refetch()}

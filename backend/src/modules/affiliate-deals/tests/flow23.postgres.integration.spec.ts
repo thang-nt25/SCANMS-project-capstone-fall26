@@ -812,13 +812,6 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
   });
 
   it('issues KOL coupons explicitly and replaces the old code only after Admin approval', async () => {
-    const offer = await request(app.getHttpServer())
-      .post('/api/affiliate-deals/offers')
-      .auth(tokens.get(staff.id)!, { type: 'bearer' })
-      .send({ ...body(), scopeType: 'STORE_WIDE' })
-      .expect(201);
-    await respond(offer.body.data.id).expect(200);
-
     const coupons = app.get(CouponsService);
     const issue = (code: string, discountValue: number) => coupons.createStoreCoupon(
       store.id, owner.id, UserRole.SHOP_MANAGER,

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { ScreenProps } from "../../navigation/router";
-import { recommendKocs } from "../../services/scanms";
+import { openConversation, recommendKocs } from "../../services/scanms";
 import { BottomSheet } from "../../components/BottomSheet";
+import { Avatar } from "../../components/commerce";
 import {
   Badge,
   Button,
@@ -22,6 +23,10 @@ import { useCommand } from "../common/shared";
 import { canRequestCooperation, canRespondToCooperation, cooperationLabel } from "../cooperation/cooperation-policy";
 import { useCooperations } from "../cooperation/useCooperations";
 import { colors } from "../../theme/tokens";
+import { money, type Product } from "../../types/contracts";
+import { AiMatchProductSheet, aiMatchProducts } from "../cooperation/AiMatchProductSheet";
+import { AiMatchingFilters, defaultAiFilters } from "./AiMatchingFilters";
+import { normalizeVietnameseSearch } from "./ai-matching-input";
 
 const criteria = [
   ["categoryScore", "Ngành hàng"],
@@ -30,88 +35,121 @@ const criteria = [
   ["tierAndSocialScore", "Cấp bậc và kênh"],
 ] as const;
 
+type Candidate = Awaited<ReturnType<typeof recommendKocs>>["recommendedKols"][number];
+
 export function AiMatchingScreen({
   route,
   navigation,
 }: ScreenProps<"AiMatching">) {
   const { session } = useAuth();
   const { store } = useStoreScope();
+  const userId = session!.user.id;
+  const managedStoreId = session?.user.role === "SHOP_MANAGER" ? store?.id : undefined;
   const command = useCommand();
-  const cooperation = useCooperations(store?.id);
+  const cooperation = useCooperations(managedStoreId);
+  const [choice, setChoice] = useState<Product | null | undefined>(route.params.product);
+  const [mode, setMode] = useState<"PERFORMANCE" | "COLD_START">("PERFORMANCE");
+  const [filters, setFilters] = useState(defaultAiFilters);
+  const [search, setSearch] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [analysis, setAnalysis] = useState<Candidate | null>(null);
   const [inviting, setInviting] = useState<{ fullName: string; email: string } | null>(null);
   const [note, setNote] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
+  const firstProducts = useQuery({
+    ...aiMatchProducts(userId, managedStoreId ?? ""),
+    enabled: Boolean(managedStoreId) && choice === undefined,
+    retry: false,
+  });
+  const product = choice === undefined ? firstProducts.data?.items[0] : choice;
+  const waitingForProduct = Boolean(managedStoreId) && choice === undefined && firstProducts.isLoading;
+  const coldStart = mode === "COLD_START";
+  const scanFilters = { ...filters, mode, ...(coldStart ? { priceRange: undefined, minConversionRate: undefined } : {}) };
   const result = useQuery({
-    queryKey: [session!.user.id, "ai", route.params.product.id],
-    queryFn: ({ signal }) => recommendKocs(route.params.product.id, signal),
+    queryKey: [userId, "ai", managedStoreId, product?.id, scanFilters],
+    queryFn: ({ signal }) => recommendKocs(product?.id, scanFilters, signal),
+    enabled: !waitingForProduct,
     retry: false,
   });
   const candidates = result.data?.recommendedKols ?? [];
+  const keyword = normalizeVietnameseSearch(search);
+  const displayed = candidates.filter(koc =>
+    [koc.fullName, koc.bio, koc.tierName, koc.matchedCategory, koc.lifetimeStats?.primaryCategory]
+      .some(value => normalizeVietnameseSearch(value ?? "").includes(keyword)));
   const pair = selected.flatMap((id) => candidates.filter((koc) => koc.collaboratorId === id));
-  const productStoreId = route.params.product.storeId ?? route.params.product.store?.id;
-  const hasScope = Boolean(store && store.id === productStoreId);
+  const hasScope = Boolean(managedStoreId && (!product || managedStoreId === (product.storeId ?? product.store?.id)));
+  const counts = result.data?.summaryCounts;
   const openInvite = (fullName: string, email: string) => {
     command.clearError();
     setNote("");
     setInviting({ fullName, email });
   };
   return (
-    <Screen scroll>
-      <Title>KOC phù hợp</Title>
-      <Caption>{route.params.product.title}</Caption>
+    <Screen scroll compact>
+      <Card>
+        <Caption>Sản phẩm đối sánh</Caption>
+        <Button title={product?.title ?? "Tất cả hồ sơ KOC"} secondary
+          disabled={!managedStoreId} onPress={() => setPickerOpen(true)} />
+        {waitingForProduct && <Caption>Đang tải sản phẩm của Shop…</Caption>}
+        {choice === undefined && firstProducts.isError && <Caption>Chưa tải được sản phẩm. Đang quét tất cả hồ sơ KOC.</Caption>}
+        <View style={radar.row}>
+          {(["PERFORMANCE", "COLD_START"] as const).map(group => {
+            const label = group === "PERFORMANCE" ? "Đã có hiệu suất" : "KOC mới";
+            const count = group === "PERFORMANCE" ? counts?.performanceCount : counts?.coldStartCount;
+            return <View key={group} style={radar.equal}>
+              <Button title={count == null ? label : `${label} · ${count}`} secondary={mode !== group}
+                onPress={() => { setMode(group); setSelected([]); }} />
+            </View>;
+          })}
+        </View>
+        <Field label="Tìm KOC" placeholder="Nhập tên, cấp bậc hoặc ngành hàng…" value={search}
+          autoCapitalize="none" returnKeyType="search" onChangeText={setSearch} />
+        <View style={radar.row}>
+          <View style={radar.equal}><Button title="Bộ lọc" secondary onPress={() => setFiltersOpen(true)} /></View>
+          <View style={radar.equal}><Button title="Quét lại" soft disabled={waitingForProduct || result.isFetching}
+            onPress={() => void result.refetch()} /></View>
+        </View>
+        {result.data?.totalKolsScanned != null && <Caption>Đã quét {result.data.totalKolsScanned} hồ sơ</Caption>}
+      </Card>
       {candidates.length >= 2 && (
         <Button title={`So sánh KOC (${pair.length}/2)`} disabled={pair.length !== 2} onPress={() => setComparing(true)} />
       )}
       <ErrorNotice error={result.error} retry={() => void result.refetch()} />
       <ErrorNotice error={cooperation.error} retry={() => void cooperation.refetch()} />
       {!inviting && <ErrorNotice error={command.error} />}
-      {!hasScope && <Caption>Chọn cửa hàng quản lý của sản phẩm để thao tác với KOC.</Caption>}
-      {result.isLoading && <Loading />}
-      {result.data?.recommendedKols.length === 0 && (
-        <Empty text="Chưa có KOC phù hợp với điều kiện hiện tại." />
+      {(waitingForProduct || result.isLoading) && <Loading />}
+      {result.isSuccess && displayed.length === 0 && (
+        <Empty text={keyword ? "Không tìm thấy KOC theo từ khóa." : "Chưa có KOC phù hợp với điều kiện hiện tại."} />
       )}
-      {candidates.map((koc) => {
+      {displayed.map((koc) => {
         const relation = cooperation.data?.find((item) => item.collaboratorId === koc.collaboratorId);
         const status = hasScope && cooperation.isSuccess ? relation?.status : koc.cooperationStatus;
         const requestedByKol = relation?.requestedByKol ?? koc.requestedByKol;
         return (
         <Card key={koc.collaboratorId} style={{ marginHorizontal: 0 }}>
-          <Title>{koc.fullName}</Title>
-          <Badge>{koc.tierName || "Hồ sơ KOC"}</Badge>
+          <View style={[radar.row, { alignItems: "center" }]}>
+            <Avatar name={koc.fullName} uri={koc.avatarUrl} size={42} />
+            <View style={radar.equal}>
+              <Text style={radar.name}>{koc.fullName}</Text>
+              <Caption>{koc.tierName || "Hồ sơ KOC"}</Caption>
+            </View>
+            <Badge>{koc.matchScore}/100</Badge>
+          </View>
           {hasScope && (status || cooperation.isSuccess) && <Caption>{cooperationLabel(status, requestedByKol)}</Caption>}
-          <Text
-            style={{ color: colors.strong, fontWeight: "700", fontSize: 26 }}
-          >
-            {koc.matchScore}/100
-          </Text>
-          {koc.scoreBreakdown &&
-            Object.entries(koc.scoreBreakdown).map(([key, value]) =>
-              typeof value === "number" && Number.isFinite(value) ? (
-                <View key={key} style={{ gap: 5 }}>
-                  <Caption>
-                    {key}: {value}
-                  </Caption>
-                  <View
-                    style={{
-                      height: 6,
-                      backgroundColor: colors.sand,
-                      borderRadius: 8,
-                    }}
-                  >
-                    <View
-                      style={{
-                        height: 6,
-                        borderRadius: 8,
-                        backgroundColor: colors.brand,
-                        width: `${Math.min(100, Math.max(0, value))}%`,
-                      }}
-                    />
-                  </View>
-                </View>
-              ) : null,
-            )}
-          <Caption>{koc.aiReasoning}</Caption>
+          <CandidateMetrics koc={koc} coldStart={coldStart} />
+          <View style={radar.row}>
+            <View style={radar.equal}><Button title="Xem phân tích" soft onPress={() => setAnalysis(koc)} /></View>
+            {hasScope && cooperation.isSuccess && status !== "BLOCKED" && <View style={radar.equal}>
+              <Button title="Nhắn tin" secondary disabled={command.busy} onPress={() => {
+                void command.run(async () => {
+                  const conversation = await openConversation(userId, { storeId: managedStoreId, collaboratorId: koc.collaboratorId });
+                  navigation.navigate("Chat", { conversation });
+                });
+              }} />
+            </View>}
+          </View>
           {candidates.length >= 2 && (
             <Button
               secondary
@@ -123,13 +161,13 @@ export function AiMatchingScreen({
             />
           )}
           {hasScope && cooperation.isSuccess && relation?.status === "APPROVED" && <Button
-            title="Đề nghị VIP"
+            title="Đề xuất Thỏa thuận Độc quyền"
             onPress={() =>
               navigation.navigate("DealEditor", {
-                product: route.params.product,
+                product: product ?? undefined,
                 collaboratorId: koc.collaboratorId,
                 collaboratorName: koc.fullName,
-                storeId: store?.id,
+                storeId: managedStoreId,
               })
             }
           />}
@@ -145,6 +183,31 @@ export function AiMatchingScreen({
         </Card>
         );
       })}
+      {pickerOpen && managedStoreId && <AiMatchProductSheet userId={userId} storeId={managedStoreId}
+        close={() => setPickerOpen(false)} select={(next) => {
+          setChoice(next);
+          setSelected([]);
+          setPickerOpen(false);
+        }} />}
+      {filtersOpen && <AiMatchingFilters filters={filters} coldStart={coldStart}
+        close={() => setFiltersOpen(false)} apply={(next) => {
+          setFilters(next);
+          setSelected([]);
+          setFiltersOpen(false);
+        }} />}
+      {analysis && <BottomSheet title="Phân tích mức độ phù hợp" close={() => setAnalysis(null)}>
+        <Title>{analysis.fullName} · {analysis.matchScore}/100</Title>
+        <Caption>{analysis.aiReasoning}</Caption>
+        {criteria.map(([key, label]) => {
+          const value = analysis.scoreBreakdown?.[key];
+          if (typeof value !== "number" || !Number.isFinite(value)) return null;
+          return <View key={key} style={{ gap: 4 }}>
+            <Caption>{label} · {value}/100</Caption>
+            <View style={radar.track}><View style={[radar.fill, { width: `${Math.min(100, Math.max(0, value))}%` }]} /></View>
+          </View>;
+        })}
+        {analysis.keyStrengths?.map((strength, index) => <Caption key={`${strength}-${index}`}>{strength}</Caption>)}
+      </BottomSheet>}
       {inviting && hasScope && <BottomSheet title="Mời KOL hợp tác" close={() => {
         if (!command.busy) { command.clearError(); setInviting(null); }
       }}>
@@ -189,3 +252,39 @@ export function AiMatchingScreen({
     </Screen>
   );
 }
+
+const count = (value?: number) => value?.toLocaleString("vi-VN") ?? "—";
+
+function CandidateMetrics({ koc, coldStart }: { koc: Candidate; coldStart: boolean }) {
+  const stats = koc.lifetimeStats;
+  const channels = koc.socialChannels;
+  const primary = channels?.find(channel => channel.isPrimary) ?? channels?.[0];
+  const metrics = coldStart ? [
+    ["Người theo dõi", count(channels?.length ? channels.reduce((total, channel) => total + channel.followerCount, 0) : undefined)],
+    ["Kênh chính", primary?.platform ?? "—"],
+    ["Ngành hàng", koc.matchedCategory ?? stats?.primaryCategory ?? "—"],
+  ] : [
+    ["Đơn hàng", count(stats?.totalOrders)],
+    ["Lượt nhấp", count(stats?.totalClicks)],
+    ["Chuyển đổi", stats?.conversionRate == null ? "—" : `${stats.conversionRate.toLocaleString("vi-VN")}%`],
+  ];
+  return <>
+    <View style={radar.row}>
+      {metrics.map(([label, value]) => <View key={label} style={radar.metric}>
+        <Caption>{label}</Caption>
+        <Text style={radar.value}>{value}</Text>
+      </View>)}
+    </View>
+    {!coldStart && !!stats?.avgSellingPrice && <Caption>Giá bán TB đã ghi nhận · {money(stats.avgSellingPrice)}</Caption>}
+  </>;
+}
+
+const radar = StyleSheet.create({
+  row: { flexDirection: "row", gap: 8 },
+  equal: { flex: 1 },
+  name: { color: colors.ink, fontSize: 16, fontWeight: "700" },
+  metric: { flex: 1, padding: 8, gap: 4, backgroundColor: colors.canvas, borderRadius: 8 },
+  value: { color: colors.ink, fontWeight: "700" },
+  track: { height: 6, backgroundColor: colors.sand, borderRadius: 8 },
+  fill: { height: 6, backgroundColor: colors.brand, borderRadius: 8 },
+});

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Check, Copy, History, Plus, Search, Store, Tag } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { couponService, type CouponItem, type CouponStatus } from '../../services/coupon.service';
@@ -40,7 +41,10 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<FilterKey>('ALL');
-  const [selectedStoreId, setSelectedStoreId] = useState('ALL');
+  const [params] = useSearchParams();
+  const scopedStore = params.get('storeId') || 'ALL';
+  const [selectedStoreId, setSelectedStoreId] = useState(scopedStore);
+  useEffect(() => setSelectedStoreId(scopedStore), [scopedStore]);
   const [page, setPage] = useState(1);
   const [details, setDetails] = useState<Coupon | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);

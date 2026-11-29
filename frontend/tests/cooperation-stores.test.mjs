@@ -31,6 +31,8 @@ test('mergeCooperationStores preserves history flags and clean labels across REJ
   assert.equal(s1.hasCooperationHistory, true);
   assert.equal(s1.cooperationStatus, 'REJECTED');
   assert.equal(s1.lastMessageText, 'Chào Shop');
+  assert.equal(s1.lastMessageAt, '2026-11-28T01:00:00Z');
+  assert.deepEqual(result.map(store => store.id), ['store-no-history', 'store-history', 'store-term']);
 
   assert.equal(s2.hasCooperationHistory, false);
   assert.equal(s2.lastMessageText, 'Hợp tác đã bị từ chối');

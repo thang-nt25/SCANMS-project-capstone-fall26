@@ -24,8 +24,12 @@ import {
   useCommand,
   useResource,
 } from "../common/shared";
-import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "./PartnerStoreFilter";
-import { groupByStore } from "./store-groups";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../services/api";
+import { useAuth } from "../auth/AuthProvider";
+import { useCooperations } from "../cooperation/useCooperations";
+import { SelectField } from "../common/SelectField";
+import type { PartnerStoreSelection } from "./PartnerStoreFilter";
 import { shareExport } from "../../services/exports";
 import type { BusinessParams } from "../workspace/policy";
 const LinkSchema = z.object({
@@ -37,18 +41,30 @@ const LinkSchema = z.object({
   uniqueClicks: z.number(),
   totalOrders: z.number(),
   commissionRate: z.number().nullish(),
-  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ id: z.string().optional(), name: z.string() }).nullish() }),
+  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ name: z.string() }).nullish() }),
 });
 const Links = z.object({
   data: z.array(LinkSchema),
   meta: z.object({ totalPages: z.number() }),
 });
-export function MarketingScreen({ onScrollOffset, storeSelection }: { params: BusinessParams; onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection }) {
+export function MarketingScreen({ params, onScrollOffset, storeSelection }: { params: BusinessParams; onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection }) {
   const showSuccess = useSuccessToast();
-  const [page, setPage] = useState(1),
-    [qr, setQr] = useState<string | null>(null),
-    [qrError, setQrError] = useState("");
-  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection);
+  const { session } = useAuth();
+  const cooperation = useCooperations();
+  const [page, setPage] = useState(1);
+  const [selectedStore, setSelectedStore] = useState(params.storeId || "");
+  const [qr, setQr] = useState<string | null>(null);
+  const [qrError, setQrError] = useState("");
+  const stores = (cooperation.data || []).filter(item => item.status === "APPROVED");
+  const requestedStore = storeSelection?.value || selectedStore;
+  const storeId = stores.some(item => item.storeId === requestedStore) ? requestedStore : stores[0]?.storeId;
+  const sync = useQuery({
+    queryKey: [session!.user.id, "sync-cooperation-links", storeId],
+    queryFn: ({ signal }) => api.request(`/collaborator/referral-links/sync-cooperation?storeId=${storeId}`, { method: "POST", signal }),
+    enabled: Boolean(storeId),
+    staleTime: 30_000,
+    retry: false,
+  });
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   useEffect(() => {
     if (!copiedLink) return;
@@ -56,27 +72,35 @@ export function MarketingScreen({ onScrollOffset, storeSelection }: { params: Bu
     return () => clearTimeout(timer);
   }, [copiedLink]);
   const [menu, setMenu] = useState<z.infer<typeof LinkSchema> | null>(null);
-  const command = useCommand(),
-    links = useResource(
-      "links",
-      `/collaborator/referral-links?page=${page}&limit=10${storeId ? `&storeId=${storeId}` : ""}`,
-      Links,
-    );
+  const command = useCommand();
+  const links = useResource(
+    "links",
+    `/collaborator/referral-links?storeId=${storeId}&page=${page}&limit=20`,
+    Links,
+    Boolean(storeId && sync.isSuccess),
+  );
+  const rows = links.data?.data;
   return (
     <Screen scroll onScrollOffset={onScrollOffset}>
-      <PartnerStoreFilter value={storeId} onChange={value => { setStoreId(value); setPage(1); }} />
+      {stores.length > 0 && <SelectField
+        label="Cửa hàng hợp tác"
+        value={storeId}
+        options={stores.map(item => ({ value: item.storeId, label: item.store?.name || "Cửa hàng đối tác" }))}
+        onChange={(id) => { setSelectedStore(id); storeSelection?.onChange(id); setPage(1); }}
+      />}
       <QueryState
-        loading={links.isLoading}
-        error={links.error}
+        loading={cooperation.isLoading || sync.isLoading || links.isLoading}
+        error={cooperation.error || sync.error || links.error}
         retry={() => {
-          void links.refetch();
+          if (cooperation.error) void cooperation.refetch();
+          else if (sync.error) void sync.refetch();
+          else void links.refetch();
         }}
       />
       <ErrorNotice error={command.error} />
-      {links.data?.data.length === 0 && <Empty />}
-      {groupByStore(links.data?.data || [], item => item.product.store).map(group => <View key={group.id} style={{ gap: 10 }}>
-        <Text style={styles.productName}>{group.name}</Text>
-        {group.items.map((item) => (
+      {cooperation.isSuccess && !storeId && <Empty text="Chưa có cửa hàng đã đồng ý hợp tác." />}
+      {rows?.length === 0 && <Empty text="Cửa hàng chưa có sản phẩm đủ điều kiện cấp link tiếp thị." />}
+      {rows?.map((item) => (
         <View key={item.id} style={styles.linkCard}>
           <View style={styles.linkTop}>
             <ProductPhoto uri={item.product.imageUrl} resizeMode="contain" style={styles.photo} />
@@ -104,13 +128,13 @@ export function MarketingScreen({ onScrollOffset, storeSelection }: { params: Bu
             <Pressable accessibilityRole="button" onPress={() => { setQrError(""); setQr(item.id); }} style={styles.smallAction}><Icon name="grid" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Mã QR</Text></Pressable>
           </View>
         </View>
-      ))}</View>)}
-      <PageControls
+      ))}
+      {Boolean(storeId) && <PageControls
         page={page}
         totalPages={links.data?.meta.totalPages || 1}
         loading={links.isFetching}
         onChange={setPage}
-      />
+      />}
       {menu && <Sheet title="Quản lý liên kết" close={() => setMenu(null)}>
         <Text style={styles.productName}>{menu.product.title}</Text>
         <Text selectable>{menu.shortUrl}</Text>
@@ -159,7 +183,6 @@ function LinkStat({ value, label }: { value: number; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  copiedAction: { backgroundColor: colors.soft, borderColor: colors.strong },
   linkCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 9 },
   linkTop: { flexDirection: "row", alignItems: "center", gap: 9 },
   photo: { width: 54, height: 62, borderRadius: 9, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
@@ -175,16 +198,7 @@ const styles = StyleSheet.create({
   smallAction: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   copyAction: { backgroundColor: colors.soft, borderColor: colors.brandBorder },
   actionLabel: { fontSize: 12, fontWeight: "600", color: colors.ink },
-  createCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 10 },
-  heading: { fontSize: 14, fontWeight: "700", color: colors.ink },
-  selector: { minHeight: 64, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 10, flexDirection: "row", alignItems: "center", gap: 10 },
-  productIcon: { width: 36, height: 36, backgroundColor: colors.soft, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   productText: { flex: 1, gap: 3 },
   caption: { fontSize: 10, color: colors.muted },
   productName: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.ink },
-  createButton: { minHeight: 48, borderWidth: 1, borderColor: colors.brandBorder, borderRadius: 12, backgroundColor: colors.soft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
-  disabledButton: { backgroundColor: colors.canvas, borderColor: colors.line },
-  createText: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  disabledText: { color: colors.muted },
-  hint: { fontSize: 11, color: colors.muted, textAlign: "center" },
 });

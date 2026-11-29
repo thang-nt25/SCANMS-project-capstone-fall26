@@ -10,6 +10,7 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
  const browser=await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--no-sandbox']});
  let writes=0;
  let issuedCoupon;
+ let dealLookups=0;
  let extendedCoupon;
  try {
   const page=await browser.newPage(); page.setDefaultTimeout(8000);await page.setViewport({width:1440,height:1000});
@@ -41,7 +42,8 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
       const body=JSON.parse(req.postData());policies.push({...body,id:'created-policy',storeId:'store-qa',storeName:'Shop QA',status:'PENDING',isDemo:false,createdAt:'2026-11-19T00:00:00Z',members:[]});
       return req.respond({headers,contentType:'application/json',body:JSON.stringify({data:{id:'created-policy',status:'PENDING'}})});
     }
-    const data=u.pathname==='/api/affiliate-deals/shop'?{total:1,page:1,pageSize:20,items:[{id:'deal-qa',storeId:'store-qa',collaboratorId:'kol-qa',collaborator:{id:'kol-qa',fullName:'Partner QA'},status:'APPROVED',scopeType:'STORE_WIDE',approvedCommissionRate:14}]}:u.pathname==='/api/stores/my-store'?{id:'store-qa'}:u.pathname.includes('/coupons')?coupons:u.pathname.endsWith('/policies')?{items:policies.map(p=>({...p,createdAt:p.createdAt||'2026-11-19T00:00:00Z'})),total:policies.length,page:1,pageSize:5}:u.pathname.includes('/monthly-rewards')?{policies:policies.filter(p=>p.yearMonth===(u.searchParams.get('month')||'2026-11')),stores:[]}:[];
+    if(u.pathname==='/api/affiliate-deals/shop')dealLookups++;
+    const data=u.pathname==='/api/store-collaborators/shop'?{members:[{collaboratorId:'kol-qa',status:'APPROVED',collaborator:{id:'kol-qa',fullName:'Partner QA'}}],pendingRequests:[{collaboratorId:'pending-kol',status:'PENDING',collaborator:{id:'pending-kol',fullName:'Pending QA'}}]}:u.pathname==='/api/stores/my-store'?{id:'store-qa'}:u.pathname.includes('/coupons')?coupons:u.pathname.endsWith('/policies')?{items:policies.map(p=>({...p,createdAt:p.createdAt||'2026-11-19T00:00:00Z'})),total:policies.length,page:1,pageSize:5}:u.pathname.includes('/monthly-rewards')?{policies:policies.filter(p=>p.yearMonth===(u.searchParams.get('month')||'2026-11')),stores:[]}:[];
     return req.respond({headers,contentType:'application/json',body:JSON.stringify({data})});
    }
    if(u.origin!==origin&&!['data:','blob:'].includes(u.protocol))return req.abort();req.continue();
@@ -86,8 +88,10 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
   await openIssue();
   const candidate='[aria-label="Danh sách đối tác KOL"] button[aria-pressed]:not(:disabled)';
   await page.waitForSelector(candidate);
-  const filterWidths=await page.$$eval('[aria-label="Điều kiện cấp mã"] button',buttons=>buttons.map(el=>el.getBoundingClientRect().width));
-  assert.ok(Math.abs(filterWidths[0]-filterWidths[1])<=1);
+  const candidateText=await page.$eval('[aria-label="Danh sách đối tác KOL"]',el=>el.textContent);
+  assert.match(candidateText,/Partner QA/);
+  assert.doesNotMatch(candidateText,/Pending QA/);
+  assert.equal(dealLookups,0);
   await page.click(candidate);
   const expiryTrigger='[aria-label="Hết hạn · Giờ Việt Nam *"]';
   const calendar='[aria-label="Chọn thời hạn mã"]';

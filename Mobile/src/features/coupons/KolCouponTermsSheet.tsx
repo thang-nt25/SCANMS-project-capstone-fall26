@@ -6,6 +6,7 @@ import { useCommand } from "../common/shared";
 import { SelectField } from "../common/SelectField";
 import { couponExpiryTimestamp, defaultCouponExpiry, VietnamExpiryField } from "./VietnamExpiryField";
 import type { Coupon } from "./coupon-contracts";
+import { parseDecimalInput } from "../../utils/decimal-input";
 
 export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId, editing = false, close }: {
   storeId: string; partners: readonly { value: string; label: string }[];
@@ -19,12 +20,12 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
   const [minimum, setMinimum] = useState(String(proposal?.minimumOrderAmount ?? 0));
   const [expiry, setExpiry] = useState(() => proposal?.expiresAt
     ? new Date(Date.parse(proposal.expiresAt) + 7 * 3600000).toISOString().slice(0, 16) : defaultCouponExpiry());
-  const discountValue = Number(rate);
+  const discountValue = parseDecimalInput(rate);
   const maximumDiscountAmount = Number(cap);
   const minimumOrderAmount = Number(minimum);
   const timestamp = couponExpiryTimestamp(expiry);
   const valid = !!storeId && (proposal || (partners.some(partner => partner.value === kol) && /^(?=.*[A-Z])[A-Z0-9]{4,20}$/.test(code))) &&
-    discountValue >= 3 && discountValue <= 20 && Number.isSafeInteger(maximumDiscountAmount) && maximumDiscountAmount >= 10000 &&
+    discountValue !== null && discountValue >= 3 && discountValue <= 20 && Number.isSafeInteger(maximumDiscountAmount) && maximumDiscountAmount >= 10000 &&
     Number.isSafeInteger(minimumOrderAmount) && minimumOrderAmount >= 0 && timestamp > Date.now();
   const submit = () => {
     if (!valid || command.busy) return;
@@ -49,7 +50,9 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
         <Button title={`${value}%`} secondary={discountValue !== value} disabled={command.busy} onPress={() => setRate(String(value))} />
       </View>)}
     </View>
-    <Field label="Mức giảm · 3–20%" value={rate} onChangeText={text => setRate(text.replace(/[^0-9.]/g, ""))} keyboardType="decimal-pad" editable={!command.busy} />
+    <Field label="Mức giảm · 3–20%" value={rate} onChangeText={setRate} keyboardType="decimal-pad" editable={!command.busy} />
+    {rate.trim() !== "" && (discountValue === null || discountValue < 3 || discountValue > 20) &&
+      <Caption>Nhập mức giảm từ 3 đến 20%, ví dụ 7,5.</Caption>}
     <Field label="Giảm tối đa / đơn (₫)" value={cap ? Number(cap).toLocaleString("vi-VN") : ""} onChangeText={text => setCap(text.replace(/\D/g, ""))} keyboardType="number-pad" editable={!command.busy} />
     <Field label="Đơn tối thiểu (₫)" value={minimum ? Number(minimum).toLocaleString("vi-VN") : ""} onChangeText={text => setMinimum(text.replace(/\D/g, ""))} keyboardType="number-pad" editable={!command.busy} />
     <VietnamExpiryField value={expiry} onChange={setExpiry} disabled={command.busy} />

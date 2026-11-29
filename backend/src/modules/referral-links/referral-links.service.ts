@@ -90,6 +90,60 @@ import { ClickQueueService } from './click-queue.service';
 
 @Injectable()
 export class ReferralLinksService {
+  async syncCooperationLinks(collaboratorId: string, storeId?: string) {
+    const products = await this.prisma.product.findMany({
+      where: {
+        storeId,
+        isActive: true,
+        isAffiliateEnabled: true,
+        moderationStatus: 'APPROVED',
+        deletedAt: null,
+        store: {
+          isActive: true,
+          isDeleted: false,
+          deletedAt: null,
+          storeCollaborators: {
+            some: {
+              collaboratorId,
+              status: 'APPROVED',
+              collaborator: {
+                isActive: true,
+                deletedAt: null,
+                role: 'COLLABORATOR',
+                collaboratorProfile: { kycStatus: 'VERIFIED' },
+              },
+            },
+          },
+        },
+        // Reuse existing standard links, including paused ones.
+        referralLinks: { none: { collaboratorId, campaignId: null, exclusiveDealId: null, dealResource: null } },
+      },
+      select: { id: true, storeId: true, title: true },
+    });
+    if (!products.length) return { created: 0 };
+
+    // A stable row ID keeps provisioning idempotent across app instances.
+    const result = await this.prisma.referralLink.createMany({
+      data: products.map((product) => {
+        const hash = crypto.createHash('sha256')
+          .update(`cooperation-link:${collaboratorId}:${product.id}`).digest('hex');
+        const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+        return {
+          id,
+          collaboratorId,
+          storeId: product.storeId,
+          productId: product.id,
+          shortCode: generateShortCode(),
+          label: product.title.slice(0, 150),
+          destinationPath: `/products/${product.id}`,
+        };
+      }),
+      skipDuplicates: true,
+    });
+    await this.cacheService?.delPrefix?.(`ref:kol:${collaboratorId}:`);
+    return { created: result.count };
+  }
+
   private readonly logger = new Logger(ReferralLinksService.name);
 
   constructor(

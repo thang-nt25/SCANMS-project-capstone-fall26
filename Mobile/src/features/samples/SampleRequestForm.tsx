@@ -18,8 +18,9 @@ import { sampleStyles as s } from "./sample-styles";
 import { SampleVariantPicker } from "./SampleVariantPicker";
 import { SampleChannelPicker } from "./SampleChannelPicker";
 
-export function SampleRequestForm({ initialProductId, initialSample, eligibility, done }: {
+export function SampleRequestForm({ initialProductId, initialSample, eligibility, done, storeId }: {
   initialProductId?: string;
+  storeId?: string;
   initialSample?: z.infer<typeof Sample>;
   eligibility?: z.infer<typeof Eligibility>;
   done(): void;
@@ -87,7 +88,7 @@ export function SampleRequestForm({ initialProductId, initialSample, eligibility
   useEffect(() => {
     if (!variantId && variants.length === 1) setVariantId(variants[0].id);
   }, [variants, variantId]);
-  const pickerProducts = catalog.data?.items || [];
+  const pickerProducts = (catalog.data?.items || []).filter(item => !storeId || (item.storeId || item.store?.id) === storeId);
   const close = () => { if (!command.busy) done(); };
   return <Modal visible animationType="slide" onRequestClose={close}>
     <StatusBar style="dark" />

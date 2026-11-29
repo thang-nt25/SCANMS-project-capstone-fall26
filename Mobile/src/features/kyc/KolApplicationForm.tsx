@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Button, Caption, ErrorNotice, Field } from "../../components/ui";
+import { Button, Caption, ErrorNotice, Field, Screen, Title } from "../../components/ui";
 import { BottomSheet } from "../../components/BottomSheet";
-import { Evidence, Choice, useResource, QueryState } from "../common/shared";
+import { Choice, useResource, QueryState } from "../common/shared";
 import { z } from "zod";
-import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
 import { SelectField } from "../common/SelectField";
 import { api } from "../../services/api";
 import { useOperation } from "../../hooks/useOperation";
@@ -20,18 +20,23 @@ export function KolApplicationForm({
   application,
   close,
   saved,
+  inline = false,
 }: {
   application?: KolApplication | null;
   close(): void;
   saved(): Promise<unknown>;
+  inline?: boolean;
 }) {
   const [draft, setDraft] = useState(() => applicationDraft(application)),
-    [step, setStep] = useState(0),
+    [position, setPosition] = useState(0),
     [agreed, setAgreed] = useState(false),
     [uploading, setUploading] = useState(false);
   const operation = useOperation(),
     service = createKycService(api);
   const busy = operation.busy || uploading;
+  const steps = inline ? [1, 0, 2] : [0, 1, 2];
+  const step = steps[position];
+  const stepLabels = ["Định danh", inline ? "Hồ sơ sáng tạo" : "Kênh xã hội", "Ngân hàng"];
   const categories = useResource(
     "kol-specialties",
     "/public/products/categories",
@@ -53,55 +58,52 @@ export function KolApplicationForm({
       multiline={key === "bio"}
     />
   );
-  return (
-    <BottomSheet
-      title="Đăng ký đối tác KOL/KOC"
-      close={() => {
-        if (!busy) close();
-      }}
-    >
+  const content = (
+    <>
       <Caption>
         Hồ sơ được kích hoạt sau khi vận hành thẩm định. KOL mới bắt đầu ở bậc
         Đồng.
       </Caption>
       <Choice
         label="Hồ sơ gồm 3 bước"
-        value={String(step)}
+        value={String(position)}
         disabled={busy}
-        options={["Định danh", "Kênh xã hội", "Ngân hàng"].map((label, i) => ({
+        options={steps.map((key, i) => ({
           value: String(i),
-          label: `${i + 1}. ${label}`,
+          label: `${i + 1}. ${stepLabels[key]}`,
         }))}
-        onChange={(value) => setStep(Number(value))}
+        onChange={(value) => setPosition(Number(value))}
       />
       {step === 0 && (
         <>
           {field("idCardNumber", "CCCD · 12 chữ số *")}
           {field("taxCode", "Mã số thuế (nếu có)")}
-          {field("bio", "Giới thiệu năng lực")}
-          <MediaPicker
-            label="Ảnh CCCD mặt trước *"
+          {!inline && field("bio", "Giới thiệu năng lực")}
+          <ImageUploadField
+            required
+            label="Ảnh CCCD mặt trước"
+            url={draft.frontCardUrl}
             disabled={busy}
             onBusyChange={setUploading}
             onUploaded={(frontCardUrl) =>
               setDraft((old) => ({ ...old, frontCardUrl }))
             }
           />
-          <MediaPicker
-            label="Ảnh CCCD mặt sau *"
+          <ImageUploadField
+            required
+            label="Ảnh CCCD mặt sau"
+            url={draft.backCardUrl}
             disabled={busy}
             onBusyChange={setUploading}
             onUploaded={(backCardUrl) =>
               setDraft((old) => ({ ...old, backCardUrl }))
             }
           />
-          <Evidence
-            urls={[draft.frontCardUrl, draft.backCardUrl].filter(Boolean)}
-          />
         </>
       )}
       {step === 1 && (
         <>
+          {inline && field("bio", "Giới thiệu bản thân")}
           <Caption>Ngành hàng sở trường giúp Shop tìm đúng đối tác.</Caption>
           <QueryState
             loading={categories.isLoading}
@@ -239,8 +241,10 @@ export function KolApplicationForm({
                   }
                 />
               ))}
-              <MediaPicker
-                label="Ảnh quản trị chứng minh sở hữu kênh *"
+              <ImageUploadField
+                required
+                label="Ảnh quản trị chứng minh sở hữu kênh"
+                url={channel.channelProofUrl}
                 disabled={busy}
                 onBusyChange={setUploading}
                 onUploaded={(channelProofUrl) =>
@@ -252,7 +256,6 @@ export function KolApplicationForm({
                   }))
                 }
               />
-              <Evidence urls={[channel.channelProofUrl].filter(Boolean)} />
               {i > 0 && (
                 <Button
                   title="Bỏ kênh này"
@@ -315,11 +318,11 @@ export function KolApplicationForm({
         </>
       )}
       <ErrorNotice error={operation.error} />
-      {step < 2 ? (
+      {position < steps.length - 1 ? (
         <Button
           title="Tiếp tục"
           disabled={busy}
-          onPress={() => setStep((value) => value + 1)}
+          onPress={() => setPosition((value) => value + 1)}
         />
       ) : (
         <Button
@@ -333,19 +336,33 @@ export function KolApplicationForm({
                 contentStyles: draft.contentStyles.filter(Boolean),
               });
               await saved();
-              close();
+              if (!inline) close();
             })
           }
         />
       )}
-      {step > 0 && (
+      {position > 0 && (
         <Button
           title="Quay lại"
           secondary
-          disabled={operation.busy}
-          onPress={() => setStep((value) => value - 1)}
+          disabled={busy}
+          onPress={() => setPosition((value) => value - 1)}
         />
       )}
+    </>
+  );
+  if (inline) {
+    return (
+      <Screen scroll>
+        <Title>Hoàn tất hồ sơ Cộng tác viên / KOL</Title>
+        <Button title="Để sau, vào trang Khách hàng" secondary disabled={busy} onPress={close} />
+        {content}
+      </Screen>
+    );
+  }
+  return (
+    <BottomSheet title="Đăng ký đối tác KOL/KOC" close={() => { if (!busy) close(); }}>
+      {content}
     </BottomSheet>
   );
 }

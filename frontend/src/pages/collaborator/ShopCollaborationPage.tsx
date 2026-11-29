@@ -239,7 +239,7 @@ export default function ShopCollaborationPage() {
   }, []);
 
   const [searchShopQuery, setSearchShopQuery] = useState('');
-  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'CLOSED'>('ALL');
+  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'NEEDS_ACTION' | 'HANDLED' | 'CLOSED'>('ALL');
   const [terminateOpen, setTerminateOpen] = useState(false);
   const [dealStoreIdsState, setDealStoreIdsState] = useState<Set<string>>(() => new Set());
   const [sampleStoreIdsState, setSampleStoreIdsState] = useState<Set<string>>(() => new Set());
@@ -638,15 +638,22 @@ export default function ShopCollaborationPage() {
             defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
             unreadCount: 0,
             lastMessageText: '🤝 Đã gửi đề xuất deal độc quyền',
-            lastMessageAt: d.createdAt || d.updatedAt,
+            lastMessageAt: d.updatedAt || d.createdAt,
           });
         }
       });
 
+      for (const contact of mappedStores) {
+        const activity = dealsList.reduce((latest, deal) => deal.storeId === contact.id
+          ? Math.max(latest, Date.parse(deal.updatedAt || deal.createdAt || '') || 0) : latest,
+        Date.parse(contact.lastMessageAt || '') || 0);
+        if (activity) contact.lastActivityAt = new Date(activity).toISOString();
+      }
+
       // Sắp xếp hội thoại có tin nhắn / liên hệ mới nhất lên đầu
       mappedStores.sort((a, b) => {
-        const timeA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
-        const timeB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+        const timeA = Date.parse(a.lastActivityAt || a.lastMessageAt || '') || 0;
+        const timeB = Date.parse(b.lastActivityAt || b.lastMessageAt || '') || 0;
         return timeB - timeA;
       });
 
@@ -998,6 +1005,7 @@ export default function ShopCollaborationPage() {
     setLinkModalProduct(prod);
     setGeneratedShortlink(''); setGeneratedQr(''); setLinkError(''); setLinkLoading(true);
     try {
+      await referralLinksService.syncCooperationLinks(selectedStore?.id);
       let existing;
       let page = 1;
       do {
@@ -1007,9 +1015,8 @@ export default function ShopCollaborationPage() {
         page++;
       } while (true);
       if (ticket !== linkRequest.current) return;
-      const primaryPlatform = socialChannels.find(channel => channel.isPrimary)?.platformName?.toUpperCase();
-      const channel = primaryPlatform && ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER'].includes(primaryPlatform) ? primaryPlatform : 'OTHER';
-      const link = existing || await referralLinksService.createLink({ productId: prod.id, label: `Chia sẻ: ${prod.title}`.slice(0, 150), channel });
+      const link = existing;
+      if (!link) throw new Error("Sản phẩm này chưa có link tiếp thị đang hoạt động.");
       if (!link.shortCode) throw new Error('Chưa có mã link tiếp thị hợp lệ.');
       const url = publicWebsiteUrl(`/r/${encodeURIComponent(link.shortCode)}`);
       const qrData = await QRCode.toDataURL(`${url}?via=qr`, { width: 512, margin: 2 });
@@ -1229,6 +1236,10 @@ setActiveTab('samples');
       if (shopFilter === 'CLOSED') return closed;
       if (shopFilter === 'ALL' && closed && !storeHasHistory(s)) return false;
 
+      const pending = Boolean(s.unreadCount || s.pendingSamplesCount || s.cooperationStatus === 'PENDING'
+        || exclusiveDeals.some(deal => deal.storeId === s.id && deal.status === 'PENDING' && (deal.initiatorRole === 'SHOP_MANAGER' || Boolean(deal.initiatedById))));
+      if (shopFilter === 'NEEDS_ACTION') return pending;
+      if (shopFilter === 'HANDLED') return !pending;
       if (shopFilter === 'CHAT') return Boolean(s.unreadCount);
       if (shopFilter === 'INVITATIONS') return s.cooperationStatus === 'PENDING' && !s.requestedByKol;
       if (shopFilter === 'SAMPLES') return Boolean(s.pendingSamplesCount);
@@ -1236,7 +1247,7 @@ setActiveTab('samples');
         return Number(s.defaultCommissionRate || 0) >= 15;
       return true;
     });
-  }, [stores, searchShopQuery, shopFilter, storeHasHistory]);
+  }, [stores, searchShopQuery, shopFilter, storeHasHistory, exclusiveDeals]);
 
   const filteredProducts = products;
 
@@ -1373,7 +1384,8 @@ setActiveTab('samples');
                 <div className="collaboration-directory-filters" aria-label="Lọc danh sách gian hàng">
                   {[
                     { id: 'ALL', label: 'Tất cả' },
-                    { id: 'CHAT', label: 'Tin mới' },
+                    { id: 'NEEDS_ACTION', label: 'Cần xử lý' },
+                    { id: 'HANDLED', label: 'Đã xử lý' },
                     { id: 'INVITATIONS', label: `Lời mời (${stores.filter(store => store.cooperationStatus === 'PENDING' && !store.requestedByKol).length})` },
                     { id: 'SAMPLES', label: 'Mẫu thử' },
                     ...((closedStoresCount > 0 || shopFilter === 'CLOSED')
@@ -1618,7 +1630,12 @@ setActiveTab('samples');
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
                           : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
                     return (
-                      <div className="collaboration-heading-actions flex items-center gap-2 shrink-0">
+                      <div className="collaboration-heading-actions flex flex-wrap items-center gap-2 shrink-0">
+                        {!isCoopLocked && <button type="button"
+                          onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FBF5EB]">
+                          <Link2 size={14} aria-hidden="true" /> Link tiếp thị
+                        </button>}
                         <button
                           type="button"
                           disabled={isCoopLocked}

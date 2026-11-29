@@ -4,7 +4,7 @@ import { queryClient } from '@/config/query-client.config';
 import { authService } from '@/services/auth.service';
 import { WithdrawalHistoryPanel } from '../../components/wallet/WithdrawalHistoryPanel';
 import { LedgerHistoryPanel, type LedgerFilters } from '../../components/wallet/LedgerHistoryPanel';
-import { useCallback, useEffect, useId, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createSearchParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -56,7 +56,6 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Có lỗi xảy ra, vui lòng thử lại.";
 };
 
-const CreateWalletReferralLink = lazy(() => import('./ReferralLinksPage'));
 const walletHistoryTabs = [
   { id: 'withdrawals', label: 'Lịch sử rút tiền' },
   { id: 'ledger', label: 'Lịch sử giao dịch' },
@@ -116,7 +115,6 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     }
   }, [requestedTab, navigate]);
 
-  const [createLinkOpen, setCreateLinkOpen] = useState(false);
   const [wallet, setWallet] = useState<WalletSummary | null>(() => lastWalletSnapshot?.wallet || null);
   const [history, setHistory] = useState<WithdrawalHistory | null>(() => lastWalletSnapshot?.history || null);
   const [ledger, setLedger] = useState<LedgerHistory | null>(() => lastWalletSnapshot?.ledger || null);
@@ -994,7 +992,6 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         </>
       )}
 
-      {createLinkOpen && <Suspense fallback={<p role="status" className="text-xs text-[#7D715E]">Đang mở hộp tạo link…</p>}><CreateWalletReferralLink modalOnly onCreateClose={() => setCreateLinkOpen(false)} /></Suspense>}
 
       {/* Modal Chọn Danh Sách Ngân Hàng Việt Nam (Ảnh 2) */}
       <BankSelectorModal

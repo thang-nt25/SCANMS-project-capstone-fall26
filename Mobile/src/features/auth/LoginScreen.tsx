@@ -14,21 +14,26 @@ import { Button, ErrorNotice } from "../../components/ui";
 import { Icon, Wordmark } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { useAuth } from "./AuthProvider";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { GoogleAuthButton } from "./GoogleAuthButton";
+import { needsGoogleRegistration, type SignInMethod } from "./google-login-policy";
 
 export function LoginScreen() {
   const router = useRouter();
+  const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
+  const startKolOnboarding = onboarding === "kol";
   const { login, loginWithGoogle } = useAuth();
   const [identifier, setIdentifier] = useState(""),
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false),
-    [pending, setPending] = useState<"password" | "google" | null>(null),
+    [pending, setPending] = useState<SignInMethod | null>(null),
+    [googleRegistrationRequired, setGoogleRegistrationRequired] = useState(false),
     [error, setError] = useState<unknown>(null);
   const busy = pending !== null;
   const lock = useRef(false);
-  const submit = async (method: "password" | "google" = "password") => {
+  const submit = async (method: SignInMethod = "password") => {
     if (lock.current) return;
+    setGoogleRegistrationRequired(false);
     if (method === "password" && (!identifier.trim() || !password)) {
       setError("Nhập email/số điện thoại và mật khẩu đã đăng ký.");
       return;
@@ -37,13 +42,17 @@ export function LoginScreen() {
     setPending(method);
     setError(null);
     try {
-      if (method === "google") await loginWithGoogle("login");
+      if (method === "google") await loginWithGoogle("login", startKolOnboarding);
       else {
-        await login(identifier, password);
+        await login(identifier, password, startKolOnboarding);
         setPassword("");
       }
     } catch (caught) {
-      setError(caught);
+      if (needsGoogleRegistration(method, caught)) {
+        setGoogleRegistrationRequired(true);
+      } else {
+        setError(caught);
+      }
     } finally {
       lock.current = false;
       setPending(null);
@@ -140,12 +149,42 @@ export function LoginScreen() {
               disabled={busy}
               onPress={() => void submit()}
             />
-            <GoogleAuthButton
-              intent="login"
-              busy={pending === "google"}
-              disabled={busy}
-              onPress={() => void submit("google")}
-            />
+            {googleRegistrationRequired ? (
+              <View style={styles.googleRegistration}>
+                <Text accessibilityLiveRegion="polite" style={styles.googleRegistrationTitle}>
+                  Tạo tài khoản SCANMS
+                </Text>
+                <Text style={styles.subtitle}>
+                  Email Google này chưa được đăng ký. Bạn có thể tạo tài khoản bằng Google để tiếp tục.
+                </Text>
+                <Button
+                  title="Đăng ký bằng Google"
+                  disabled={busy}
+                  onPress={() => {
+                    setPassword("");
+                    setError(null);
+                    setGoogleRegistrationRequired(false);
+                    // Pass only a display preference, never an OAuth token.
+                    router.push({ pathname: "/register", params: { method: "google" } });
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void submit("google")}
+                  style={styles.googleAlternative}
+                >
+                  <Text style={styles.googleAlternativeText}>Chọn tài khoản Google khác</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <GoogleAuthButton
+                intent="login"
+                busy={pending === "google"}
+                disabled={busy}
+                onPress={() => void submit("google")}
+              />
+            )}
             <Pressable accessibilityRole="link" onPress={() => router.push("/tracking")} style={{ paddingVertical: 8, alignSelf: "center" }}>
               <Text style={{ color: colors.strong, fontSize: 13, fontWeight: "700" }}>Tra cứu đơn hàng</Text>
             </Pressable>
@@ -251,4 +290,15 @@ const styles = StyleSheet.create({
   noteText: { flex: 1, fontSize: 10, lineHeight: 17, color: colors.muted },
   footer: { color: colors.muted, fontSize: 10, textAlign: "center" },
   registerRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap" },
+  googleRegistration: {
+    gap: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.brandBorder,
+    borderRadius: 12,
+    backgroundColor: colors.soft,
+  },
+  googleRegistrationTitle: { color: colors.ink, fontSize: 14, fontWeight: "700" },
+  googleAlternative: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  googleAlternativeText: { color: colors.strong, fontSize: 12, fontWeight: "600" },
 });

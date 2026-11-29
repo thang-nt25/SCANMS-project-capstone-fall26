@@ -19,6 +19,7 @@ export interface PartnerStore {
   pendingSamplesCount?: number;
   lastMessageText?: string;
   lastMessageAt?: string;
+  lastActivityAt?: string;
   cooperationStatus?: StoreCooperationStatus;
   requestedByKol?: boolean;
   cooperationNote?: string | null;
@@ -50,6 +51,8 @@ export function mergeCooperationStores(contacts: PartnerStore[], relations: Stor
         (current?.pendingSamplesCount ?? 0) > 0 ||
         relation.hasHistory,
     );
+    const relationAt = relation.updatedAt || relation.createdAt;
+    const newerRelation = (Date.parse(relationAt || '') || 0) > (Date.parse(current?.lastActivityAt || current?.lastMessageAt || '') || 0);
     stores.set(relation.storeId, {
       ...current,
       id: relation.storeId,
@@ -61,9 +64,10 @@ export function mergeCooperationStores(contacts: PartnerStore[], relations: Stor
       cooperationNote: relation.note ?? current?.cooperationNote,
       hasCooperationHistory: hasHistory,
       lastMessageText: current?.lastMessageText || preview,
-      lastMessageAt: current?.lastMessageAt || relation.updatedAt || relation.createdAt,
+      lastMessageAt: current?.lastMessageAt || relationAt,
+      lastActivityAt: newerRelation ? relationAt : current?.lastActivityAt || current?.lastMessageAt || relationAt,
     });
   }
   return [...stores.values()].sort((a, b) =>
-    (Date.parse(b.lastMessageAt || '') || 0) - (Date.parse(a.lastMessageAt || '') || 0));
+    (Date.parse(b.lastActivityAt || b.lastMessageAt || '') || 0) - (Date.parse(a.lastActivityAt || a.lastMessageAt || '') || 0));
 }
