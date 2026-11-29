@@ -55,7 +55,7 @@ export function DealEditorScreen({
   const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const planSectionY = useRef(0);
   const [scope, setScope] = useState<
-    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS" | "STORE_WIDE"
+    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS"
   >("SINGLE_PRODUCT");
   const [storePicker, setStorePicker] = useState(false);
   const [targetStoreId, setTargetStoreId] = useState<string>();
@@ -233,7 +233,7 @@ export function DealEditorScreen({
             <Text style={d.name}>Phạm vi áp dụng</Text>
           </View>
           <View style={{ flexDirection: "row", gap: 6 }}>
-            {(["SINGLE_PRODUCT", "STORE_WIDE"] as const).map((value, index) => (
+            {(["SINGLE_PRODUCT", "SELECTED_PRODUCTS"] as const).map((value, index) => (
               <Pressable
                 key={value}
                 accessibilityRole="radio"
@@ -262,7 +262,7 @@ export function DealEditorScreen({
                     { textAlign: "center", fontSize: 11, lineHeight: 16 },
                   ]}
                 >
-                  {["Một sản phẩm", "Toàn gian hàng"][index]}
+                  {["Một sản phẩm", "Nhóm sản phẩm"][index]}
                 </Text>
               </Pressable>
             ))}

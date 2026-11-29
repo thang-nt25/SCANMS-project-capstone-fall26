@@ -8,6 +8,10 @@ export const PurchaseLine = z.object({
   quantity: z.number().int().min(1).max(999),
 });
 export type PurchaseLine = z.infer<typeof PurchaseLine>;
+export const purchaseLineKey = (line: {
+  productId: string;
+  variantId?: string | null;
+}) => `${line.productId}:${line.variantId ?? ""}`;
 
 /** A direct purchase contains only this selection; it never replaces the saved cart. */
 export function buyNowSelection(
@@ -97,9 +101,19 @@ export const PurchaseInput = z.object({
   policyAccepted: z.literal(true),
   paymentMethod: z.enum(["WALLET", "PAYOS"]),
   couponCode: z.string().trim().max(100).optional(),
+  couponsByStore: z
+    .record(z.string().uuid(), z.string().trim().min(1).max(100))
+    .optional(),
   orderNotes: z.string().trim().max(500).optional(),
   idempotencyKey: z.string().uuid(),
-  items: z.array(PurchaseLine).length(1),
+  items: z
+    .array(PurchaseLine)
+    .min(1)
+    .max(100)
+    .refine(
+      (lines) => new Set(lines.map(purchaseLineKey)).size === lines.length,
+      "Sản phẩm và phân loại không được trùng dòng.",
+    ),
 });
 export type PurchaseInput = z.infer<typeof PurchaseInput>;
 export const CreatedPurchase = z.object({
@@ -111,6 +125,15 @@ export const CreatedPurchase = z.object({
   paymentMethod: z.string(),
   paymentStatus: z.string(),
   status: z.string(),
+  orders: z
+    .array(
+      z.object({
+        publicOrderCode: z.string().min(1),
+        finalAmount: z.number().finite().nonnegative(),
+        store: z.object({ name: z.string() }),
+      }),
+    )
+    .optional(),
 });
 export type CreatedPurchase = z.infer<typeof CreatedPurchase>;
 export const PurchaseAttempt = z.object({

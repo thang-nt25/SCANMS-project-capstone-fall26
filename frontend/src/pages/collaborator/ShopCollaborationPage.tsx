@@ -1385,7 +1385,7 @@ setActiveTab('samples');
                       type="button"
                       aria-pressed={shopFilter === f.id}
                       onClick={() => setShopFilter(f.id as any)}
-                      className={`pb-1 text-[11px] font-bold transition cursor-pointer ${
+                      className={`relative pb-1 text-[11px] font-bold transition cursor-pointer not-last:after:pointer-events-none not-last:after:absolute not-last:after:-right-[3px] not-last:after:top-1/2 not-last:after:h-3.5 not-last:after:w-px not-last:after:-translate-y-1/2 not-last:after:bg-[#EAE4D7] not-last:after:content-[''] ${
                         shopFilter === f.id
                           ? 'text-[#B88E4F] border-b-2 border-[#B88E4F]'
                           : 'text-[#7D715E] hover:text-[#1A1612] border-b-2 border-transparent'
@@ -1597,7 +1597,7 @@ setActiveTab('samples');
                             type="button"
                             id="btn-kol-terminate-collab"
                             onClick={() => setTerminateOpen(true)}
-                            className="ml-2 inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#7D715E] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] transition cursor-pointer"
+                            className="ml-2 inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] transition-colors cursor-pointer"
                             title="Kiểm tra điều kiện & yêu cầu chấm dứt hợp tác với cửa hàng"
                           >
                             Chấm dứt hợp tác

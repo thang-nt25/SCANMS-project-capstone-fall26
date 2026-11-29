@@ -54,6 +54,8 @@ const header = StyleSheet.create({
 });
 
 export function CollaboratorMarketingScreen() {
+  const [storeId, setStoreId] = useState("");
+  const storeSelection = { value: storeId, onChange: setStoreId };
   const [section, setSection] = useState<"links" | "coupons" | "products">("links");
   const [compact, setCompact] = useState(false);
   const handleScroll = useCallback((offset: number) => {
@@ -75,7 +77,7 @@ export function CollaboratorMarketingScreen() {
           </Pressable>
         ))}
       </View>
-      {section === "links" ? <MarketingScreen params={{ feature: "marketing" }} onScrollOffset={handleScroll} /> : section === "coupons" ? <CouponsScreen onScrollOffset={handleScroll} /> : <CatalogScreen onScrollOffset={handleScroll} />}
+      {section === "links" ? <MarketingScreen params={{ feature: "marketing" }} onScrollOffset={handleScroll} storeSelection={storeSelection} /> : section === "coupons" ? <CouponsScreen onScrollOffset={handleScroll} storeSelection={storeSelection} /> : <CatalogScreen onScrollOffset={handleScroll} storeSelection={storeSelection} />}
     </View>
   );
 }

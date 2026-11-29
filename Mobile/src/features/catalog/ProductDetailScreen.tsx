@@ -37,6 +37,7 @@ import { AddToCart } from "../cart/CartScreen";
 import { Evidence, useCommand } from "../common/shared";
 import { BottomSheet } from "../../components/BottomSheet";
 import { compactCount } from "./ProductCard";
+import { ProductReportSheet } from "./ProductReportSheet";
 
 export function ProductDetailScreen({
   route,
@@ -46,6 +47,7 @@ export function ProductDetailScreen({
     { width } = useWindowDimensions(),
     stack = useNavigation();
   const insets = useSafeAreaInsets();
+  const [reportOpen, setReportOpen] = useState(false);
   const [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     lock = useRef(false);
@@ -330,6 +332,7 @@ export function ProductDetailScreen({
         )}
         <View style={styles.section}>
           <SectionHeading title="Chi tiết sản phẩm" />
+          {(customer || koc) && <Button title="Báo cáo sản phẩm" secondary onPress={() => setReportOpen(true)} />}
           <Text
             numberOfLines={expanded ? undefined : 5}
             style={styles.description}
@@ -489,6 +492,7 @@ export function ProductDetailScreen({
           </View>
         )}
       </View>
+      {reportOpen && <ProductReportSheet productId={product.id} variantId={previewVariantId} title={product.title} close={() => setReportOpen(false)} />}
       {cartOpen && (
         <BottomSheet
           title={

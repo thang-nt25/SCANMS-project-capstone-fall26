@@ -14,6 +14,7 @@ import {
   Card,
   Empty,
   ErrorNotice,
+  Field,
   PageControls,
   Screen,
   Title,
@@ -30,7 +31,11 @@ import {
 } from "../common/shared";
 import { validateInput } from "../../utils/validate-input";
 import { isSandboxPayout } from "../payouts/gateway-contract";
+import { PayoutDocuments } from "./PayoutDocuments";
 import { WalletTopUpPanel } from "./WalletTopUpPanel";
+import { CustomerWithdrawalsPanel } from "./CustomerWithdrawalsPanel";
+import { SelectField } from "../common/SelectField";
+import { ledgerLabels } from "./wallet-contracts";
 const Wallet = z.object({
   availableBalance: amount,
   pendingBalance: amount,
@@ -69,7 +74,12 @@ const Ledger = z.object({
       id: z.string(),
       transactionType: z.string(),
       balanceBucket: z.string().optional(),
-      referenceDetails: z.object({ storeName: z.string().nullish(), orderCode: z.string().nullish() }).nullish(),
+      referenceType: z.string().nullish(),
+      referenceDetails: z.object({
+        storeName: z.string().nullish(),
+        orderCode: z.string().nullish(),
+        topUpCode: z.string().nullish(),
+      }).nullish(),
       amount,
       balanceBefore: amount,
       balanceAfter: amount,
@@ -119,16 +129,28 @@ export function WalletScreen() {
   const [tab, setTab] = useState<"summary" | "withdraw" | "history">("summary");
   const [requestPage, setRequestPage] = useState(1);
   const [historyTab, setHistoryTab] = useState<"ledger" | "requests">("ledger");
+  const [showFilters, setShowFilters] = useState(false);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [ledgerFilters, setLedgerFilters] = useState({ search: "", transactionType: "", balanceBucket: "", days: "" });
   const [requestDetail, setRequestDetail] = useState<z.infer<typeof Withdrawal>["requests"][number] | null>(null);
   const wallet = useResource("wallet", "/wallets/me", Wallet);
+  const filterQuery = new URLSearchParams({ page: String(page), limit: "10" });
+  for (const [key, value] of Object.entries(ledgerFilters)) {
+    if (value) filterQuery.set(key, value);
+  }
+  const filterLedger = (patch: Partial<typeof ledgerFilters>) => {
+    setPage(1);
+    setLedgerFilters((current) => ({ ...current, ...patch }));
+  };
   const ledger = useResource(
     "ledger",
-    `/wallets/me/ledger?page=${page}&limit=20`,
+    `/wallets/me/ledger?${filterQuery.toString()}`,
     Ledger,
+    !koc || (tab === "history" && historyTab === "ledger"),
   );
   const requests = useResource(
     "withdrawals",
-    `/wallets/withdrawals?page=${requestPage}&limit=20`,
+    `/wallets/withdrawals?page=${requestPage}&limit=10`,
     Withdrawal,
     koc,
   );
@@ -177,8 +199,28 @@ export function WalletScreen() {
         </>
       )}
       {(!koc || tab === "history") && <>
-      {koc && <View style={{ flexDirection: "row", gap: 8 }}>{([["ledger", "Biến động số dư"], ["requests", "Lệnh rút của tôi"]] as const).map(([key, title]) => <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: historyTab === key }} onPress={() => setHistoryTab(key)} style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: historyTab === key ? colors.strong : colors.line }}><Text style={{ fontSize: 12, fontWeight: "600", color: historyTab === key ? colors.ink : colors.muted }}>{title}</Text></Pressable>)}</View>}
-      {(!koc || historyTab === "ledger") && <>
+      {(koc || user.role === "CUSTOMER") && <View style={{ flexDirection: "row", gap: 8 }}>{([["ledger", koc ? "Biến động số dư" : "Giao dịch"], ["requests", koc ? "Lệnh rút của tôi" : "Yêu cầu rút tiền"]] as const).map(([key, title]) => <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: historyTab === key }} onPress={() => setHistoryTab(key)} style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: historyTab === key ? colors.strong : colors.line }}><Text style={{ fontSize: 12, fontWeight: "600", color: historyTab === key ? colors.ink : colors.muted }}>{title}</Text></Pressable>)}</View>}
+      {user.role === "CUSTOMER" && wallet.data && <View style={{ display: historyTab === "requests" ? "flex" : "none" }}>
+        <CustomerWithdrawalsPanel balance={Number(wallet.data.availableBalance)} active={historyTab === "requests"} />
+      </View>}
+      {((!koc && user.role !== "CUSTOMER") || historyTab === "ledger") && <>
+      {koc && <>
+        <Button title={showFilters ? "Ẩn bộ lọc" : "Lọc giao dịch"} secondary onPress={() => setShowFilters(!showFilters)} />
+        {showFilters && <Card>
+          <Field label="Mã giao dịch hoặc mã đơn" value={searchDraft} onChangeText={setSearchDraft} maxLength={100}
+            autoCapitalize="none" returnKeyType="search" onSubmitEditing={() => filterLedger({ search: searchDraft.trim() })} />
+          <SelectField label="Loại giao dịch" compact value={ledgerFilters.transactionType}
+            onChange={(transactionType) => filterLedger({ transactionType })}
+            options={[{ value: "", label: "Tất cả loại giao dịch" }, ...["COMMISSION_PENDING", "COMMISSION_APPROVED", "PAYOUT_WITHDRAW", "REVERSAL", "PAYOUT_REJECT_REFUND"].map(value => ({ value, label: ledgerLabels[value] }))]} />
+          <SelectField label="Ngăn ví" compact value={ledgerFilters.balanceBucket}
+            onChange={(balanceBucket) => filterLedger({ balanceBucket })}
+            options={[{ value: "", label: "Tất cả ngăn ví" }, { value: "AVAILABLE", label: "Khả dụng" }, { value: "PENDING", label: "Chờ đối soát" }, { value: "SHOPPING", label: "Ví mua sắm" }]} />
+          <SelectField label="Khoảng thời gian" compact value={ledgerFilters.days}
+            onChange={(days) => filterLedger({ days })}
+            options={[{ value: "", label: "Toàn thời gian" }, ...[7, 30, 90].map(days => ({ value: String(days), label: `${days} ngày gần nhất` }))]} />
+          <Button title="Tìm giao dịch" soft onPress={() => filterLedger({ search: searchDraft.trim() })} />
+        </Card>}
+      </>}
       <QueryState
         loading={ledger.isLoading}
         error={ledger.error}
@@ -186,7 +228,7 @@ export function WalletScreen() {
       />
       {ledger.data?.entries.length === 0 && <Empty />}
       {!!ledger.data?.entries.length && <View style={{ backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, overflow: "hidden" }}>{ledger.data.entries.map((item, index) => <WalletLedgerRow key={item.id} item={item} last={index === ledger.data.entries.length - 1} />)}</View>}
-      {!!ledger.data && ledger.data.total > 20 && <PageControls page={page} totalPages={Math.ceil(ledger.data.total / 20)} loading={ledger.isFetching} onChange={setPage} />}
+      {ledger.data && <PageControls page={page} totalPages={Math.max(1, Math.ceil(ledger.data.total / ledger.data.limit))} loading={ledger.isFetching} onChange={setPage} />}
       </>}
       {koc && historyTab === "requests" && (
         <>
@@ -206,11 +248,11 @@ export function WalletScreen() {
               {Number(item.taxAmount) > 0 && <Caption>Khấu trừ thuế: {money(item.taxAmount)}</Caption>}
             </Pressable>
           ))}
-      {!!requests.data && requests.data.total > 20 &&
+      {requests.data &&
       <PageControls
         page={requestPage}
         totalPages={Math.ceil(
-          (requests.data?.total || 0) / 20,
+          requests.data.total / requests.data.limit,
         )}
         loading={requests.isFetching}
         onChange={setRequestPage}
@@ -219,7 +261,20 @@ export function WalletScreen() {
         </>
       )}
       </>}
-      {requestDetail && <BottomSheet title="Chi tiết yêu cầu rút" close={() => setRequestDetail(null)}><Badge>{requestDetail.status === "APPROVED" && isSandboxPayout(requestDetail) ? "Hoàn tất · Sandbox" : statusText(requestDetail.status)}</Badge><DetailLine label="Yêu cầu" value={money(requestDetail.amount)} /><DetailLine label="Thuế" value={money(requestDetail.taxAmount)} /><DetailLine label="Sau thuế" value={money(requestDetail.netAmount)} />{requestDetail.store?.name && <DetailLine label="Nguồn hoa hồng" value={requestDetail.store.name} />}<Caption>Mã yêu cầu đầy đủ</Caption><Text selectable style={{ color: colors.ink, fontSize: 12 }}>{requestDetail.id}</Text>{requestDetail.bankRefCode && <><Caption>Mã tham chiếu</Caption><Text selectable style={{ color: colors.ink, fontSize: 12 }}>{requestDetail.bankRefCode}</Text></>}{requestDetail.processedAt && <Caption>Xử lý: {new Date(requestDetail.processedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Caption>}</BottomSheet>}
+      {requestDetail && (
+        <BottomSheet title="Chi ti?t y?u c?u r?t" close={() => setRequestDetail(null)}>
+          <Badge>{requestDetail.status === "APPROVED" && isSandboxPayout(requestDetail) ? "Ho?n t?t ? Sandbox" : statusText(requestDetail.status)}</Badge>
+          <DetailLine label="Y?u c?u" value={money(requestDetail.amount)} />
+          <DetailLine label="Thu?" value={money(requestDetail.taxAmount)} />
+          <DetailLine label="Sau thu?" value={money(requestDetail.netAmount)} />
+          {requestDetail.store?.name && <DetailLine label="Ngu?n hoa h?ng" value={requestDetail.store.name} />}
+          <Caption>M? y?u c?u</Caption>
+          <Text selectable style={{ color: colors.ink, fontSize: 12 }}>{requestDetail.id}</Text>
+          {requestDetail.bankRefCode && <DetailLine label="M? tham chi?u" value={requestDetail.bankRefCode} />}
+          {requestDetail.processedAt && <Caption>X? l?: {new Date(requestDetail.processedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Caption>}
+          {requestDetail.status === "APPROVED" && <PayoutDocuments key={requestDetail.id} payout={requestDetail} />}
+        </BottomSheet>
+      )}
       <ErrorNotice error={command.error} />
       {bank && (
         <BankAccountSheet

@@ -4,6 +4,9 @@ import { ArrowRight, Heart, Loader2, Search, Store, X } from 'lucide-react';
 import { formatMoney, getSafeProductImageUrl, handleProductImageError, normalizeSearch } from '@/utils/marketplace.utils';
 import type { CustomerWishlistItem } from '../../services/customer.service';
 import { toast } from '../../utils/toast';
+import { CustomerListPagination } from '../../components/customer/CustomerListPagination';
+
+const PAGE_SIZE = 10;
 
 interface CustomerWishlistTabProps {
   items: CustomerWishlistItem[];
@@ -18,10 +21,10 @@ export function CustomerWishlistTab({ items, loading, onRemove }: CustomerWishli
   const [removing, setRemoving] = useState<string[]>([]);
   const search = normalizeSearch(query.trim());
   const filtered = items.filter(({ product }) => normalizeSearch(`${product.title} ${product.store?.name || ''}`).includes(search));
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
-  const start = (currentPage - 1) * 10;
-  const visible = filtered.slice(start, start + 10);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = filtered.slice(start, start + PAGE_SIZE);
   const changeQuery = (value: string) => { setQuery(value); setPage(1); };
   const changePage = (value: number) => {
     setPage(value);
@@ -55,7 +58,15 @@ export function CustomerWishlistTab({ items, loading, onRemove }: CustomerWishli
             <div className="customer-wishlist-actions"><Link to={productUrl}>Xem sản phẩm <ArrowRight size={14}/></Link><button type="button" disabled={busy} onClick={() => void removeItem(product.id)} aria-label={`Bỏ lưu ${product.title}`} title="Bỏ lưu">{busy ? <Loader2 size={16} className="animate-spin"/> : <Heart size={16} fill="currentColor"/>}</button></div>
           </article>;
         })}
-      {!loading && filtered.length > 0 && <footer className="customer-wishlist-pagination"><span>{start + 1}–{Math.min(start + 10, filtered.length)} / {filtered.length} sản phẩm</span>{filtered.length > 10 && <nav aria-label="Phân trang sản phẩm đã lưu"><button type="button" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>Trước</button><span>Trang {currentPage} / {pageCount}</span><button type="button" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>Sau</button></nav>}</footer>}
+      {!loading && filtered.length > 0 && (
+        <CustomerListPagination
+          page={currentPage}
+          total={filtered.length}
+          limit={PAGE_SIZE}
+          itemLabel="sản phẩm đã lưu"
+          onPageChange={changePage}
+        />
+      )}
     </div>
   </section>;
 }

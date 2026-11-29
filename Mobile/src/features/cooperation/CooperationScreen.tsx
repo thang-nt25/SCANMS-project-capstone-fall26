@@ -1,14 +1,18 @@
-import { useCallback, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors } from "../../theme/tokens";
 import { Avatar, Icon } from "../../components/commerce";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useMobileNavigation } from "../../navigation/router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { validateInput } from "../../utils/validate-input";
-import { openConversation } from "../../services/scanms";
+import {
+  cooperations,
+  conversations,
+  deals,
+  startConversation,
+} from "../../services/scanms";
 import { api } from "../../services/api";
 import {
   Button,
@@ -23,10 +27,12 @@ import {
 import { useAuth } from "../auth/AuthProvider";
 import { useStoreScope } from "../auth/StoreScope";
 import { useOperation } from "../../hooks/useOperation";
-import type { Cooperation } from "../../types/contracts";
-import { canRequestCooperation, canRespondToCooperation, cooperationLabel } from "./cooperation-policy";
-import { TerminationSheet } from "./TerminationSheet";
-import { useCooperations } from "./useCooperations";
+import { statusText, type Cooperation } from "../../types/contracts";
+import { TerminateCooperationSheet } from "./TerminateCooperationSheet";
+import { KolCouponTermsSheet } from "../coupons/KolCouponTermsSheet";
+import { AiPartnerPicker } from "./AiPartnerPicker";
+import { partnerActivity, recentPartners } from "./partner-activity";
+import { canRespondToDeal } from "../deals/deal-policy";
 
 function QuickAction({ title, onPress }: { title: string; onPress(): void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title.replace("\n", " ")} onPress={onPress} style={({ pressed }) => [quickStyles.tile, pressed && { backgroundColor: colors.soft, borderColor: colors.strong }]}>
@@ -39,15 +45,14 @@ const quickStyles = StyleSheet.create({
   label: { fontSize: 12, lineHeight: 17, fontWeight: "600", textAlign: "center", color: colors.muted },
 });
 
-function PartnerCard({ item, busy, onChat, onRespond, onTerminate, onOpenStore }: {
-  item: Cooperation; busy: boolean; onChat(): void; onRespond(accept: boolean): void;
-  onTerminate(): void; onOpenStore(): void;
+function PartnerCard({ item, busy, onChat, onRespond, onTerminate }: {
+  item: Cooperation; busy: boolean; onChat(): void; onRespond(accept: boolean): void; onTerminate(): void;
 }) {
   const approved = item.status === "APPROVED";
   const pending = item.status === "PENDING";
   const name = item.store?.name || "Gian hàng đối tác";
-  const state = canRespondToCooperation(item, false)
-    ? "Lời mời hợp tác" : cooperationLabel(item.status, item.requestedByKol);
+  const state = approved ? "Đang hợp tác" : pending
+    ? (item.requestedByKol ? "Chờ Shop duyệt" : "Lời mời mới") : statusText(item.status);
   return <Card style={partnerStyles.card}>
     <View style={partnerStyles.identity}>
       <Avatar uri={item.store?.logoUrl} name={name} size={44} />
@@ -64,20 +69,17 @@ function PartnerCard({ item, busy, onChat, onRespond, onTerminate, onOpenStore }
         <Icon name={approved ? "check-circle" : pending ? "clock" : "info"} size={14} color={colors.strong} />
         <Text style={partnerStyles.status}>{state}</Text>
       </View>
-      {(item.hasHistory || item.status !== "BLOCKED") && <Pressable accessibilityRole="button" accessibilityLabel={`Nhắn tin với ${name}`} disabled={busy} onPress={onChat}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Nhắn tin với ${name}`} disabled={busy} onPress={onChat}
         style={({ pressed }) => [partnerStyles.chat, { opacity: busy ? 0.5 : pressed ? 0.7 : 1 }]}>
         <Icon name="message-circle" size={16} color={colors.strong} />
         <Text style={partnerStyles.chatLabel}>Nhắn tin</Text>
-      </Pressable>}
+      </Pressable>
     </View>
-    {canRespondToCooperation(item, false) && <View style={partnerStyles.response}>
+    {approved && <Button title="Chấm dứt hợp tác" secondary disabled={busy} onPress={onTerminate} />}
+    {pending && !item.requestedByKol && <View style={partnerStyles.response}>
       <View style={{ flex: 1 }}><Button title="Chấp nhận" loading={busy} onPress={() => onRespond(true)} /></View>
       <View style={{ flex: 1 }}><Button title="Từ chối" secondary disabled={busy} onPress={() => onRespond(false)} /></View>
     </View>}
-    <View style={partnerStyles.response}>
-      <View style={{ flex: 1 }}><Button title="Xem cửa hàng" secondary onPress={onOpenStore} /></View>
-      {approved && <View style={{ flex: 1 }}><Button title="Chấm dứt hợp tác" secondary disabled={busy} onPress={onTerminate} /></View>}
-    </View>
   </Card>;
 }
 const partnerStyles = StyleSheet.create({
@@ -99,35 +101,33 @@ const partnerStyles = StyleSheet.create({
 export function CooperationScreen() {
   const { session } = useAuth(),
     { store } = useStoreScope(),
-    operation = useOperation(),
-    invitation = useOperation();
-  const { clearError: clearActionError } = operation;
-  const { clearError: clearInvitationError } = invitation;
+    operation = useOperation();
   const navigation = useMobileNavigation();
-  const client = useQueryClient();
+  const [terminating, setTerminating] = useState<Cooperation | null>(null);
+  const [couponPartner, setCouponPartner] = useState<Cooperation | null>(null);
   const [email, setEmail] = useState(""),
     [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false), [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"ALL" | "APPROVED" | "PENDING" | "CLOSED">("ALL");
-  const [terminating, setTerminating] = useState<Cooperation | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [filter, setFilter] = useState<"ALL" | "APPROVED" | "PENDING" | "UNREAD">("ALL");
   const role = session!.user.role,
     shop = role === "SHOP_MANAGER";
-  const result = useCooperations(store?.id);
-  const invalidate = () => client.invalidateQueries({ queryKey: [session!.user.id] });
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        clearActionError();
-        clearInvitationError();
-      },
-      [clearActionError, clearInvitationError, store?.id],
-    ),
-  );
-
-  const refresh = () => {
-    clearActionError();
-    void result.refetch();
-  };
+  const result = useQuery({
+    queryKey: [session!.user.id, "cooperation", store?.id],
+    queryFn: ({ signal }) => cooperations(role, store?.id, signal),
+    refetchInterval: 15000,
+    enabled: !shop || Boolean(store),
+  });
+  const inbox = useQuery({
+    queryKey: [session!.user.id, "conversations"],
+    queryFn: ({ signal }) => conversations(signal), refetchInterval: 15000,
+    enabled: shop && Boolean(store),
+  });
+  const proposals = useQuery({
+    queryKey: [session!.user.id, "deals"],
+    queryFn: ({ signal }) => deals(role, signal), refetchInterval: 15000,
+    enabled: shop && Boolean(store),
+  });
   const respond = (item: Cooperation, accept: boolean) =>
     operation.run(
       () =>
@@ -135,10 +135,10 @@ export function CooperationScreen() {
           `/store-collaborators/${item.id}/${shop ? (accept ? "shop-approve" : "shop-reject") : accept ? "accept" : "reject"}`,
           { method: "PATCH" },
         ),
-      invalidate,
+      () => result.refetch(),
     );
   const invite = () =>
-    invitation.run(
+    operation.run(
       async () => {
         validateInput(
           z.object({
@@ -155,16 +155,20 @@ export function CooperationScreen() {
         setNote("");
         setInviteOpen(false);
       },
-      invalidate,
+      () => result.refetch(),
     );
   const chat = (item: Cooperation) =>
     operation.run(async () => {
-      const row = await openConversation(
-        session!.user.id,
+      const created = await startConversation(
         shop
           ? { storeId: item.storeId, collaboratorId: item.collaboratorId }
           : { storeId: item.storeId },
       );
+      const row = (await conversations()).find(
+        (entry) => entry.id === created.id,
+      );
+      if (!row)
+        throw new Error("Hội thoại đã tạo; hãy làm mới danh sách tin nhắn.");
       navigation.navigate("Chat", { conversation: row });
     });
   return (
@@ -178,37 +182,36 @@ export function CooperationScreen() {
           </View>
         )}
         {shop && <>
-          <View style={quickStyles.row}><View style={{ flex: 1 }}><Button title="Mời KOL/KOC" soft disabled={!store} onPress={() => { clearActionError(); clearInvitationError(); setInviteOpen(true); }} /></View><View style={{ flex: 1 }}><Button title="Thỏa thuận VIP" secondary onPress={() => navigation.navigate("Deals")} /></View></View>
-          <View style={merchantStyles.searchBox}><Icon name="search" size={17} color={colors.muted} /><TextInput accessibilityLabel="Tìm đối tác" value={search} onChangeText={(value) => { clearActionError(); setSearch(value); }} placeholder="Tìm tên hoặc email KOL/KOC…" placeholderTextColor={colors.muted} style={{ flex: 1, minHeight: 44, fontSize: 13, color: colors.ink }} /></View>
+          <View style={quickStyles.row}><View style={{ flex: 1 }}><Button title="Mời KOL/KOC" soft disabled={!store} onPress={() => setInviteOpen(true)} /></View><View style={{ flex: 1 }}><Button title="Thỏa thuận VIP" secondary onPress={() => navigation.navigate("Deals")} /></View></View>
+          <View style={quickStyles.row}><View style={{ flex: 1 }}><Button title="Tìm KOL bằng AI" soft disabled={!store} onPress={() => setAiOpen(true)} /></View><View style={{ flex: 1 }}><Button title="Tin nhắn đối tác" secondary onPress={() => navigation.navigate("Conversations")} /></View></View>
+          <View style={merchantStyles.searchBox}><Icon name="search" size={17} color={colors.muted} /><TextInput accessibilityLabel="Tìm đối tác" value={search} onChangeText={setSearch} placeholder="Tìm tên hoặc email KOL/KOC…" placeholderTextColor={colors.muted} style={{ flex: 1, minHeight: 44, fontSize: 13, color: colors.ink }} /></View>
+          <View style={quickStyles.row}>{([ ["ALL", "Tất cả"], ["APPROVED", "Hợp tác"], ["PENDING", "Chờ phản hồi"], ["UNREAD", "Chưa đọc"] ] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={[merchantStyles.filter, filter === value && merchantStyles.active]}><Text style={[quickStyles.label, filter === value && { color: colors.ink }]}>{label}{value === "UNREAD" ? ` (${(result.data || []).filter(item => partnerActivity(item, inbox.data || [], session!.user.id).unread > 0).length})` : ""}</Text></Pressable>)}</View>
         </>}
-        <View style={quickStyles.row}>{([ ["ALL", "Tất cả"], ["APPROVED", "Đang hợp tác"], ["PENDING", "Chờ phản hồi"], ["CLOSED", "Đã đóng"] ] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: filter === value }} onPress={() => { clearActionError(); setFilter(value); }} style={[merchantStyles.filter, filter === value && merchantStyles.active]}><Text style={[quickStyles.label, filter === value && { color: colors.ink }]}>{label}</Text></Pressable>)}</View>
       </View>
-      <ErrorNotice error={result.isRefetching ? null : result.error} retry={refresh} />
-      <ErrorNotice error={operation.error} />
+      <ErrorNotice
+        error={result.error || inbox.error || proposals.error || operation.error}
+        retry={() => { void result.refetch(); if (shop) { void inbox.refetch(); void proposals.refetch(); } }}
+      />
       {result.isLoading ? (
         <Loading />
       ) : (
         <FlatList
-          data={(result.data || []).filter(item => {
-            const closed = ["REJECTED", "TERMINATED", "BLOCKED"].includes(item.status);
-            const match = filter === "CLOSED" ? closed : filter === "ALL" ? !closed || item.hasHistory : item.status === filter;
-            const name = `${item.collaborator?.fullName || ""} ${item.collaborator?.email || ""}`;
-            return match && (!shop || name.toLocaleLowerCase("vi").includes(search.trim().toLocaleLowerCase("vi")));
-          })}
+          data={recentPartners(result.data || [], inbox.data || [], session!.user.id).filter(item => !shop || ((filter === "ALL" || item.status === filter || (filter === "UNREAD" && partnerActivity(item, inbox.data || [], session!.user.id).unread > 0)) && `${item.collaborator?.fullName || ""} ${item.collaborator?.email || ""}`.toLocaleLowerCase("vi").includes(search.trim().toLocaleLowerCase("vi"))))}
           keyExtractor={(item) => item.id}
           refreshing={result.isRefetching}
-          onRefresh={refresh}
+          onRefresh={() => { void result.refetch(); if (shop) { void inbox.refetch(); void proposals.refetch(); } }}
           ListEmptyComponent={
             !result.error ? (
               <Empty text="Chưa có quan hệ hoặc lời mời hợp tác." />
             ) : undefined
           }
           renderItem={({ item }) => {
-            if (!shop) return <PartnerCard item={item} busy={operation.busy}
-              onChat={() => void chat(item)} onRespond={(accept) => void respond(item, accept)}
-              onTerminate={() => setTerminating(item)}
-              onOpenStore={() => navigation.navigate("Business", { feature: "storefront", storeId: item.storeId })} />;
-            const canRespond = canRespondToCooperation(item, true);
+            if (!shop) return <PartnerCard item={item} busy={operation.busy} onChat={() => void chat(item)} onRespond={(accept) => void respond(item, accept)} onTerminate={() => setTerminating(item)} />;
+            const activity = partnerActivity(item, inbox.data || [], session!.user.id);
+            const waiting = (proposals.data || []).filter(deal => deal.store?.id === item.storeId && deal.collaborator?.id === item.collaboratorId && canRespondToDeal(role, deal.status, deal.initiatorRole));
+            const canRespond =
+              item.status === "PENDING" &&
+              (shop ? item.requestedByKol : !item.requestedByKol);
             return (
               <Card style={partnerStyles.card}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -221,8 +224,14 @@ export function CooperationScreen() {
                 </Text>
                 <Text style={partnerStyles.source}>{item.collaborator?.email || "Đối tác tiếp thị"}</Text>
                 </View>
+                {activity.unread > 0 && <View style={{ backgroundColor: colors.brand, borderRadius: 12, minWidth: 24, padding: 5, alignItems: "center" }}><Text accessibilityLabel={`${activity.unread} tin chưa đọc`} style={{ fontSize: 12, fontWeight: "700", color: colors.ink }}>{activity.unread}</Text></View>}
                 </View>
-                <View style={merchantStyles.state}><Icon name={item.status === "APPROVED" ? "check-circle" : "clock"} size={14} color={colors.strong} /><Text style={partnerStyles.status}>{cooperationLabel(item.status, item.requestedByKol)}</Text><Text style={[partnerStyles.source, { flex: 1, textAlign: "right" }]}>{item.requestedByKol ? "KOC gửi đề nghị" : "Shop gửi lời mời"}</Text></View>
+                {!!activity.preview && <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 18, color: activity.unread ? colors.strong : colors.muted, fontWeight: activity.unread ? "600" : "400" }}>{activity.preview}</Text>}
+                {waiting.length > 0 && <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Deals", { dealId: waiting[0].id })}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.soft }}>
+                  <Icon name="file-text" size={16} color={colors.strong} /><Text style={{ flex: 1, fontSize: 12, color: colors.strong, fontWeight: "600" }}>{waiting.length} đề nghị Deal cần phản hồi</Text><Icon name="chevron-right" size={16} color={colors.strong} />
+                </Pressable>}
+                <View style={merchantStyles.state}><Icon name={item.status === "APPROVED" ? "check-circle" : "clock"} size={14} color={colors.strong} /><Text style={partnerStyles.status}>{item.status === "APPROVED" ? "Đang hợp tác" : statusText(item.status)}</Text><Text style={[partnerStyles.source, { flex: 1, textAlign: "right" }]}>{item.requestedByKol ? "KOC gửi đề nghị" : "Shop gửi lời mời"}</Text></View>
                 {!!item.note?.trim() && <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{item.note.trim()}</Text>}
                 {canRespond && (
                   <View style={s.row}>
@@ -239,12 +248,12 @@ export function CooperationScreen() {
                     />
                   </View>
                 )}
-                <View style={quickStyles.row}>{(item.hasHistory || item.status !== "BLOCKED") && <View style={{ flex: 1 }}><Button
+                <View style={quickStyles.row}><View style={{ flex: 1 }}><Button
                   title="Nhắn tin"
                   secondary
                   disabled={operation.busy}
                   onPress={() => void chat(item)}
-                /></View>}
+                /></View>
                 {shop && item.status === "APPROVED" && (
                   <View style={{ flex: 1 }}><Button
                     title="Mời VIP"
@@ -260,56 +269,20 @@ export function CooperationScreen() {
                     }
                   /></View>
                 )}</View>
-                {item.status === "APPROVED" && <View style={quickStyles.row}>
-                  <View style={{ flex: 1 }}><Button title="Mã ưu đãi KOL" secondary onPress={() => navigation.navigate("Business", {
-                    feature: "coupons", storeId: item.storeId, collaboratorId: item.collaboratorId, collaboratorName: item.collaborator?.fullName ?? undefined,
-                  })} /></View>
-                  <View style={{ flex: 1 }}><Button title="Chấm dứt hợp tác" secondary disabled={operation.busy} onPress={() => setTerminating(item)} /></View>
-                </View>}
-                {canRequestCooperation(item.status) && item.collaborator?.email && <Button title="Mời lại hợp tác" secondary disabled={operation.busy}
-                  onPress={() => { setEmail(item.collaborator!.email!); setNote(""); clearInvitationError(); setInviteOpen(true); }} />}
+                {item.status === "APPROVED" && <Button title="Chấm dứt hợp tác" secondary disabled={operation.busy} onPress={() => setTerminating(item)} />}
+                {item.status === "APPROVED" && <Button title="Cấp hoặc thay mã KOC" secondary onPress={() => setCouponPartner(item)} />}
               </Card>
             );
           }}
         />
       )}
-      {terminating && <TerminationSheet
-        item={terminating}
-        partnerName={(shop ? terminating.collaborator?.fullName : terminating.store?.name) || "Đối tác"}
-        close={() => setTerminating(null)}
-      />}
-      {shop && inviteOpen && (
-        <BottomSheet
-          title="Mời đối tác tiếp thị"
-          close={() => {
-            if (invitation.busy) return;
-            clearInvitationError();
-            setInviteOpen(false);
-          }}
-        >
-          <Text style={partnerStyles.detailText}>Gửi lời mời cho tài khoản KOL/KOC trên SCANMS. Quan hệ hợp tác bắt đầu sau khi đối tác chấp nhận.</Text>
-          <Field
-            label="Email KOL/KOC *"
-            value={email}
-            onChangeText={(value) => { clearInvitationError(); setEmail(value); }}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="Email tài khoản đối tác"
-            editable={!invitation.busy}
-          />
-          <Field
-            label="Nội dung lời mời"
-            value={note}
-            onChangeText={(value) => { clearInvitationError(); setNote(value); }}
-            maxLength={255}
-            multiline
-            placeholder="Giới thiệu ngắn về kế hoạch hợp tác…"
-            editable={!invitation.busy}
-          />
-          <ErrorNotice error={invitation.error} />
-          <Button title="Gửi lời mời hợp tác" soft loading={invitation.busy} disabled={!store || !email.trim()} onPress={() => void invite()} />
-        </BottomSheet>
-      )}
+      {shop && inviteOpen && <BottomSheet title="Mời đối tác tiếp thị" close={() => { if (!operation.busy) setInviteOpen(false); }}><Text style={partnerStyles.detailText}>Gửi lời mời cho tài khoản KOL/KOC trên SCANMS. Quan hệ hợp tác bắt đầu sau khi đối tác chấp nhận.</Text><Field label="Email KOL/KOC *" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Email tài khoản đối tác" editable={!operation.busy} /><Field label="Nội dung lời mời" value={note} onChangeText={setNote} maxLength={255} multiline placeholder="Giới thiệu ngắn về kế hoạch hợp tác…" editable={!operation.busy} /><ErrorNotice error={operation.error} /><Button title="Gửi lời mời hợp tác" soft loading={operation.busy} disabled={!store || !email.trim()} onPress={() => void invite()} /></BottomSheet>}
+      {shop && aiOpen && store && <AiPartnerPicker storeId={store.id} close={() => setAiOpen(false)} />}
+      {terminating && <TerminateCooperationSheet item={terminating} close={() => setTerminating(null)}
+        onTerminated={() => { setTerminating(null); void result.refetch(); }} />}
+      {couponPartner && <KolCouponTermsSheet storeId={couponPartner.storeId} initialKolId={couponPartner.collaboratorId}
+        partners={[{ value: couponPartner.collaboratorId, label: couponPartner.collaborator?.fullName || "KOC" }]}
+        close={() => setCouponPartner(null)} />}
     </Screen>
   );
 }

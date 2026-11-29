@@ -28,12 +28,9 @@ import { paymentQrImage } from "./payment-qr";
 
 export function WalletTopUpPanel() {
   const topup = useWalletTopUp();
-  const [value, setValue] = useState("100000"),
-    [mode, setMode] = useState<"PAYOS" | "DEMO">("PAYOS");
+  const [value, setValue] = useState("100000");
   const [copied, setCopied] = useState(false);
-  const [confirmation, setConfirmation] = useState<
-    { kind: "DEMO"; amount: number } | { kind: "CANCEL" } | null
-  >(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const local = useOperation();
   const request = topup.request,
     open = Boolean(request && isOpenTopUp(request.status));
@@ -56,7 +53,7 @@ export function WalletTopUpPanel() {
     <Card>
       <SectionHeading
         title="Nạp tiền vào ví"
-        subtitle="Chọn số tiền và phương thức nạp"
+        subtitle="Chuyển khoản qua payOS"
       />
       <QueryState
         loading={topup.availability.isLoading || topup.pending.isLoading}
@@ -141,7 +138,7 @@ export function WalletTopUpPanel() {
                 title="Hủy mã để đổi số tiền"
                 secondary
                 disabled={busy}
-                onPress={() => setConfirmation({ kind: "CANCEL" })}
+                onPress={() => setConfirmCancel(true)}
               />
             </>
           )}
@@ -167,31 +164,6 @@ export function WalletTopUpPanel() {
         topup.availability.data &&
         !topup.pending.error && (
           <View style={{ gap: 13 }}>
-            {topup.availability.data.demo && (
-              <View style={styles.tabs}>
-                {(["PAYOS", "DEMO"] as const).map((item) => (
-                  <Pressable
-                    key={item}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: item === mode }}
-                    onPress={() => setMode(item)}
-                    disabled={busy}
-                    style={[styles.tab, item === mode && styles.selected]}
-                  >
-                    <Text style={styles.tabText}>
-                      {item === "PAYOS" ? "Chuyển khoản payOS" : "Thử nghiệm"}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            {mode === "DEMO" ? (
-              <Caption>
-                Tiền thử nghiệm chỉ dùng để kiểm thử, không phải tiền ngân hàng.
-              </Caption>
-            ) : (
-              <Caption>Chuyển khoản qua payOS để nạp số dư mua sắm.</Caption>
-            )}
             <View style={styles.presets}>
               {[100000, 200000, 500000, 1000000].map((amount) => (
                 <Pressable
@@ -217,9 +189,6 @@ export function WalletTopUpPanel() {
               editable={!busy}
             />
             <Caption>Từ 10.000 đến 50.000.000 đ, nhập số nguyên.</Caption>
-            {mode === "DEMO" && topup.demoReceipt && (
-              <Badge>Đã nạp thử nghiệm. Số dư được tải lại từ máy chủ.</Badge>
-            )}
             {topup.recoveryRequired && (
               <>
                 <Caption>
@@ -235,27 +204,12 @@ export function WalletTopUpPanel() {
               </>
             )}
             <Button
-              title={
-                mode === "DEMO" ? "Nạp tiền thử nghiệm" : "Tạo mã nạp payOS"
-              }
+              title="Tạo mã nạp payOS"
               loading={topup.operation.busy}
-              disabled={
-                busy ||
-                topup.recoveryRequired ||
-                (mode === "DEMO"
-                  ? !topup.availability.data.demo
-                  : !topup.availability.data.payos)
-              }
-              onPress={() =>
-                void local.run(async () => {
-                  const amount = inputAmount();
-                  if (mode === "DEMO")
-                    setConfirmation({ kind: "DEMO", amount });
-                  else await topup.create(amount);
-                })
-              }
+              disabled={busy || topup.recoveryRequired || !topup.availability.data.available}
+              onPress={() => void local.run(async () => { await topup.create(inputAmount()); })}
             />
-            {!topup.availability.data.payos && mode === "PAYOS" && (
+            {!topup.availability.data.available && (
               <Caption>
                 payOS chưa sẵn sàng trên máy chủ. Vui lòng thử lại sau.
               </Caption>
@@ -263,37 +217,25 @@ export function WalletTopUpPanel() {
           </View>
         )
       )}
-      {confirmation && (
+      {confirmCancel && (
         <BottomSheet
-          title={
-            confirmation.kind === "DEMO"
-              ? "Xác nhận nạp thử nghiệm"
-              : "Hủy mã nạp tiền"
-          }
-          close={() => setConfirmation(null)}
+          title="Hủy mã nạp tiền"
+          close={() => setConfirmCancel(false)}
         >
           <Caption>
-            {confirmation.kind === "DEMO"
-              ? `Cộng ${money(confirmation.amount)} tiền thử nghiệm vào ví hiện tại. Đây không phải giao dịch chuyển tiền ngân hàng.`
-              : "Máy chủ sẽ kiểm tra trước khi hủy. Nếu đã nhận tiền, kết quả thanh toán sẽ được giữ lại."}
+            Máy chủ sẽ kiểm tra trước khi hủy. Nếu đã nhận tiền, kết quả thanh toán sẽ được giữ lại.
           </Caption>
           <Button
-            title={
-              confirmation.kind === "DEMO"
-                ? "Xác nhận nạp thử nghiệm"
-                : "Xác nhận hủy mã"
-            }
+            title="Xác nhận hủy mã"
             onPress={() => {
-              const chosen = confirmation;
-              setConfirmation(null);
-              if (chosen.kind === "DEMO") void topup.demo(chosen.amount);
-              else void topup.cancel();
+              setConfirmCancel(false);
+              void topup.cancel();
             }}
           />
           <Button
             title="Quay lại"
             secondary
-            onPress={() => setConfirmation(null)}
+            onPress={() => setConfirmCancel(false)}
           />
         </BottomSheet>
       )}
@@ -316,22 +258,6 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     backgroundColor: colors.white,
   },
-  tabs: {
-    flexDirection: "row",
-    backgroundColor: colors.sand,
-    padding: 4,
-    borderRadius: 9,
-    gap: 4,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: "center",
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "transparent",
-  },
-  tabText: { fontSize: 11, color: colors.ink },
   selected: { backgroundColor: colors.soft, borderColor: colors.brand },
   presets: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   preset: {

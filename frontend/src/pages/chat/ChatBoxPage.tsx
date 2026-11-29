@@ -2356,6 +2356,7 @@ export default function ChatBoxPage({
   }, [cooperationStatus, isCollaboratorChat, isShop, currentUser?.role, activeConv?.storeId, activeConv?.store?.id, activeConv?.collaboratorId, effectiveTargetStoreId, targetCollaboratorId]);
 
   const effectiveCoopStatus = cooperationStatus !== undefined ? cooperationStatus : fetchedCoopStatus;
+  const canProposeCoupon = effectiveCoopStatus === 'APPROVED';
   const isClosedCoop =
     isCollaboratorChat &&
     effectiveCoopStatus !== undefined &&
@@ -3053,7 +3054,7 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-collab-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     onClick={() => setShowProposeCouponModal(true)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-bold text-[#B88E4F] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45"
                     title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
@@ -3471,7 +3472,7 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-composer-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 disabled:cursor-not-allowed disabled:opacity-40"
                     title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
                     onClick={() => setShowProposeCouponModal(true)}
@@ -3691,7 +3692,7 @@ export default function ChatBoxPage({
         />
       )}
 
-      {showProposeCouponModal && activeConv && (
+      {showProposeCouponModal && canProposeCoupon && activeConv && (
         <ProposeCouponInChatModal
           isOpen={showProposeCouponModal}
           storeId={activeConv.storeId || activeConv.store?.id || ''}

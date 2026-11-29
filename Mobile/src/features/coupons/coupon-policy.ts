@@ -1,9 +1,10 @@
-import type { Deal, Role } from "../../types/contracts";
+import type { Role } from "../../types/contracts";
+import { statusText } from "../../types/contracts";
 
-export function canIssuePartnerCoupon(deals: Deal[], storeId: string, collaboratorId: string) {
-  return deals.some((deal) => deal.storeId === storeId &&
-    (deal.collaboratorId ?? deal.collaborator?.id) === collaboratorId &&
-    deal.status === "APPROVED" && deal.scopeType === "STORE_WIDE" && !deal.closedAt);
+export function couponStatusText(status: string) {
+  if (status === "PENDING_ADMIN_APPROVAL") return "Chờ System Manager duyệt";
+  if (status === "PENDING_BLOCK_APPROVAL") return "Chờ duyệt hủy";
+  return statusText(status);
 }
 
 /** Copy-only discovery. Legacy cached retail vouchers are excluded. */
@@ -26,7 +27,7 @@ export function couponActions(role: Role, status: string | undefined) {
     edit:
       role === "SHOP_MANAGER" && ["ACTIVE", "PAUSED"].includes(status || ""),
     togglePause:
-      role === "COLLABORATOR" && ["ACTIVE", "PAUSED"].includes(status || ""),
+      role === "SHOP_MANAGER" && ["ACTIVE", "PAUSED"].includes(status || ""),
     remove:
       role === "COLLABORATOR" &&
       ["PENDING_APPROVAL", "REJECTED"].includes(status || ""),

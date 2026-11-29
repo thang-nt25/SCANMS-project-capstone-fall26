@@ -4,6 +4,7 @@ import { ArrowUpRight, Building2, CheckCircle2, Clock, Copy, FileText, Loader2 }
 import { customerWithdrawals, type CustomerWithdrawal, type WithdrawalPage } from '../../services/customer-withdrawals.service';
 import { BankSelectTrigger } from '../bank/BankSelectTrigger';
 import TopUpAmountInput from './TopUpAmountInput';
+import { CustomerListPagination } from '../customer/CustomerListPagination';
 import { toast } from '../../utils/toast';
 import { findBankByQuery, VIETNAM_BANKS } from '../../config/banks.config';
 
@@ -180,12 +181,27 @@ export function CustomerWithdrawalHistory({ refreshKey, targetId }: { refreshKey
     try { const url = await customerWithdrawals.proof(id); if (tab) tab.location.href = url; else toast.info('Cho phép mở tab mới để xem chứng từ.'); }
     catch { tab?.close(); toast.error('Không tải được chứng từ'); }
   };
-  return <div className="p-4 sm:p-5">
+  return <div>
+    <div className="p-4 sm:p-5">
     {targetId && <div className="mb-3 flex items-center justify-between gap-3 text-xs text-[#7D715E]"><span>Yêu cầu đang xem</span><Link to="/customer/wallet?history=withdrawals" className="text-[#8F682E] underline">Xem tất cả yêu cầu</Link></div>}
     {error ? <div role="alert" className="rounded-xl border border-red-200 p-4 text-sm">{error}<button type="button" onClick={() => setRetryKey(key => key + 1)} className="ml-3 underline">Thử lại</button></div>
       : loading ? <div role="status" className="flex justify-center gap-2 py-6 text-sm text-[#7D715E]"><Loader2 size={18} className="animate-spin"/>Đang tải yêu cầu…</div>
       : !history?.items.length ? <div className="grid justify-items-center gap-2 py-7 text-center"><Building2 size={26} className="text-[#B88E4F]"/><strong className="text-sm">{targetId ? 'Không tìm thấy yêu cầu rút tiền này' : 'Chưa có yêu cầu rút tiền'}</strong><p className="m-0 text-xs text-[#7D715E]">{targetId ? 'Yêu cầu không tồn tại hoặc không thuộc tài khoản của bạn.' : 'Các yêu cầu và kết quả xử lý sẽ xuất hiện tại đây.'}</p></div>
       : <div className="customer-withdrawal-history-list">{history.items.map(row => <WithdrawalHistoryCard key={row.id} row={row} onViewProof={() => void viewProof(row.id)}/>)}</div>}
-    {history && history.total > 10 && <div className="mt-4 flex items-center justify-end gap-3 text-sm"><button type="button" disabled={page === 1 || loading} onClick={() => setPage(p => p - 1)} className={withdrawalButtonClass}>Trước</button><span>Trang {page}</span><button type="button" disabled={page * 10 >= history.total || loading} onClick={() => setPage(p => p + 1)} className={withdrawalButtonClass}>Sau</button></div>}
+    </div>
+    {!targetId && history && history.total > 0 && (
+      <CustomerListPagination
+        page={history.page}
+        total={history.total}
+        limit={history.limit}
+        itemLabel="yêu cầu rút tiền"
+        busy={loading}
+        onPageChange={nextPage => {
+          setError('');
+          setLoading(true);
+          setPage(nextPage);
+        }}
+      />
+    )}
   </div>;
 }

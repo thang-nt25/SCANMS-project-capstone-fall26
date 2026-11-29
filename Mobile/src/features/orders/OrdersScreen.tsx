@@ -8,12 +8,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Linking from "expo-linking";
+import { z } from "zod";
 import { useMobileNavigation, type ScreenProps } from "../../navigation/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { orders } from "../../services/scanms";
 import {
   Badge,
+  Button,
   Caption,
   Card,
   Empty,
@@ -34,13 +37,30 @@ import { FulfillmentForm } from "./FulfillmentForm";
 import { CustomerOrderDetailScreen } from "./CustomerOrderDetailScreen";
 import { DetailLine } from "../common/shared";
 import { ProductPhoto } from "../../components/ProductPhoto";
+import { BottomSheet } from "../../components/BottomSheet";
+import { api } from "../../services/api";
+import { useOperation } from "../../hooks/useOperation";
+
+const PrintBatch = z.object({ batches: z.array(z.object({
+  environment: z.enum(["LIVE", "TEST"]),
+  printA6Url: z.url().refine(value => {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      ["online-gateway.ghn.vn", "dev-online-gateway.ghn.vn"].includes(url.hostname) &&
+      url.pathname === "/a5/public-api/printA5" && url.searchParams.has("token");
+  }),
+})).min(1) });
 
 export function OrdersScreen() {
   const { session } = useAuth(),
     { store } = useStoreScope(),
     params = useLocalSearchParams<{ status?: string; entry?: string }>();
   const role = session!.user.role,
-    navigation = useMobileNavigation();
+    navigation = useMobileNavigation(), router = useRouter();
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [printResult, setPrintResult] = useState<z.infer<typeof PrintBatch>>();
+  const printing = useOperation();
   const [status, setStatus] = useState(""),
     [page, setPage] = useState(1),
     [input, setInput] = useState(""),
@@ -68,11 +88,27 @@ export function OrdersScreen() {
     setKeyword(input.trim());
     setPage(1);
   };
+  const print = () => void printing.run(async () => {
+    setPrintResult(PrintBatch.parse(await api.request("/shipping/ghn/print-batch", {
+      method: "POST", body: { orderIds: picked }, timeout: 45000,
+    })));
+  });
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <AppBar
         title={role === "CUSTOMER" ? "Đơn mua của tôi" : "Quản lý đơn hàng"}
-      />
+      >
+        {role === "CUSTOMER" && <IconButton name="search" label="Tra cứu đơn hàng" onPress={() => router.push("/tracking")} />}
+        {role === "SHOP_MANAGER" && <IconButton name="printer" label="In tem GHN hàng loạt" onPress={() => {
+          setSelecting(!selecting); setPicked([]); printing.clearError();
+        }} />}
+      </AppBar>
+      {selecting && <View style={{ paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
+        <Button title={`Tạo tem GHN A6 (${picked.length}/20)`} soft disabled={!picked.length}
+          loading={printing.busy} onPress={print} />
+        <Caption>Chọn đơn có vận đơn GHN. Mã đã chọn được giữ khi chuyển trang.</Caption>
+        <ErrorNotice error={printing.error} />
+      </View>}
       <View style={orderStyles.search}>
         <Icon name="search" size={16} color={colors.muted} />
         <TextInput
@@ -150,6 +186,9 @@ export function OrdersScreen() {
             ) : undefined
           }
           renderItem={({ item }) => {
+            const printable = Boolean(item.trackingNumber && /GHN|Giao Hàng Nhanh/i.test(item.carrierName || "") &&
+              !/^(?:TEST-GHN-|GHN-)[A-Z0-9]{9}$/i.test(item.trackingNumber));
+            const checked = picked.includes(item.id);
             const product = item.orderItems?.[0]?.product,
               title =
                 product?.title ||
@@ -160,14 +199,18 @@ export function OrdersScreen() {
               item.items?.reduce((sum, row) => sum + row.quantity, 0);
             return (
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"Xem đơn " + item.externalOrderSn}
-                onPress={() =>
-                  navigation.navigate("OrderDetail", { order: item })
-                }
+                accessibilityRole={selecting ? "checkbox" : "button"}
+                accessibilityState={selecting ? { checked, disabled: !printable } : undefined}
+                accessibilityLabel={(selecting ? "Chọn đơn " : "Xem đơn ") + item.externalOrderSn}
+                disabled={selecting && (!printable || (!checked && picked.length >= 20) || printing.busy)}
+                onPress={() => {
+                  if (!selecting) navigation.navigate("OrderDetail", { order: item });
+                  else setPicked(current => checked ? current.filter(id => id !== item.id) : [...current, item.id]);
+                }}
                 style={orderStyles.card}
               >
                 <View style={orderStyles.shop}>
+                  {selecting && <Icon name={checked ? "check-square" : "square"} size={17} color={printable ? colors.strong : colors.line} />}
                   <Icon name="shopping-bag" size={14} color={colors.strong} />
                   <Text style={orderStyles.shopName} numberOfLines={1}>
                     {item.store?.name || "SCANMS"}
@@ -203,7 +246,7 @@ export function OrdersScreen() {
                     {money(item.finalAmount)}
                   </Text>
                 </View>
-                <View style={orderStyles.detail}><Text style={orderStyles.link}>Xem chi tiết</Text><Icon name="chevron-right" size={15} color={colors.strong} /></View>
+                <View style={orderStyles.detail}><Text style={orderStyles.link}>{selecting ? item.trackingNumber ?? "Chưa có vận đơn" : "Xem chi tiết"}</Text><Icon name={selecting ? "printer" : "chevron-right"} size={15} color={colors.strong} /></View>
               </Pressable>
             );
           }}
@@ -219,6 +262,13 @@ export function OrdersScreen() {
           }
         />
       )}
+      {printResult && <BottomSheet title="In tem vận đơn GHN" close={() => setPrintResult(undefined)}>
+        {printResult.batches.map(batch => <Button key={batch.environment}
+          title={batch.environment === "LIVE" ? "Mở bản in GHN A6" : "Mở bản in thử nghiệm A6"}
+          secondary disabled={printing.busy}
+          onPress={() => void printing.run(() => Linking.openURL(batch.printA6Url))} />)}
+        <ErrorNotice error={printing.error} />
+      </BottomSheet>}
     </View>
   );
 }

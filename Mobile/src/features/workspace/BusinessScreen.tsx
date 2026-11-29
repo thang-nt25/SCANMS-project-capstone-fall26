@@ -21,8 +21,10 @@ import { KycScreen } from "../kyc/KycScreen";
 import { StaffScreen } from "../admin/StaffScreen";
 import { ShopSettingsScreen } from "../shop/ShopSettingsScreen";
 import { PayoutsScreen } from "../payouts/PayoutsScreen";
+import { CustomerPayoutsScreen } from "../payouts/CustomerPayoutsScreen";
 import { FinanceReportsScreen } from "../payouts/FinanceReportsScreen";
 import { ProductEditScreen } from "../catalog/ProductEditScreen";
+import { ProductReportsScreen } from "../moderation/ProductReportsScreen";
 import { StorefrontScreen } from "../stores/StorefrontScreen";
 import { CouponsScreen } from "../coupons/CouponsScreen";
 import { ManualOrdersScreen } from "../orders/ManualOrdersScreen";
@@ -31,6 +33,7 @@ import { IdentityScreen } from "../customer/IdentityScreen";
 import { BonusesScreen } from "../commissions/BonusesScreen";
 import { ShopFinanceScreen } from "../shop/ShopFinanceScreen";
 import { ReferralOversightScreen } from "../marketing/ReferralOversightScreen";
+import { LeaderboardScreen } from "../operations/LeaderboardScreen";
 import { useEffect } from "react";
 import { useNavigation } from "expo-router";
 import { modules } from "./policy";
@@ -81,8 +84,12 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <PricingScreen />;
     case "dashboard":
       return <DashboardScreen />;
+    case "leaderboard":
+      return <LeaderboardScreen />;
     case "reviews":
       return <ReviewsScreen />;
+    case "product-reports":
+      return <ProductReportsScreen />;
     case "social":
       return <SocialScreen />;
     case "kyc":
@@ -95,6 +102,8 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <AuditScreen />;
     case "payouts":
       return <PayoutsScreen />;
+    case "customer-payouts":
+      return <CustomerPayoutsScreen />;
     case "finance-reports":
       return <FinanceReportsScreen />;
     case "product-edit":

@@ -18,16 +18,14 @@ import {
 import { environment } from "../../config/environment";
 import { tokenSession } from "../../services/api";
 import {
-  ActionForm,
   QueryState,
   Sheet,
   confirmAction,
-  required,
   useCommand,
   useResource,
 } from "../common/shared";
-import { MarketingProductPicker } from "./MarketingProductPicker";
-import { amount } from "../common/validation";
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "./PartnerStoreFilter";
+import { groupByStore } from "./store-groups";
 import { shareExport } from "../../services/exports";
 import type { BusinessParams } from "../workspace/policy";
 const LinkSchema = z.object({
@@ -39,27 +37,18 @@ const LinkSchema = z.object({
   uniqueClicks: z.number(),
   totalOrders: z.number(),
   commissionRate: z.number().nullish(),
-  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ name: z.string() }).nullish() }),
+  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ id: z.string().optional(), name: z.string() }).nullish() }),
 });
 const Links = z.object({
   data: z.array(LinkSchema),
   meta: z.object({ totalPages: z.number() }),
 });
-const platforms = [
-  "TIKTOK",
-  "FACEBOOK",
-  "YOUTUBE",
-  "INSTAGRAM",
-  "ZALO",
-  "OTHER",
-] as const;
-export function MarketingScreen({ params, onScrollOffset }: { params: BusinessParams; onScrollOffset?: (offset: number) => void }) {
+export function MarketingScreen({ onScrollOffset, storeSelection }: { params: BusinessParams; onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection }) {
   const showSuccess = useSuccessToast();
   const [page, setPage] = useState(1),
-    [productId, setProductId] = useState(params.productId || ""),
-    [create, setCreate] = useState(false),
     [qr, setQr] = useState<string | null>(null),
     [qrError, setQrError] = useState("");
+  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   useEffect(() => {
     if (!copiedLink) return;
@@ -70,44 +59,24 @@ export function MarketingScreen({ params, onScrollOffset }: { params: BusinessPa
   const command = useCommand(),
     links = useResource(
       "links",
-      `/collaborator/referral-links?page=${page}&limit=20`,
+      `/collaborator/referral-links?page=${page}&limit=10${storeId ? `&storeId=${storeId}` : ""}`,
       Links,
     );
-  const products = useResource(
-    "eligible-products",
-    "/collaborator/referral-links/products?limit=100&page=1",
-    z.array(z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish(), price: amount.nullish(), estimatedCommissionRate: z.number().nullish(), store: z.object({ name: z.string() }).nullish() })),
-  );
-  const selectedProduct = products.data?.find(item => item.id === productId);
-  const canCreate = Boolean(selectedProduct) && !products.isFetching && !command.busy;
   return (
     <Screen scroll onScrollOffset={onScrollOffset}>
-      <View style={styles.createCard}>
-      <Text style={styles.heading}>Tạo liên kết mới</Text>
-      <MarketingProductPicker
-        value={productId}
-        products={products.data || []}
-        onChange={setProductId}
-        disabled={products.isLoading || command.busy}
-        loading={products.isLoading}
-      />
-      <Pressable accessibilityRole="button" accessibilityLabel="Tạo link tiếp thị" accessibilityState={{ disabled: !canCreate }} disabled={!canCreate} onPress={() => setCreate(true)} style={[styles.createButton, !canCreate && styles.disabledButton]}>
-        <Icon name="link" size={18} color={canCreate ? colors.ink : colors.muted} />
-        <Text style={[styles.createText, !canCreate && styles.disabledText]}>Tạo link tiếp thị</Text>
-      </Pressable>
-      {!selectedProduct && !products.isLoading && <Text style={styles.hint}>Chọn sản phẩm để tiếp tục.</Text>}
-      </View>
+      <PartnerStoreFilter value={storeId} onChange={value => { setStoreId(value); setPage(1); }} />
       <QueryState
-        loading={links.isLoading || products.isLoading}
-        error={links.error || products.error}
+        loading={links.isLoading}
+        error={links.error}
         retry={() => {
           void links.refetch();
-          void products.refetch();
         }}
       />
       <ErrorNotice error={command.error} />
       {links.data?.data.length === 0 && <Empty />}
-      {links.data?.data.map((item) => (
+      {groupByStore(links.data?.data || [], item => item.product.store).map(group => <View key={group.id} style={{ gap: 10 }}>
+        <Text style={styles.productName}>{group.name}</Text>
+        {group.items.map((item) => (
         <View key={item.id} style={styles.linkCard}>
           <View style={styles.linkTop}>
             <ProductPhoto uri={item.product.imageUrl} resizeMode="contain" style={styles.photo} />
@@ -135,7 +104,7 @@ export function MarketingScreen({ params, onScrollOffset }: { params: BusinessPa
             <Pressable accessibilityRole="button" onPress={() => { setQrError(""); setQr(item.id); }} style={styles.smallAction}><Icon name="grid" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Mã QR</Text></Pressable>
           </View>
         </View>
-      ))}
+      ))}</View>)}
       <PageControls
         page={page}
         totalPages={links.data?.meta.totalPages || 1}
@@ -149,31 +118,6 @@ export function MarketingScreen({ params, onScrollOffset }: { params: BusinessPa
         <Button title="Xóa link" danger disabled={command.busy} onPress={() => confirmAction("Xóa link tiếp thị?", "Link đã chia sẻ sẽ không tiếp tục hoạt động.", () => void command.execute(`/collaborator/referral-links/${menu.id}`, "DELETE", undefined, () => setMenu(null)))} />
         <ErrorNotice error={command.error} />
       </Sheet>}
-      {create && (
-        <ActionForm
-          title="Tạo link tiếp thị"
-          fields={[
-            { key: "label", label: "Tên gợi nhớ" },
-            {
-              key: "channel",
-              label: "Kênh chia sẻ",
-              options: platforms.map((value) => ({ value, label: value })),
-            },
-          ]}
-          schema={z
-            .object({ label: required.max(150), channel: z.enum(platforms) })
-            .transform((body) => ({ ...body, productId }))}
-          submit={(body) =>
-            command.execute("/collaborator/referral-links", "POST", body, () => {
-              setCreate(false);
-              showSuccess("Tạo liên kết tiếp thị thành công");
-            })
-          }
-          busy={command.busy}
-          error={command.error}
-          close={() => setCreate(false)}
-        />
-      )}
       {qr && (
         <Sheet title="Mã QR tiếp thị" close={() => setQr(null)}>
           <Image

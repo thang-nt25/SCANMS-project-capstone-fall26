@@ -3,6 +3,7 @@ import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
+  storeId: z.string().optional(),
   code: z.string().optional(),
   displayCode: z.string().optional(),
   status: z.string().optional(),
@@ -14,47 +15,55 @@ export const CouponSchema = z.object({
   usageLimitTotal: amount.nullish(),
   usageLimitPerCustomer: amount.nullish(),
   expiresAt: z.string().nullish(),
+  startsAt: z.string().nullish(),
+  usageCount: amount.nullish(),
+  budgetUsed: amount.nullish(),
+  blockedReason: z.string().nullish(),
+  rejectedReason: z.string().nullish(),
+  deleteReason: z.string().nullish(),
   couponType: z.string().optional(),
   fundingSource: z.string().optional(),
   benefitType: z.string().optional(),
   scopeType: z.string().optional(),
+  pendingPolicy: z.object({
+    discountType: z.enum(["PERCENTAGE", "FIXED_AMOUNT"]).optional(),
+    discountValue: amount.optional(),
+    minimumOrderAmount: amount.optional(),
+    maximumDiscountAmount: amount.optional(),
+    expiresAt: z.string().optional(),
+  }).nullish(),
+  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish() }) })).optional(),
   store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
+  collaborator: z.object({ fullName: z.string().nullish() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
 export const CouponPageSchema = z.object({
   data: z.array(CouponSchema),
+  summary: z.object({
+    totalSales: amount, totalCommission: amount, totalOrders: amount, activeCoupons: amount,
+  }).optional(),
   meta: z.object({ totalPages: z.number() }),
 });
-const CouponCodeSchema = z.string().trim()
-  .min(4, "Mã ưu đãi cần ít nhất 4 ký tự.")
-  .max(20, "Mã ưu đãi tối đa 20 ký tự.")
-  .regex(/^(?=.*[a-z])[a-z0-9]+$/i, "Mã cần có chữ, chỉ dùng chữ Latin và số.")
-  .transform((code) => code.toUpperCase());
-
-const FutureExpiry = z.string().datetime({ offset: true })
-  .refine((value) => Date.parse(value) > Date.now(), "Hạn dùng phải ở tương lai.");
-
-export const QuickCouponTermsSchema = z.object({
-  discountValue: z.coerce.number().min(3, "Mức giảm tối thiểu 3%.").max(20, "Mức giảm tối đa 20%."),
-  maximumDiscountAmount: z.coerce.number().int().positive("Mức giảm tối đa phải lớn hơn 0."),
-  expiresAt: FutureExpiry,
-});
-export const QuickCouponExpirySchema = z.object({ expiresAt: FutureExpiry });
-export const QuickCouponIssueSchema = QuickCouponTermsSchema.extend({ code: CouponCodeSchema });
-
 export const ProposalSchema = z
   .object({
-    storeId: z.string().uuid("Vui lòng chọn cửa hàng nhận đề xuất."),
-    code: CouponCodeSchema,
-    // Match the web's pending proposal default. The Shop sets the approved discount.
-    discountValue: z.coerce.number().min(1).max(100).default(10),
-    note: z.string().trim().max(1000, "Lời nhắn tối đa 1.000 ký tự.").optional(),
+    storeId: z.string().uuid("Vui lòng chọn gian hàng."),
+    productIds: z.array(z.string().uuid()).min(1, "Vui lòng chọn sản phẩm áp dụng mã.").max(50),
+    code: z
+      .string()
+      .trim()
+      .min(4, "Mã cần ít nhất 4 ký tự.")
+      .max(20, "Mã tối đa 20 ký tự.")
+      .regex(
+        /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
+        "Mã cần có chữ, chỉ dùng chữ Latin và số.",
+      ),
+    note: z.string().trim().max(1000).optional(),
   })
   .transform((body) => ({
     ...body,
-    note: body.note || undefined,
+    code: body.code.toUpperCase(),
     discountType: "PERCENTAGE",
-    scopeType: "STORE_WIDE",
+    scopeType: "PRODUCTS" as const,
   }));
 
 export const CouponTermsSchema = z
