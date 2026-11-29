@@ -110,17 +110,24 @@ export function DateTimePicker({
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return null;
 
-    const width = Math.min(smallCalendar ? 280 : mode === 'datetime' ? 480 : 310, window.innerWidth - 16);
+    const boundary = smallCalendar
+      ? triggerRef.current?.closest('.promotion-light-dialog')?.getBoundingClientRect()
+      : undefined;
+    const minLeft = boundary ? Math.max(8, boundary.left + 12) : 8;
+    const maxRight = boundary ? Math.min(window.innerWidth - 8, boundary.right - 12) : window.innerWidth - 8;
+    const minTop = boundary ? Math.max(8, boundary.top + 12) : 8;
+    const maxBottom = boundary ? Math.min(window.innerHeight - 8, boundary.bottom - 12) : window.innerHeight - 8;
+    const width = Math.min(smallCalendar ? 256 : mode === 'datetime' ? 480 : 310, maxRight - minLeft);
     const height = popoverRef.current?.offsetHeight ?? (smallCalendar ? 338 : mode === 'datetime' ? 450 : 360);
     const gap = smallCalendar ? 4 : 8;
-    const spaceBelow = window.innerHeight - rect.bottom - gap - 8;
-    const spaceAbove = rect.top - gap - 8;
+    const spaceBelow = maxBottom - rect.bottom - gap;
+    const spaceAbove = rect.top - gap - minTop;
     const preferredTop = height <= spaceBelow || spaceBelow >= spaceAbove
       ? rect.bottom + gap
       : rect.top - height - gap;
-    const top = Math.max(8, Math.min(preferredTop, window.innerHeight - height - 8));
+    const top = Math.max(minTop, Math.min(preferredTop, maxBottom - height));
     const requestedLeft = popoverAlign === 'end' ? rect.right - width : rect.left;
-    const left = Math.max(8, Math.min(requestedLeft, window.innerWidth - width - 8));
+    const left = Math.max(minLeft, Math.min(requestedLeft, maxRight - width));
     return { top, left, width };
   }, [mode, popoverAlign, smallCalendar]);
 
@@ -530,12 +537,12 @@ export function DateTimePicker({
 
           {/* Mobile Tab Switcher (if datetime mode on small screens) */}
           {mode === 'datetime' && (
-            <div className={`flex ${smallCalendar ? 'mb-2' : 'mb-3 sm:hidden'} ${inline ? 'gap-2' : ''} rounded-xl bg-[#FAF8F5] p-1 border border-[#EEDFC6]`}>
+            <div className={`scanms-datetime-tabs flex ${smallCalendar ? 'mb-2' : 'mb-3 sm:hidden'} gap-2 rounded-xl bg-[#FAF8F5] p-1 border border-[#EEDFC6]`}>
               <button
                 type="button"
                 onClick={() => setActiveTab('calendar')}
                 aria-pressed={activeTab === 'calendar'}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${inline ? "relative after:pointer-events-none after:absolute after:-right-[5px] after:top-1/2 after:h-3 after:w-px after:-translate-y-1/2 after:bg-[#EAE4D7] after:content-['']" : ''} ${
+                className={`relative flex-1 py-1.5 text-xs font-bold rounded-lg transition after:pointer-events-none after:absolute after:-right-[5px] after:top-1/2 after:h-3 after:w-px after:-translate-y-1/2 after:bg-[#EAE4D7] after:content-[''] ${
                   activeTab === 'calendar'
                     ? 'bg-white text-[#1A1612] shadow-xs'
                     : 'text-[#7D715E] hover:text-[#1A1612]'

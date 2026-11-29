@@ -87,6 +87,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       create: jest.fn(),
     },
     $transaction: jest.fn((cb) => cb(mockPrisma)),
+    $queryRaw: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -379,7 +380,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     });
 
     it.each([
-      { status: CouponStatus.PAUSED, expired: false, blocked: false },
+      { status: CouponStatus.PAUSED, expired: false, blocked: true },
       { status: CouponStatus.ACTIVE, expired: true, blocked: false },
       { status: CouponStatus.ACTIVE, expired: false, blocked: true },
       { status: CouponStatus.PENDING_BLOCK_APPROVAL, expired: false, blocked: true },
@@ -392,7 +393,8 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       mockPrisma.coupon.create.mockResolvedValue({ id: 'replacement', status: CouponStatus.PENDING_APPROVAL });
       const expiresAt = new Date(Date.now() + (expired ? -60_000 : 60_000));
       mockPrisma.coupon.count.mockImplementation(async ({ where }) => {
-        const matchesStatus = typeof where.status === 'string' ? where.status === status : where.status.in.includes(status);
+        const matchesStatus = typeof where.status === 'string' ? where.status === status
+          : where.status?.in.includes(status) ?? [CouponStatus.ACTIVE, CouponStatus.PENDING_BLOCK_APPROVAL].includes(status as never);
         const deadline = where.OR?.find((condition) => condition.expiresAt?.gt)?.expiresAt.gt;
         return Number(matchesStatus && (!deadline || expiresAt > deadline));
       });
@@ -512,7 +514,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       });
       mockPrisma.coupon.update.mockResolvedValue({
         id: couponId,
-        status: CouponStatus.ACTIVE,
+        status: CouponStatus.PENDING_ADMIN_APPROVAL,
         discountType: DiscountType.PERCENTAGE,
         discountValue: new Prisma.Decimal(10),
       });
@@ -532,7 +534,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         },
       );
 
-      expect(result.coupon.status).toBe(CouponStatus.ACTIVE);
+      expect(result.coupon.status).toBe(CouponStatus.PENDING_ADMIN_APPROVAL);
       expect(mockPrisma.auditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -589,7 +591,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       });
 
       expect(mockPrisma.coupon.update).toHaveBeenCalledWith(expect.objectContaining({
-        data: expect.objectContaining({ scopeType: CouponScope.PRODUCTS, status: CouponStatus.ACTIVE }),
+        data: expect.objectContaining({ scopeType: CouponScope.PRODUCTS, status: CouponStatus.PENDING_ADMIN_APPROVAL }),
       }));
       expect(mockPrisma.couponProduct.deleteMany).not.toHaveBeenCalled();
     });

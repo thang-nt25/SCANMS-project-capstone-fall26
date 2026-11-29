@@ -3,6 +3,7 @@ import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
+  storeId: z.string().optional(),
   code: z.string().optional(),
   displayCode: z.string().optional(),
   status: z.string().optional(),
@@ -14,17 +15,33 @@ export const CouponSchema = z.object({
   usageLimitTotal: amount.nullish(),
   usageLimitPerCustomer: amount.nullish(),
   expiresAt: z.string().nullish(),
+  startsAt: z.string().nullish(),
+  usageCount: amount.nullish(),
+  budgetUsed: amount.nullish(),
+  blockedReason: z.string().nullish(),
+  rejectedReason: z.string().nullish(),
+  deleteReason: z.string().nullish(),
   couponType: z.string().optional(),
   fundingSource: z.string().optional(),
   benefitType: z.string().optional(),
   scopeType: z.string().optional(),
-  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string() }) })).optional(),
+  pendingPolicy: z.object({
+    discountType: z.enum(["PERCENTAGE", "FIXED_AMOUNT"]).optional(),
+    discountValue: amount.optional(),
+    minimumOrderAmount: amount.optional(),
+    maximumDiscountAmount: amount.optional(),
+    expiresAt: z.string().optional(),
+  }).nullish(),
+  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish() }) })).optional(),
   store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
   collaborator: z.object({ fullName: z.string().nullish() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
 export const CouponPageSchema = z.object({
   data: z.array(CouponSchema),
+  summary: z.object({
+    totalSales: amount, totalCommission: amount, totalOrders: amount, activeCoupons: amount,
+  }).optional(),
   meta: z.object({ totalPages: z.number() }),
 });
 export const ProposalSchema = z

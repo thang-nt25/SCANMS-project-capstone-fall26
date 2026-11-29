@@ -7,7 +7,7 @@ type Coupon = CouponItem & { totalSales?: number; totalCommission?: number };
 type Summary = { totalSales: number; totalCommission: number; totalOrders: number };
 const money = (value: unknown) => value == null ? 'Chưa có dữ liệu' : `${Number(value).toLocaleString('vi-VN')} đ`;
 const date = (value?: string | null, fallback = 'Không giới hạn') => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : fallback;
-const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Shop duyệt', PENDING_ADMIN_APPROVAL: 'Chờ Admin duyệt (>10%)', PENDING_BLOCK_APPROVAL: 'Shop xin ngừng (Chờ duyệt)', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
+const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Shop duyệt', PENDING_ADMIN_APPROVAL: 'Chờ System Manager duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt hủy mã', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
 const HISTORY_STATUSES = new Set<CouponStatus>(['EXPIRED', 'REJECTED', 'BLOCKED', 'DELETED']);
 const filters = [
   ['ALL', 'Tất cả'],
@@ -34,9 +34,9 @@ function StoreLogo({ coupon }: { coupon: Coupon }) {
   const [failed, setFailed] = useState(false);
   return <span className="kc-store-logo">{coupon.store?.logoUrl && !failed ? <img src={coupon.store.logoUrl} alt="" onError={() => setFailed(true)} /> : <Store size={18} />}</span>;
 }
-export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCode, onCopy, onPropose, onRetry, onToggle, onDelete }: {
+export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCode, onCopy, onPropose, onRetry, onDelete }: {
   coupons: Coupon[]; summary: Summary; loading: boolean; error: string; copiedCode: string | null;
-  onCopy: (code: string) => void; onPropose: () => void; onRetry: () => void; onToggle: (coupon: Coupon) => void; onDelete: (coupon: Coupon) => void;
+  onCopy: (code: string) => void; onPropose: () => void; onRetry: () => void; onDelete: (coupon: Coupon) => void;
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<FilterKey>('ALL');
@@ -119,6 +119,8 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
   }, [pagedCoupons]);
 
   const active = coupons.filter(c => effectiveStatus(c) === 'ACTIVE').length;
+  const occupied = active + coupons.filter(c => effectiveStatus(c) === 'PENDING_BLOCK_APPROVAL' &&
+    (!c.statusBeforeBlock || c.statusBeforeBlock === 'ACTIVE')).length;
   const pending = coupons.filter(c => ['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(effectiveStatus(c))).length;
   const discount = (c: Coupon) => c.discountType === 'PERCENTAGE' ? `${Number(c.discountValue)}%` : money(c.discountValue);
   const terms = (c: Coupon) => <dl className="kc-terms">
@@ -128,7 +130,7 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
   </dl>;
   return <section className="kc-workspace">
     <div className="kc-summary">
-      {[['Doanh số qua mã', money(summary.totalSales)], ['Thù lao dự kiến', money(summary.totalCommission)], ['Đơn được ghi nhận', `${summary.totalOrders} đơn`], ['Mã hoạt động', `${active} / ${coupons.length - historyCount}`]].map(([label, value], i) => <div key={label}><span>{label}</span><strong>{loading && !coupons.length ? '—' : value}</strong>{i === 3 && <small>{pending} mã chờ duyệt · {historyCount} mã lịch sử</small>}</div>)}
+      {[['Doanh số qua mã', money(summary.totalSales)], ['Thù lao dự kiến', money(summary.totalCommission)], ['Đơn được ghi nhận', `${summary.totalOrders} đơn`], ['Mã hoạt động', `${occupied} / 3`]].map(([label, value], i) => <div key={label}><span>{label}</span><strong>{loading && !coupons.length ? '—' : value}</strong>{i === 3 && <small>{pending} mã chờ duyệt · {historyCount} mã lịch sử</small>}</div>)}
     </div>
     <div className="kc-filters">
       <div className="kc-search-row">
@@ -181,7 +183,7 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
       )}
     </div>
     {error ? <div className="kc-empty" role="alert">{error}<button type="button" onClick={onRetry}>Thử lại</button></div> : loading && !coupons.length ? <div className="kc-empty">Đang tải mã ưu đãi…</div> : !filtered.length ? <div className="kc-empty"><Tag size={28} /><strong>{status === 'HISTORY' ? 'Chưa có mã trong lịch sử' : search || status !== 'ALL' || selectedStoreId !== 'ALL' ? 'Không có mã phù hợp' : 'Chưa có mã ưu đãi'}</strong>{status === 'ALL' && historyCount > 0 && <button type="button" onClick={() => setStatus('HISTORY')}>Xem {historyCount} mã trong lịch sử</button>}</div> : <>
-      <div className="grid grid-cols-1 items-stretch gap-4 min-[1001px]:grid-cols-2">
+      <div className={`grid grid-cols-1 items-stretch gap-4 ${status === 'HISTORY' ? '' : 'min-[1001px]:grid-cols-2'}`}>
         {groupedByStore.map(group => {
           const activeInGroup = group.items.filter(item => effectiveStatus(item) === 'ACTIVE').length;
           return (
@@ -197,7 +199,7 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
                   </div>
                 </div>
               </header>
-              <div className="grid gap-4">{group.items.map(c => {
+              <div className={`grid grid-cols-1 gap-4 ${status === 'HISTORY' ? 'min-[1001px]:grid-cols-2' : ''}`}>{group.items.map(c => {
                 const state = effectiveStatus(c);
                 return <article className="kc-card" key={c.id}>
                   <div className="kc-card-heading"><div><StoreLogo coupon={c} /><span title={c.store?.name}>{c.store?.name || 'Cửa hàng đối tác'}</span></div><span className={`kc-status is-${state.toLowerCase()}`}>{labels[state]}</span></div>
@@ -205,7 +207,10 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
                   {terms(c)}
                   <div className="kc-limits"><span>Lượt đã áp dụng <strong>{c.usageCount} lượt</strong></span><span>Hiệu lực <strong>{c.expiresAt ? `Đến ${date(c.expiresAt)}` : 'Theo chiến dịch'}</strong></span></div>
                   <dl className="kc-results"><div><dt>Doanh số</dt><dd>{money(c.totalSales)}</dd></div><div><dt>Thù lao dự kiến</dt><dd>{money(c.totalCommission)}</dd></div></dl>
-                  <footer><button type="button" onClick={() => setDetails(c)}>Xem chi tiết</button>{state === 'ACTIVE' && <button type="button" onClick={() => onToggle(c)}>Tạm ngưng</button>}{state === 'PAUSED' && c.approvedBy && c.approvedAt && <button type="button" onClick={() => onToggle(c)}>Kích hoạt lại</button>}{(state === 'PENDING_APPROVAL' || state === 'REJECTED') && <button type="button" className="is-danger" onClick={() => onDelete(c)}>{state === 'PENDING_APPROVAL' ? 'Hủy đề xuất' : 'Xóa mã'}</button>}</footer>
+                  <footer>
+                    <button type="button" onClick={() => setDetails(c)}>Xem chi tiết</button>
+                    {['ACTIVE', 'PAUSED', 'PENDING_APPROVAL', 'REJECTED'].includes(state) && <button type="button" className="is-danger" onClick={() => onDelete(c)}>{state === 'PENDING_APPROVAL' ? 'Hủy đề xuất' : state === 'REJECTED' ? 'Xóa mã' : 'Yêu cầu hủy mã'}</button>}
+                  </footer>
                 </article>;
               })}</div>
             </section>
@@ -228,7 +233,7 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
           <div><dt>Ngày tạo</dt><dd>{date(details.createdAt)}</dd></div>
           {details.approvedAt && <div><dt>Ngày duyệt</dt><dd>{date(details.approvedAt)}</dd></div>}
           {details.rejectedReason && <div><dt>Lý do từ chối</dt><dd>{details.rejectedReason}</dd></div>}
-          {details.blockedReason && <div><dt>Lý do khóa</dt><dd>{details.blockedReason}</dd></div>}
+          {details.blockedReason && <div><dt>{effectiveStatus(details) === 'PENDING_BLOCK_APPROVAL' ? 'Lý do yêu cầu hủy' : 'Lý do xử lý'}</dt><dd>{details.blockedReason}</dd></div>}
         </dl>
         <section className="min-w-0 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white" aria-labelledby="kc-usage-heading" aria-busy={detailLoading}>
           <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5">

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { couponService } from '../../services/coupon.service';
+import { getSafeProductImageUrl, handleProductImageError } from '../../utils/marketplace.utils';
 
-type Product = { id: string; title: string };
+type Product = { id: string; title: string; imageUrl?: string | null };
 type Props = {
   storeId: string;
   selected: string[];
@@ -39,13 +40,12 @@ export function CouponProductPicker({ storeId, selected, onChange, disabled }: P
   return (
     <fieldset disabled={disabled} className="m-0 min-w-0 rounded-xl border border-[#EAE4D7] p-3">
       <legend className="px-1 text-sm font-semibold">Sản phẩm áp dụng *</legend>
-      <p aria-live="polite" className="mb-2 text-xs text-[#7D715E]">Đã chọn {selected.length}/50. Mã chỉ giảm cho sản phẩm đã chọn.</p>
       <input
         type="search" aria-label="Tìm sản phẩm áp dụng mã" placeholder="Tìm theo tên sản phẩm"
         value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}
         className="min-h-10 w-full rounded-lg border border-[#EAE4D7] bg-white px-3 text-sm"
       />
-      <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+      <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
         {loading ? <p role="status" className="p-2 text-sm">Đang tải sản phẩm…</p>
           : error ? <p role="alert" className="p-2 text-sm">Không tải được sản phẩm. <button type="button" onClick={() => setRevision(value => value + 1)} className="underline">Thử lại</button></p>
           : !products.length ? <p className="p-2 text-sm">Không tìm thấy sản phẩm.</p>
@@ -66,6 +66,14 @@ export function CouponProductPicker({ storeId, selected, onChange, disabled }: P
                   : 'border-[#C9BDA9] bg-white'}`}>
                   {checked && <Check size={12} strokeWidth={2.5} />}
                 </span>
+                <img
+                  src={getSafeProductImageUrl(product.imageUrl)}
+                  onError={handleProductImageError}
+                  alt=""
+                  width={32}
+                  height={32}
+                  className="size-8 shrink-0 rounded-md border border-[#EAE4D7] bg-white object-cover"
+                />
                 <span className="min-w-0 break-words">{product.title}</span>
               </button>
             );

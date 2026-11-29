@@ -1336,6 +1336,7 @@ model Coupon {
   rejectedReason               String?             @map("rejected_reason") @db.VarChar(255)
   blockedReason                String?             @map("blocked_reason") @db.VarChar(255)
   statusBeforeBlock            CouponStatus?       @map("status_before_block")
+  pendingPolicy                Json?               @map("pending_policy") @db.JsonB
   deletedBy                    String?             @map("deleted_by") @db.Uuid
   deleteReason                 String?             @map("delete_reason") @db.VarChar(255)
   deletedAt                    DateTime?           @map("deleted_at") @db.Timestamptz(6)

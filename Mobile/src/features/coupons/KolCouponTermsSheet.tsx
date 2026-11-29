@@ -7,34 +7,35 @@ import { SelectField } from "../common/SelectField";
 import { couponExpiryTimestamp, defaultCouponExpiry, VietnamExpiryField } from "./VietnamExpiryField";
 import type { Coupon } from "./coupon-contracts";
 
-export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId, close }: {
+export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId, editing = false, close }: {
   storeId: string; partners: readonly { value: string; label: string }[];
-  proposal?: Coupon; initialKolId?: string; close(): void;
+  proposal?: Coupon; initialKolId?: string; editing?: boolean; close(): void;
 }) {
   const command = useCommand();
   const [kol, setKol] = useState(initialKolId || "");
   const [code, setCode] = useState("");
   const [rate, setRate] = useState(String(proposal ? Math.max(3, Math.min(20, Number(proposal.discountValue) || 10)) : 10));
-  const [cap, setCap] = useState("50000");
-  const [minimum, setMinimum] = useState("0");
-  const [expiry, setExpiry] = useState(defaultCouponExpiry);
+  const [cap, setCap] = useState(String(proposal?.maximumDiscountAmount ?? 50000));
+  const [minimum, setMinimum] = useState(String(proposal?.minimumOrderAmount ?? 0));
+  const [expiry, setExpiry] = useState(() => proposal?.expiresAt
+    ? new Date(Date.parse(proposal.expiresAt) + 7 * 3600000).toISOString().slice(0, 16) : defaultCouponExpiry());
   const discountValue = Number(rate);
   const maximumDiscountAmount = Number(cap);
   const minimumOrderAmount = Number(minimum);
   const timestamp = couponExpiryTimestamp(expiry);
   const valid = !!storeId && (proposal || (partners.some(partner => partner.value === kol) && /^(?=.*[A-Z])[A-Z0-9]{4,20}$/.test(code))) &&
     discountValue >= 3 && discountValue <= 20 && Number.isSafeInteger(maximumDiscountAmount) && maximumDiscountAmount >= 10000 &&
-    Number.isSafeInteger(minimumOrderAmount) && timestamp > Date.now();
+    Number.isSafeInteger(minimumOrderAmount) && minimumOrderAmount >= 0 && timestamp > Date.now();
   const submit = () => {
     if (!valid || command.busy) return;
     const base = `/stores/${encodeURIComponent(storeId)}/coupons`;
-    void command.execute(proposal ? `${base}/${encodeURIComponent(proposal.id)}/approve` : base, proposal ? "PATCH" : "POST", {
+    void command.execute(proposal ? `${base}/${encodeURIComponent(proposal.id)}/${editing ? "policy" : "approve"}` : base, proposal ? "PATCH" : "POST", {
       discountType: "PERCENTAGE", discountValue, maximumDiscountAmount, minimumOrderAmount,
       expiresAt: new Date(timestamp).toISOString(),
       ...(proposal ? {} : { code, collaboratorId: kol, benefitType: "GOODS", scopeType: "STORE_WIDE" }),
     }, close);
   };
-  return <BottomSheet title={proposal ? "Xét duyệt mã KOC" : "Cấp hoặc thay mã KOC"} close={() => { if (!command.busy) close(); }}>
+  return <BottomSheet title={editing ? "Đề xuất chỉnh sửa mã KOC" : proposal ? "Xét duyệt mã KOC" : "Cấp mã KOC"} close={() => { if (!command.busy) close(); }}>
     {proposal ? <Caption>{proposal.displayCode || proposal.code} · {proposal.collaborator?.fullName || "KOC"}</Caption> : <>
       <SelectField label="KOC đang hợp tác" options={partners} value={kol} onChange={setKol} disabled={command.busy || !partners.length} />
       {!partners.length && <Caption>Chưa có KOC đã chấp nhận hợp tác.</Caption>}
@@ -52,8 +53,8 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
     <Field label="Giảm tối đa / đơn (₫)" value={cap ? Number(cap).toLocaleString("vi-VN") : ""} onChangeText={text => setCap(text.replace(/\D/g, ""))} keyboardType="number-pad" editable={!command.busy} />
     <Field label="Đơn tối thiểu (₫)" value={minimum ? Number(minimum).toLocaleString("vi-VN") : ""} onChangeText={text => setMinimum(text.replace(/\D/g, ""))} keyboardType="number-pad" editable={!command.busy} />
     <VietnamExpiryField value={expiry} onChange={setExpiry} disabled={command.busy} />
-    <Caption>{discountValue > 10 ? "Mức giảm trên 10% cần Admin duyệt." : "Mã có hiệu lực sau khi Shop xác nhận."}{proposal ? "" : " Mã mới thay thế mã cũ khi có hiệu lực."}</Caption>
+    <Caption>{editing ? "Điều kiện hiện tại được giữ đến khi System Manager duyệt chỉnh sửa." : "Mã có hiệu lực sau khi System Manager duyệt."}</Caption>
     <ErrorNotice error={command.error} />
-    <Button title={discountValue > 10 ? "Chuyển Admin duyệt" : proposal ? "Phê duyệt" : "Cấp mã"} disabled={!valid} loading={command.busy} onPress={submit} />
+    <Button title="Gửi duyệt" disabled={!valid} loading={command.busy} onPress={submit} />
   </BottomSheet>;
 }

@@ -9,6 +9,7 @@ interface Props {
   partners: { id: string; fullName: string; email?: string; avatarUrl?: string }[];
   selectedId: string; code: string; discount: number;
   maxDiscount: number; expiresAt: string; busy: boolean;
+  minimumOrder?: number; onMinimumOrder?: (value: number) => void;
   onSelect: (id: string) => void; onCode: (value: string) => void; onDiscount: (value: number) => void;
   onMaxDiscount: (value: number) => void; onExpiresAt: (value: string) => void;
   onClose: () => void; onSubmit: (event: FormEvent) => void;
@@ -77,8 +78,8 @@ export function IssueKolCouponModal(props: Props) {
         </div>
       </div>
       <div ref={expiryCalendar} className="min-w-0 empty:hidden" />
-      {props.discount > 10 && <p className="m-0 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#D97706]">Mức giảm {props.discount}% (&gt; 10%): Sau khi cấp sẽ tự động chuyển System Admin duyệt ngoại lệ.</p>}
-      <p className="m-0 text-xs leading-relaxed text-[#7D715E]">Mã dùng không giới hạn trong thời hạn hiệu lực. Mã mới thay thế mã hiện tại của KOL tại Shop.</p>
+      {props.onMinimumOrder && <label className="grid gap-2 text-sm font-medium">Đơn tối thiểu (₫)<input type="number" min={0} value={props.minimumOrder ?? 0} disabled={props.busy} onChange={event => props.onMinimumOrder?.(Number(event.target.value))} className="h-11 rounded-xl border border-[#EAE4D7] px-3" /></label>}
+      <p className="m-0 text-xs leading-relaxed text-[#7D715E]">Mã có hiệu lực sau khi System Manager duyệt. Mã cũ tại shop phải hết hạn hoặc được duyệt ngừng trước khi cấp mã mới.</p>
     </form>
   </Modal>;
 }

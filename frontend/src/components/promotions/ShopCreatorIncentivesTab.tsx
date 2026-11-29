@@ -28,6 +28,7 @@ import VndAmountInput from '../wallet/TopUpAmountInput';
 import { toast } from '../../utils/toast';
 import { ShopMonthlyBonusPanel } from './ShopMonthlyBonusPanel';
 import { IssueKolCouponModal } from './IssueKolCouponModal';
+import { ShopCouponPauseButton } from './ShopCouponPauseButton';
 
 interface CreatorCoupon {
   id: string;
@@ -48,6 +49,7 @@ interface CreatorCoupon {
   blockedReason?: string | null;
   benefitType?: string;
   scopeType?: string;
+  pendingPolicy?: object | null;
   couponProducts?: { product: { id: string; title: string } }[];
   couponCategories?: { categoryName: string }[];
   collaboratorId?: string;
@@ -111,6 +113,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   const [customCode, setCustomCode] = useState<string>('');
   const [couponDiscountPercent, setCouponDiscountPercent] = useState<number>(10);
   const [couponMaxDiscount, setCouponMaxDiscount] = useState<number>(50000);
+  const [couponMinimum, setCouponMinimum] = useState(0);
   const [couponExpiresAt, setCouponExpiresAt] = useState(() =>
     toVietnamDateTime(new Date(Date.now() + 14 * 86_400_000)),
   );
@@ -135,8 +138,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   // Coupon Detail / Extend / Block Modal states
   const [detailCoupon, setDetailCoupon] = useState<CreatorCoupon | null>(null);
   const [extendExpiresAt, setExtendExpiresAt] = useState<string>('');
-  const currentExpiry = detailCoupon?.expiresAt ? Date.parse(detailCoupon.expiresAt) : 0;
-  const earliestExpiry = Math.floor(Math.max(Date.now(), currentExpiry || 0) / 60_000) * 60_000 + 60_000;
+  const [editDiscount, setEditDiscount] = useState('');
+  const [editCap, setEditCap] = useState('');
+  const [editMinimum, setEditMinimum] = useState('');
+  const earliestExpiry = Math.floor(Date.now() / 60_000) * 60_000 + 60_000;
   const selectedExpiry = parseVietnamDateTime(extendExpiresAt);
   const canSaveExpiry = Number.isFinite(selectedExpiry) && selectedExpiry >= earliestExpiry;
   const [isUpdatingPolicy, setIsUpdatingPolicy] = useState<boolean>(false);
@@ -299,16 +304,13 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         discountType: 'PERCENTAGE',
         discountValue: couponDiscountPercent,
         maximumDiscountAmount: couponMaxDiscount,
+        minimumOrderAmount: couponMinimum,
         expiresAt: new Date(expiry).toISOString(),
         scopeType: 'STORE_WIDE',
         benefitType: 'GOODS',
       } as any);
 
-      toast.success(
-        couponDiscountPercent > 10
-          ? `Đã tạo mã "${finalCode}" (${couponDiscountPercent}%) và chuyển System Admin duyệt ngoại lệ.`
-          : `Đã cấp thành công mã ưu đãi "${finalCode}" cho ${kol?.fullName || 'KOC'} (đã tự động thu hồi mã cũ).`,
-      );
+      toast.success(`Mã "${finalCode}" đang chờ System Manager duyệt.`);
       setIsIssueCouponOpen(false);
       setSelectedKolId('');
       setCustomCode('');
@@ -350,11 +352,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         minimumOrderAmount,
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success(
-        reviewDiscountPercent > 10
-          ? `Đã xác nhận mã "${reviewingProposal.displayCode}" (${reviewDiscountPercent}%) và chuyển System Admin duyệt ngoại lệ (>10%)!`
-          : `Đã duyệt mã "${reviewingProposal.displayCode}" (${reviewDiscountPercent}%) cho ${reviewingProposal.collaborator?.fullName || 'KOC'} và tự động thu hồi mã cũ!`,
-      );
+      toast.success('Đã gửi điều kiện mã để System Manager duyệt.');
       setReviewingProposal(null);
       await loadData(false);
     } catch (err: any) {
@@ -508,6 +506,9 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
 
   const openCouponDetail = (c: CreatorCoupon) => {
     setDetailCoupon(c);
+    setEditDiscount(String(c.discountValue));
+    setEditCap(String(c.maximumDiscountAmount ?? 50000));
+    setEditMinimum(String(c.minimumOrderAmount ?? 0));
     const baseDate = c.expiresAt ? new Date(c.expiresAt) : new Date(Date.now() + 14 * 86_400_000);
     setExtendExpiresAt(toVietnamDateTime(baseDate));
     setShowBlockInput(false);
@@ -543,7 +544,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
           <Clock className="w-3 h-3 text-amber-600" />
-          Chờ Admin duyệt (&gt;10%)
+          Chờ System Manager duyệt
         </span>
       );
     }
@@ -840,6 +841,14 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                   </dl>
                                   <div className="flex flex-wrap items-center justify-end gap-2">
                                     <span className="mr-auto min-w-0 break-words text-xs text-[#7D715E]">{describeCouponScope(coupon)}</span>
+                                    <ShopCouponPauseButton storeId={currentStoreId} coupon={coupon} onUpdated={updated => {
+                                      const applyStatus = (item: CreatorCoupon) => item.id === updated.id ? { ...item, status: updated.status } : item;
+                                      setCoupons(current => current.map(applyStatus));
+                                      setDetailCoupon(current => current ? applyStatus(current) : current);
+                                      if (lastCreatorIncentivesSnapshot?.currentStoreId === currentStoreId) {
+                                        lastCreatorIncentivesSnapshot.coupons = lastCreatorIncentivesSnapshot.coupons.map(applyStatus);
+                                      }
+                                    }} />
                                     <button
                                       type="button"
                                       aria-label={`Chi tiết mã ${code}`}
@@ -875,7 +884,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       {/* SECTION 2: MONTHLY MILESTONE RULES (FR-09) - CHUẨN DOANH SỐ THÁNG */}
       {activeSection === 'milestones' && <ShopMonthlyBonusPanel storeId={currentStoreId} />}
 
-      {isIssueCouponOpen && <IssueKolCouponModal partners={partnerKols} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
+      {isIssueCouponOpen && <IssueKolCouponModal partners={partnerKols} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} minimumOrder={couponMinimum} onMinimumOrder={setCouponMinimum} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
 
       {reviewingProposal && (
         <Modal
@@ -893,7 +902,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
               </button>
               <button type="button" onClick={handleConfirmApprove} disabled={isApproving} className="inline-flex min-h-10 min-w-36 items-center justify-center gap-2 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#1A1612] hover:bg-[#F3EFE6] disabled:opacity-50">
                 <Check size={16} aria-hidden="true" />
-                {isApproving ? 'Đang xử lý…' : reviewDiscountPercent > 10 ? 'Chuyển Admin duyệt' : 'Phê duyệt'}
+                {isApproving ? 'Đang xử lý…' : 'Gửi duyệt'}
               </button>
             </div>
           }
@@ -980,7 +989,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5 text-xs">
-            <strong className="text-[#79592C]">{reviewDiscountPercent > 10 ? 'Admin duyệt khi giảm trên 10%' : 'Kích hoạt sau khi Shop duyệt'}</strong>
+            <strong className="text-[#79592C]">Kích hoạt sau khi System Manager duyệt</strong>
             <span className="text-[#7D715E]">· Không giới hạn tổng lượt dùng · Shop chịu chi phí giảm giá</span>
           </div>
         </Modal>
@@ -1118,7 +1127,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           overlayClassName="p-4"
           bodyClassName="kol-cooperation-dialog-body p-4 sm:p-5"
           stickyHeader
-          footer={detailCoupon.status === 'ACTIVE' ? (
+          footer={['ACTIVE', 'PAUSED'].includes(detailCoupon.status) ? (
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1181,12 +1190,25 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
               </div>
             )}
             {detailCoupon.status === 'PENDING_BLOCK_APPROVAL' && (
-              <p className="rounded-lg bg-[#FBF5EB] px-3 py-2.5 text-[#805920]">Mã còn hiệu lực trong lúc chờ Vận hành duyệt ngừng.</p>
+              <p className="rounded-lg bg-[#FBF5EB] px-3 py-2.5 text-[#805920]">Yêu cầu ngừng mã đang chờ System Manager duyệt.</p>
             )}
 
-            {detailCoupon.status === 'ACTIVE' && (
+            {['ACTIVE', 'PAUSED'].includes(detailCoupon.status) && (
               <section aria-label="Hạn dùng và ngừng mã" className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4">
-                <h4 className="flex items-center gap-1.5 text-sm font-bold text-[#1A1612]"><CalendarClock size={15} className="text-[#8C6226]" aria-hidden="true" />Gia hạn</h4>
+                <h4 className="flex items-center gap-1.5 text-sm font-bold text-[#1A1612]"><CalendarClock size={15} className="text-[#8C6226]" aria-hidden="true" />Chỉnh sửa điều kiện</h4>
+                {detailCoupon.pendingPolicy ? <p className="text-xs text-[#79592C]">Đang chờ System Manager duyệt. Điều kiện mới tự áp dụng sau khi duyệt.</p> : <>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="grid gap-1 text-xs">Mức giảm
+                    {detailCoupon.discountType === 'PERCENTAGE' ? ' (%)' : ' (₫)'}
+                    <input type="number" min={0} value={editDiscount} onChange={event => setEditDiscount(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
+                  </label>
+                  <label className="grid gap-1 text-xs">Giảm tối đa / đơn (₫)
+                    <input type="number" min={10000} value={editCap} onChange={event => setEditCap(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
+                  </label>
+                  <label className="grid gap-1 text-xs">Đơn tối thiểu (₫)
+                    <input type="number" min={0} value={editMinimum} onChange={event => setEditMinimum(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
+                  </label>
+                </div>
                 <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <DateTimePicker
                     compact
@@ -1209,10 +1231,13 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                       setIsUpdatingPolicy(true);
                       try {
                         await couponService.updatePolicy(currentStoreId, detailCoupon.id, {
+                          discountValue: Number(editDiscount),
+                          maximumDiscountAmount: Number(editCap),
+                          minimumOrderAmount: Number(editMinimum),
                           expiresAt: new Date(selectedExpiry).toISOString(),
                         });
                         setDetailCoupon(null);
-                        toast.success(detailCoupon.expiresAt ? 'Đã gia hạn mã KOC.' : 'Đã đặt hạn dùng cho mã KOC.');
+                        toast.success('Đã gửi chỉnh sửa để System Manager duyệt.');
                         await loadData(true);
                       } catch (err: any) {
                         toast.error(err?.response?.data?.message || 'Không thể lưu hạn dùng lúc này.');
@@ -1222,13 +1247,14 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                     }}
                     className="h-[42px] rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#F3EFE6] enabled:cursor-pointer disabled:opacity-50"
                   >
-                    {isUpdatingPolicy ? 'Đang lưu…' : detailCoupon.expiresAt ? 'Cập nhật hạn dùng' : 'Đặt hạn dùng'}
+                    {isUpdatingPolicy ? 'Đang gửi…' : 'Gửi chỉnh sửa'}
                   </button>
                 </div>
+                </>}
                 {showBlockInput && (
                     <div id="shop-coupon-block-form" className="space-y-2 border-t border-[#EAE4D7] pt-2.5">
                       <p className="m-0 text-[11px] text-[#7D715E]">
-                        Mã còn hiệu lực trong lúc chờ Vận hành duyệt.
+                        Mã giữ trạng thái hiện tại trong lúc chờ System Manager duyệt.
                       </p>
                       <input
                         type="text"

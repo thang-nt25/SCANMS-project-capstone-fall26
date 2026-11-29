@@ -1393,35 +1393,34 @@ export default function OrdersManagementPage({
 <div className="merchant-orders-scroll overflow-x-auto min-h-[340px]" tabIndex={0} role="region" aria-label="Bảng đơn hàng">
                 {/* Thanh Thao tác Hàng loạt (Bulk Actions) */}
                 {selectedOrderIds.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-[#FAF8F5] border border-[#C59B58]/40 rounded-xl mb-3 animate-in fade-in">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-lg bg-[#C59B58] text-[#1A1612] font-bold text-xs">
-                        Đã chọn {selectedOrderIds.length} đơn
-                      </span>
-                      <span className="text-xs text-[#7D715E]">Thao tác hàng loạt:</span>
+                  <div className="merchant-order-bulk-bar" role="group" aria-label="Thao tác đơn hàng đã chọn">
+                    <div className="merchant-order-bulk-selection" role="status">
+                      <span className="merchant-order-bulk-count">{selectedOrderIds.length}</span>
+                      <span>đơn đã chọn</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="merchant-order-bulk-actions">
                       <button
                         type="button"
                         onClick={handleBulkPrepareOrders}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition shadow-xs cursor-pointer"
+                        className="merchant-order-bulk-primary"
                       >
                         <Truck className="w-3.5 h-3.5" />
-                        <span>Chuẩn bị hàng loạt</span>
+                        <span>Chuẩn bị hàng</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleBulkPrintOrders}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] text-[#1A1612] text-xs font-semibold transition cursor-pointer"
+                        className="merchant-order-bulk-print"
                       >
                         <Printer className="w-3.5 h-3.5 text-[#B88E4F]" />
-                        <span>In phiếu giao ({selectedOrderIds.length})</span>
+                        <span>In phiếu giao</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSelectedOrderIds([])}
-                        className="p-1.5 text-xs text-[#7D715E] hover:text-[#1A1612] cursor-pointer"
+                        className="merchant-order-bulk-clear"
                         title="Bỏ chọn"
+                        aria-label="Bỏ chọn tất cả đơn hàng"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1431,11 +1430,11 @@ export default function OrdersManagementPage({
 
                 <table className="merchant-orders-data w-full table-fixed border-collapse text-left text-xs">
                   <colgroup>
-                    <col className="w-12" />
+                    <col className="merchant-order-select-column" />
                     <col />
-                    <col className="w-[120px] @[960px]/order-list:w-[150px]" />
-                    <col className="w-[218px] @[960px]/order-list:w-[270px]" />
-                    <col className="w-[174px] @[960px]/order-list:w-[260px]" />
+                    <col className="merchant-order-total-column" />
+                    <col className="merchant-order-state-column" />
+                    <col className="merchant-order-actions-column" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-[#EAE4D7] bg-[#FFFCF7] text-xs font-bold uppercase tracking-wide text-[#7D715E] select-none">
@@ -1693,11 +1692,11 @@ export default function OrdersManagementPage({
                                 <button
                                   type="button"
                                   onClick={openReturn}
-                                  className="hidden! min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-[#79592C] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] @[960px]/order-list:inline-flex!"
-                                  title="Mở hồ sơ và bước xử lý đổi trả tiếp theo"
+                                  className="merchant-return-icon-action inline-flex items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#79592C] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]"
+                                  title={returnActionLabel}
+                                  aria-label={`${returnActionLabel} · ${order.externalOrderSn}`}
                                 >
                                   <RefreshCw className="h-4 w-4 shrink-0 text-[#B88E4F]" />
-                                  <span>{returnActionLabel}</span>
                                 </button>
                               )}
 

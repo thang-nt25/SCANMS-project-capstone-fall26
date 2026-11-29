@@ -9,8 +9,9 @@ import { Button, ErrorNotice } from "../../components/ui";
 import { colors } from "../../theme/tokens";
 import { useCommand, useResource } from "../common/shared";
 import { useSuccessToast } from "../../components/SuccessToast";
+import { ProductPhoto } from "../../components/ProductPhoto";
 const Products = z.object({
-  items: z.array(z.object({ id: z.string(), title: z.string(), store: z.object({ id: z.string() }) })),
+  items: z.array(z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish(), store: z.object({ id: z.string() }) })),
   pagination: z.object({ totalPages: z.number() }),
 });
 export function CouponProposalSheet({ stores, loading, error, retry, close }: {
@@ -59,7 +60,6 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
           {errors.storeId && <Text style={s.error}>{errors.storeId}</Text>}
           {selected && <>
             <Text style={s.label}>Sản phẩm áp dụng *</Text>
-            <Text style={s.hint}>Đã chọn {productIds.length}/50. Mã chỉ giảm cho sản phẩm đã chọn.</Text>
             <ErrorNotice error={products.error} retry={() => void products.refetch()} />
             {products.isLoading && <Text style={s.hint}>Đang tải sản phẩm…</Text>}
             {!products.isLoading && !products.error && !products.data?.items.length && <Text style={s.hint}>Chưa có sản phẩm để chọn.</Text>}
@@ -69,6 +69,7 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
                 disabled={command.busy || (!checked && productIds.length >= 50)}
                 onPress={() => setProductIds(previous => checked ? previous.filter(id => id !== product.id) : [...previous, product.id])}
                 style={[s.option, checked && s.active]}>
+                <ProductPhoto uri={product.imageUrl} style={{ width: 44, height: 44, borderRadius: 8 }} resizeMode="contain" />
                 <Text style={s.optionText}>{product.title}</Text>
                 <Icon name={checked ? "check-circle" : "circle"} size={18} color={colors.strong} />
               </Pressable>;
@@ -88,7 +89,7 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
           <Text style={[s.hint, { textAlign: "right" }]}>{note.length}/1000</Text>
           {errors.note && <Text style={s.error}>{errors.note}</Text>}
         </View>
-        <View style={s.info}><Icon name="info" size={17} color={colors.strong} /><Text style={s.infoText}>Shop quyết định điều kiện và mức giảm cuối cùng. Mã chỉ sử dụng được sau khi được duyệt và kích hoạt; khách sao chép rồi nhập khi thanh toán.</Text></View>
+        <View style={s.info}><Icon name="info" size={17} color={colors.strong} /><Text style={s.infoText}>Shop thiết lập điều kiện. System Manager duyệt mức giảm 3–20% trước khi mã có hiệu lực.</Text></View>
         <ErrorNotice error={command.error} />
       </ScrollView>
       <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}><Button title="Gửi đề xuất đến Shop" secondary loading={command.busy} disabled={loading || !selected || !productIds.length || Boolean(error)} onPress={submit} /></View>

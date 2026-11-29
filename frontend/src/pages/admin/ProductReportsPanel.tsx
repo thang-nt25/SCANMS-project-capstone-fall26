@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, History, Image, Paperclip, Video } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, History, Image, ListFilter, Paperclip, Save, Video } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 import { handleProductImageError } from '../../utils/image-fallback.utils';
@@ -12,7 +12,7 @@ import {
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 const button = 'inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-center text-xs font-semibold leading-tight text-[#715126] transition-colors hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:opacity-45';
-const select = 'flex h-10 w-full min-w-0 cursor-pointer appearance-none items-center truncate rounded-lg border border-[#EAE4D7] bg-white py-0 text-sm leading-5 [&::picker-icon]:hidden';
+const select = 'flex h-11 w-full min-w-0 cursor-pointer appearance-none items-center justify-center truncate rounded-xl! border border-[#EEDFC6]! bg-white px-10 py-0 text-center text-sm font-semibold leading-5 [text-align-last:center] [&::picker-icon]:hidden hover:border-[#C59B58]!';
 const arrow = 'pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-[#7D715E]';
 const rowColumns = 'xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_8.5rem] xl:gap-4';
 
@@ -125,10 +125,10 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
           <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{report.decisionNote}</p>
         </div>}
         {canReview && (
-          <form onSubmit={submit} className="space-y-3 border-t border-[#EAE4D7] pt-3">
-            <label className="block font-medium">Quyết định
-              <span className="relative mt-1 block">
-                <select name="decision" required defaultValue="" className={`${select} justify-center px-9 text-center font-normal`}>
+          <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-[#EAE4D7] bg-[#FAF8F5] p-3.5 sm:p-4">
+            <label className="grid gap-2 text-sm font-semibold">Quyết định
+              <span className="relative block">
+                <select name="decision" required defaultValue="" className={select}>
                   <option value="" disabled>Chọn kết quả</option>
                   <option value="DISMISSED">Không phát hiện vi phạm</option>
                   <option value="CORRECTION_REQUESTED">Yêu cầu gian hàng chỉnh sửa</option>
@@ -138,12 +138,14 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
                 <ChevronDown className={arrow} aria-hidden="true" />
               </span>
             </label>
-            <label className="block font-medium">Lý do xử lý
-              <textarea name="note" required minLength={3} maxLength={1000} rows={1}
-                className="mt-1 block min-h-10 max-h-40 w-full resize-y overflow-y-auto rounded-lg border border-[#EAE4D7] bg-white px-3 py-[9px] text-sm leading-5 font-normal outline-none [field-sizing:content] focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20 supports-[field-sizing:content]:resize-none" />
+            <label className="grid gap-2 text-sm font-semibold">Lý do xử lý
+              <textarea name="note" required minLength={3} maxLength={1000} rows={3}
+                placeholder="Nhập lý do cho quyết định này…"
+                className="block min-h-24 w-full resize-y rounded-xl! border border-[#EAE4D7] bg-white px-3.5 py-3 text-sm leading-6 font-normal outline-none placeholder:text-[#7D715E] focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20" />
             </label>
             {error && <p role="alert" className="text-xs text-[#DC2626]">{error}</p>}
-            <button type="submit" disabled={busy} className="rounded-lg bg-[#C59B58] px-3 py-2 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50">
+            <button type="submit" disabled={busy} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl! border border-[#B88E4F] bg-[#C59B58] px-4 text-sm font-semibold text-[#231D15] transition-colors enabled:cursor-pointer enabled:hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:opacity-50 sm:w-auto sm:justify-self-end">
+              <Save size={15} aria-hidden="true" />
               {busy ? 'Đang lưu…' : 'Lưu quyết định'}
             </button>
           </form>
@@ -236,7 +238,8 @@ export default function ProductReportsPanel({ admin }: { admin: boolean }) {
           {target
             ? <button type="button" className={button} onClick={clearTarget}>Xem danh sách</button>
             : <div className="relative min-w-0">
-              <select aria-label="Trạng thái báo cáo" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} className={`${select} pr-8 pl-3`}>
+              <ListFilter size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#79592C]" aria-hidden="true" />
+              <select aria-label="Trạng thái báo cáo" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} className={`${select} bg-[#FBF5EB]!`}>
                 <option value="">Đang xử lý</option>
                 {Object.entries(productReportStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 <option value="ALL">Tất cả trạng thái</option>
@@ -280,8 +283,8 @@ export default function ProductReportsPanel({ admin }: { admin: boolean }) {
                 </div>
                 <time dateTime={report.createdAt} className="text-xs leading-snug tabular-nums text-[#7D715E]">{dateTime.format(new Date(report.createdAt))}</time>
                 <span className={`w-fit max-w-full rounded-lg border px-2 py-1 text-xs font-medium leading-snug ${statusTone[report.status]}`}>{productReportStatuses[report.status]}</span>
-                <button type="button" className={`${button} border-[#EEDFC6] bg-[#FBF5EB] hover:border-[#C59B58] hover:bg-[#F3EFE6]`} onClick={() => setOpenedReport(report)}>
-                  <Eye size={15} className="shrink-0" aria-hidden="true" /> Xem báo cáo
+                <button type="button" className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl! border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-2 text-center text-xs font-semibold leading-tight text-[#715126] transition-colors hover:border-[#C59B58] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]" onClick={() => setOpenedReport(report)}>
+                  <Eye size={16} className="shrink-0" aria-hidden="true" /> Xem báo cáo
                 </button>
               </li>)}
             </ul>

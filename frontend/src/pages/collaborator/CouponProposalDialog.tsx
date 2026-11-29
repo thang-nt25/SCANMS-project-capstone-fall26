@@ -61,7 +61,7 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
         <div className="kc-proposal-suggestions" aria-label="Gợi ý tên mã">{['GOCREVIEW', 'CHONCUATOI', 'KENHCUATOI'].map(value => <button key={value} type="button" onClick={() => setCode(value)} disabled={busy}>{value}</button>)}</div>
       </div>
       <div><label htmlFor="coupon-proposal-note">Ghi chú <small>Không bắt buộc</small></label><textarea id="coupon-proposal-note" value={note} onChange={event => setNote(event.target.value)} placeholder="Lời nhắn đề xuất mức ưu đãi hoặc chiến dịch gửi cửa hàng…" rows={3} disabled={busy} /></div>
-      <p className="kc-proposal-notice">Shop Manager sẽ thiết lập mức giảm (3%–20%), trần giảm tối đa và thời hạn hiệu lực khi duyệt mã (trên 10% sẽ qua System Admin duyệt).</p>
+      <p className="kc-proposal-notice">Shop đặt mức giảm (3–20%), giảm tối đa mỗi đơn, đơn tối thiểu và hạn dùng. System Manager duyệt trước khi mã có hiệu lực.</p>
     </form>
   </Modal>;
 }

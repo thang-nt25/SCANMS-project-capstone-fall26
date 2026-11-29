@@ -1,4 +1,5 @@
 import { KolCouponsScreen } from "./KolCouponsScreen";
+import type { PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "react-native";
@@ -12,10 +13,11 @@ import {
   PageControls,
   Screen,
 } from "../../components/ui";
-import { money, statusText } from "../../types/contracts";
+import { money } from "../../types/contracts";
 import { colors } from "../../theme/tokens";
 import { cooperations } from "../../services/scanms";
 import { KolCouponTermsSheet } from "./KolCouponTermsSheet";
+import { CouponOversightSheet } from "./CouponOversightSheet";
 import {
   CompactCommandForm as CommandForm,
   confirmAction,
@@ -25,21 +27,20 @@ import {
   useCommand,
   useResource,
   type CommandFormSpec,
-  type FormField,
 } from "../common/shared";
 import { ExpandableRecord, FilterTabs } from "../../components/RecordList";
 import { IconButton } from "../../components/commerce";
-import { couponActions } from "./coupon-policy";
+import { couponActions, couponStatusText as statusText } from "./coupon-policy";
 import {
   CouponPageSchema,
-  CouponTermsSchema,
   type Coupon,
 } from "./coupon-contracts";
 
 const filters = [
   { value: "", label: "Tất cả" },
   { value: "PENDING_APPROVAL", label: "Chờ duyệt" },
-  { value: "PENDING_ADMIN_APPROVAL", label: "Chờ Admin" },
+  { value: "PENDING_ADMIN_APPROVAL", label: "Chờ System Manager" },
+  { value: "PENDING_BLOCK_APPROVAL", label: "Chờ duyệt hủy" },
   { value: "ACTIVE", label: "Đang dùng" },
   { value: "PAUSED", label: "Tạm dừng" },
   { value: "BLOCKED", label: "Đã khóa" },
@@ -59,45 +60,7 @@ function minimumLabel(item: Coupon): string {
     ? `Đơn từ ${money(item.minimumOrderAmount)}`
     : "Không yêu cầu đơn tối thiểu";
 }
-function termFields(item: Coupon): FormField[] {
-  const fields: FormField[] = [
-    {
-      key: "discountType",
-      label: "Hình thức giảm",
-      initial: item.discountType,
-      options: [
-        { value: "PERCENTAGE", label: "Phần trăm" },
-        { value: "FIXED_AMOUNT", label: "Số tiền" },
-      ],
-    },
-  ];
-  for (const [key, label, initial] of [
-    ["discountValue", "Mức giảm", item.discountValue ?? 10],
-    ["minimumOrderAmount", "Đơn tối thiểu (VNĐ)", item.minimumOrderAmount ?? 0],
-    [
-      "maximumDiscountAmount",
-      "Giảm tối đa (VNĐ)",
-      item.maximumDiscountAmount ?? 50000,
-    ],
-    ["budgetTotal", "Ngân sách (VNĐ)", item.budgetTotal ?? 1000000],
-    ["usageLimitTotal", "Tổng số lượt dùng", item.usageLimitTotal ?? 100],
-    [
-      "usageLimitPerCustomer",
-      "Số lượt mỗi khách",
-      item.usageLimitPerCustomer ?? 1,
-    ],
-  ] as const)
-    fields.push({ key, label, numeric: true, initial: String(initial) });
-  fields.push({
-    key: "expiresAt",
-    label: "Hết hạn (ISO có múi giờ, ví dụ 2026-12-01T23:59:00+07:00)",
-    initial:
-      item.expiresAt || new Date(Date.now() + 7 * 86400000).toISOString(),
-  });
-  return fields;
-}
-
-export function CouponsScreen({ onScrollOffset }: { onScrollOffset?: (offset: number) => void } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} /> : <CouponManagementScreen />; }
+export function CouponsScreen({ onScrollOffset, storeSelection }: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} /> : <CouponManagementScreen />; }
 function CouponManagementScreen() {
   const { user, store, reviewer } = useActor();
   const customer = user.role === "CUSTOMER";
@@ -108,6 +71,8 @@ function CouponManagementScreen() {
   const [form, setForm] = useState<CommandFormSpec | null>(null);
   const [issue, setIssue] = useState(false);
   const [review, setReview] = useState<Coupon | null>(null);
+  const [oversight, setOversight] = useState<Coupon | null>(null);
+  const [policy, setPolicy] = useState<Coupon | null>(null);
   const partners = useQuery({
     queryKey: [user.id, "cooperation", store?.id],
     queryFn: ({ signal }) => cooperations(user.role, store?.id, signal),
@@ -134,14 +99,6 @@ function CouponManagementScreen() {
       fields: [{ key: "reason", label: "Lý do", multiline: true }],
       schema: z.object({ reason: required.min(5).max(255) }),
     });
-  const policyForm = (item: Coupon) =>
-    setForm({
-      title: "Cập nhật chính sách mã KOL",
-      path: `${base}/${item.id}/policy`,
-      fields: termFields(item),
-      schema: CouponTermsSchema,
-    });
-
   return (
     <Screen scroll compact>
       <Caption>
@@ -216,6 +173,8 @@ function CouponManagementScreen() {
                 ? ` · Tối đa ${money(item.maximumDiscountAmount)}`
                 : ""}
             </Caption>
+            {item.blockedReason && <Caption>Yêu cầu hủy / khóa mã · {item.blockedReason}</Caption>}
+            <Button title="Xem chi tiết và lịch sử" secondary onPress={() => setOversight(item)} />
             {item.scopeType === "PRODUCTS" && <Caption>
               Sản phẩm áp dụng: {item.couponProducts?.map(row => row.product.title).join(", ") || "Sản phẩm đã chọn"}
             </Caption>}
@@ -238,25 +197,15 @@ function CouponManagementScreen() {
                 })
               }
             />
-            {actions.togglePause && (
+            {actions.togglePause && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()) && (
               <Button
-                secondary
+                secondary={item.status === "ACTIVE"}
                 disabled={command.busy}
                 title={
-                  item.status === "PAUSED"
-                    ? "Tiếp tục sử dụng mã"
-                    : "Tạm dừng mã"
+                  item.status === "PAUSED" ? "Kích hoạt lại" : "Tạm ngưng"
                 }
                 onPress={() =>
-                  setForm({
-                    title:
-                      item.status === "PAUSED"
-                        ? "Xác nhận kích hoạt lại mã"
-                        : "Xác nhận tạm dừng mã",
-                    path: `${base}/${item.id}/pause`,
-                    fields: [],
-                    schema: z.object({}),
-                  })
+                  void command.execute(`${base}/${item.id}/pause`, "PATCH", { paused: item.status === "ACTIVE" })
                 }
               />
             )}
@@ -296,7 +245,7 @@ function CouponManagementScreen() {
                 title="Chỉnh chính sách & ngân sách"
                 secondary
                 disabled={command.busy}
-                onPress={() => policyForm(item)}
+                onPress={() => setPolicy(item)}
               />
             )}
             {actions.block && (
@@ -324,15 +273,35 @@ function CouponManagementScreen() {
                 }
               />
             )}
-            {user.role === "SYSTEM_ADMIN" && item.status === "PENDING_ADMIN_APPROVAL" && <>
-              <Button title="Duyệt mức giảm ngoại lệ" disabled={command.busy} onPress={() =>
-                confirmAction("Duyệt mức giảm ngoại lệ", "Xác nhận áp dụng mức giảm đã được Shop thiết lập?", () =>
+            {user.role === "SYSTEM_MANAGER" && item.status === "PENDING_ADMIN_APPROVAL" && <>
+              <Button title="Duyệt mã" disabled={command.busy} onPress={() =>
+                confirmAction("Duyệt mã", "Xác nhận áp dụng các điều kiện Shop đã thiết lập?", () =>
                   void command.execute(`${base}/${item.id}/approve-exception`, "PATCH", { approve: true }))} />
               <Button title="Từ chối mức giảm" secondary disabled={command.busy} onPress={() => setForm({
                 title: "Từ chối mức giảm ngoại lệ", path: `${base}/${item.id}/approve-exception`,
                 fields: [{ key: "reason", label: "Lý do", multiline: true }],
                 schema: z.object({ reason: required.min(5).max(255) }).transform(values => ({ ...values, approve: false })),
               })} />
+            </>}
+            {item.pendingPolicy && <Caption>Chỉnh sửa đang chờ System Manager duyệt.</Caption>}
+            {user.role === "SYSTEM_MANAGER" && item.pendingPolicy && item.storeId && <>
+              <Caption>
+                {[
+                  item.pendingPolicy.discountValue !== undefined && `Mức giảm ${item.pendingPolicy.discountValue}${(item.pendingPolicy.discountType ?? item.discountType) === "PERCENTAGE" ? "%" : " ₫"}`,
+                  item.pendingPolicy.maximumDiscountAmount !== undefined && `Giảm tối đa ${money(item.pendingPolicy.maximumDiscountAmount)}`,
+                  item.pendingPolicy.minimumOrderAmount !== undefined && `Đơn tối thiểu ${money(item.pendingPolicy.minimumOrderAmount)}`,
+                  item.pendingPolicy.expiresAt && `Hạn ${new Date(item.pendingPolicy.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`,
+                ].filter(Boolean).join(" · ")}
+              </Caption>
+              {["ACTIVE", "PAUSED"].includes(item.status || "") && <Button title="Duyệt chỉnh sửa" disabled={command.busy} onPress={() =>
+                confirmAction("Duyệt chỉnh sửa", "Áp dụng điều kiện mới cho mã này?", () =>
+                  void command.execute(`${base}/${item.storeId}/${item.id}/review-policy`, "PATCH", { approve: true }))} />}
+              <Button title="Từ chối chỉnh sửa" secondary disabled={command.busy} onPress={() =>
+                confirmAction("Từ chối chỉnh sửa", "Giữ nguyên điều kiện hiện tại của mã?", () =>
+                  void command.execute(`${base}/${item.storeId}/${item.id}/review-policy`, "PATCH", { approve: false }))} />
+            </>}
+            {user.role === "SYSTEM_MANAGER" && item.status === "PENDING_BLOCK_APPROVAL" && <>
+              <Button title="Xét yêu cầu hủy" disabled={command.busy} onPress={() => setOversight(item)} />
             </>}
           </ExpandableRecord>
         );
@@ -346,6 +315,8 @@ function CouponManagementScreen() {
         />
       )}
       {form && <CommandForm spec={form} close={() => setForm(null)} />}
+      {oversight && <CouponOversightSheet item={oversight} base={base} canReview={user.role === "SYSTEM_MANAGER" && oversight.status === "PENDING_BLOCK_APPROVAL"} close={() => setOversight(null)} />}
+      {store && policy && <KolCouponTermsSheet storeId={store.id} partners={approvedPartners} proposal={policy} editing close={() => setPolicy(null)} />}
       {store && (issue || review) && <KolCouponTermsSheet storeId={store.id} partners={approvedPartners}
         proposal={review ?? undefined} close={() => { setIssue(false); setReview(null); }} />}
     </Screen>

@@ -510,7 +510,13 @@ export class ReturnService {
       order: { store: managedStoreWhere(userId) },
       ...(status ? { status: status as ReturnRequestStatus } : {}),
     };
-    const [total, records] = await this.prisma.$transaction([
+    const statusCountQuery = this.prisma.returnRequest.groupBy({
+      by: ['status'],
+      orderBy: { status: 'asc' },
+      where: { order: { store: managedStoreWhere(userId) } },
+      _count: { _all: true },
+    });
+    const [total, records, statusCounts] = await this.prisma.$transaction([
       this.prisma.returnRequest.count({ where }),
       this.prisma.returnRequest.findMany({
         where,
@@ -519,10 +525,12 @@ export class ReturnService {
         skip: (page - 1) * 20,
         take: 20,
       }),
+      statusCountQuery,
     ]);
     return {
       total,
       page,
+      statusCounts: Object.fromEntries(statusCounts.map(row => [row.status, row._count._all])),
       items: records.map((record) => this.present(record, true)),
     };
   }

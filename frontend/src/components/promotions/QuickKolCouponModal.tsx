@@ -11,7 +11,6 @@ import {
   Handshake,
   Loader2,
   Plus,
-  RefreshCw,
   Tag,
   Ticket,
   X,
@@ -21,6 +20,7 @@ import { DateTimePicker } from '../common/DateTimePicker';
 import VndAmountInput from '../wallet/TopUpAmountInput';
 import { parseVietnamDateTime, toVietnamDateTime, vietnamPickerNow } from '../../utils/date-time.utils';
 import { toast } from '../../utils/toast';
+import { ShopCouponPauseButton } from './ShopCouponPauseButton';
 
 interface QuickKolCouponModalProps {
   isOpen: boolean;
@@ -69,6 +69,7 @@ export function QuickKolCouponModal({
   // Quick Approve proposal
   const [approveDiscount, setApproveDiscount] = useState(10);
   const [approveMaxDiscount, setApproveMaxDiscount] = useState(50000);
+  const [approveMinimum, setApproveMinimum] = useState(0);
   const [approveExpiresAt, setApproveExpiresAt] = useState(() => defaultExpiryInput(14));
   const [approvingId, setApprovingId] = useState<string | null>(null);
 
@@ -77,6 +78,7 @@ export function QuickKolCouponModal({
   const [newCode, setNewCode] = useState('');
   const [newDiscount, setNewDiscount] = useState(10);
   const [newMaxDiscount, setNewMaxDiscount] = useState('50000');
+  const [newMinimum, setNewMinimum] = useState(0);
   const [newExpiresAt, setNewExpiresAt] = useState(() => defaultExpiryInput(14));
   const [issuing, setIssuing] = useState(false);
 
@@ -121,7 +123,9 @@ export function QuickKolCouponModal({
   );
   const pendingProposal = coupons.find((c) => c.status === 'PENDING_APPROVAL');
   const isApprovedCoop = kol.cooperationStatus === 'APPROVED';
-  const showIssueForm = isApprovedCoop && (issueFormOverride ?? (!activeCoupon && !pendingProposal));
+  const canIssue = isApprovedCoop && !pendingProposal && (!activeCoupon
+    || Boolean(activeCoupon.expiresAt && Date.parse(activeCoupon.expiresAt) <= Date.now()));
+  const showIssueForm = canIssue && (issueFormOverride ?? true);
   const expiryPickerProps = {
     compact: true,
     smallCalendar: true,
@@ -157,7 +161,7 @@ export function QuickKolCouponModal({
       await couponService.updatePolicy(storeId, activeCoupon.id, {
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success(`Đã gia hạn mã "${activeCoupon.displayCode}" thành công!`);
+      toast.success('Đã gửi hạn dùng mới để System Manager duyệt.');
       await loadState();
       onUpdated?.();
     } catch (err: any) {
@@ -179,13 +183,10 @@ export function QuickKolCouponModal({
         discountType: 'PERCENTAGE',
         discountValue: approveDiscount,
         maximumDiscountAmount: approveMaxDiscount,
+        minimumOrderAmount: approveMinimum,
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success(
-        approveDiscount > 10
-          ? `Đã duyệt mã "${proposal.displayCode}" (${approveDiscount}%) và chuyển System Admin duyệt ngoại lệ.`
-          : `Đã kích hoạt mã "${proposal.displayCode}" (${approveDiscount}%) cho ${kol.fullName}.`,
-      );
+      toast.success('Đã gửi điều kiện mã để System Manager duyệt.');
       await loadState();
       onUpdated?.();
     } catch (err: any) {
@@ -234,15 +235,12 @@ export function QuickKolCouponModal({
         discountType: 'PERCENTAGE',
         discountValue: newDiscount,
         maximumDiscountAmount,
+        minimumOrderAmount: newMinimum,
         expiresAt: new Date(expiresAt).toISOString(),
         scopeType: 'STORE_WIDE',
         benefitType: 'GOODS',
       } as any);
-      toast.success(
-        newDiscount > 10
-          ? `Đã tạo mã "${clean}" (${newDiscount}%) và chuyển Admin duyệt (>10%).`
-          : `Đã phát hành mã "${clean}" (${newDiscount}%) cho ${kol.fullName}.`,
-      );
+      toast.success(`Mã "${clean}" đang chờ System Manager duyệt.`);
       setIssueFormOverride(null);
       await loadState();
       onUpdated?.();
@@ -307,7 +305,7 @@ export function QuickKolCouponModal({
               {!isApprovedCoop ? (
                 <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-4">
                   <h4 className="m-0 text-sm font-semibold text-[#1A1612]">Chưa xác nhận hợp tác</h4>
-                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để cấp hoặc duyệt mã KOC.</p>
+                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã KOC.</p>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3">
@@ -319,21 +317,21 @@ export function QuickKolCouponModal({
                       <h4 className="m-0 text-xs font-bold text-[#1A1612]">Đang hợp tác</h4>
                       <p className="m-0 mt-0.5 flex items-center gap-1 text-[11px] text-[#7D715E]">
                         <CheckCircle2 size={12} className="shrink-0 text-[#059669]" aria-hidden="true" />
-                        Đủ điều kiện cấp mã
+                        {canIssue ? 'Đủ điều kiện đề xuất' : pendingProposal ? 'Có đề xuất chờ xử lý' : 'Đã có mã ưu đãi'}
                       </p>
                     </div>
                   </div>
-                  <button
+                  {canIssue && <button
                     type="button"
                     aria-expanded={showIssueForm}
                     aria-controls="kol-coupon-issue-form"
-                    aria-label={showIssueForm ? (activeCoupon ? 'Thu gọn phần thay mã' : 'Thu gọn phần cấp mã') : undefined}
+                    aria-label={showIssueForm ? 'Thu gọn phần đề xuất mã' : 'Đề xuất mã'}
                     onClick={() => setIssueFormOverride(!showIssueForm)}
                     className={`col-span-2 inline-flex h-8 min-w-[100px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold text-[#79592C] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] sm:col-span-1 ${showIssueForm ? 'border-[#EAE4D7] bg-[#FAF8F5] hover:bg-[#F3EFE6]' : 'border-[#EEDFC6] bg-white hover:bg-[#FBF5EB]'}`}
                   >
-                    {showIssueForm ? <ChevronUp size={14} aria-hidden="true" /> : activeCoupon ? <RefreshCw size={13} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-                    <span>{showIssueForm ? 'Thu gọn' : activeCoupon ? 'Thay mã' : 'Cấp mã'}</span>
-                  </button>
+                    {showIssueForm ? <ChevronUp size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                    <span>{showIssueForm ? 'Thu gọn' : 'Đề xuất mã'}</span>
+                  </button>}
                 </div>
               )}
 
@@ -375,6 +373,7 @@ export function QuickKolCouponModal({
                         className="mt-1 h-9 w-full rounded-lg border border-[#EAE4D7] bg-white px-2.5 text-xs font-bold"
                       />
                     </label>
+                    <label className="text-xs">Đơn tối thiểu (₫)<input type="number" min={0} value={approveMinimum} onChange={event => setApproveMinimum(Number(event.target.value))} className="block h-9 w-full rounded-lg border border-[#EAE4D7] px-2" /></label>
                     <DateTimePicker {...expiryPickerProps} label="Hết hạn" value={approveExpiresAt} onChange={setApproveExpiresAt} disabled={Boolean(approvingId)} />
                   </div>
                   <div className="flex items-center justify-end gap-2">
@@ -393,7 +392,7 @@ export function QuickKolCouponModal({
                       className="inline-flex items-center gap-1 rounded-xl bg-[#C59B58] px-3.5 py-1.5 text-xs font-bold text-[#1A1612] hover:bg-[#B88E4F] cursor-pointer"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      <span>{approvingId === pendingProposal.id ? 'Đang duyệt...' : 'Duyệt & Kích hoạt'}</span>
+                      <span>{approvingId === pendingProposal.id ? 'Đang gửi…' : 'Gửi duyệt'}</span>
                     </button>
                   </div>
                 </div>
@@ -417,15 +416,21 @@ export function QuickKolCouponModal({
                           {copiedCode === activeCoupon.displayCode ? <Check className="h-3 w-3 text-[#059669]" /> : <Copy className="h-3 w-3" />}
                         </button>
                       </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ShopCouponPauseButton storeId={storeId} coupon={activeCoupon} disabled={extending} onUpdated={updated => {
+                        setCoupons(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item));
+                        onUpdated?.();
+                      }} />
                     <span className="shrink-0 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-0.5 text-[11px] font-bold text-[#8C6226]">
                       {activeCoupon.status === 'ACTIVE'
                         ? 'Đang hoạt động'
                         : activeCoupon.status === 'PENDING_ADMIN_APPROVAL'
-                          ? 'Chờ Admin duyệt'
+                          ? 'Chờ System Manager duyệt'
                           : activeCoupon.status === 'PENDING_BLOCK_APPROVAL'
                             ? 'Chờ duyệt ngừng'
                             : 'Tạm dừng'}
                     </span>
+                    </div>
                   </div>
                   <dl className="grid grid-cols-2 gap-y-2 rounded-xl bg-[#FAF8F5] px-2 py-2.5 text-center text-xs sm:grid-cols-4 [&>div]:min-w-0 [&>div]:px-1.5 [&_dd]:m-0 [&_dd]:mt-0.5 [&_dd]:font-semibold [&_dd]:text-[#1A1612] [&_dd]:tabular-nums [&_dt]:text-[11px] [&_dt]:text-[#7D715E]">
                     <div><dt>Mức giảm</dt><dd>{Number(activeCoupon.discountValue)}%</dd></div>
@@ -494,7 +499,7 @@ export function QuickKolCouponModal({
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226]">
                         <Tag size={15} aria-hidden="true" />
                       </span>
-                      {activeCoupon ? 'Thay mã ưu đãi' : 'Cấp mã ưu đãi'}
+                      Đề xuất mã ưu đãi
                     </h4>
                     {activeCoupon && (
                       <span className="max-w-full rounded-md bg-[#FAF8F5] px-2 py-1 text-[11px] text-[#7D715E]">
@@ -542,23 +547,20 @@ export function QuickKolCouponModal({
                         <span aria-hidden="true" className="text-[#7D715E]">₫</span>
                       </span>
                     </label>
+                    <label className="text-xs">Đơn tối thiểu (₫)<input type="number" min={0} value={newMinimum} onChange={event => setNewMinimum(Number(event.target.value))} className="block h-9 w-full rounded-lg border border-[#EAE4D7] px-2" /></label>
                     <DateTimePicker {...expiryPickerProps} label="Hết hạn" value={newExpiresAt} onChange={setNewExpiresAt} disabled={issuing} />
                   </div>
-                  {newDiscount > 10 && (
-                    <p className="m-0 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-[11px] font-semibold text-[#B45309]">
-                      Giảm trên 10% cần Admin duyệt.
-                    </p>
-                  )}
+                  <p className="m-0 text-xs text-[#7D715E]">Mã có hiệu lực sau khi System Manager duyệt.</p>
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#EAE4D7] pt-3">
                     <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOC / cửa hàng</p>
                     <button
                       type="submit"
-                      disabled={issuing || !isApprovedCoop}
+                      disabled={issuing || !canIssue}
                       className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#C59B58] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:opacity-45"
                     >
                       {issuing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                         : <Check size={14} aria-hidden="true" />}
-                      <span>{issuing ? 'Đang xử lý…' : activeCoupon ? 'Xác nhận thay mã' : 'Cấp mã'}</span>
+                      <span>{issuing ? 'Đang xử lý…' : 'Gửi duyệt'}</span>
                     </button>
                   </div>
                 </form>

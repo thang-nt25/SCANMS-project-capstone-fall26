@@ -36,6 +36,8 @@ import {
 import { colors } from "../../theme/tokens";
 import { Avatar, Icon } from "../../components/commerce";
 import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
+import { parseCouponCard, parseDealCard } from "./deal-card";
+import { CouponMessageCard } from "./CouponMessageCard";
 import { DealMessageCard } from "./DealMessageCard";
 interface Ack {
   ok: boolean;
@@ -276,8 +278,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           renderItem={({ item }) => {
             const own = item.senderId === session!.user.id,
               structured =
-                item.messageText?.startsWith("{") &&
-                item.messageText.includes("EXCLUSIVE_DEAL");
+                Boolean(parseDealCard(item.messageText) || parseCouponCard(item.messageText));
             return (
               <View style={{ maxWidth: "88%", alignSelf: own ? "flex-end" : "flex-start", gap: 3 }}><Pressable
                 onLongPress={() => setSelectedMessage(item)}
@@ -302,7 +303,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
                   <Text numberOfLines={2} style={styles.quoteText}>{summary(item.replyTo)}</Text>
                 </Pressable>}
                 {structured ? (
-                  session!.user.role !== "CUSTOMER" ? <DealMessageCard text={item.messageText || ""} /> : <Text>Thông tin thỏa thuận</Text>
+                  session!.user.role !== "CUSTOMER" ? parseCouponCard(item.messageText) ? <CouponMessageCard text={item.messageText || ""} /> : <DealMessageCard text={item.messageText || ""} /> : <Text>Thông tin thỏa thuận</Text>
                 ) : (
                   <Text selectable style={{ fontSize: 14, lineHeight: 21, color: colors.ink }}>
                     {item.messageText}

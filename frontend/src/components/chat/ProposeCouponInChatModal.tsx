@@ -246,7 +246,7 @@ export function ProposeCouponInChatModal({
                   <ShieldCheck size={17} className="mt-0.5 shrink-0 text-[#B88E4F]" aria-hidden="true" />
                   <div className="min-w-0">
                     <p className="font-semibold text-[#1A1612]">Phê duyệt mã</p>
-                    <p>Shop đặt mức giảm, trần giảm mỗi đơn và hạn dùng. Mức giảm trên <strong>10%</strong> cần Admin duyệt.</p>
+                    <p>Shop đặt mức giảm, giảm tối đa mỗi đơn, đơn tối thiểu và hạn dùng. System Manager duyệt trước khi kích hoạt.</p>
                   </div>
                 </div>
               </section>
