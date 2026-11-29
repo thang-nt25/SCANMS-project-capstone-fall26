@@ -1,3 +1,4 @@
+import { canTerminateCooperation, TerminationEligibilitySchema } from "./cooperation-policy";
 import { useState } from "react";
 import { z } from "zod";
 import { BottomSheet } from "../../components/BottomSheet";
@@ -6,8 +7,7 @@ import { money, statusText, type Cooperation } from "../../types/contracts";
 import { confirmAction, QueryState, useCommand, useResource } from "../common/shared";
 
 const kindSchema = z.enum(["DEAL", "KPI", "VOUCHER", "SAMPLE"]);
-const eligibilitySchema = z.object({
-  canTerminate: z.boolean(),
+const eligibilitySchema = TerminationEligibilitySchema.extend({
   blockers: z.array(z.object({ key: kindSchema, label: z.string(), count: z.number(), detail: z.string() })),
 });
 const detailSchema = z.object({ hasMore: z.boolean(), items: z.array(z.object({
@@ -66,9 +66,9 @@ export function TerminateCooperationSheet({ item, close, onTerminated }: {
         </Card>;
       })}
       <ErrorNotice error={command.error} />
-      {eligibility.data?.canTerminate && <>
-        <Field label="Lý do · Tùy chọn" value={reason} onChangeText={setReason} maxLength={500} multiline editable={!command.busy} />
-        <Button title="Xác nhận chấm dứt" loading={command.busy} onPress={() =>
+      {!eligibility.isFetching && !eligibility.error && canTerminateCooperation(eligibility.data) && <>
+        <Field label="Lý do · Tùy chọn, từ 5 đến 500 ký tự" value={reason} onChangeText={setReason} maxLength={500} multiline editable={!command.busy} />
+        <Button title="Xác nhận chấm dứt" loading={command.busy} disabled={reason.trim().length > 0 && reason.trim().length < 5} onPress={() =>
           confirmAction("Chấm dứt hợp tác", "Xác nhận kết thúc quan hệ hợp tác này?", () => {
             void command.execute(`${base}/terminate?${store}`, "POST", { reason: reason.trim() || undefined }, onTerminated);
           })} />

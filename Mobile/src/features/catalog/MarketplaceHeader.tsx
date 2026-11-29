@@ -12,6 +12,8 @@ import { Icon, IconButton, type IconName } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { money } from "../../types/contracts";
 import { amount, useResource } from "../common/shared";
+import { ShopBrand } from "./ShopSections";
+import { useRouter } from "expo-router";
 
 export function MarketplaceHeader({
   search,
@@ -33,22 +35,23 @@ export function MarketplaceHeader({
   openNotifications(): void;
 }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
     <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
       <View style={styles.brandRow}>
-        <Text style={styles.brand}>
-          SCANMS <Text style={styles.brandSub}>MARKETPLACE</Text>
-        </Text>
+        <ShopBrand />
         <Pressable
           accessibilityRole="button"
           onPress={openNotifications}
           style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
         >
-          <Icon name="bell" size={12} />
-          <Text style={styles.brandSub}>
-            Thông báo{unread ? ` · ${unread}` : ""}
-          </Text>
+          <Icon name="bell" size={19} />
+          {unread > 0 && <Text style={styles.brandSub}>{unread}</Text>}
         </Pressable>
+        <View style={{ flexDirection: "row" }}>
+          <IconButton name="shopping-cart" label="Giỏ hàng" badge={cartCount} onPress={openCart} />
+          <IconButton name="user" label="Tài khoản" onPress={() => router.push("/(private)/(tabs)/account")} />
+        </View>
       </View>
       <View style={styles.searchRow}>
         <View style={styles.search}>
@@ -72,12 +75,6 @@ export function MarketplaceHeader({
             <Icon name="arrow-right" size={16} color={colors.strong} />
           </Pressable>
         </View>
-        <IconButton
-          name="shopping-cart"
-          label="Giỏ hàng"
-          badge={cartCount}
-          onPress={openCart}
-        />
         <IconButton name="message-circle" label="Tin nhắn" onPress={openChat} />
       </View>
     </View>
@@ -152,7 +149,7 @@ export function MarketplaceServices({
 }
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: colors.brand,
+    backgroundColor: colors.soft,
     paddingHorizontal: 12,
     paddingBottom: 8,
   },

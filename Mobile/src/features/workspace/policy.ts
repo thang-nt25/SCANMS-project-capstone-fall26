@@ -30,6 +30,8 @@ export const modules = {
   },
   marketing: { title: "Link tiếp thị & QR", roles: ["COLLABORATOR"] },
   reports: { title: "Báo cáo tiếp thị", roles: ["COLLABORATOR"] },
+  "partner-products": { title: "Sản phẩm hợp tác", roles: ["COLLABORATOR"] },
+  "marketing-reports": { title: "Báo cáo tiếp thị", roles: ["COLLABORATOR"] },
   "referral-oversight": {
     title: "Giám sát link tiếp thị",
     roles: ["SHOP_MANAGER", ...operations],
@@ -87,6 +89,7 @@ export type BusinessParams = {
   storeId?: string;
   collaboratorId?: string;
   collaboratorName?: string;
+  walletTab?: "history";
   pendingOnly?: boolean;
   returnQueue?: "disputes";
 };

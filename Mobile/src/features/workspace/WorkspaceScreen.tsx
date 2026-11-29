@@ -71,7 +71,7 @@ function PartnerWorkspaceScreen({ tools = false }: { tools?: boolean }) {
   );
   const rows = Object.entries(modules).filter(
     ([key, item]) =>
-      !["product-edit", "storefront", "profile", "notifications"].includes(
+      !["reports", "product-edit", "storefront", "profile", "notifications"].includes(
         key,
       ) &&
       canOpenModule(user.role, key) &&

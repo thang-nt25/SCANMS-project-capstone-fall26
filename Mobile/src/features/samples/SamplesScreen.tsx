@@ -37,22 +37,24 @@ import type { BusinessParams } from "../workspace/policy";
 import { SandboxSamplePanel } from "./SandboxSamplePanel";
 import { canReviewVideo, sampleDeadline } from "./sample-policy";
 import { confirmAction } from "../common/shared";
-export function SamplesScreen({ params }: { params: BusinessParams }) {
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
+import { groupByStore } from "../marketing/store-groups";
+export function SamplesScreen({ params, storeSelection }: { params: BusinessParams; storeSelection?: PartnerStoreSelection }) {
   const [shopTab, setShopTab] = useState<"requests" | "products">("requests");
   const { user, store, reviewer } = useActor(),
     koc = user.role === "COLLABORATOR",
     shop = user.role === "SHOP_MANAGER";
+  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, params.storeId);
   const [form, setForm] = useState<CommandFormSpec | null>(null),
     [create, setCreate] = useState(Boolean(params.productId)),
     [editing, setEditing] = useState<z.infer<typeof Sample> | null>(null),
     [status, setStatus] = useState("");
-  const [selected, setSelected] = useState<string | null>(null),
+  const [selected, setSelected] = useState<string | null>(params.id || null),
     command = useCommand();
   const partnerships = useCooperations(store?.id, !reviewer);
   const [partnerFilter, setPartnerFilter] = useState("");
-  const requestedStore = params.storeId || partnerFilter;
   const path = koc
-    ? `/sample-requests/my${requestedStore ? `?storeId=${requestedStore}` : ""}`
+    ? `/sample-requests/my${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`
     : reviewer
       ? "/sample-requests/admin"
       : `/sample-requests/shop?storeId=${store?.id || ""}`;
@@ -88,6 +90,9 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
             ? ["CANCELLED", "REJECTED"].includes(item.status)
             : item.status === status)),
   );
+  const groups = koc ? groupByStore(visible, item => item.product.store) : shop
+    ? groupByStore(visible, item => ({ id: item.collaboratorId, name: item.collaborator?.fullName || "KOL/KOC" }))
+    : [{ id: "all", name: "", items: visible }];
   const reasonForm = (
     id: string,
     suffix: string,
@@ -120,7 +125,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
   );
   return (
     <Screen scroll>
-      {!reviewer && !(shop ? params.collaboratorId : params.storeId) && Boolean(partnerships.data?.length) && <SelectField
+      {shop && !params.collaboratorId && Boolean(partnerships.data?.length) && <SelectField
         label={shop ? "KOL/KOC" : "Cửa hàng"} value={partnerFilter}
         options={[{ value: "", label: "Tất cả đối tác" }, ...(partnerships.data || []).map(item => ({
           value: shop ? item.collaboratorId : item.storeId,
@@ -128,6 +133,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
         }))]}
         onChange={value => { setSelected(null); setPartnerFilter(value); }}
       />}
+      {koc && <PartnerStoreFilter value={storeId} onChange={setStoreId} />}
       {shop && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {[
@@ -361,7 +367,9 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
                 </View>
               </View>
             )}
-          {visible.map((item) => (
+          {groups.map(group => <View key={group.id} style={{ gap: 8 }}>
+            {!!group.name && <Text style={ss.heading}>{group.name}</Text>}
+            {group.items.map((item) => (
             <View key={item.id} style={ss.card}>
               <View style={ss.row}>
                 <ProductPhoto
@@ -428,7 +436,8 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
                 <Icon name="chevron-right" size={17} color={colors.strong} />
               </Pressable>
             </View>
-          ))}
+            ))}
+          </View>)}
           {row && (
             <Sheet
               title={row.product.title}
@@ -853,7 +862,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
           {form && <CommandForm spec={form} close={() => setForm(null)} />}
           {(create || editing) && koc && (
             <SampleRequestForm
-              storeId={requestedStore}
+              storeId={storeId}
               initialProductId={editing?.product.id || params.productId}
               initialSample={editing || undefined}
               eligibility={eligibility.data}

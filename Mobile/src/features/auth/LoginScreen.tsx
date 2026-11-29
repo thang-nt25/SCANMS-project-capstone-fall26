@@ -14,15 +14,17 @@ import { Button, ErrorNotice } from "../../components/ui";
 import { Icon, Wordmark } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { useAuth } from "./AuthProvider";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { GoogleAuthButton } from "./GoogleAuthButton";
+import { canShop, publicProductId, publicPurchaseMode } from "../catalog/public-shop-intent";
 import { needsGoogleRegistration, type SignInMethod } from "./google-login-policy";
 
 export function LoginScreen() {
   const router = useRouter();
   const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
   const startKolOnboarding = onboarding === "kol";
-  const { login, loginWithGoogle } = useAuth();
+  const { session, login, loginWithGoogle } = useAuth();
+  const intent = useLocalSearchParams<{ productId?: string; purchase?: string }>();
   const [identifier, setIdentifier] = useState(""),
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false),
@@ -31,6 +33,15 @@ export function LoginScreen() {
     [error, setError] = useState<unknown>(null);
   const busy = pending !== null;
   const lock = useRef(false);
+  const productId = publicProductId(intent.productId);
+  if (session) {
+    if (session.startKolOnboarding) return <Redirect href="/kol-onboarding" />;
+    if (productId && canShop(session.user.role)) {
+      return <Redirect href={{ pathname: "/(private)/customer-product", params: { id: productId, purchase: publicPurchaseMode(intent.purchase) } }} />;
+    }
+    if (productId) return <Redirect href={{ pathname: "/shop-product", params: { id: productId } }} />;
+    return <Redirect href="/(private)/(tabs)" />;
+  }
   const submit = async (method: SignInMethod = "password") => {
     if (lock.current) return;
     setGoogleRegistrationRequired(false);
@@ -185,6 +196,7 @@ export function LoginScreen() {
                 onPress={() => void submit("google")}
               />
             )}
+            <Button title="Xem trang chủ" secondary disabled={busy} onPress={() => router.navigate("/shop")} />
             <Pressable accessibilityRole="link" onPress={() => router.push("/tracking")} style={{ paddingVertical: 8, alignSelf: "center" }}>
               <Text style={{ color: colors.strong, fontSize: 13, fontWeight: "700" }}>Tra cứu đơn hàng</Text>
             </Pressable>

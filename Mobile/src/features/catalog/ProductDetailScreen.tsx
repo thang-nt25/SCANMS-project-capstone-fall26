@@ -47,12 +47,15 @@ export function ProductDetailScreen({
     { width } = useWindowDimensions(),
     stack = useNavigation();
   const insets = useSafeAreaInsets();
+  const shopping = session?.user.role === "CUSTOMER" ||
+    (session?.user.role === "COLLABORATOR" && route.params.shopping === true);
+  const initialPurchase = shopping ? route.params.purchase : undefined;
   const [reportOpen, setReportOpen] = useState(false);
   const [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     lock = useRef(false);
-  const [cartOpen, setCartOpen] = useState(false),
-    [purchaseMode, setPurchaseMode] = useState<"CART" | "BUY_NOW">("CART"),
+  const [cartOpen, setCartOpen] = useState(!!initialPurchase),
+    [purchaseMode, setPurchaseMode] = useState<"CART" | "BUY_NOW">(initialPurchase || "CART"),
     [previewVariantId, setPreviewVariantId] = useState<string>(),
     [imageIndex, setImageIndex] = useState(0),
     [expanded, setExpanded] = useState(false),
@@ -61,9 +64,9 @@ export function ProductDetailScreen({
   const command = useCommand(),
     initial = route.params.product,
     shop = session!.user.role === "SHOP_MANAGER",
-    koc = session!.user.role === "COLLABORATOR",
-    customer = session!.user.role === "CUSTOMER",
-    buyer = customer || koc;
+    koc = session!.user.role === "COLLABORATOR" && !shopping,
+    customer = shopping,
+    buyer = session!.user.role === "CUSTOMER" || session!.user.role === "COLLABORATOR";
   const detail = useQuery({
     queryKey: [session!.user.id, "landing", initial.id],
     queryFn: ({ signal }) => productDetail(initial.id, signal),
@@ -219,7 +222,7 @@ export function ProductDetailScreen({
                 <Badge>−{discount}%</Badge>
               </>
             )}
-            {customer && (
+            {session?.user.role === "CUSTOMER" && (
               <View style={{ marginLeft: "auto" }}>
                 <IconButton
                   name={saved ? "check" : "heart"}

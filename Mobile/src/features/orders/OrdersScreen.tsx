@@ -51,11 +51,11 @@ const PrintBatch = z.object({ batches: z.array(z.object({
   }),
 })).min(1) });
 
-export function OrdersScreen() {
+export function OrdersScreen({ shopping = false }: { shopping?: boolean } = {}) {
   const { session } = useAuth(),
     { store } = useStoreScope(),
     params = useLocalSearchParams<{ status?: string; entry?: string }>();
-  const role = session!.user.role,
+  const role = shopping ? "CUSTOMER" : session!.user.role,
     navigation = useMobileNavigation(), router = useRouter();
   const client = useQueryClient();
   const [selectionMode, setSelectionMode] = useState<"print" | "prepare" | null>(null);
@@ -72,7 +72,7 @@ export function OrdersScreen() {
     setPage(1);
   }, [params.status, params.entry]);
   const result = useQuery({
-    queryKey: [session!.user.id, "orders", store?.id, page, keyword, status],
+    queryKey: [session!.user.id, "orders", role, store?.id, page, keyword, status],
     queryFn: ({ signal }) =>
       orders(role, page, keyword, store?.id, signal, status),
     enabled: role !== "SHOP_MANAGER" || Boolean(store),
@@ -112,12 +112,12 @@ export function OrdersScreen() {
   };
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <AppBar
+      {!shopping && <AppBar
         title={role === "CUSTOMER" || role === "COLLABORATOR" ? "Đơn mua của tôi" : "Quản lý đơn hàng"}
       >
         {(role === "CUSTOMER" || role === "COLLABORATOR") && <IconButton name="search" label="Tra cứu đơn hàng" onPress={() => router.push("/tracking")} />}
         {role === "SHOP_MANAGER" && <><IconButton name="check-square" label="Xác nhận đơn hàng loạt" onPress={() => toggleMode("prepare")} /><IconButton name="printer" label="In tem GHN hàng loạt" onPress={() => toggleMode("print")} /></>}
-      </AppBar>
+      </AppBar>}
       {selectionMode && <View style={{ paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
         <Button title={selectionMode === "print" ? `Tạo tem GHN A6 (${picked.length}/20)` : `Xác nhận ${picked.length} đơn đang chờ`} soft disabled={!picked.length}
           loading={printing.busy} onPress={selectionMode === "print" ? print : prepare} />

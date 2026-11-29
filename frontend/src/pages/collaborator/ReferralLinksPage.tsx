@@ -115,13 +115,24 @@ export default function ReferralLinksPage({
 } = {}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedLinkStore, setLinkStoreFilter] = useState<string | null>(searchParams.get('storeId'));
+  const [selectedLinkStore, setLinkStoreFilter] = useState(searchParams.get('storeId') || '');
   const requestedLinkStore = searchParams.get('storeId');
   useEffect(() => {
-    if (requestedLinkStore) { setLinkStoreFilter(requestedLinkStore); setPage(1); }
+    setLinkStoreFilter(requestedLinkStore || '');
+    setPage(1);
   }, [requestedLinkStore]);
   const [linkStores, setLinkStores] = useState<Array<{ id: string; name: string }>>([]);
-  const linkStoreFilter = selectedLinkStore ?? linkStores[0]?.id ?? '';
+  const linkStoreFilter = selectedLinkStore;
+  const selectLinkStore = (storeId: string) => {
+    setLinkStoreFilter(storeId);
+    setPage(1);
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      if (storeId) next.set('storeId', storeId);
+      else next.delete('storeId');
+      return next;
+    });
+  };
   const syncAt = useRef(0);
   const [links, setLinks] = useState<ReferralLinkItem[]>([]);
   const [totalLinks, setTotalLinks] = useState(0);
@@ -1304,7 +1315,7 @@ export default function ReferralLinksPage({
 
           <div className="flex-1 sm:w-48">
             <Select value={linkStoreFilter} aria-label="Lọc liên kết theo cửa hàng"
-              onChange={event => { setLinkStoreFilter(event.target.value); setPage(1); }}>
+              onChange={event => selectLinkStore(event.target.value)}>
               <option value="">Tất cả cửa hàng</option>
               {linkStores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
             </Select>
@@ -1335,10 +1346,16 @@ export default function ReferralLinksPage({
             <div className="w-16 h-16 bg-[#ECE1CD] rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#B88E4F]">
               <Link2 className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-bold text-[#1A1612] mb-1">{appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Chưa có liên kết tiếp thị'}</h3>
+            <h3 className="text-base font-bold text-[#1A1612] mb-1">{linkStoreFilter || appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Chưa có liên kết tiếp thị'}</h3>
             <p className="text-sm text-[#7D715E] max-w-md mx-auto mb-6">
-              Link được cấp khi bạn hợp tác với cửa hàng có sản phẩm đủ điều kiện tiếp thị.
+              {linkStoreFilter
+                ? `Chưa có link phù hợp tại ${linkStores.find(store => store.id === linkStoreFilter)?.name || 'cửa hàng đang chọn'}. Bạn có thể xem link từ các cửa hàng khác.`
+                : 'Link được cấp khi bạn hợp tác với cửa hàng có sản phẩm đủ điều kiện tiếp thị.'}
             </p>
+            {linkStoreFilter && <button type="button" onClick={() => selectLinkStore('')}
+              className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-sm font-semibold text-[#231D15]">
+              Xem link của tất cả cửa hàng
+            </button>}
           </div>
         ) : (
           <div className="overflow-x-auto">

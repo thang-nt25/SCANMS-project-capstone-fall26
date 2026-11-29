@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Deal } from "../../types/contracts";
 const number = z.coerce.number().finite().nonnegative();
 const Card = z.object({
   type: z.string().startsWith("EXCLUSIVE_DEAL"),
@@ -30,10 +31,19 @@ export function parseDealCard(text?: string | null) {
   }
 }
 
+export function sharedConversationDeals(messages: { messageText?: string | null }[], deals: Deal[], storeId: string) {
+  const ids = new Set(messages.flatMap(message => {
+    const card = parseDealCard(message.messageText);
+    return card && ["EXCLUSIVE_DEAL_PROPOSAL", "EXCLUSIVE_DEAL_DECISION"].includes(card.type) ? [card.proposalId] : [];
+  }));
+  return deals.filter(deal => deal.store?.id === storeId && ids.has(deal.id));
+}
+
 const CouponCard = z.object({
   type: z.string().regex(/^COUPON_/),
   couponId: z.string().uuid(), code: z.string().optional(),
   storeName: z.string().optional(), status: z.string().optional(),
+  storeId: z.string().optional(),
   scopeType: z.string().optional(), productNames: z.array(z.string()).optional(),
 });
 export function parseCouponCard(text?: string | null) {

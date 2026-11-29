@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, Share, StyleSheet, Text, View } from "react-
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { ProductPhoto } from "../../components/ProductPhoto";
-import { statusText } from "../../types/contracts";
+import { money, statusText } from "../../types/contracts";
 import * as Clipboard from "expo-clipboard";
 import { useSuccessToast } from "../../components/SuccessToast";
 import { z } from "zod";
@@ -17,30 +17,28 @@ import {
   Screen,
 } from "../../components/ui";
 import { environment } from "../../config/environment";
-import { tokenSession } from "../../services/api";
+import { api, tokenSession } from "../../services/api";
 import {
   QueryState,
+  DetailLine,
   Sheet,
   confirmAction,
   useCommand,
   useResource,
 } from "../common/shared";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../services/api";
-import { useAuth } from "../auth/AuthProvider";
-import { useCooperations } from "../cooperation/useCooperations";
 import { SelectField } from "../common/SelectField";
-import { usePartnerStoreSelection, type PartnerStoreSelection } from "./PartnerStoreFilter";
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "./PartnerStoreFilter";
+import { groupByStore } from "./store-groups";
 import { shareExport } from "../../services/exports";
 import type { BusinessParams } from "../workspace/policy";
-import { MarketingProductPicker } from "./MarketingProductPicker";
-import { createLinkInput, linkChannels } from "./referral-link-input";
-import { useMobileNavigation } from "../../navigation/router";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "../auth/AuthProvider";
+import { useCooperations } from "../cooperation/useCooperations";
+import { CampaignLinkSheet } from "./CampaignLinkSheet";
+import { syncCooperationLinks } from "./sync-cooperation-links";
+import { linkChannels } from "./referral-link-input";
 const LinkSchema = z.object({
   id: z.string(),
-  shortCode: z.string().optional(),
-  channel: z.string().nullish(),
-  createdAt: z.string().optional(),
   label: z.string().nullish(),
   shortUrl: z.string(),
   status: z.string(),
@@ -48,94 +46,96 @@ const LinkSchema = z.object({
   uniqueClicks: z.number(),
   totalOrders: z.number(),
   commissionRate: z.number().nullish(),
-  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ name: z.string() }).nullish() }),
+  createdAt: z.string().nullish(),
+  expiresAt: z.string().nullish(),
+  channel: z.string().nullish(),
+  shortCode: z.string().nullish(),
+  exclusiveDealId: z.string().nullish(),
+  store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
+  product: z.object({ title: z.string(), imageUrl: z.string().nullish(), store: z.object({ id: z.string().optional(), name: z.string() }).nullish() }),
 });
 const Links = z.object({
   data: z.array(LinkSchema),
   meta: z.object({ totalPages: z.number() }),
 });
-const EligibleProducts = z.array(z.object({
-  id: z.string(), title: z.string(), imageUrl: z.string().nullish(),
-  price: z.union([z.string(), z.number()]), estimatedCommissionRate: z.number().nullish(),
-  store: z.object({ id: z.string(), name: z.string() }),
-}));
-const LinkAnalytics = z.object({ analytics: z.object({
+const Analytics = z.object({ analytics: z.object({
   rawClicks: z.number(), validClicks: z.number(), uniqueClicks: z.number(),
   suspiciousClicks: z.number(), conversions: z.number(), conversionRate: z.number(),
-  totalRevenue: z.number(), totalCommission: z.number(),
+  totalRevenue: z.number().optional(), totalCommission: z.number().optional(),
   breakdownByVia: z.object({ link: z.number(), qr: z.number() }),
 }) });
+type ReferralLink = z.infer<typeof LinkSchema>;
+
 export function MarketingScreen({ params, onScrollOffset, storeSelection }: { params: BusinessParams; onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection }) {
   const showSuccess = useSuccessToast();
-  const navigation = useMobileNavigation();
   const [page, setPage] = useState(1),
     [qr, setQr] = useState<string | null>(null),
     [qrError, setQrError] = useState("");
-  const [searchInput, setSearchInput] = useState(""), [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState(""), [channelFilter, setChannelFilter] = useState("");
-  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, params.storeId || "");
+  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, params.storeId);
   const { session } = useAuth();
   const cooperation = useCooperations();
-  const stores = (cooperation.data || []).filter(item => item.status === "APPROVED");
+  const approvedStores = (cooperation.data || []).filter(item => item.status === "APPROVED");
   const sync = useQuery({
     queryKey: [session!.user.id, "sync-cooperation-links", storeId],
-    queryFn: ({ signal }) => api.request(`/collaborator/referral-links/sync-cooperation?storeId=${storeId}`, { method: "POST", signal }),
-    enabled: Boolean(storeId && stores.some(item => item.storeId === storeId)),
-    staleTime: 30_000,
-    retry: false,
+    queryFn: ({ signal }) => syncCooperationLinks(path => api.request(path, { method: "POST", signal }), storeId),
+    enabled: cooperation.isSuccess && approvedStores.some(item => !storeId || item.storeId === storeId),
+    staleTime: 300000, retry: false,
   });
+  const [campaignOpen, setCampaignOpen] = useState(false);
+  const [channelFilter, setChannelFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [status, setStatus] = useState("");
+  const [remuneration, setRemuneration] = useState("");
+  const [analyticsLink, setAnalyticsLink] = useState<ReferralLink | null>(null);
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   useEffect(() => {
     if (!copiedLink) return;
     const timer = setTimeout(() => setCopiedLink(null), 3000);
     return () => clearTimeout(timer);
   }, [copiedLink]);
-  const [menu, setMenu] = useState<z.infer<typeof LinkSchema> | null>(null);
-  const [analyticsLink, setAnalyticsLink] = useState<z.infer<typeof LinkSchema> | null>(null);
-  const analytics = useResource("link-analytics", `/collaborator/referral-links/${analyticsLink?.id || "none"}/analytics`, LinkAnalytics, Boolean(analyticsLink));
-  const [createOpen, setCreateOpen] = useState(Boolean(params.productId));
-  const [productId, setProductId] = useState(params.productId || "");
-  const [label, setLabel] = useState("");
-  const [channel, setChannel] = useState<z.infer<typeof createLinkInput>["channel"]>("TIKTOK");
-  const [utmSource, setUtmSource] = useState(""), [utmMedium, setUtmMedium] = useState("");
-  const [utmCampaign, setUtmCampaign] = useState(""), [utmContent, setUtmContent] = useState("");
-  const [createError, setCreateError] = useState("");
-  const [productPage, setProductPage] = useState(1);
-  const [moreProducts, setMoreProducts] = useState<z.infer<typeof EligibleProducts>>([]);
-  const eligible = useResource("eligible-link-products", `/collaborator/referral-links/products?page=${productPage}&limit=100${storeId ? `&storeId=${storeId}` : ""}`, EligibleProducts, createOpen);
-  useEffect(() => {
-    if (!eligible.data) return;
-    setMoreProducts(current => productPage === 1 ? eligible.data : [...current.filter(item => !eligible.data.some(next => next.id === item.id)), ...eligible.data]);
-  }, [eligible.data, productPage]);
+  const [menu, setMenu] = useState<ReferralLink | null>(null);
+  const query = new URLSearchParams({ page: String(page), limit: "10" });
+  if (storeId) query.set("storeId", storeId);
+  if (search) query.set("search", search);
+  if (status) query.set("status", status);
+  if (channelFilter) query.set("channel", channelFilter);
+  if (remuneration) query.set("remuneration", remuneration);
   const command = useCommand(),
     links = useResource(
       "links",
-      `/collaborator/referral-links?page=${page}&limit=10${storeId ? `&storeId=${storeId}` : ""}${statusFilter ? `&status=${statusFilter}` : ""}${channelFilter ? `&channel=${channelFilter}` : ""}${search ? `&search=${encodeURIComponent(search)}` : ""}`,
+      `/collaborator/referral-links?${query}`,
       Links,
-      !storeId || sync.isSuccess,
     );
-  const rows = links.data?.data;
+  useEffect(() => { if (sync.data?.supported) void links.refetch(); }, [sync.data, sync.dataUpdatedAt, links.refetch]);
   return (
     <Screen scroll onScrollOffset={onScrollOffset}>
-      <Button title="Tạo link tiếp thị" disabled={command.busy} onPress={() => { setCreateError(""); setCreateOpen(true); }} />
-      <SelectField compact label="Cửa hàng hợp tác" value={storeId} options={[{ value: "", label: "Tất cả cửa hàng" }, ...stores.map(item => ({ value: item.storeId, label: item.store?.name || "Cửa hàng đối tác" }))]} onChange={value => { setStoreId(value); setPage(1); setProductPage(1); setMoreProducts([]); }} />
-      <Field label="Tìm link hoặc sản phẩm" value={searchInput} onChangeText={setSearchInput} returnKeyType="search" onSubmitEditing={() => { setSearch(searchInput.trim()); setPage(1); }} placeholder="Mã link hoặc tên sản phẩm" />
-      <Button title="Tìm kiếm" secondary onPress={() => { setSearch(searchInput.trim()); setPage(1); }} />
-      <SelectField compact label="Trạng thái" value={statusFilter} options={[{ value: "", label: "Tất cả" }, { value: "ACTIVE", label: "Đang hoạt động" }, { value: "PAUSED", label: "Tạm dừng" }, { value: "EXPIRED", label: "Hết hạn" }, { value: "BLOCKED", label: "Bị chặn" }]} onChange={value => { setStatusFilter(value); setPage(1); }} />
-      <SelectField compact label="Kênh chia sẻ" value={channelFilter} options={[{ value: "", label: "Tất cả" }, ...linkChannels]} onChange={value => { setChannelFilter(value); setPage(1); }} />
+      <PartnerStoreFilter value={storeId} onChange={value => { setStoreId(value); setPage(1); }} />
+      <Caption>Link và QR được cấp sẵn cho sản phẩm đủ điều kiện của shop đã hợp tác.</Caption>
+      <Button title="Tạo link riêng cho chiến dịch" secondary onPress={() => setCampaignOpen(true)} />
+      <SelectField compact label="Kênh chia sẻ" value={channelFilter} options={[{ value: "", label: "Tất cả kênh" }, ...linkChannels]} onChange={value => { setChannelFilter(value); setPage(1); }} />
+      <ErrorNotice error={sync.error} retry={() => void sync.refetch()} />
+      <Field label="Tìm link theo sản phẩm, nhãn hoặc mã" value={searchDraft} onChangeText={setSearchDraft} returnKeyType="search"
+        onSubmitEditing={() => { setSearch(searchDraft.trim()); setPage(1); }} />
+      {searchDraft.trim() !== search && <Button title="Tìm liên kết" secondary onPress={() => { setSearch(searchDraft.trim()); setPage(1); }} />}
+      <View style={styles.linkActions}>
+        <View style={{ flex: 1 }}><SelectField label="Trạng thái" compact value={status} onChange={value => { setStatus(value); setPage(1); }}
+          options={[{ value: "", label: "Tất cả trạng thái" }, ...["ACTIVE", "PAUSED", "BLOCKED", "EXPIRED"].map(value => ({ value, label: statusText(value) }))]} /></View>
+        <View style={{ flex: 1 }}><SelectField label="Nguồn thù lao" compact value={remuneration} onChange={value => { setRemuneration(value); setPage(1); }}
+          options={[{ value: "", label: "Tất cả nguồn" }, { value: "STANDARD", label: "Tiêu chuẩn" }, { value: "DEAL", label: "Deal độc quyền" }]} /></View>
+      </View>
       <QueryState
-        loading={cooperation.isLoading || sync.isLoading || links.isLoading}
-        error={cooperation.error || sync.error || links.error}
+        loading={links.isLoading}
+        error={links.error}
         retry={() => {
-          if (cooperation.error) void cooperation.refetch();
-          else if (sync.error) void sync.refetch();
-          else void links.refetch();
+          void links.refetch();
         }}
       />
       <ErrorNotice error={command.error} />
-      {cooperation.isSuccess && stores.length === 0 && <Empty text="Chưa có cửa hàng đã đồng ý hợp tác." />}
-      {rows?.length === 0 && <Empty text="Chưa có liên kết tiếp thị phù hợp." />}
-      {rows?.map((item) => (
+      {links.data?.data.length === 0 && <Empty text="Chưa có link tiếp thị phù hợp với bộ lọc." />}
+      {groupByStore(links.data?.data || [], item => item.store || item.product.store).map(group => <View key={group.id} style={{ gap: 10 }}>
+        <Text style={styles.productName}>{group.name}</Text>
+        {group.items.map((item) => (
         <View key={item.id} style={styles.linkCard}>
           <View style={styles.linkTop}>
             <ProductPhoto uri={item.product.imageUrl} resizeMode="contain" style={styles.photo} />
@@ -161,66 +161,35 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
               showSuccess("Sao chép liên kết thành công");
             })} style={[styles.smallAction, styles.copyAction]}><Icon name={copiedLink === item.id ? "check" : "copy"} size={16} color={colors.strong} /><Text style={styles.actionLabel}>{copiedLink === item.id ? "Đã sao chép" : "Sao chép link"}</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={() => { setQrError(""); setQr(item.id); }} style={styles.smallAction}><Icon name="grid" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Mã QR</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setAnalyticsLink(item)} style={styles.smallAction}><Icon name="bar-chart-2" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Thống kê</Text></Pressable>
           </View>
         </View>
-      ))}
+      ))}</View>)}
       <PageControls
         page={page}
         totalPages={links.data?.meta.totalPages || 1}
         loading={links.isFetching}
         onChange={setPage}
       />
-      {createOpen && <Sheet title="Tạo link tiếp thị" close={() => { if (!command.busy) setCreateOpen(false); }}>
-        <MarketingProductPicker products={moreProducts} value={productId} onChange={setProductId} disabled={command.busy} loading={eligible.isLoading} error={eligible.error} onRefresh={() => void eligible.refetch()} />
-        {eligible.data?.length === 100 && <Button title="Xem thêm sản phẩm" secondary disabled={eligible.isFetching} onPress={() => setProductPage(page => page + 1)} />}
-        <Field label="Nhãn gợi nhớ *" value={label} onChangeText={setLabel} editable={!command.busy} maxLength={150} placeholder="Ví dụ: Review TikTok tháng 11" />
-        <SelectField compact label="Kênh quảng bá" value={channel} options={linkChannels} onChange={value => setChannel(value as typeof channel)} disabled={command.busy} />
-        <Field label="Nguồn UTM" value={utmSource} onChangeText={setUtmSource} editable={!command.busy} maxLength={100} />
-        <Field label="Định dạng UTM" value={utmMedium} onChangeText={setUtmMedium} editable={!command.busy} maxLength={100} />
-        <Field label="Chiến dịch UTM" value={utmCampaign} onChangeText={setUtmCampaign} editable={!command.busy} maxLength={100} />
-        <Field label="Vị trí nội dung UTM" value={utmContent} onChangeText={setUtmContent} editable={!command.busy} maxLength={100} />
-        <ErrorNotice error={createError || eligible.error || command.error} />
-        <Button title="Tạo link" loading={command.busy} onPress={() => {
-          const parsed = createLinkInput.safeParse({ productId, label, channel, utmSource, utmMedium, utmCampaign, utmContent });
-          if (!parsed.success) { setCreateError(parsed.error.issues[0]?.message || "Kiểm tra thông tin link."); return; }
-          setCreateError("");
-          void command.execute("/collaborator/referral-links", "POST", parsed.data, () => { setCreateOpen(false); setProductId(""); setLabel(""); setUtmSource(""); setUtmMedium(""); setUtmCampaign(""); setUtmContent(""); });
-        }} />
-      </Sheet>}
+      {campaignOpen && <CampaignLinkSheet storeId={storeId} initialProductId={params.productId} close={() => setCampaignOpen(false)} created={() => void links.refetch()} />}
       {menu && <Sheet title="Quản lý liên kết" close={() => setMenu(null)}>
         <Text style={styles.productName}>{menu.product.title}</Text>
-        <Text selectable>{menu.shortUrl}</Text>
-        {menu.shortCode && <Caption>Mã link: {menu.shortCode} · {menu.channel || "Kênh chưa rõ"}</Caption>}
-        {menu.createdAt && <Caption>Ngày tạo: {new Date(menu.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Caption>}
-        <Caption>{menu.totalClicks} lượt nhấp · {menu.totalOrders} đơn · {statusText(menu.status)}</Caption>
-        <Button title="Chia sẻ liên kết" secondary onPress={() => void command.run(async () => { await Share.share({ message: menu.shortUrl }); })} />
-        <Button title="Mở liên kết" secondary onPress={() => void command.run(async () => {
+        <Text selectable style={styles.url}>{menu.shortUrl}</Text>
+        <DetailLine label="Nguồn thù lao" value={menu.exclusiveDealId ? "Deal độc quyền" : "Tiêu chuẩn"} />
+        {menu.commissionRate != null && <DetailLine label="Tỷ lệ thù lao" value={`${menu.commissionRate}%`} />}
+        {menu.channel && <DetailLine label="Kênh" value={menu.channel} />}
+        {menu.expiresAt && <DetailLine label="Hết hạn" value={new Date(menu.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} />}
+        <Button title="Mở liên kết" secondary disabled={command.busy} onPress={() => void command.run(async () => {
           const url = new URL(menu.shortUrl);
-          if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("Liên kết không hợp lệ.");
+          if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("Địa chỉ link không hợp lệ.");
           await Linking.openURL(url.toString());
         })} />
-        <Button title="Thống kê hiệu suất" secondary onPress={() => { setAnalyticsLink(menu); setMenu(null); }} />
-        <Button title="Hàng mẫu & video review" secondary onPress={() => { setMenu(null); navigation.navigate("Business", { feature: "samples" }); }} />
+        <Button title="Chia sẻ liên kết" secondary disabled={command.busy} onPress={() => void command.run(() => Share.share({ message: menu.shortUrl }))} />
         <Button title={menu.status === "ACTIVE" ? "Tạm dừng link" : "Kích hoạt link"} secondary disabled={command.busy || !["ACTIVE", "PAUSED"].includes(menu.status)} onPress={() => void command.execute(`/collaborator/referral-links/${menu.id}/status`, "PATCH", { status: menu.status === "ACTIVE" ? "PAUSED" : "ACTIVE" }, () => setMenu(null))} />
         <Button title="Xóa link" danger disabled={command.busy} onPress={() => confirmAction("Xóa link tiếp thị?", "Link đã chia sẻ sẽ không tiếp tục hoạt động.", () => void command.execute(`/collaborator/referral-links/${menu.id}`, "DELETE", undefined, () => setMenu(null)))} />
         <ErrorNotice error={command.error} />
       </Sheet>}
-      {analyticsLink && <Sheet title="Thống kê liên kết" close={() => setAnalyticsLink(null)}>
-        <Text style={styles.productName}>{analyticsLink.product.title}</Text>
-        <QueryState loading={analytics.isLoading} error={analytics.error} retry={() => void analytics.refetch()} />
-        {analytics.data && <>
-          {([
-            ["Tổng lượt nhấp", analytics.data.analytics.rawClicks],
-            ["Nhấp hợp lệ", analytics.data.analytics.validClicks],
-            ["Nhấp duy nhất", analytics.data.analytics.uniqueClicks],
-            ["Nghi ngờ / bị chặn", analytics.data.analytics.suspiciousClicks],
-            ["Đơn ghi nhận", analytics.data.analytics.conversions],
-            ["Tỷ lệ chuyển đổi (%)", analytics.data.analytics.conversionRate],
-            ["Qua link", analytics.data.analytics.breakdownByVia.link],
-            ["Qua QR", analytics.data.analytics.breakdownByVia.qr],
-          ] as const).map(([name, value]) => <View key={name} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 7, borderBottomWidth: 1, borderColor: colors.line }}><Text style={styles.caption}>{name}</Text><Text style={styles.productName}>{value.toLocaleString("vi-VN")}</Text></View>)}
-        </>}
-      </Sheet>}
+      {analyticsLink && <LinkAnalytics link={analyticsLink} close={() => setAnalyticsLink(null)} />}
       {qr && (
         <Sheet title="Mã QR tiếp thị" close={() => setQr(null)}>
           <Image
@@ -257,11 +226,33 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
   );
 }
 
+function LinkAnalytics({ link, close }: { link: ReferralLink; close(): void }) {
+  const result = useResource("kol-link-analytics", `/collaborator/referral-links/${link.id}/analytics`, Analytics);
+  const data = result.data?.analytics;
+  return <Sheet title="Thống kê liên kết" close={close}>
+    <Text style={styles.productName}>{link.product.title}</Text>
+    <Caption>{[link.shortCode, link.channel].filter(Boolean).join(" · ")}</Caption>
+    <QueryState loading={result.isLoading} error={result.error} retry={() => void result.refetch()} />
+    {data && <>
+      <DetailLine label="Tổng lượt nhấp" value={data.rawClicks} />
+      <DetailLine label="Nhấp hợp lệ" value={data.validClicks} />
+      <DetailLine label="Nhấp duy nhất" value={data.uniqueClicks} />
+      <DetailLine label="Lượt nhấp nghi ngờ" value={data.suspiciousClicks} />
+      <DetailLine label="Đơn ghi nhận" value={data.conversions} />
+      <DetailLine label="Tỷ lệ chuyển đổi" value={`${data.conversionRate}%`} />
+      {data.totalRevenue != null && <DetailLine label="Doanh số" value={money(data.totalRevenue)} />}
+      {data.totalCommission != null && <DetailLine label="Thù lao" value={money(data.totalCommission)} />}
+      <DetailLine label="Qua liên kết" value={data.breakdownByVia.link} />
+      <DetailLine label="Qua mã QR" value={data.breakdownByVia.qr} />
+    </>}
+  </Sheet>;
+}
 function LinkStat({ value, label }: { value: number; label: string }) {
   return <View style={styles.stat}><Text style={styles.statValue}>{value.toLocaleString("vi-VN")}</Text><Text style={styles.caption}>{label}</Text></View>;
 }
 
 const styles = StyleSheet.create({
+  copiedAction: { backgroundColor: colors.soft, borderColor: colors.strong },
   linkCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 9 },
   linkTop: { flexDirection: "row", alignItems: "center", gap: 9 },
   photo: { width: 54, height: 62, borderRadius: 9, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
@@ -277,7 +268,16 @@ const styles = StyleSheet.create({
   smallAction: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   copyAction: { backgroundColor: colors.soft, borderColor: colors.brandBorder },
   actionLabel: { fontSize: 12, fontWeight: "600", color: colors.ink },
+  createCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 12, gap: 10 },
+  heading: { fontSize: 14, fontWeight: "700", color: colors.ink },
+  selector: { minHeight: 64, borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 10, flexDirection: "row", alignItems: "center", gap: 10 },
+  productIcon: { width: 36, height: 36, backgroundColor: colors.soft, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   productText: { flex: 1, gap: 3 },
   caption: { fontSize: 10, color: colors.muted },
   productName: { fontSize: 13, lineHeight: 18, fontWeight: "600", color: colors.ink },
+  createButton: { minHeight: 48, borderWidth: 1, borderColor: colors.brandBorder, borderRadius: 12, backgroundColor: colors.soft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  disabledButton: { backgroundColor: colors.canvas, borderColor: colors.line },
+  createText: { fontSize: 13, fontWeight: "700", color: colors.ink },
+  disabledText: { color: colors.muted },
+  hint: { fontSize: 11, color: colors.muted, textAlign: "center" },
 });

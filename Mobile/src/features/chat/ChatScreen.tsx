@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   FlatList,
   Image,
@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { randomUUID } from "expo-crypto";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { MessageSchema, type Message } from "../../types/contracts";
 import { useOperation } from "../../hooks/useOperation";
@@ -40,6 +40,11 @@ import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
 import { parseCouponCard, parseDealCard } from "./deal-card";
 import { CouponMessageCard } from "./CouponMessageCard";
 import { DealMessageCard } from "./DealMessageCard";
+import { ChatExplorerSheet } from "./ChatExplorerSheet";
+import { usePartnerActivity } from "../cooperation/use-partner-activity";
+import { KolShopWorkspace } from "../cooperation/KolShopWorkspace";
+import { partnershipStatus } from "../cooperation/partner-presentation";
+import { ChatPinnedDeals } from "./ChatPinnedDeals";
 interface Ack {
   ok: boolean;
   error?: string;
@@ -50,9 +55,17 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   const { session } = useAuth(),
     { socket, ready, error: socketError } = useChat();
   const id = route.params.conversation.id;
+  const userId = session!.user.id;
+  const client = useQueryClient();
+  const markRead = useCallback(() => {
+    void api.request(`/chat/conversations/${id}/read`, { method: "PATCH" })
+      .then(() => client.invalidateQueries({ queryKey: [userId, "conversations"] }))
+      .catch(() => {});
+  }, [client, id, userId]);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [showAttachments, setShowAttachments] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showExplorer, setShowExplorer] = useState(false);
   const [original, setOriginal] = useState<Message | null>(null);
   const reactionOperation = useOperation();
   const originalOperation = useOperation();
@@ -90,6 +103,9 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     [result.data, id],
   );
   const conversation = route.params.conversation;
+  const partnerActivity = usePartnerActivity();
+  const relationship = partnerActivity.result.data?.find(item => item.storeId === conversation.store.id);
+  const currentConversation = partnerActivity.inbox.data?.find(item => item.id === conversation.id) || conversation;
   const shop = session!.user.role === "SHOP_MANAGER";
   const partnerId = conversation.collaboratorId ?? conversation.collaborator?.id;
   const relations = useCooperations(conversation.store.id, Boolean(partnerId && !conversation.customer));
@@ -129,8 +145,8 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   }, [socket, ready, id, session?.user.id]);
   useEffect(() => {
     if (ready && rows.some(message => message.senderId !== session!.user.id && message.isRead === false))
-      void api.request(`/chat/conversations/${id}/read`, { method: "PATCH" }).catch(() => {});
-  }, [rows, ready, id, session?.user.id]);
+      markRead();
+  }, [rows, ready, userId, markRead]);
   const changeText = (value: string) => {
     setText(value);
     if (!socket || !ready) return;
@@ -168,15 +184,13 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     const warning = (payload: { message?: string }) =>
       setError(payload.message || "Không thể tham gia hội thoại.");
     socket.on("chat_warning", warning);
-    void api
-      .request(`/chat/conversations/${id}/read`, { method: "PATCH" })
-      .catch(() => {});
+    markRead();
     return () => {
       socket.off("chat_warning", warning);
       if (socket.connected)
         socket.emit("leave_conversation", { conversationId: id });
     };
-  }, [socket, ready, id]);
+  }, [socket, ready, id, markRead]);
   const send = () => {
     if (blocked || lock.current || !socket || !ready || (!text.trim() && !attachment))
       return;
@@ -253,10 +267,21 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           <Text style={styles.partnerName} numberOfLines={2}>{partnerName}</Text>
           <Text style={styles.connection}>{partnerTyping ? "Đối tác đang nhập…" : ready ? "Tin nhắn đã kết nối" : "Đang kết nối lại…"}</Text>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tìm tin nhắn và tệp" onPress={() => setShowExplorer(true)} style={styles.iconButton}>
+          <Icon name="search" size={18} color={colors.strong} />
+        </Pressable>
         {!shop && <Pressable accessibilityRole="button" accessibilityLabel="Xem gian hàng" onPress={() => navigation.navigate("Business", { feature: "storefront", storeId: conversation.store.id })} style={styles.iconButton}>
           <Icon name="external-link" size={18} color={colors.strong} />
         </Pressable>}
       </View>
+      {session!.user.role === "COLLABORATOR" && <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{relationship ? partnershipStatus(relationship) : partnerActivity.result.isLoading ? "Đang tải trạng thái hợp tác…" : "Chưa liên kết hợp tác"}</Text>
+        <KolShopWorkspace storeId={conversation.store.id} name={conversation.store.name} relationship={relationship}
+          conversation={currentConversation} deals={partnerActivity.proposals.data} showDeals={false} />
+        <ChatPinnedDeals messages={rows} deals={partnerActivity.proposals.data} storeId={conversation.store.id} />
+        <ErrorNotice error={partnerActivity.result.error || partnerActivity.proposals.error} retry={() => { void partnerActivity.result.refetch(); void partnerActivity.proposals.refetch(); }} />
+      </View>}
+      {showExplorer && <ChatExplorerSheet key={id} conversationId={id} close={() => setShowExplorer(false)} />}
       <ErrorNotice
         error={error || reactionOperation.error || originalOperation.error || socketError || result.error}
         retry={() => {

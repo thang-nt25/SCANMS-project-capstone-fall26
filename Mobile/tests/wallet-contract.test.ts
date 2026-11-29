@@ -31,6 +31,23 @@ test("wallet accepts the actual Prisma Decimal tax policy instead of rejecting t
     2000000,
   );
 });
+
+test("KOL wallet preserves all four balances, per-shop escrow and reconciliation warnings", () => {
+  const wallet = WalletSummarySchema.parse({ ...summary,
+    availableBalance: "330501.00", pendingBalance: "14600.00",
+    conditionalDealEscrowBalance: "267600.00", lockedPayoutBalance: "400000.00",
+    earningsReviewRequired: true, balanceConsistency: { requiresReview: true },
+    cooperationStores: [{ storeId: "sora", storeName: "Sora", status: "APPROVED", availableBalance: "330501.00", pendingBalance: "14600.00", conditionalDealEscrowBalance: "267600.00" }],
+  });
+  assert.equal(wallet.conditionalDealEscrowBalance, "267600.00");
+  assert.equal(wallet.lockedPayoutBalance, "400000.00");
+  assert.equal(wallet.cooperationStores?.[0].conditionalDealEscrowBalance, "267600.00");
+  assert.equal(wallet.balanceConsistency?.requiresReview, true);
+  assert.equal(WalletSummarySchema.parse(summary).lockedPayoutBalance, undefined);
+  for (const value of ["bad", "", -1]) {
+    assert.equal(WalletSummarySchema.safeParse({ ...summary, conditionalDealEscrowBalance: value }).success, false);
+  }
+});
 test("wallet rejects invalid financial values rather than coercing missing data to zero", () => {
   for (const value of ["", "not-a-number", null, undefined, Infinity])
     assert.equal(

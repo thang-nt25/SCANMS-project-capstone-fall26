@@ -49,7 +49,7 @@ export function ProfileScreen() {
     { feature: "leaderboard", title: "Bảng vinh danh KOL" },
     { feature: "samples", title: "Hàng mẫu & video review" },
     { feature: "marketing", title: "Link tiếp thị & QR" },
-    { feature: "reports", title: "Báo cáo tiếp thị" },
+    { feature: "marketing-reports", title: "Báo cáo tiếp thị" },
     { feature: "bonuses", title: "Thưởng doanh số" },
     { feature: "shop", title: "Cài đặt gian hàng" },
     { feature: "staff", title: "Nhân sự & gian hàng" },
@@ -60,7 +60,7 @@ export function ProfileScreen() {
   const utilities = entries.filter((item) =>
     ["wallet", "coupons", "wishlist", "addresses"].includes(item.feature),
   );
-  const kolOrder: BusinessFeature[] = ["wallet", "reports", "marketing", "coupons", "samples", "bonuses", "leaderboard", "cart", "purchases", "profile", "kyc", "social", "addresses"];
+  const kolOrder: BusinessFeature[] = ["wallet", "marketing", "marketing-reports", "coupons", "samples", "bonuses", "leaderboard", "cart", "purchases", "profile", "kyc", "social", "addresses"];
   const accountEntries = collaborator
     ? [...entries, { feature: "profile" as BusinessFeature, title: "Hồ sơ & bảo mật" }].sort((a, b) => {
       const rank = (feature: BusinessFeature) => kolOrder.includes(feature) ? kolOrder.indexOf(feature) : kolOrder.length;
@@ -282,6 +282,9 @@ export function ProfileScreen() {
             />
           </View>
           </View>
+          {collaborator && <View style={c.panel}>
+            <MenuRow icon="home" title="Xem trang chủ" last onPress={() => router.push("/shop")} />
+          </View>}
           <LogoutButton />
           <View style={styles.footer}>
             <Icon name="shopping-bag" color={colors.strong} size={15} />

@@ -48,7 +48,7 @@ export const Sample = z.object({
     id: z.string(),
     title: z.string(),
     imageUrl: z.string().nullish(),
-    store: z.object({ name: z.string() }),
+    store: z.object({ id: z.string().optional(), name: z.string() }),
   }),
   collaborator: z.object({ fullName: z.string() }).nullish(),
   videoAssets: z

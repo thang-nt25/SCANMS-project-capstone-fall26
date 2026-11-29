@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, SectionList, Text, View } from "react-native";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Icon } from "../../components/commerce";
 import { useSuccessToast } from "../../components/SuccessToast";
@@ -34,15 +34,21 @@ import { FilterTabs } from "../../components/RecordList";
 import { statusText, type Deal } from "../../types/contracts";
 import { canRespondToDeal, dealKpiDisplay } from "./deal-policy";
 import { validDealCouponTerms } from "./deal-coupon-policy";
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
+import { groupByStore } from "../marketing/store-groups";
 
 export function DealsScreen({
   exceptionQueue = false,
-  dealId, storeId, collaboratorId,
+  dealId,
+  storeId: initialStoreId,
+  collaboratorId,
+  storeSelection,
 }: {
   exceptionQueue?: boolean;
   dealId?: string;
   storeId?: string;
   collaboratorId?: string;
+  storeSelection?: PartnerStoreSelection;
 }) {
   const { session } = useAuth(),
     operation = useOperation();
@@ -62,6 +68,7 @@ export function DealsScreen({
     value: shop ? item.collaboratorId : item.storeId,
     label: shop ? item.collaborator?.fullName || item.collaborator?.email || "KOL/KOC" : item.store?.name || "Cửa hàng đối tác",
   }));
+  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, initialStoreId);
   const openedDeal = useRef<string | undefined>(undefined);
   const result = useQuery({
     queryKey: [session!.user.id, exceptionQueue ? "exceptions" : "deals"],
@@ -136,10 +143,13 @@ export function DealsScreen({
     const pending = deal.status === "PENDING" || deal.status === "PENDING_ADMIN_APPROVAL";
     return filter === "all" || (filter === "pending" ? pending : !pending);
   }).sort((a, b) => (Date.parse(b.updatedAt || b.createdAt || "") || 0) - (Date.parse(a.updatedAt || a.createdAt || "") || 0));
+  const groups = role === "COLLABORATOR" ? groupByStore(rows, item => item.store) : role === "SHOP_MANAGER"
+    ? groupByStore(rows, item => ({ id: item.collaborator?.id, name: item.collaborator?.fullName || "KOL/KOC" }))
+    : [{ id: "all", name: "", items: rows }];
   return (
     <Screen>
       <View style={{ padding: 12, gap: 10 }}>
-        {!exceptionQueue && !(shop ? collaboratorId : storeId) && partners.length > 0 && <SelectField
+        {shop && !exceptionQueue && !collaboratorId && partners.length > 0 && <SelectField
           label={shop ? "KOL/KOC" : "Cửa hàng"}
           value={partnerFilter}
           options={[{ value: "", label: "Tất cả đối tác" }, ...partners]}
@@ -149,6 +159,8 @@ export function DealsScreen({
           <Caption>Đề nghị trên 16% cần Admin độc lập phê duyệt.</Caption>
         )}
         {role === "COLLABORATOR" && !exceptionQueue && (
+          <>
+          <PartnerStoreFilter value={storeId} onChange={setStoreId} />
           <View style={[d.row, { justifyContent: "flex-end" }]}>
             <Pressable
               accessibilityRole="button"
@@ -159,6 +171,7 @@ export function DealsScreen({
               <Text style={d.actionText}>Đề xuất VIP</Text>
             </Pressable>
           </View>
+          </>
         )}
       </View>
       {!exceptionQueue && <FilterTabs label="Trạng thái thỏa thuận" value={filter} onChange={setFilter} options={[
@@ -170,8 +183,10 @@ export function DealsScreen({
       {result.isLoading ? (
         <Loading />
       ) : (
-        <FlatList
-          data={rows}
+        <SectionList
+          sections={groups.map(group => ({ key: group.id, title: group.name, data: group.items }))}
+          stickySectionHeadersEnabled={false}
+          renderSectionHeader={({ section }) => section.title ? <Text style={[d.name, { paddingHorizontal: 12, paddingVertical: 6 }]}>{section.title}</Text> : null}
           keyExtractor={(row) => row.id}
           refreshing={result.isRefetching}
           onRefresh={() => void result.refetch()}

@@ -79,6 +79,7 @@ export function OperationsWorkspaceScreen() {
         "notifications",
         "product-edit",
         "storefront",
+        "reports",
       ].includes(key) &&
       canOpenModule(user.role, key) &&
       `${shortTitles[key as BusinessFeature] || ""} ${item.title}`

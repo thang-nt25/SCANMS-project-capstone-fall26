@@ -19,7 +19,7 @@ export function LogoutButton({
   const confirm = () =>
     confirmAction(
       "Đăng xuất tài khoản?",
-      "Bạn sẽ quay về màn đăng nhập để có thể dùng tài khoản khác.",
+      "Bạn có thể xem trang chủ hoặc đăng nhập bằng tài khoản khác sau khi đăng xuất.",
       () => void operation.run(logout),
     );
   if (compact)

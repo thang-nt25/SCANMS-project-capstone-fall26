@@ -340,7 +340,7 @@ export function QuickKolCouponModal({
                 <div className="space-y-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/80 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">Đề xuất mã chờ Shop duyệt</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">Chờ Shop thiết lập điều kiện, sau đó chuyển System Manager</span>
                       <div className="mt-0.5 font-mono text-base font-black text-[#1A1612]">{pendingProposal.displayCode}</div>
                       {pendingProposal.scopeType === 'PRODUCTS' && <p className="mt-1 break-words text-xs text-[#7D715E]">
                         {pendingProposal.couponProducts?.map(row => row.product.title).join(', ') || 'Sản phẩm được chỉ định'}

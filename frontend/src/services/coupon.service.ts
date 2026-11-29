@@ -164,7 +164,7 @@ export interface CreateCouponPayload {
   startsAt?: string;
   expiresAt?: string;
   scopeType?: CouponScope;
-  productIds: string[];
+  productIds?: string[];
   note?: string;
 }
 

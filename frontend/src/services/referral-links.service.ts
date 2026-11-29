@@ -251,7 +251,14 @@ export const referralLinksService = {
   },
 
   async syncCooperationLinks(storeId?: string): Promise<void> {
-    await api.post('/collaborator/referral-links/sync-cooperation', {}, { params: { storeId } });
+    try {
+      await api.post('/collaborator/referral-links/sync-cooperation', {}, { params: { storeId } });
+    } catch (error) {
+      // Existing links remain usable while a server runs the previous API release.
+      const status = (error as { status?: number; response?: { status?: number } }).status
+        ?? (error as { response?: { status?: number } }).response?.status;
+      if (status !== 404 && status !== 405) throw error;
+    }
   },
 
   async getMyLinks(params?: QueryReferralLinksParams): Promise<{ data: ReferralLinkItem[]; meta: any; summary?: { totalClicks: number; uniqueClicks: number; totalOrders: number } }> {

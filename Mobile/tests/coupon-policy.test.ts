@@ -72,18 +72,22 @@ test("Shop approval uses the coupon API state and cannot be exposed to other rol
   assert.equal(couponActions("SHOP_MANAGER", "BLOCKED").unblock, false);
 });
 
-test("KOL proposals normalize the code and allow sending without a discount or note", () => {
+test("KOL proposals apply to the entire shop and reject reserved names", () => {
   const proposal = {
     storeId: "550e8400-e29b-41d4-a716-446655440000",
-    productIds: ["550e8400-e29b-41d4-a716-446655440001"],
     code: "  thinh10  ",
+    productIds: ["550e8400-e29b-41d4-a716-446655440001"],
   };
   assert.equal(ProposalSchema.parse(proposal).code, "THINH10");
-  assert.equal(ProposalSchema.parse(proposal).scopeType, "PRODUCTS");
+  assert.equal(ProposalSchema.parse(proposal).scopeType, "STORE_WIDE");
+  assert.equal("discountValue" in ProposalSchema.parse(proposal), false);
+  assert.equal("expiresAt" in ProposalSchema.parse(proposal), false);
+  assert.equal("productIds" in ProposalSchema.parse(proposal), false);
   for (const patch of [
     { code: "12345" },
     { storeId: "wrong" },
     { note: "x".repeat(1001) },
+    { code: "SCANMS10" },
   ])
     assert.equal(
       ProposalSchema.safeParse({ ...proposal, ...patch }).success,

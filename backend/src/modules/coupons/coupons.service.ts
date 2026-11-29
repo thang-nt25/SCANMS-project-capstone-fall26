@@ -821,30 +821,12 @@ export class CouponsService {
         'Cần chấp nhận hợp tác với cửa hàng trước khi đề xuất mã ưu đãi.',
       );
     }
-    const productIds = [...new Set(dto.productIds ?? [])];
-    const scopeType = dto.scopeType ?? (productIds.length ? CouponScope.PRODUCTS : CouponScope.STORE_WIDE);
-    if (dto.campaignId || (scopeType !== CouponScope.STORE_WIDE && scopeType !== CouponScope.PRODUCTS)) {
-      throw new BadRequestException('Mã chỉ áp dụng trong phạm vi cửa hàng hợp tác.');
+    if (dto.campaignId || (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE) ||
+      dto.productIds?.length) {
+      throw new BadRequestException('Mã KOL mới áp dụng toàn cửa hàng, không chọn sản phẩm hoặc ngành hàng.');
     }
-    if (scopeType === CouponScope.STORE_WIDE && productIds.length) {
-      throw new BadRequestException('Mã có danh sách sản phẩm phải dùng phạm vi sản phẩm đã chọn.');
-    }
-    if (scopeType === CouponScope.PRODUCTS && (productIds.length === 0 || productIds.length > 50)) {
-      throw new BadRequestException('Vui lòng chọn từ 1 đến 50 sản phẩm của cửa hàng.');
-    }
-    const products = productIds.length ? await this.prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        storeId: dto.storeId,
-        isDeleted: false,
-        isActive: true,
-        moderationStatus: 'APPROVED',
-      },
-      select: { id: true, title: true },
-    }) : [];
-    if (products.length !== productIds.length) {
-      throw new BadRequestException('Danh sách có sản phẩm không thuộc cửa hàng hoặc không còn được mở bán.');
-    }
+    const scopeType = CouponScope.STORE_WIDE;
+    const productIds: string[] = [];
 
     // 6. Check quotas (Section 34)
     const unexpiredCoupon: Prisma.CouponWhereInput = {
@@ -868,7 +850,7 @@ export class CouponsService {
       this.prisma.coupon.count({
         where: {
           collaboratorId,
-          status: CouponStatus.PENDING_APPROVAL,
+          status: { in: [CouponStatus.PENDING_APPROVAL, CouponStatus.PENDING_ADMIN_APPROVAL] },
         },
       }),
       this.prisma.coupon.count({
@@ -1003,7 +985,7 @@ export class CouponsService {
         couponId: coupon.id,
         code: coupon.displayCode,
         scopeType,
-        productNames: products.map(product => product.title),
+        productNames: [],
         storeId: dto.storeId,
         storeName: store.name,
         note: (dto as any).note || undefined,
@@ -1035,14 +1017,14 @@ export class CouponsService {
     await this.createNotification(
       store.ownerId,
       'Đề xuất mã giảm giá mới từ KOL',
-      `KOL ${collaborator.fullName} vừa đề xuất mã giảm giá "${codeNormalized}" cho gian hàng ${store.name}. Vui lòng phê duyệt chính sách ưu đãi.`,
+      `KOL ${collaborator.fullName} vừa đề xuất mã "${codeNormalized}" cho gian hàng ${store.name}. Vui lòng nhập điều kiện và gửi System Manager duyệt.`,
       'COUPON_PROPOSED',
       { couponId: coupon.id, code: coupon.codeNormalized, collaboratorId, conversationId },
     );
 
     await this.cacheService?.delPrefix?.('coupons:');
     return {
-      message: 'Đề xuất mã giảm giá thành công. Đang chờ Shop phê duyệt.',
+      message: 'Đã gửi Shop thiết lập điều kiện, sau đó chuyển System Manager duyệt.',
       coupon,
       conversationId,
       chatMessage,
@@ -1779,7 +1761,7 @@ export class CouponsService {
   ) {
     if (role !== UserRole.SHOP_MANAGER)
       throw new ForbiddenException(
-        'Đề xuất KOL chỉ được kích hoạt khi chủ Shop duyệt.',
+        'Chỉ chủ Shop được thiết lập điều kiện đề xuất trước khi gửi System Manager duyệt.',
       );
     await this.verifyStoreAccess(storeId, userId, role);
 
@@ -1802,6 +1784,10 @@ export class CouponsService {
     }
 
     const hasSelectedProducts = coupon.scopeType === CouponScope.PRODUCTS;
+    if (coupon.scopeType === CouponScope.STORE_WIDE &&
+      ((dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE) || dto.productIds?.length)) {
+      throw new BadRequestException('Mã KOL toàn cửa hàng phải giữ nguyên phạm vi toàn cửa hàng khi duyệt.');
+    }
     const scopeType = hasSelectedProducts
       ? CouponScope.PRODUCTS
       : (dto.scopeType ?? coupon.scopeType ?? CouponScope.STORE_WIDE);
@@ -1946,6 +1932,18 @@ export class CouponsService {
       'COUPON_APPROVED',
       { couponId, code: coupon.codeNormalized, storeId },
     );
+
+    const managers = await this.prisma.user.findMany({
+      where: { role: UserRole.SYSTEM_MANAGER, isActive: true, isDeleted: false },
+      select: { id: true },
+    });
+    await Promise.all(managers.map(manager => this.createNotification(
+      manager.id,
+      'Mã ưu đãi KOL cần duyệt',
+      `Shop đã thiết lập điều kiện mã "${coupon.codeNormalized}". Vui lòng xét duyệt trước khi mã có hiệu lực.`,
+      'COUPON_PENDING_APPROVAL',
+      { couponId, code: coupon.codeNormalized, storeId },
+    )));
 
     await this.cacheService?.delPrefix?.('coupons:');
     return {
@@ -2284,7 +2282,7 @@ export class CouponsService {
       },
     });
 
-    if (review && coupon.collaboratorId) {
+    if ((review) && coupon.collaboratorId) {
       await this.createNotification(
         coupon.collaboratorId,
         'Chính sách mã ưu đãi đã được cập nhật',
@@ -3463,6 +3461,9 @@ export class CouponsService {
       });
       await this.cacheService?.delPrefix?.('coupons:');
       return rejected;
+    }
+    if (!coupon.approvedBy || !coupon.approvedAt) {
+      throw new BadRequestException('Shop phải thiết lập điều kiện trước khi gửi System Manager duyệt.');
     }
     this.validateKolCouponBounds(coupon.discountType, Number(coupon.discountValue),
       Number(coupon.minimumOrderAmount || 0), Number(coupon.maximumDiscountAmount || 0));

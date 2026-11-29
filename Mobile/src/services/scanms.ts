@@ -33,16 +33,30 @@ export async function products(
   search: string,
   storeId?: string,
   signal?: AbortSignal,
-  filters?: { category?: string; sortBy?: string },
+  filters?: { category?: string; sortBy?: string; anonymous?: boolean; limit?: number },
 ): Promise<Page<Product>> {
   const path =
     role === "CUSTOMER" || role === "COLLABORATOR"
       ? "/public/products"
       : "/products";
+  const categoryNames = [...new Set(filters?.category?.split("|").filter(Boolean) ?? [])];
+  if (path === "/public/products" && categoryNames.length > 1) {
+    const groups = await Promise.all(categoryNames.map(async category => {
+      const items: Product[] = [];
+      for (let next = 1; ; next++) {
+        const result = await products(role, next, search, storeId, signal, { ...filters, category, limit: 48 });
+        items.push(...result.items);
+        if (next >= result.totalPages || !result.items.length) return items;
+      }
+    }));
+    const items = [...new Map(groups.flat().map(item => [item.id, item])).values()];
+    const limit = filters?.limit ?? 20;
+    return { items: items.slice((page - 1) * limit, page * limit), page, total: items.length, totalPages: Math.max(1, Math.ceil(items.length / limit)) };
+  }
   const response = await api.request(
-    path + query({ page, limit: 20, search, storeId, category: filters?.category,
+    path + query({ page, limit: filters?.limit ?? 20, search, storeId, category: filters?.category,
       ...(path === "/public/products" ? { sortBy: filters?.sortBy } : {}) }),
-    { signal },
+    { signal, anonymous: path === "/public/products" && filters?.anonymous },
   );
   const parsed = z
     .object({ items: z.array(ProductSchema), pagination: PaginationSchema })
@@ -54,7 +68,7 @@ export async function products(
   const data = parsed.data;
   return { items: data.items, ...data.pagination };
 }
-export async function productDetail(id: string, signal?: AbortSignal) {
+export async function productDetail(id: string, signal?: AbortSignal, anonymous = false) {
   return z
     .object({
       product: ProductSchema,
@@ -80,6 +94,7 @@ export async function productDetail(id: string, signal?: AbortSignal) {
     .parse(
       await api.request(`/public/products/${encodeURIComponent(id)}/landing`, {
         signal,
+        anonymous,
       }),
     );
 }
@@ -120,6 +135,8 @@ export async function orders(
 }
 export const stores = async () =>
   z.array(StoreSchema).parse(await api.request("/public/products/stores"));
+export const publicStores = async (signal?: AbortSignal) =>
+  z.array(StoreSchema).parse(await api.request("/public/products/stores", { signal, anonymous: true }));
 export const conversations = async (signal?: AbortSignal) =>
   z
     .array(ConversationSchema)

@@ -30,6 +30,9 @@ export const StoreSchema = z.object({
   slug: z.string().nullish(),
   logoUrl: z.string().nullish(),
   categoryName: z.string().nullish(),
+  totalProducts: z.number().optional(),
+  rating: z.union([z.number(), z.string()]).nullish(),
+  description: z.string().nullish(),
   variantFields: z
     .array(z.object({ key: z.string(), label: z.string() }))
     .optional(),
@@ -51,6 +54,7 @@ export const ProductSchema = z.object({
   sku: z.string().optional(),
   price: MoneySchema,
   floorPrice: MoneySchema.nullish(),
+  listPrice: MoneySchema.nullish(),
   originalPrice: MoneySchema.nullish(),
   imageUrl: z.string().nullish(),
   description: z.string().nullish(),
@@ -62,6 +66,8 @@ export const ProductSchema = z.object({
   sampleAvailable: z.boolean().optional(),
   sampleQuotaRemaining: z.number().optional(),
   sampleQuota: z.number().optional(),
+  sampleGrantedCount: z.number().optional(),
+  commissionRate: MoneySchema.nullish(),
   storeId: z.string().optional(),
   store: StoreSchema.nullish(),
   moderationStatus: z.string().optional(),
@@ -91,6 +97,7 @@ export const ProductSchema = z.object({
         name: z.string(),
         price: MoneySchema.nullish(),
         floorPrice: MoneySchema.nullish(),
+        listPrice: MoneySchema.nullish(),
         stockQuantity: z.number(),
         sku: z.string().optional(),
         attributes: z.record(z.string(), z.string()).nullish(),
@@ -204,6 +211,7 @@ export const DealSchema = z.object({
   storeId: z.string().optional(),
   collaboratorId: z.string().optional(),
   productId: z.string().optional(),
+  isCurrentDeal: z.boolean().optional(),
   proposedCommissionRate: MoneySchema,
   approvedCommissionRate: MoneySchema.nullish(),
   targetRevenue: MoneySchema.nullish(),
@@ -260,6 +268,7 @@ export const MessageSchema = z.object({
 export type Message = z.infer<typeof MessageSchema>;
 export const ConversationSchema = z.object({
   id: z.string(),
+  messageCount: z.number().int().nonnegative().optional(),
   store: StoreSchema,
   collaboratorId: z.string().nullish(),
   collaborator: UserSchema.partial().nullish(),

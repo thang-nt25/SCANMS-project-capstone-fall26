@@ -14,7 +14,7 @@ import { formatMoney } from "@/utils/marketplace.utils";
 import { CouponOversightDetails, couponDate, couponExpiry, couponLimit } from "./CouponOversightDetails";
 
 const labels: Record<string, string> = {
-  PENDING_APPROVAL: "Chờ Shop duyệt",
+  PENDING_APPROVAL: "Chờ Shop thiết lập điều kiện",
   PENDING_ADMIN_APPROVAL: "Chờ System Manager duyệt",
   PENDING_BLOCK_APPROVAL: "Chờ duyệt hủy",
   ACTIVE: "Đang áp dụng",
@@ -114,7 +114,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
     setAction(next);
     setTerms({
       discountType: item.discountType,
-      discountValue: String(item.discountValue),
+      discountValue: String(Number(item.discountValue) || 10),
       minimumOrderAmount: String(item.minimumOrderAmount ?? 0),
       maximumDiscountAmount: String(item.maximumDiscountAmount ?? 50000),
       expiresAt: item.expiresAt
@@ -368,7 +368,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
               <strong>{item.collaborator?.fullName || 'Chưa có thông tin KOL'}</strong>
               {!shop && <span><Store size={13} aria-hidden="true"/>{item.store?.name || 'Chưa có thông tin cửa hàng'}</span>}
             </div>
-            {!shop && item.status==='PENDING_APPROVAL' && <p className="coupon-pending-shop">Chờ cửa hàng duyệt điều kiện và ngân sách mã.</p>}
+            {!shop && item.status==='PENDING_APPROVAL' && <p className="coupon-pending-shop">Shop thiết lập mức giảm và điều kiện, sau đó chuyển System Manager duyệt mã.</p>}
             {item.status === "PENDING_BLOCK_APPROVAL" && (
               <details className="coupon-card-request">
                 <summary><Clock3 size={14} aria-hidden="true"/><span>Đang chờ duyệt hủy</span><ChevronRight size={14} aria-hidden="true"/></summary>

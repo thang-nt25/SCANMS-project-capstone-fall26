@@ -30,7 +30,8 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
   const submit = () => {
     if (!valid || command.busy) return;
     const base = `/stores/${encodeURIComponent(storeId)}/coupons`;
-    void command.execute(proposal ? `${base}/${encodeURIComponent(proposal.id)}/${editing ? "policy" : "approve"}` : base, proposal ? "PATCH" : "POST", {
+    const path = proposal ? `${base}/${encodeURIComponent(proposal.id)}/${editing ? "policy" : "approve"}` : base;
+    void command.execute(path, proposal ? "PATCH" : "POST", {
       discountType: "PERCENTAGE", discountValue, maximumDiscountAmount, minimumOrderAmount,
       expiresAt: new Date(timestamp).toISOString(),
       ...(proposal ? {} : { code, collaboratorId: kol, benefitType: "GOODS", scopeType: "STORE_WIDE" }),
@@ -58,6 +59,6 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
     <VietnamExpiryField value={expiry} onChange={setExpiry} disabled={command.busy} />
     <Caption>{editing ? "Điều kiện hiện tại được giữ đến khi System Manager duyệt chỉnh sửa." : "Mã có hiệu lực sau khi System Manager duyệt."}</Caption>
     <ErrorNotice error={command.error} />
-    <Button title="Gửi duyệt" disabled={!valid} loading={command.busy} onPress={submit} />
+    <Button title="Gửi System Manager duyệt" disabled={!valid} loading={command.busy} onPress={submit} />
   </BottomSheet>;
 }

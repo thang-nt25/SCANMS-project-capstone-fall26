@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Pressable, Text, View } from "react-native";
 import { BottomSheet } from "../../components/BottomSheet";
 import { ProductPhoto } from "../../components/ProductPhoto";
-import { Field, Loading, ErrorNotice, Empty, PageControls } from "../../components/ui";
+import { Button, Field, Loading, ErrorNotice, Empty, PageControls } from "../../components/ui";
 import { products } from "../../services/scanms";
 import { useMobileNavigation } from "../../navigation/router";
 import { colors } from "../../theme/tokens";
@@ -18,6 +18,7 @@ export function AiPartnerPicker({ storeId, close }: { storeId: string; close(): 
     queryFn: ({ signal }) => products("SHOP_MANAGER", page, search.trim(), storeId, signal),
   });
   return <BottomSheet title="Tìm KOL bằng AI" close={close}>
+    <Button title="Tìm KOL tổng quan bằng AI Radar" secondary onPress={() => { close(); navigation.navigate("AiMatching", {}); }} />
     <Field label="Chọn sản phẩm cần quảng bá" value={search} onChangeText={value => { setSearch(value); setPage(1); }} placeholder="Tìm tên sản phẩm, SKU…" />
     <ErrorNotice error={result.error} retry={() => void result.refetch()} />
     {result.isLoading && <Loading />}

@@ -424,7 +424,7 @@ export function CartScreen() {
         {hasSavedCheckout ? <Button title="Xem lần đặt hàng trước"
           disabled={command.busy} onPress={() => navigation.navigate("Checkout", { cartItems: selected })} />
           : cart.data?.items.length === 0 ? <Button title="Khám phá sản phẩm"
-          onPress={() => router.navigate("/(private)/(tabs)/catalog")} />
+          onPress={() => router.navigate(user.role === "COLLABORATOR" ? "/shop" : "/(private)/(tabs)/catalog")} />
           : <Button title={count ? `Mua hàng (${count})` : "Mua hàng"}
             disabled={!count || command.busy || cart.isFetching}
             onPress={() => navigation.navigate("Checkout", { cartItems: selected })} />}

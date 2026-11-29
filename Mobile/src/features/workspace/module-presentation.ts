@@ -13,6 +13,8 @@ export const moduleIcons: Record<BusinessFeature, IconName> = {
   samples: "box",
   marketing: "link",
   reports: "bar-chart-2",
+  "partner-products": "package",
+  "marketing-reports": "bar-chart-2",
   "referral-oversight": "link-2",
   wallet: "credit-card",
   payouts: "dollar-sign",

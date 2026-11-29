@@ -7,7 +7,7 @@ export type RootStackParams = {
   Business: BusinessParams;
   Conversations: undefined;
   VipExceptions: undefined;
-  ProductDetail: { product: Product };
+  ProductDetail: { product: Product; purchase?: "BUY_NOW" | "CART"; shopping?: boolean };
   Checkout: { product: Product; variantId?: string; quantity: number } | { cartItems: CartItem[] };
   ProductEditor: undefined;
   OrderDetail:
@@ -16,7 +16,7 @@ export type RootStackParams = {
   Chat: { conversation: Conversation };
   Deals: { dealId?: string; storeId?: string; collaboratorId?: string } | undefined;
   DealEditor:
-    | { product?: Product; collaboratorId?: string; collaboratorName?: string; collaboratorEmail?: string; collaboratorAvatar?: string; storeId?: string }
+    | { product?: Product; products?: Product[]; collaboratorId?: string; collaboratorName?: string; collaboratorEmail?: string; collaboratorAvatar?: string; storeId?: string }
     | undefined;
   AiMatching: { product?: Product };
   ProductReview: { product: Product };

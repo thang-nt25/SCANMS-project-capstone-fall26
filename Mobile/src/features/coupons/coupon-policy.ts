@@ -2,6 +2,7 @@ import type { Role } from "../../types/contracts";
 import { statusText } from "../../types/contracts";
 
 export function couponStatusText(status: string) {
+  if (status === "PENDING_APPROVAL") return "Chờ Shop thiết lập điều kiện";
   if (status === "PENDING_ADMIN_APPROVAL") return "Chờ System Manager duyệt";
   if (status === "PENDING_BLOCK_APPROVAL") return "Chờ duyệt hủy";
   return statusText(status);

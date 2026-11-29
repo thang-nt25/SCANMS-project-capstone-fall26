@@ -60,15 +60,16 @@ function minimumLabel(item: Coupon): string {
     ? `Đơn từ ${money(item.minimumOrderAmount)}`
     : "Không yêu cầu đơn tối thiểu";
 }
-export function CouponsScreen({ onScrollOffset, storeSelection, storeId, collaboratorId }: {
+export function CouponsScreen({ onScrollOffset, storeSelection, storeId, initialStoreId, collaboratorId }: {
   onScrollOffset?: (offset: number) => void;
   storeSelection?: PartnerStoreSelection;
   storeId?: string;
+  initialStoreId?: string;
   collaboratorId?: string;
 } = {}) {
   const { user } = useActor();
   return user.role === "COLLABORATOR"
-    ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} storeId={storeId} />
+    ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} initialStoreId={initialStoreId || storeId} />
     : <CouponManagementScreen collaboratorId={collaboratorId} />;
 }
 function CouponManagementScreen({ collaboratorId }: { collaboratorId?: string }) {
@@ -284,9 +285,7 @@ function CouponManagementScreen({ collaboratorId }: { collaboratorId?: string })
               />
             )}
             {user.role === "SYSTEM_MANAGER" && item.status === "PENDING_ADMIN_APPROVAL" && <>
-              <Button title="Duyệt mã" disabled={command.busy} onPress={() =>
-                confirmAction("Duyệt mã", "Xác nhận áp dụng các điều kiện Shop đã thiết lập?", () =>
-                  void command.execute(`${base}/${item.id}/approve-exception`, "PATCH", { approve: true }))} />
+              <Button title="Duyệt mã" disabled={command.busy} onPress={() => confirmAction("Duyệt mã", "Xác nhận áp dụng các điều kiện Shop đã thiết lập?", () => void command.execute(`${base}/${item.id}/approve-exception`, "PATCH", { approve: true }))} />
               <Button title="Từ chối mức giảm" secondary disabled={command.busy} onPress={() => setForm({
                 title: "Từ chối mức giảm ngoại lệ", path: `${base}/${item.id}/approve-exception`,
                 fields: [{ key: "reason", label: "Lý do", multiline: true }],

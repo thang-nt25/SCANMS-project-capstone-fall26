@@ -43,7 +43,7 @@ export function DealEditorScreen({
     shop = role === "SHOP_MANAGER",
     userId = session!.user.id;
   const [product, setProduct] = useState<Product | undefined>(
-      route.params?.product,
+      route.params?.product || route.params?.products?.[0],
     ),
     [page, setPage] = useState(1);
   const [picker, setPicker] = useState(false),
@@ -57,8 +57,8 @@ export function DealEditorScreen({
   const planSectionY = useRef(0);
   const [scope, setScope] = useState<
     "SINGLE_PRODUCT" | "SELECTED_PRODUCTS"
-  >("SINGLE_PRODUCT");
-  const [selected, setSelected] = useState<Product[]>([]),
+  >((route.params?.products?.length || 0) > 1 ? "SELECTED_PRODUCTS" : "SINGLE_PRODUCT");
+  const [selected, setSelected] = useState<Product[]>(route.params?.products?.slice(1) || []),
     [commit, setCommit] = useState(false),
     [budget, setBudget] = useState("1000000"),
     [discount, setDiscount] = useState("5");
@@ -73,9 +73,9 @@ export function DealEditorScreen({
   const submissionProductId = product?.id;
   const catalogStoreId = shop
     ? store?.id
-    : scope === "SELECTED_PRODUCTS"
+    : route.params?.storeId || (scope === "SELECTED_PRODUCTS"
       ? product?.storeId || product?.store?.id
-      : undefined;
+      : undefined);
   const result = useQuery({
     queryKey: [userId, "deal-products", catalogStoreId, page, search],
     queryFn: ({ signal }) =>
@@ -114,6 +114,8 @@ export function DealEditorScreen({
           );
         if (shop && (product?.storeId || product?.store?.id) !== store?.id)
           throw new Error("Chọn sản phẩm thuộc gian hàng đang quản lý.");
+        if (!shop && route.params?.storeId && (product?.storeId || product?.store?.id) !== route.params.storeId)
+          throw new Error("Chọn sản phẩm thuộc gian hàng đang đề xuất Deal.");
         const body = validateInput(DealInputSchema, {
           productId: submissionProductId,
           proposedCommissionRate: commissionRate,

@@ -8,6 +8,7 @@ import { toast as sonnerToast } from '../../utils/toast';
 import api from '../../services/api';
 import { KolCouponWorkspace } from './KolCouponWorkspace';
 import { CouponProposalDialog } from './CouponProposalDialog';
+import { buildCouponProposal, couponProposalCodeError } from '../../components/coupons/coupon-proposal';
 import { Modal } from '../../components/ui/Modal';
 
 interface EligibleStore {
@@ -35,12 +36,12 @@ export const KolCouponsPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [approvedStores, setApprovedStores] = useState<EligibleStore[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState('');
-  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [proposeCode, setProposeCode] = useState('');
   const [proposeNote, setProposeNote] = useState<string>('');
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalSuccess, setModalSuccess] = useState<string | null>(null);
+  const proposalLock = useRef(false);
 
 
   const [deleteTarget, setDeleteTarget] = useState<CouponItem | null>(null);
@@ -133,7 +134,6 @@ export const KolCouponsPage: React.FC = () => {
       setIsModalOpen(true);
       setModalError(null);
       setModalSuccess(null);
-      setSelectedProductIds([]);
     };
     window.addEventListener('scanms_open_propose_coupon', handleOpenPropose);
 
@@ -148,14 +148,14 @@ export const KolCouponsPage: React.FC = () => {
   const fetchCoupons = async (retryCount = 0) => {
     try {
       setLoading(true);
-      const res = await couponService.getKolCoupons({ page: 1, limit: 100, view: 'latest' });
+      const res = await couponService.getKolCoupons({ page: 1, limit: 100 });
       const list = Array.isArray(res?.data)
         ? res.data
         : (Array.isArray(res?.data?.data) ? res.data.data : (Array.isArray(res) ? res : []));
       const allCoupons = [...list];
       const total = Number(res?.meta?.total ?? res?.data?.meta?.total ?? list.length);
       for (let nextPage = 2; allCoupons.length < total; nextPage++) {
-        const next = await couponService.getKolCoupons({ page: nextPage, limit: 100, view: 'latest' });
+        const next = await couponService.getKolCoupons({ page: nextPage, limit: 100 });
         const batch = Array.isArray(next?.data) ? next.data : next?.data?.data;
         if (!Array.isArray(batch) || !batch.length) break;
         allCoupons.push(...batch);
@@ -240,33 +240,12 @@ export const KolCouponsPage: React.FC = () => {
 
 
   const trimmedCode = proposeCode.trim().toUpperCase();
-  const isLengthValid = trimmedCode.length >= 4 && trimmedCode.length <= 20;
-  const isAlphanumeric = /^[A-Z0-9]+$/.test(trimmedCode);
-  const hasLetter = /[A-Z]/.test(trimmedCode);
-  const isBanned = [
-    'ADMIN',
-    'SCANMS',
-    'OFFICIAL',
-    'SYSTEM',
-    'SUPPORT',
-    'ROOT',
-    'MODERATOR',
-    'STAFF',
-    'HELPDESK',
-    'VOUCHER',
-    'PROMO',
-    'DISCOUNT',
-  ].some((word) => trimmedCode === word || trimmedCode.includes(word));
-
-  const isCodeValid =
-    isLengthValid && isAlphanumeric && hasLetter && !isBanned;
-  const codeValidationError = !isLengthValid ? 'Mã cần từ 4 đến 20 ký tự.'
-    : !isAlphanumeric ? 'Chỉ dùng chữ cái không dấu và số.'
-    : !hasLetter ? 'Mã cần có ít nhất một chữ cái.'
-    : isBanned ? 'Tên mã chứa từ khóa không được phép.' : '';
+  const codeValidationError = couponProposalCodeError(proposeCode);
+  const isCodeValid = !codeValidationError;
 
   const handleProposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (proposalLock.current) return;
     if (!selectedStoreId) {
       setModalError('Vui lòng chọn Gian hàng đối tác');
       return;
@@ -275,47 +254,30 @@ export const KolCouponsPage: React.FC = () => {
       setModalError('Mã không hợp lệ. Vui lòng kiểm tra lại các yêu cầu bên dưới');
       return;
     }
-    if (!selectedProductIds.length) {
-      setModalError('Vui lòng chọn sản phẩm áp dụng mã.');
-      return;
-    }
-
+    proposalLock.current = true;
     try {
       setModalLoading(true);
       setModalError(null);
 
-      await couponService.proposeCoupon({
-        storeId: selectedStoreId,
-        code: trimmedCode,
-        discountType: 'PERCENTAGE',
-        discountValue: 10,
-        scopeType: 'PRODUCTS',
-        productIds: selectedProductIds,
-        note: proposeNote.trim() || undefined,
-      });
+      await couponService.proposeCoupon(buildCouponProposal(selectedStoreId, proposeCode, proposeNote));
 
-      setModalSuccess(
-        `Đề xuất tên mã "${trimmedCode}" thành công! Đang chuyển tiếp...`,
+      setIsModalOpen(false);
+      setModalSuccess(null);
+      setProposeCode('');
+      setProposeNote('');
+      fetchCoupons();
+      showToast(
+        'success',
+        'Đã gửi đề xuất tên mã thành công!',
+        `Mã "${trimmedCode}" áp dụng toàn cửa hàng đã gửi Shop thiết lập mức giảm và điều kiện, sau đó chuyển System Manager duyệt trước khi có hiệu lực.`,
       );
-      setTimeout(() => {
-        setIsModalOpen(false);
-        setModalSuccess(null);
-        setProposeCode('');
-        setProposeNote('');
-        setSelectedProductIds([]);
-        fetchCoupons();
-        showToast(
-          'success',
-          'Đã gửi đề xuất tên mã thành công!',
-          `Mã "${trimmedCode}" cho các sản phẩm đã chọn đang chờ Shop duyệt.`,
-        );
-      }, 500);
     } catch (err: any) {
       setModalError(
         err.response?.data?.message ||
           'Không thể gửi đề xuất mã giảm giá. Vui lòng kiểm tra lại.',
       );
     } finally {
+      proposalLock.current = false;
       setModalLoading(false);
     }
   };
@@ -328,8 +290,8 @@ export const KolCouponsPage: React.FC = () => {
         onDelete={coupon => { setDeleteReason(''); setDeleteTarget(coupon); }} />
 
       <CouponProposalDialog open={isModalOpen} onClose={() => setIsModalOpen(false)} stores={approvedStores}
-        storeId={selectedStoreId} setStoreId={id => { setSelectedStoreId(id); setSelectedProductIds([]); }}
-        productIds={selectedProductIds} setProductIds={setSelectedProductIds} code={proposeCode} setCode={setProposeCode}
+        storeId={selectedStoreId} setStoreId={setSelectedStoreId}
+        code={proposeCode} setCode={setProposeCode}
         note={proposeNote} setNote={setProposeNote} valid={isCodeValid} validationError={codeValidationError}
         error={modalError} success={modalSuccess} busy={modalLoading} onSubmit={handleProposeSubmit} />
 

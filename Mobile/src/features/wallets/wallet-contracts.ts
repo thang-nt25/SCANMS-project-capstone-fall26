@@ -10,9 +10,45 @@ const decimal = z.union([
     .refine((value) => Number.isFinite(Number(value))),
 ]);
 const nonnegative = decimal.refine((value) => Number(value) >= 0);
+export const WithdrawalRecordSchema = z.object({
+  id: z.string(), status: z.string(), amount: nonnegative, netAmount: nonnegative, taxAmount: nonnegative,
+  taxCalculated: z.boolean().optional(), refundedAmount: nonnegative.nullish(), rejectedReason: z.string().nullish(),
+  createdAt: z.string(), processedAt: z.string().nullish(), transferProvider: z.string().nullish(), bankRefCode: z.string().nullish(),
+  store: z.object({ name: z.string() }).nullish(),
+});
+export const WalletDealProgressSchema = z.object({
+  state: z.string(),
+  targetOrders: z.number().int().nonnegative().nullish(),
+  completedOrders: z.number().int().nonnegative(),
+  pendingOrders: z.number().int().nonnegative(),
+  missingOrders: z.number().int().nonnegative(),
+  percent: z.number().finite().nonnegative(),
+  targetRevenue: z.number().finite().nonnegative().optional(),
+  validRevenue: z.number().finite().nonnegative().optional(),
+  pendingRevenue: z.number().finite().nonnegative().optional(),
+  endsAt: z.string().datetime({ offset: true }).nullish(),
+  settlementEndsAt: z.string().datetime({ offset: true }).nullish(),
+  vipRebateEscrow: z.number().finite().nonnegative().optional(),
+});
 export const WalletSummarySchema = z.object({
   availableBalance: decimal,
+  shoppingBalance: nonnegative.optional(),
   pendingBalance: nonnegative,
+  conditionalDealEscrowBalance: nonnegative.optional(),
+  lockedPayoutBalance: nonnegative.optional(),
+  earningsReviewRequired: z.boolean().optional(),
+  balanceConsistency: z.object({ requiresReview: z.boolean() }).passthrough().optional(),
+  dealBalanceConsistency: z.object({ requiresReview: z.boolean() }).passthrough().optional(),
+  cooperationStores: z.array(z.object({
+    storeId: z.string(), storeName: z.string(), logoUrl: z.string().nullish(), status: z.string(),
+    availableBalance: decimal, pendingBalance: nonnegative, conditionalDealEscrowBalance: nonnegative.optional(),
+  })).optional(),
+  activeDeals: z.array(z.object({
+    id: z.string(), storeId: z.string(), store: z.object({ name: z.string() }),
+    product: z.object({ title: z.string(), imageUrl: z.string().nullish() }).nullish(),
+    proposedCommissionRate: decimal, approvedCommissionRate: decimal.nullish(),
+    targetOrders: z.number().nullish(), targetRevenue: decimal.nullish(), commitmentEndsAt: z.string().nullish(),
+  })).optional(),
   minimumWithdrawalAmount: nonnegative,
   canWithdraw: z.boolean(),
   kycStatus: z.string(),
@@ -22,6 +58,8 @@ export const WalletSummarySchema = z.object({
       storeName: z.string(),
       availableBalance: decimal,
       pendingBalance: nonnegative,
+      conditionalDealEscrowBalance: nonnegative.optional(),
+      logoUrl: z.string().nullish(),
       isActive: z.boolean(),
     }),
   ),
