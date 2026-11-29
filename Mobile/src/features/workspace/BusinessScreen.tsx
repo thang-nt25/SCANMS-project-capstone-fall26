@@ -55,7 +55,7 @@ export function BusinessScreen({ route }: ScreenProps<"Business">) {
     );
   return (
     <BusinessContent
-      key={`${user.id}:${store?.id || ""}:${route.params.feature}:${route.params.productId || route.params.id || route.params.storeId || ""}:${route.params.pendingOnly || false}:${route.params.returnQueue || ""}`}
+      key={`${user.id}:${store?.id || ""}:${route.params.feature}:${route.params.productId || route.params.id || route.params.storeId || ""}:${route.params.collaboratorId || ""}:${route.params.pendingOnly || false}:${route.params.returnQueue || ""}`}
       route={route}
     />
   );
@@ -117,7 +117,7 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
     case "storefront":
       return <StorefrontScreen params={route.params} />;
     case "coupons":
-      return <CouponsScreen />;
+      return <CouponsScreen storeId={route.params.storeId} collaboratorId={route.params.collaboratorId} />;
     case "manual-orders":
       return <ManualOrdersScreen />;
     case "fraud":

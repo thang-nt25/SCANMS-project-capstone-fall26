@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   Req,
@@ -49,6 +50,16 @@ import {
 @Controller(['collaborator/referral-links', 'referral-links'])
 export class CollaboratorReferralLinksController {
   constructor(private readonly service: ReferralLinksService) {}
+
+  @Post('sync-cooperation')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cấp các link còn thiếu cho cửa hàng đã duyệt hợp tác' })
+  syncCooperationLinks(
+    @CurrentUser('id') collaboratorId: string,
+    @Query('storeId', new ParseUUIDPipe({ optional: true })) storeId?: string,
+  ) {
+    return this.service.syncCooperationLinks(collaboratorId, storeId);
+  }
 
   @Get('products')
   @ApiOperation({

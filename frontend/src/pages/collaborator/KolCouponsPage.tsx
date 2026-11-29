@@ -148,14 +148,14 @@ export const KolCouponsPage: React.FC = () => {
   const fetchCoupons = async (retryCount = 0) => {
     try {
       setLoading(true);
-      const res = await couponService.getKolCoupons({ page: 1, limit: 100 });
+      const res = await couponService.getKolCoupons({ page: 1, limit: 100, view: 'latest' });
       const list = Array.isArray(res?.data)
         ? res.data
         : (Array.isArray(res?.data?.data) ? res.data.data : (Array.isArray(res) ? res : []));
       const allCoupons = [...list];
       const total = Number(res?.meta?.total ?? res?.data?.meta?.total ?? list.length);
       for (let nextPage = 2; allCoupons.length < total; nextPage++) {
-        const next = await couponService.getKolCoupons({ page: nextPage, limit: 100 });
+        const next = await couponService.getKolCoupons({ page: nextPage, limit: 100, view: 'latest' });
         const batch = Array.isArray(next?.data) ? next.data : next?.data?.data;
         if (!Array.isArray(batch) || !batch.length) break;
         allCoupons.push(...batch);

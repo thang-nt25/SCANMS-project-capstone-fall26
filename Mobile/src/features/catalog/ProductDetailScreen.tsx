@@ -10,6 +10,7 @@ import {
 import { useNavigation } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ProductPhoto } from "../../components/ProductPhoto";
+import { InfoLine } from "../../components/RecordList";
 import { useQuery } from "@tanstack/react-query";
 import {
   Avatar,
@@ -21,17 +22,15 @@ import {
   Badge,
   Button,
   ErrorNotice,
-  Field,
   Loading,
 } from "../../components/ui";
 import type { ScreenProps } from "../../navigation/router";
-import { api } from "../../services/api";
 import {
-  conversations,
   productDetail,
-  startConversation,
+  openConversation,
 } from "../../services/scanms";
-import { ConversationSchema, money } from "../../types/contracts";
+import { money } from "../../types/contracts";
+import { StoreCooperationPanel } from "../cooperation/StoreCooperationPanel";
 import { colors } from "../../theme/tokens";
 import { useAuth } from "../auth/AuthProvider";
 import { AddToCart } from "../cart/CartScreen";
@@ -52,8 +51,7 @@ export function ProductDetailScreen({
   const [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     lock = useRef(false);
-  const [cooperationNote, setCooperationNote] = useState(""),
-    [cartOpen, setCartOpen] = useState(false),
+  const [cartOpen, setCartOpen] = useState(false),
     [purchaseMode, setPurchaseMode] = useState<"CART" | "BUY_NOW">("CART"),
     [previewVariantId, setPreviewVariantId] = useState<string>(),
     [imageIndex, setImageIndex] = useState(0),
@@ -71,7 +69,11 @@ export function ProductDetailScreen({
     queryFn: ({ signal }) => productDetail(initial.id, signal),
     enabled: !shop || initial.moderationStatus === "APPROVED",
   });
-  const product = detail.data?.product || initial,
+  const displayedProduct = detail.data?.product || initial;
+  // Public landing data omits moderation status. Shop actions use the management record.
+  const product = shop
+    ? { ...displayedProduct, moderationStatus: initial.moderationStatus }
+    : displayedProduct,
     store = detail.data?.store || initial.store;
   useEffect(() => {
     stack.setOptions({
@@ -95,40 +97,11 @@ export function ProductDetailScreen({
     setBusy(true);
     setError(null);
     try {
-      const created = await startConversation({
+      const conversation = await openConversation(session!.user.id, {
         storeId: store.id,
         ...(koc ? {} : { asCustomer: true }),
       });
-      const row = (await conversations()).find(
-        (item) => item.id === created.id,
-      );
-      if (!row)
-        throw new Error(
-          "Đã tạo hội thoại, hãy tải lại danh sách tin nhắn để mở.",
-        );
-      navigation.navigate("Chat", {
-        conversation: ConversationSchema.parse(row),
-      });
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  };
-  const requestCooperation = async () => {
-    if (!store || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      if (cooperationNote.trim().length < 5)
-        throw new Error("Nhập lời đề nghị hợp tác ít nhất 5 ký tự.");
-      await api.request("/store-collaborators/request", {
-        method: "POST",
-        body: { storeId: store.id, note: cooperationNote.trim() },
-      });
-      navigation.navigate("Workspace");
+      navigation.navigate("Chat", { conversation });
     } catch (caught) {
       setError(caught);
     } finally {
@@ -283,6 +256,18 @@ export function ProductDetailScreen({
           </View>
           <ErrorNotice error={command.error} />
         </View>
+        {shop && variants.length > 0 && (
+          <View style={styles.section}>
+            <SectionHeading title={`Phân loại sản phẩm (${variants.length})`} />
+            {variants.map((variant) => (
+              <InfoLine
+                key={variant.id}
+                label={variant.sku ? `${variant.name} · ${variant.sku}` : variant.name}
+                value={`${money(variant.price ?? product.price)} · Tồn ${variant.stockQuantity}`}
+              />
+            ))}
+          </View>
+        )}
         {buyer && (
           <Pressable
             accessibilityRole="button"
@@ -446,39 +431,10 @@ export function ProductDetailScreen({
             )}
           </View>
         )}
-        {koc && (
+        {koc && store && (
           <View style={[styles.section, { gap: 12 }]}>
             <SectionHeading title="Hợp tác cùng gian hàng" />
-            <Button
-              title="Xin sản phẩm mẫu"
-              secondary
-              onPress={() =>
-                navigation.navigate("Business", {
-                  feature: "samples",
-                  productId: product.id,
-                })
-              }
-            />
-            <Button
-              title="Đề xuất thỏa thuận VIP"
-              secondary
-              onPress={() => navigation.navigate("DealEditor", { product })}
-            />
-            <Field
-              label="Lời đề nghị hợp tác"
-              value={cooperationNote}
-              onChangeText={setCooperationNote}
-              multiline
-              maxLength={255}
-              editable={!busy}
-            />
-            <Button
-              title="Gửi yêu cầu hợp tác"
-              secondary
-              loading={busy}
-              disabled={!store}
-              onPress={() => void requestCooperation()}
-            />
+            <StoreCooperationPanel key={store.id} storeId={store.id} product={{ ...product, store }} />
           </View>
         )}
         {shop && (

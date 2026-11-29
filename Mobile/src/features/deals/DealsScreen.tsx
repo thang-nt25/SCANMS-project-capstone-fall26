@@ -16,6 +16,9 @@ import { useMobileNavigation } from "../../navigation/router";
 import { deals, dealState, exceptions } from "../../services/scanms";
 import { api } from "../../services/api";
 import { useAuth } from "../auth/AuthProvider";
+import { useStoreScope } from "../auth/StoreScope";
+import { useCooperations } from "../cooperation/useCooperations";
+import { SelectField } from "../common/SelectField";
 import { useOperation } from "../../hooks/useOperation";
 import {
   Badge,
@@ -27,15 +30,18 @@ import {
   Loading,
   Screen,
 } from "../../components/ui";
+import { FilterTabs } from "../../components/RecordList";
 import { statusText, type Deal } from "../../types/contracts";
 import { canRespondToDeal, dealKpiDisplay } from "./deal-policy";
 
 export function DealsScreen({
   exceptionQueue = false,
-  dealId,
+  dealId, storeId, collaboratorId,
 }: {
   exceptionQueue?: boolean;
   dealId?: string;
+  storeId?: string;
+  collaboratorId?: string;
 }) {
   const { session } = useAuth(),
     operation = useOperation();
@@ -45,7 +51,16 @@ export function DealsScreen({
     [note, setNote] = useState(""),
     [discount, setDiscount] = useState("5"),
     [budget, setBudget] = useState("1000000");
+  const [filter, setFilter] = useState("all");
   const role = session!.user.role;
+  const shop = role === "SHOP_MANAGER";
+  const { store } = useStoreScope();
+  const cooperation = useCooperations(store?.id, !exceptionQueue);
+  const [partnerFilter, setPartnerFilter] = useState("");
+  const partners = (cooperation.data || []).map(item => ({
+    value: shop ? item.collaboratorId : item.storeId,
+    label: shop ? item.collaborator?.fullName || item.collaborator?.email || "KOL/KOC" : item.store?.name || "Cửa hàng đối tác",
+  }));
   const openedDeal = useRef<string | undefined>(undefined);
   const result = useQuery({
     queryKey: [session!.user.id, exceptionQueue ? "exceptions" : "deals"],
@@ -115,9 +130,23 @@ export function DealsScreen({
         await result.refetch();
       },
     );
+  const rows = (result.data || []).filter(deal => {
+    const scopedStore = storeId || (shop ? store?.id : undefined);
+    if (scopedStore && deal.storeId !== scopedStore) return false;
+    if (partnerFilter && (shop ? deal.collaboratorId : deal.storeId) !== partnerFilter) return false;
+    if (collaboratorId && deal.collaboratorId !== collaboratorId) return false;
+    const pending = deal.status === "PENDING" || deal.status === "PENDING_ADMIN_APPROVAL";
+    return filter === "all" || (filter === "pending" ? pending : !pending);
+  }).sort((a, b) => (Date.parse(b.updatedAt || b.createdAt || "") || 0) - (Date.parse(a.updatedAt || a.createdAt || "") || 0));
   return (
     <Screen>
       <View style={{ padding: 12, gap: 10 }}>
+        {!exceptionQueue && !(shop ? collaboratorId : storeId) && partners.length > 0 && <SelectField
+          label={shop ? "KOL/KOC" : "Cửa hàng"}
+          value={partnerFilter}
+          options={[{ value: "", label: "Tất cả đối tác" }, ...partners]}
+          onChange={setPartnerFilter}
+        />}
         {exceptionQueue && (
           <Caption>Đề nghị trên 16% cần Admin độc lập phê duyệt.</Caption>
         )}
@@ -126,7 +155,7 @@ export function DealsScreen({
             <Pressable
               accessibilityRole="button"
               style={d.action}
-              onPress={() => navigation.navigate("DealEditor")}
+              onPress={() => navigation.navigate("DealEditor", storeId || partnerFilter ? { storeId: storeId || partnerFilter } : undefined)}
             >
               <Icon name="plus" size={17} />
               <Text style={d.actionText}>Đề xuất VIP</Text>
@@ -134,12 +163,17 @@ export function DealsScreen({
           </View>
         )}
       </View>
+      {!exceptionQueue && <FilterTabs label="Trạng thái thỏa thuận" value={filter} onChange={setFilter} options={[
+        { value: "all", label: "Tất cả" },
+        { value: "pending", label: "Chờ xử lý" },
+        { value: "handled", label: "Đã xử lý" },
+      ]} />}
       <ErrorNotice error={result.error} retry={() => void result.refetch()} />
       {result.isLoading ? (
         <Loading />
       ) : (
         <FlatList
-          data={result.data || []}
+          data={rows}
           keyExtractor={(row) => row.id}
           refreshing={result.isRefetching}
           onRefresh={() => void result.refetch()}

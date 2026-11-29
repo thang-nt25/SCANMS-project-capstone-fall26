@@ -60,8 +60,18 @@ function minimumLabel(item: Coupon): string {
     ? `Đơn từ ${money(item.minimumOrderAmount)}`
     : "Không yêu cầu đơn tối thiểu";
 }
-export function CouponsScreen({ onScrollOffset, storeSelection }: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} /> : <CouponManagementScreen />; }
-function CouponManagementScreen() {
+export function CouponsScreen({ onScrollOffset, storeSelection, storeId, collaboratorId }: {
+  onScrollOffset?: (offset: number) => void;
+  storeSelection?: PartnerStoreSelection;
+  storeId?: string;
+  collaboratorId?: string;
+} = {}) {
+  const { user } = useActor();
+  return user.role === "COLLABORATOR"
+    ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} storeId={storeId} />
+    : <CouponManagementScreen collaboratorId={collaboratorId} />;
+}
+function CouponManagementScreen({ collaboratorId }: { collaboratorId?: string }) {
   const { user, store, reviewer } = useActor();
   const customer = user.role === "CUSTOMER";
   const command = useCommand();
@@ -86,7 +96,7 @@ function CouponManagementScreen() {
     : `/stores/${store?.id}/coupons`;
   const list = useResource(
     "kol-coupon-management-v2",
-    `${base}?page=${page}&limit=10${status ? `&status=${status}` : ""}`,
+    `${base}?page=${page}&limit=10${status ? `&status=${status}` : ""}${collaboratorId ? `&collaboratorId=${encodeURIComponent(collaboratorId)}` : ""}`,
     CouponPageSchema,
     !customer && (user.role !== "SHOP_MANAGER" || Boolean(store)),
   );

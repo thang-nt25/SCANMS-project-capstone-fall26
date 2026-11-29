@@ -109,16 +109,20 @@ function useQrDataUrl(value?: string | null) {
 }
 
 export default function ReferralLinksPage({
-  modalOnly = false,
   view = 'all',
-  onCreateClose,
 }: {
-  modalOnly?: boolean;
   view?: 'all' | 'links' | 'deals';
-  onCreateClose?: () => void;
 } = {}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedLinkStore, setLinkStoreFilter] = useState<string | null>(searchParams.get('storeId'));
+  const requestedLinkStore = searchParams.get('storeId');
+  useEffect(() => {
+    if (requestedLinkStore) { setLinkStoreFilter(requestedLinkStore); setPage(1); }
+  }, [requestedLinkStore]);
+  const [linkStores, setLinkStores] = useState<Array<{ id: string; name: string }>>([]);
+  const linkStoreFilter = selectedLinkStore ?? linkStores[0]?.id ?? '';
+  const syncAt = useRef(0);
   const [links, setLinks] = useState<ReferralLinkItem[]>([]);
   const [totalLinks, setTotalLinks] = useState(0);
   const [linkSummary, setLinkSummary] = useState<{ totalClicks: number; uniqueClicks: number; totalOrders: number } | null>(null);
@@ -143,12 +147,9 @@ export default function ReferralLinksPage({
   }, [searchQuery]);
 
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(modalOnly);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const closeCreateModal = () => {
     setIsCreateModalOpen(false);
-    if (modalOnly) {
-      onCreateClose?.();
-    }
   };
   const [createLinkStep, setCreateLinkStep] = useState<1 | 2>(1);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -481,7 +482,19 @@ export default function ReferralLinksPage({
       setErrorMsg(null);
     }
     try {
+      if (view !== 'deals' && Date.now() - syncAt.current > 60_000) {
+        const cooperation = await api.get('/store-collaborators/my-invitations');
+        const stores = cooperation?.data?.data ?? cooperation?.data ?? cooperation;
+        if (Array.isArray(stores) && version === requestVersion.current) {
+          setLinkStores(stores.filter(item => item.status === 'APPROVED').map(item => ({
+            id: item.storeId, name: item.store?.name || 'Cửa hàng đối tác',
+          })));
+        }
+        await referralLinksService.syncCooperationLinks();
+        syncAt.current = Date.now();
+      }
       const res = await referralLinksService.getMyLinks({
+        storeId: linkStoreFilter || undefined,
         page,
         limit,
         status: selectedStatus || undefined,
@@ -500,7 +513,7 @@ export default function ReferralLinksPage({
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [page, limit, selectedStatus, selectedChannel, selectedRemuneration, appliedSearch]);
+  }, [page, limit, selectedStatus, selectedChannel, selectedRemuneration, appliedSearch, linkStoreFilter, view]);
 
   useEffect(() => {
     fetchLinks();
@@ -584,38 +597,15 @@ export default function ReferralLinksPage({
   };
 
 
-  const handleOpenCreateModal = async () => {
-    setCreateFromDealId(null);
-    setCreateLinkStep(1);
-    setIsCreateModalOpen(true);
-    setCreatedSuccessLink(null);
-    setSelectedProduct(null);
-    setIsChangingProduct(false);
-    setCustomExpiresAt('');
-    setModalProductSearch('');
-    setModalShopFilter('ALL');
-    setModalCategoryFilter('ALL');
-    setFormLabel('');
-    setUtmCampaign('');
-    setUtmContent('');
-    setFormTouched({});
-    await loadEligibleProductsAndCampaigns();
-  };
-
   useEffect(() => {
-    const handleOpenCreateLinkEvent = () => {
-      handleOpenCreateModal();
-    };
     const handleOpenSubmitVideoEvent = () => {
       setSelectedProductForVideo(null);
       setIsSubmitVideoModalOpen(true);
     };
 
-    window.addEventListener('scanms_open_create_link', handleOpenCreateLinkEvent);
     window.addEventListener('scanms_open_submit_video', handleOpenSubmitVideoEvent);
 
     return () => {
-      window.removeEventListener('scanms_open_create_link', handleOpenCreateLinkEvent);
       window.removeEventListener('scanms_open_submit_video', handleOpenSubmitVideoEvent);
     };
   }, []);
@@ -623,7 +613,7 @@ export default function ReferralLinksPage({
   useEffect(() => {
     const campId = searchParams.get('campaignId');
     const storeId = searchParams.get('storeId');
-    const shouldCreate = searchParams.get('create') === '1' || Boolean(campId);
+    const shouldCreate = Boolean(campId);
 
     if (shouldCreate) {
       const openWithContext = async () => {
@@ -693,27 +683,6 @@ export default function ReferralLinksPage({
   };
 
   const openExclusiveDealDialog = (product: EligibleProduct) => { setDealProposalProduct(product); };
-
-  const handleCreateFromDeal = async (deal: any) => {
-    await handleOpenCreateModal();
-    try {
-      const products = await referralLinksService.getEligibleProducts({ storeId: deal.storeId, search: deal.product?.title, page: 1, limit: 100 });
-      const product = products.find((item) => item.id === deal.productId);
-      if (!product) {
-        setLoadProductsError('Sản phẩm của deal chưa đủ điều kiện tạo link. Vui lòng kiểm tra với Shop.');
-        return;
-      }
-      const dealRate = Number(deal.approvedCommissionRate);
-      setSelectedProduct({ ...product,
-        estimatedCommissionRate: Number.isFinite(dealRate) && dealRate > 0 ? dealRate : product.estimatedCommissionRate,
-      });
-      setCreateFromDealId(deal.id);
-        setFormLabel(`VIP: ${product.title}`);
-      setCreateLinkStep(2);
-    } catch {
-      setLoadProductsError('Chưa tải được sản phẩm của deal. Vui lòng thử lại.');
-    }
-  };
 
   const openDealRevision = (deal: any) => {
     const existingProduct = eligibleProducts.find((product) => product.id === deal.productId);
@@ -939,8 +908,8 @@ export default function ReferralLinksPage({
   };
 
   return (
-    <div className={modalOnly ? "contents" : "kol-referral-page space-y-3.5"}>
-      {!modalOnly && (<>
+    <div className="kol-referral-page space-y-4">
+      {<>
       {/* 4 Thẻ Thống Kê Chuẩn Warm Sand & Brand Gold */}
 
       {view !== 'deals' && <>
@@ -1186,7 +1155,7 @@ export default function ReferralLinksPage({
                       ) : deal.status === 'APPROVED' ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {deal.isCurrentDeal && !deal.closedAt && (
-                            <button type="button" onClick={() => void handleCreateFromDeal(deal)} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] hover:border-[#C59B58] cursor-pointer"><Plus className="h-3.5 w-3.5 text-[#B88E4F]" />Tạo link từ deal</button>
+                            <button type="button" onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${deal.storeId}`) } className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] hover:border-[#C59B58] cursor-pointer"><Plus className="h-3.5 w-3.5 text-[#B88E4F]" />Xem link tiếp thị</button>
                           )}
                           {deal.isCurrentDeal && !dealProposals.some((item) => item.productId === deal.productId && item.status === 'PENDING') ? (
                             <button
@@ -1333,13 +1302,13 @@ export default function ReferralLinksPage({
             </Select>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="kol-create-link-button"
-          >
-            <Plus size={16} /> Tạo link
-          </button>
+          <div className="flex-1 sm:w-48">
+            <Select value={linkStoreFilter} aria-label="Lọc liên kết theo cửa hàng"
+              onChange={event => { setLinkStoreFilter(event.target.value); setPage(1); }}>
+              <option value="">Tất cả cửa hàng</option>
+              {linkStores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
+            </Select>
+          </div>
         </div>
       </form>
 
@@ -1366,17 +1335,10 @@ export default function ReferralLinksPage({
             <div className="w-16 h-16 bg-[#ECE1CD] rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#B88E4F]">
               <Link2 className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-bold text-[#1A1612] mb-1">{appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Bạn chưa tạo liên kết tiếp thị nào'}</h3>
+            <h3 className="text-base font-bold text-[#1A1612] mb-1">{appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Chưa có liên kết tiếp thị'}</h3>
             <p className="text-sm text-[#7D715E] max-w-md mx-auto mb-6">
-              Thử thay đổi bộ lọc hoặc tạo liên kết tiếp thị mới.
+              Link được cấp khi bạn hợp tác với cửa hàng có sản phẩm đủ điều kiện tiếp thị.
             </p>
-            <button
-              onClick={handleOpenCreateModal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-white font-bold text-sm shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Tạo link đầu tiên ngay
-            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1510,7 +1472,7 @@ export default function ReferralLinksPage({
       </nav>}
       </div>
       </section>}
-      </>)}
+      </>}
 
       <Modal isOpen={!!linkDetails} onClose={() => setLinkDetails(null)} title="Chi tiết liên kết" maxWidth="xl">
         {linkDetails && <div className="kol-link-detail">

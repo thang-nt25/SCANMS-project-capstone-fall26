@@ -14,7 +14,7 @@ import {
 } from "../../components/ui";
 import { api } from "../../services/api";
 import { money, statusText } from "../../types/contracts";
-import { filePart } from "../common/MediaPicker";
+import { appendPickedMedia } from "../../services/upload";
 import {
   CommandForm,
   Evidence,
@@ -171,8 +171,10 @@ export function PayoutsScreen() {
             onChangeText={setBankRefCode}
             editable={!command.busy}
           />
+          <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 8 }}>
+            <Caption>Ảnh chứng từ thanh toán</Caption>
           <Button
-            title="Chọn ảnh bill"
+            title={bill ? "Đổi ảnh bill" : "Chọn ảnh bill"}
             secondary
             loading={command.busy}
             onPress={() =>
@@ -183,7 +185,7 @@ export function PayoutsScreen() {
                 });
                 if (picked.canceled) return;
                 const asset = picked.assets[0];
-                if (!asset?.fileSize || asset.fileSize > 5 * 1024 * 1024)
+                if (!asset?.uri || (asset.fileSize != null && asset.fileSize > 5 * 1024 * 1024))
                   throw new Error("Bill cần là ảnh tối đa 5 MB.");
                 setBill(asset);
               })
@@ -196,6 +198,7 @@ export function PayoutsScreen() {
               resizeMode="contain"
             />
           )}
+          </View>
           <ErrorNotice error={command.error} />
           <Button
             title="Duyệt đã thanh toán"
@@ -215,7 +218,7 @@ export function PayoutsScreen() {
                       "bankRefCode",
                       bankRefCode.trim().toUpperCase(),
                     );
-                    data.append("bill", filePart(bill!));
+                    await appendPickedMedia(data, "bill", bill!, 5 * 1024 * 1024);
                     await api.request(`${base}/${approval.id}/approve`, {
                       method: "PATCH",
                       body: data,

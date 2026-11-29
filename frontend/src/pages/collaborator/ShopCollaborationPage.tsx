@@ -18,6 +18,7 @@ import { format, isToday, isYesterday } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { GhnTrackingTimeline } from '../../components/shipping/GhnTrackingTimeline';
 import { SampleSandboxWaybills, SampleSandboxStatus, isSandboxShipment, sampleDisplayStatus } from '../../components/shipping/SampleGhnEnvironmentPicker';
+import { useSandboxSampleStates } from '../../components/shipping/useSandboxSampleState';
 import { isSamplePhoneValid, normalizeSamplePhone, SAMPLE_PHONE_ERROR } from '../../utils/sample-phone';
 import {
   Store,
@@ -186,6 +187,11 @@ export default function ShopCollaborationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shopParam = searchParams.get('shop') || searchParams.get('storeId');
   const tabParam = searchParams.get('tab') || 'messages';
+  const approvedPartnerIds = useMemo(
+    () => new Set(cooperations.filter((relation) => relation.status === 'APPROVED').map((relation) => relation.storeId)),
+    [cooperations],
+  );
+  const sampleLinkShopApproved = Boolean(shopParam && approvedPartnerIds.has(shopParam));
 
   // Product context from query params
   const productId = searchParams.get('productId');
@@ -233,7 +239,7 @@ export default function ShopCollaborationPage() {
   }, []);
 
   const [searchShopQuery, setSearchShopQuery] = useState('');
-  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'CLOSED'>('ALL');
+  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'NEEDS_ACTION' | 'HANDLED' | 'CLOSED'>('ALL');
   const [terminateOpen, setTerminateOpen] = useState(false);
   const [dealStoreIdsState, setDealStoreIdsState] = useState<Set<string>>(() => new Set());
   const [sampleStoreIdsState, setSampleStoreIdsState] = useState<Set<string>>(() => new Set());
@@ -456,15 +462,20 @@ export default function ShopCollaborationPage() {
   const isKycVerified = kycProfile?.kycStatus === 'VERIFIED';
   const hasSocialChannel = socialChannels.length > 0;
   const canRequestSample = Boolean(sampleEligibility?.canRequest ?? (isKycVerified && hasSocialChannel));
+  const sandboxStates = useSandboxSampleStates(samples.flatMap(sample => isSandboxShipment(sample)
+    ? [sample.shippingCharges.find((charge: any) => charge.environment === 'TEST').trackingNumber] : []));
+  const displaySampleStatus = useCallback((sample: any) => sampleDisplayStatus(sample,
+    sandboxStates[sample.shippingCharges?.find((charge: any) => charge.environment === 'TEST')?.trackingNumber || '']?.state,
+  ), [sandboxStates]);
   const visibleSamples = useMemo(() => {
     if (sampleStatusFilter === 'ALL') return samples;
     const group = SAMPLE_FILTER_GROUPS.find((g) => g.id === sampleStatusFilter);
     if (!group || !group.statuses) return samples;
     return samples.filter((sample) => {
-      const status = sampleDisplayStatus(sample) || 'PENDING';
+      const status = displaySampleStatus(sample) || 'PENDING';
       return group.statuses!.includes(status);
     });
-  }, [samples, sampleStatusFilter]);
+  }, [samples, sampleStatusFilter, displaySampleStatus]);
 
   const groupCounts = useMemo(() => {
     const counts: Record<SampleFilterGroup, number> = {
@@ -476,7 +487,7 @@ export default function ShopCollaborationPage() {
       CLOSED: 0,
     };
     samples.forEach((sample) => {
-      const status = sampleDisplayStatus(sample) || 'PENDING';
+      const status = displaySampleStatus(sample) || 'PENDING';
       SAMPLE_FILTER_GROUPS.forEach((group) => {
         if (group.statuses && group.statuses.includes(status)) {
           counts[group.id]++;
@@ -484,7 +495,7 @@ export default function ShopCollaborationPage() {
       });
     });
     return counts;
-  }, [samples]);
+  }, [samples, displaySampleStatus]);
 
   const overdueSamplesCount = useMemo(() => {
     return samples.filter((s: any) => {
@@ -537,10 +548,11 @@ export default function ShopCollaborationPage() {
   };
 
   useEffect(() => {
-    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext) return;
+    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext || !sampleLinkShopApproved) return;
     setRequestSampleModalProduct({
       ...initialProductContext,
       imageUrl: initialProductContext.image,
+      sampleStoreId: shopParam,
     });
     setSampleTermsAccepted(false);
     setSampleRecipientName('');
@@ -548,7 +560,7 @@ export default function ShopCollaborationPage() {
     setSampleRecipientPhoneConfirmed(false);
     setShippingAddress('');
     setActiveTab('products');
-  }, [initialProductContext, searchParams]);
+  }, [initialProductContext, sampleLinkShopApproved, searchParams, shopParam]);
 
   // Load conversations & stores (Tối ưu hóa: Bỏ quét toàn sàn /stores/marketplace, dùng targeted single-store fetch và sync module cache)
   const loadConversationsAndStores = useCallback(async () => {
@@ -626,15 +638,22 @@ export default function ShopCollaborationPage() {
             defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
             unreadCount: 0,
             lastMessageText: '🤝 Đã gửi đề xuất deal độc quyền',
-            lastMessageAt: d.createdAt || d.updatedAt,
+            lastMessageAt: d.updatedAt || d.createdAt,
           });
         }
       });
 
+      for (const contact of mappedStores) {
+        const activity = dealsList.reduce((latest, deal) => deal.storeId === contact.id
+          ? Math.max(latest, Date.parse(deal.updatedAt || deal.createdAt || '') || 0) : latest,
+        Date.parse(contact.lastMessageAt || '') || 0);
+        if (activity) contact.lastActivityAt = new Date(activity).toISOString();
+      }
+
       // Sắp xếp hội thoại có tin nhắn / liên hệ mới nhất lên đầu
       mappedStores.sort((a, b) => {
-        const timeA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
-        const timeB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+        const timeA = Date.parse(a.lastActivityAt || a.lastMessageAt || '') || 0;
+        const timeB = Date.parse(b.lastActivityAt || b.lastMessageAt || '') || 0;
         return timeB - timeA;
       });
 
@@ -735,6 +754,7 @@ export default function ShopCollaborationPage() {
     }
     return stores[0] || activeTargetStore || null;
   }, [stores, selectedStoreId, activeTargetStore]);
+  const sampleShopApproved = Boolean(selectedStore?.id && approvedPartnerIds.has(selectedStore.id));
   const tabScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tabScrollRef.current) tabScrollRef.current.scrollTop = 0;
@@ -985,6 +1005,7 @@ export default function ShopCollaborationPage() {
     setLinkModalProduct(prod);
     setGeneratedShortlink(''); setGeneratedQr(''); setLinkError(''); setLinkLoading(true);
     try {
+      await referralLinksService.syncCooperationLinks(selectedStore?.id);
       let existing;
       let page = 1;
       do {
@@ -994,9 +1015,8 @@ export default function ShopCollaborationPage() {
         page++;
       } while (true);
       if (ticket !== linkRequest.current) return;
-      const primaryPlatform = socialChannels.find(channel => channel.isPrimary)?.platformName?.toUpperCase();
-      const channel = primaryPlatform && ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER'].includes(primaryPlatform) ? primaryPlatform : 'OTHER';
-      const link = existing || await referralLinksService.createLink({ productId: prod.id, label: `Chia sẻ: ${prod.title}`.slice(0, 150), channel });
+      const link = existing;
+      if (!link) throw new Error("Sản phẩm này chưa có link tiếp thị đang hoạt động.");
       if (!link.shortCode) throw new Error('Chưa có mã link tiếp thị hợp lệ.');
       const url = publicWebsiteUrl(`/r/${encodeURIComponent(link.shortCode)}`);
       const qrData = await QRCode.toDataURL(`${url}?via=qr`, { width: 512, margin: 2 });
@@ -1041,6 +1061,10 @@ export default function ShopCollaborationPage() {
       return;
     }
     if (!requestSampleModalProduct) return;
+    if (!editingRequest && !approvedPartnerIds.has(requestSampleModalProduct.sampleStoreId)) {
+      toast.error('Cần được Shop duyệt hợp tác trước khi xin mẫu.');
+      return;
+    }
     const missingAddressIndex = !sampleProvinceId ? 0 : !sampleDistrictId ? 1 : !sampleWardCode ? 2 : -1;
     if (missingAddressIndex >= 0) {
       const message = `Vui lòng chọn ${['Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã'][missingAddressIndex]} nhận hàng trước khi gửi yêu cầu.`;
@@ -1212,6 +1236,10 @@ setActiveTab('samples');
       if (shopFilter === 'CLOSED') return closed;
       if (shopFilter === 'ALL' && closed && !storeHasHistory(s)) return false;
 
+      const pending = Boolean(s.unreadCount || s.pendingSamplesCount || s.cooperationStatus === 'PENDING'
+        || exclusiveDeals.some(deal => deal.storeId === s.id && deal.status === 'PENDING' && (deal.initiatorRole === 'SHOP_MANAGER' || Boolean(deal.initiatedById))));
+      if (shopFilter === 'NEEDS_ACTION') return pending;
+      if (shopFilter === 'HANDLED') return !pending;
       if (shopFilter === 'CHAT') return Boolean(s.unreadCount);
       if (shopFilter === 'INVITATIONS') return s.cooperationStatus === 'PENDING' && !s.requestedByKol;
       if (shopFilter === 'SAMPLES') return Boolean(s.pendingSamplesCount);
@@ -1219,7 +1247,7 @@ setActiveTab('samples');
         return Number(s.defaultCommissionRate || 0) >= 15;
       return true;
     });
-  }, [stores, searchShopQuery, shopFilter, storeHasHistory]);
+  }, [stores, searchShopQuery, shopFilter, storeHasHistory, exclusiveDeals]);
 
   const filteredProducts = products;
 
@@ -1356,7 +1384,8 @@ setActiveTab('samples');
                 <div className="collaboration-directory-filters" aria-label="Lọc danh sách gian hàng">
                   {[
                     { id: 'ALL', label: 'Tất cả' },
-                    { id: 'CHAT', label: 'Tin mới' },
+                    { id: 'NEEDS_ACTION', label: 'Cần xử lý' },
+                    { id: 'HANDLED', label: 'Đã xử lý' },
                     { id: 'INVITATIONS', label: `Lời mời (${stores.filter(store => store.cooperationStatus === 'PENDING' && !store.requestedByKol).length})` },
                     { id: 'SAMPLES', label: 'Mẫu thử' },
                     ...((closedStoresCount > 0 || shopFilter === 'CLOSED')
@@ -1601,7 +1630,12 @@ setActiveTab('samples');
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
                           : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
                     return (
-                      <div className="collaboration-heading-actions flex items-center gap-2 shrink-0">
+                      <div className="collaboration-heading-actions flex flex-wrap items-center gap-2 shrink-0">
+                        {!isCoopLocked && <button type="button"
+                          onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FBF5EB]">
+                          <Link2 size={14} aria-hidden="true" /> Link tiếp thị
+                        </button>}
                         <button
                           type="button"
                           disabled={isCoopLocked}
@@ -1783,7 +1817,7 @@ setActiveTab('samples');
                             const displayedSample = activeSample || productSamples[0];
                             const hasCompletedSample = Boolean(productSamples.some((s) => s.status === 'COMPLETED'));
                             const canRequestThisProduct = Boolean(
-                              selectedStore.cooperationStatus === 'APPROVED' && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
+                              sampleShopApproved && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
                             );
                             const isSelectedForBundle = selectedProductIds.includes(prod.id);
                             const activeDeal = exclusiveDeals.find(
@@ -1800,6 +1834,8 @@ setActiveTab('samples');
                               ? 'Đã xin'
                               : hasCompletedSample
                               ? 'Đã nhận'
+                              : !sampleShopApproved
+                              ? 'Cần duyệt hợp tác'
                               : !canRequestSample
                               ? 'Khóa'
                               : canRequestThisProduct
@@ -1908,11 +1944,11 @@ setActiveTab('samples');
                                         setSampleRecipientPhone('');
                                         setSampleRecipientPhoneConfirmed(false);
                                         setShippingAddress('');
-                                        setRequestSampleModalProduct(prod);
+                                        setRequestSampleModalProduct({ ...prod, sampleStoreId: selectedStore?.id });
                                       }}
                                       disabled={!canRequestThisProduct}
                                       className="inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-bold hover:bg-[#FAF8F5] hover:border-[#C59B58] transition cursor-pointer disabled:bg-[#FAF8F5] disabled:text-[#9A8E7C] disabled:cursor-not-allowed whitespace-nowrap"
-                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
+                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !sampleShopApproved ? 'Cần được Shop duyệt hợp tác trước khi xin mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
                                     >
                                       <Package className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                       <span className="whitespace-nowrap truncate">{sampleButtonText}</span>
@@ -2033,10 +2069,10 @@ setActiveTab('samples');
                       <div className="grid gap-2.5 min-w-0">
                         {visibleSamples.map((samp: any) => {
                           const sandboxShipment = isSandboxShipment(samp);
-                          const status = sampleDisplayStatus(samp) || 'PENDING';
+                          const status = displaySampleStatus(samp) || 'PENDING';
                           const isShipped = !sandboxShipment && status === 'SHIPPED';
                           const awaitingReceipt = isShipped || status === 'DELIVERY_ISSUE';
-                          const canSubmitVideo = ['RECEIVED', 'OVERDUE', 'REVISION_REQUIRED'].includes(status);
+                          const canSubmitVideo = !sandboxShipment && ['RECEIVED', 'OVERDUE', 'REVISION_REQUIRED'].includes(status);
                           const activeDeadline = ['PENDING', 'APPROVED', 'SHIPPED', 'DELIVERY_ISSUE'].includes(status) ? null : samp.revisionDeadlineAt && ['REVISION_REQUIRED', 'OVERDUE'].includes(status)
                             ? samp.revisionDeadlineAt
                             : samp.deadlineAt;

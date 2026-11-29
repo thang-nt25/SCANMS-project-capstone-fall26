@@ -6,8 +6,8 @@ import { useAuth } from "../auth/AuthProvider";
 import { useState } from "react";
 
 export interface PartnerStoreSelection { value: string; onChange(value: string): void }
-export function usePartnerStoreSelection(selection?: PartnerStoreSelection) {
-  const [value, onChange] = useState("");
+export function usePartnerStoreSelection(selection?: PartnerStoreSelection, initialValue = "") {
+  const [value, onChange] = useState(initialValue);
   return selection || { value, onChange };
 }
 

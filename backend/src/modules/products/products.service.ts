@@ -501,6 +501,10 @@ export class ProductsService {
    * Xem chi tiết một sản phẩm kèm kho Media của sản phẩm đó
    */
   async findOne(id: string, viewer?: { id: string; role: UserRole }) {
+    const canViewEvidence =
+      viewer?.role === UserRole.SHOP_MANAGER ||
+      viewer?.role === UserRole.SYSTEM_MANAGER ||
+      viewer?.role === UserRole.SYSTEM_ADMIN;
     const product = await this.prisma.product.findFirst({
       where: {
         id,
@@ -542,6 +546,21 @@ export class ProductsService {
           take: 10,
           orderBy: { createdAt: 'desc' },
         },
+        variants: canViewEvidence
+          ? {
+              where: { isActive: true },
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+                attributes: true,
+                price: true,
+                imageUrl: true,
+                stockQuantity: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            }
+          : false,
       },
     });
 
@@ -549,10 +568,6 @@ export class ProductsService {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
 
-    const canViewEvidence =
-      viewer?.role === UserRole.SHOP_MANAGER ||
-      viewer?.role === UserRole.SYSTEM_MANAGER ||
-      viewer?.role === UserRole.SYSTEM_ADMIN;
     if (!canViewEvidence) return product;
     const evidenceByProduct = await this.loadProductEvidence([product.id]);
     return this.attachProductEvidence(

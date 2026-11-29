@@ -37,7 +37,10 @@ function SessionRoutes() {
         <Stack.Screen name="register" />
       </Stack.Protected>
       <Stack.Screen name="tracking" options={{ headerShown: true, title: "Tra cứu đơn hàng" }} />
-      <Stack.Protected guard={Boolean(session)}>
+      <Stack.Protected guard={Boolean(session?.startKolOnboarding)}>
+        <Stack.Screen name="kol-onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(session) && !session?.startKolOnboarding}>
         <Stack.Screen name="(private)" />
       </Stack.Protected>
     </Stack>

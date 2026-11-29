@@ -58,7 +58,7 @@ export function KolOverviewScreen() {
 
       <View style={s.estimate}><View style={{ flex: 1, gap: 5 }}><Text style={s.label}>Hoa hồng tạm tính</Text><Text style={s.muted}>{metrics ? `${metrics.pendingOrdersCount} đơn chưa hoàn tất` : "Đang tải dữ liệu"}</Text></View><Text style={s.estimateValue}>{metrics ? money(metrics.estimatedCommission) : "—"}</Text></View>
       <View style={s.actions}>
-        <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Business", { feature: "marketing" })} style={s.primary}><Icon name="plus" size={17} color={c.ink} /><Text style={s.actionText}>Tạo link tiếp thị</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Business", { feature: "marketing" })} style={s.primary}><Icon name="link" size={17} color={c.ink} /><Text style={s.actionText}>Link tiếp thị</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={() => router.navigate("/(private)/(tabs)/cooperation")} style={s.secondary}><Icon name="users" size={17} color={c.strong} /><Text style={s.actionText}>Hợp tác</Text></Pressable>
       </View>
       <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Business", { feature: "reports" })} style={s.secondary}><Icon name="bar-chart-2" size={17} color={c.strong} /><Text style={s.actionText}>Báo cáo tiếp thị · đơn hàng, sản phẩm, cửa hàng</Text></Pressable>

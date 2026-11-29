@@ -75,10 +75,11 @@ export function ProductEditorScreen({
     label: string,
     numeric = false,
     multiline = false,
+    required = true,
   ) => (
     <Field
       key={key}
-      label={`${label} *`}
+      label={required ? `${label} *` : label}
       placeholder={fieldHelp[key]?.placeholder || label}
       value={form[key]}
       onChangeText={(value) =>
@@ -90,16 +91,10 @@ export function ProductEditorScreen({
       style={{ minHeight: multiline ? 100 : 46, fontSize: 13 }}
     />
   );
-  const pick = (isCover: boolean) =>
+  const pick = (isCover: boolean, replaceIndex?: number) =>
     operation.run(async () => {
-      if (!isCover && gallery.length >= 4)
+      if (!isCover && replaceIndex === undefined && gallery.length >= 4)
         throw new Error("Chỉ được tối đa bốn ảnh phụ.");
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
-        throw new Error(
-          "Cần quyền chọn ảnh để tải ảnh sản phẩm. Bạn có thể cấp lại trong cài đặt Android.",
-        );
       const selected = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: isCover,
@@ -109,7 +104,9 @@ export function ProductEditorScreen({
       if (selected.canceled || !selected.assets[0]) return;
       const url = await uploadImage(selected.assets[0], isCover);
       if (isCover) setCover(url);
-      else setGallery((current) => [...current, url]);
+      else setGallery((current) => replaceIndex === undefined
+        ? [...current, url]
+        : current.map((image, index) => index === replaceIndex ? url : image));
     });
   const submit = () =>
     operation.run(
@@ -218,7 +215,7 @@ export function ProductEditorScreen({
       <View style={editor.mediaBox}><View style={editor.coverPreview}>{cover ? <Image source={{ uri: cover }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : <Icon name="camera" size={32} color={colors.strong} />}</View><View style={{ flex: 1, gap: 8 }}><Text style={editor.subTitle}>Ảnh bìa *</Text><Text style={editor.note}>Ảnh vuông từ 800 × 800 px, tối đa 5 MB. Dùng ảnh rõ nét của sản phẩm.</Text><Button title={cover ? "Đổi ảnh bìa" : "Chọn ảnh bìa"} soft loading={operation.busy} onPress={() => void pick(true)} /></View></View>
       <View style={editor.heading}><Text style={[editor.subTitle, { flex: 1 }]}>Bộ ảnh chi tiết</Text><Text style={editor.note}>{gallery.length}/4 ảnh</Text></View>
       <View style={editor.gallery}>
-        {gallery.map((url, index) => <View key={`${url}-${index}`} style={editor.photoTile}><Image source={{ uri: url }} resizeMode="contain" style={editor.photo} /><Pressable accessibilityRole="button" accessibilityLabel={`Xóa ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => setGallery(current => current.filter((_, at) => at !== index))} style={editor.removePhoto}><Icon name="x" size={14} color={colors.ink} /></Pressable><Text style={editor.note}>Ảnh {index + 1}</Text></View>)}
+        {gallery.map((url, index) => <View key={index} style={editor.photoTile}><Pressable accessibilityRole="button" accessibilityLabel={`Đổi ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => void pick(false, index)}><Image source={{ uri: url }} resizeMode="contain" style={editor.photo} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Xóa ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => setGallery(current => current.filter((_, at) => at !== index))} style={editor.removePhoto}><Icon name="x" size={14} color={colors.ink} /></Pressable><Text style={editor.note}>Ảnh {index + 1} · Chạm để đổi</Text></View>)}
         {gallery.length < 4 && <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh phụ sản phẩm" disabled={operation.busy} onPress={() => void pick(false)} style={editor.addPhoto}><Icon name="plus" size={24} color={colors.strong} /><Text style={editor.note}>Thêm ảnh</Text></Pressable>}
       </View>
       <Text style={editor.note}>Có thể bổ sung ảnh mặt sau, bao bì và chi tiết. Ảnh bìa cũng được dùng cho phân loại khi gửi duyệt.</Text>
@@ -311,13 +308,15 @@ export function ProductEditorScreen({
         "Đường dẫn nguồn gốc",
         false,
         true,
+        false,
       )}</View>
       <View style={editor.evidence}><View style={editor.heading}><Icon name="file-text" size={17} color={colors.strong} /><Text style={editor.subTitle}>Minh chứng nhãn mác</Text></View><Text style={editor.note}>Đường dẫn nhãn sản phẩm, cảnh báo và thông tin công bố.</Text>{field(
         "labelProof",
         "Đường dẫn nhãn mác",
         false,
         true,
-      )}</View><Text style={editor.note}>Mỗi dòng một URL đầy đủ. Liên kết cần cho phép người thẩm định xem tài liệu.</Text>
+        false,
+      )}</View><Text style={editor.note}>Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác. Nhập mỗi URL trên một dòng và cấp quyền xem cho người thẩm định.</Text>
       </View>}
       {step === 5 && <View style={editor.section}>
       <EditorHeading icon="users" title="Tiếp thị & cấp mẫu" detail="Thiết lập quyền quảng bá cho KOL/KOC" />

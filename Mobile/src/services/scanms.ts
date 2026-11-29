@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { queryClient } from "./query-client";
 import { api } from "./api";
 import {
   ProductSchema,
@@ -136,14 +137,24 @@ export const messages = async (
         { signal },
       ),
     );
-export const startConversation = async (body: {
+export async function openConversation(userId: string, body: {
   storeId?: string;
   collaboratorId?: string;
   asCustomer?: boolean;
-}) =>
-  z
-    .object({ id: z.string() })
-    .parse(await api.request("/chat/conversations", { method: "POST", body }));
+}) {
+  const created = await api.request("/chat/conversations", { method: "POST", body });
+  const { id } = z.object({ id: z.string() }).parse(created);
+  const queryKey = [userId, "conversations"];
+  const cached = queryClient.getQueryData<Awaited<ReturnType<typeof conversations>>>(queryKey);
+  const existing = cached?.find((item) => item.id === id);
+  if (existing) return existing;
+  // The POST already returns participants. Fetch the list only for older API responses.
+  const detail = ConversationSchema.omit({ chatMessages: true }).safeParse(created);
+  if (detail.success) return detail.data;
+  const row = (await queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => conversations(signal) })).find((item) => item.id === id);
+  if (!row) throw new Error("Đã tạo hội thoại. Hãy làm mới danh sách tin nhắn để mở.");
+  return row;
+}
 export async function cooperations(
   role: Role,
   storeId?: string,
@@ -159,13 +170,14 @@ export async function cooperations(
     .object({
       members: z.array(CooperationSchema),
       pendingRequests: z.array(CooperationSchema),
+      closedRelations: z.array(CooperationSchema).default([]),
     })
     .parse(
       await api.request("/store-collaborators/shop" + query({ storeId }), {
         signal,
       }),
     );
-  return [...result.pendingRequests, ...result.members];
+  return [...result.pendingRequests, ...result.members, ...result.closedRelations];
 }
 export async function deals(role: Role, signal?: AbortSignal) {
   return z
@@ -179,6 +191,7 @@ export async function deals(role: Role, signal?: AbortSignal) {
       ),
     );
 }
+
 export const exceptions = async (signal?: AbortSignal) =>
   ExceptionQueueSchema.parse(
     await api.request("/affiliate-deals/exceptions", { signal }),
@@ -204,22 +217,58 @@ export const moderation = async (status: string, signal?: AbortSignal) =>
     ).items;
 export const users = async (signal?: AbortSignal) =>
   z.array(UserSchema).parse(await api.request("/users", { signal }));
-export const recommendKocs = async (productId: string, signal?: AbortSignal) =>
+export type KocRecommendationFilters = {
+  mode?: "PERFORMANCE" | "COLD_START";
+  priceRange?: "UNDER_200K" | "FROM_200K_TO_500K" | "FROM_500K_TO_1M" | "OVER_1M";
+  minTier?: "BRONZE" | "SILVER" | "GOLD" | "DIAMOND";
+  minConversionRate?: number;
+  limit?: number;
+};
+export const recommendKocs = async (
+  productId: string | undefined,
+  filters: KocRecommendationFilters,
+  signal?: AbortSignal,
+) =>
   z
     .object({
+      totalKolsScanned: z.number().optional(),
+      summaryCounts: z.object({
+        performanceCount: z.number(),
+        coldStartCount: z.number(),
+      }).optional(),
       recommendedKols: z.array(
         z.object({
           collaboratorId: z.string(),
           fullName: z.string(),
+          avatarUrl: z.string().nullish(),
+          bio: z.string().optional(),
+          matchedCategory: z.string().optional(),
+          email: z.string().nullish(),
+          cooperationId: z.string().optional(),
+          cooperationStatus: z.string().optional(),
+          requestedByKol: z.boolean().optional(),
           matchScore: z.number(),
           aiReasoning: z.string(),
           tierName: z.string().optional(),
+          keyStrengths: z.array(z.string()).optional(),
+          socialChannels: z.array(z.object({
+            platform: z.string(),
+            followerCount: z.number(),
+            isPrimary: z.boolean(),
+          })).optional(),
           scoreBreakdown: z.record(z.string(), z.unknown()).optional(),
+          lifetimeStats: z.object({
+            conversionRate: z.number().optional(),
+            primaryCategory: z.string().optional(),
+            totalOrders: z.number().optional(),
+            totalClicks: z.number().optional(),
+            avgSellingPrice: z.number().optional(),
+          }).optional(),
         }),
       ),
     })
     .parse(
-      await api.request(`/ai/recommend-kols/${productId}`, {
+      await api.request((productId ? `/ai/recommend-kols/${productId}` : "/ai/recommend-kols") + query(filters), {
         signal,
         timeout: 95000,
       }),

@@ -104,6 +104,27 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     jest.clearAllMocks();
   });
 
+  it('paginates the latest code of each store after filtering the pending queue', async () => {
+    mockPrisma.coupon.findMany
+      .mockResolvedValueOnce([{ id: 'code-new', storeId: 'shop-1' }])
+      .mockResolvedValueOnce([{ id: 'code-new', orders: [] }])
+      .mockResolvedValueOnce([]);
+    mockPrisma.coupon.count.mockResolvedValueOnce(1);
+
+    const result = await service.getMyCoupons('kol-latest', {
+      view: 'latest', queue: 'pending', page: 1, limit: 20,
+    });
+    expect(mockPrisma.coupon.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      distinct: ['storeId'],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }));
+    expect(mockPrisma.coupon.count).toHaveBeenCalledWith({ where: expect.objectContaining({
+      id: { in: ['code-new'] },
+      AND: [{ status: { in: ['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL', 'PENDING_BLOCK_APPROVAL'] } }],
+    }) });
+    expect(result.data.map(coupon => coupon.id)).toEqual(['code-new']);
+  });
+
   describe('Public store coupon list', () => {
     it('returns only shareable fields and converts monetary values for customers', async () => {
       mockPrisma.coupon.findMany.mockResolvedValue([

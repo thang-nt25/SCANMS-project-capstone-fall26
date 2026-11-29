@@ -14,10 +14,10 @@ export type RootStackParams = {
     | { order: Order; publicOrderCode?: never }
     | { publicOrderCode: string; order?: never };
   Chat: { conversation: Conversation };
-  Deals: { dealId: string } | undefined;
+  Deals: { dealId?: string; storeId?: string; collaboratorId?: string } | undefined;
   DealEditor:
     | { product?: Product; collaboratorId?: string; collaboratorName?: string; collaboratorEmail?: string; collaboratorAvatar?: string; storeId?: string }
     | undefined;
-  AiMatching: { product: Product };
+  AiMatching: { product?: Product };
   ProductReview: { product: Product };
 };

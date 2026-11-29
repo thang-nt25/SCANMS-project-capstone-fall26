@@ -30,6 +30,7 @@ import {
   useResource,
   type CommandFormSpec,
 } from "../common/shared";
+import { useCooperations } from "../cooperation/useCooperations";
 import { SelectField } from "../common/SelectField";
 import { ShopSampleProducts } from "./ShopSampleProducts";
 import type { BusinessParams } from "../workspace/policy";
@@ -47,8 +48,11 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
     [status, setStatus] = useState("");
   const [selected, setSelected] = useState<string | null>(null),
     command = useCommand();
+  const partnerships = useCooperations(store?.id, !reviewer);
+  const [partnerFilter, setPartnerFilter] = useState("");
+  const requestedStore = params.storeId || partnerFilter;
   const path = koc
-    ? "/sample-requests/my"
+    ? `/sample-requests/my${requestedStore ? `?storeId=${requestedStore}` : ""}`
     : reviewer
       ? "/sample-requests/admin"
       : `/sample-requests/shop?storeId=${store?.id || ""}`;
@@ -66,7 +70,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
   );
   const row = result.data?.find((item) => item.id === selected);
   const visible = (result.data || []).filter(
-    (item) =>
+    (item) => (!(params.collaboratorId || (shop && partnerFilter)) || item.collaboratorId === (params.collaboratorId || partnerFilter)) && (
       !status ||
       (status === "processing"
         ? ["PENDING", "APPROVED", "SHIPPED", "DELIVERY_ISSUE"].includes(
@@ -82,7 +86,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
             ].includes(item.status)
           : status === "closed"
             ? ["CANCELLED", "REJECTED"].includes(item.status)
-            : item.status === status),
+            : item.status === status)),
   );
   const reasonForm = (
     id: string,
@@ -116,6 +120,14 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
   );
   return (
     <Screen scroll>
+      {!reviewer && !(shop ? params.collaboratorId : params.storeId) && Boolean(partnerships.data?.length) && <SelectField
+        label={shop ? "KOL/KOC" : "Cửa hàng"} value={partnerFilter}
+        options={[{ value: "", label: "Tất cả đối tác" }, ...(partnerships.data || []).map(item => ({
+          value: shop ? item.collaboratorId : item.storeId,
+          label: shop ? item.collaborator?.fullName || item.collaborator?.email || "KOL/KOC" : item.store?.name || "Cửa hàng đối tác",
+        }))]}
+        onChange={value => { setSelected(null); setPartnerFilter(value); }}
+      />}
       {shop && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {[
@@ -841,6 +853,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
           {form && <CommandForm spec={form} close={() => setForm(null)} />}
           {(create || editing) && koc && (
             <SampleRequestForm
+              storeId={requestedStore}
               initialProductId={editing?.product.id || params.productId}
               initialSample={editing || undefined}
               eligibility={eligibility.data}
