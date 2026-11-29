@@ -3,18 +3,23 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { money, statusText } from "../../types/contracts";
+import type { Coupon } from "./coupon-contracts";
 
 export function KolCouponCard({ coupon, copied, busy, copy, toggle }: {
-  coupon: { code?: string; displayCode?: string; status?: string; discountType: string; discountValue?: string | number | null; minimumOrderAmount?: string | number | null; maximumDiscountAmount?: string | number | null; expiresAt?: string | null; store?: { name: string } | null };
+  coupon: Coupon;
   copied: boolean; busy: boolean; copy(): void; toggle(): void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const actionable = ["ACTIVE", "PAUSED"].includes(coupon.status || "");
+  const scope = coupon.scopeType === "PRODUCTS"
+    ? coupon.couponProducts?.map(row => row.product.title).join(", ") || "Sản phẩm được chỉ định"
+    : coupon.scopeType === "STORE_WIDE" ? "Toàn cửa hàng" : undefined;
   return <View style={s.card}>
     <View style={s.top}><View style={s.icon}><Icon name="tag" size={20} color={colors.strong} /></View><View style={{ flex: 1, gap: 4 }}><Text selectable style={s.code}>{coupon.code || coupon.displayCode || "Đang cấp mã"}</Text><Text numberOfLines={1} style={s.store}>{coupon.store?.name || "Gian hàng đối tác"}</Text></View></View>
     <View style={s.benefit}><View style={{ flex: 1 }}><Text style={s.discount}>{coupon.discountValue == null ? "Chờ duyệt mức giảm" : coupon.discountType === "PERCENTAGE" ? `Giảm ${coupon.discountValue}%` : `Giảm ${money(coupon.discountValue)}`}</Text><Text style={s.small}>Mã độc quyền của bạn</Text></View><View style={s.badge}><Text style={s.status}>{coupon.status ? statusText(coupon.status) : "Chưa rõ trạng thái"}</Text></View></View>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.detailsTrigger}><View style={s.row}><Icon name="info" size={14} color={colors.muted} /><Text style={s.detailLabel}>Điều kiện áp dụng</Text></View><Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.muted} /></Pressable>
     {expanded && <View style={s.details}>
+      {scope && <Detail label="Phạm vi áp dụng" value={scope} />}
       <Detail label="Đơn tối thiểu" value={coupon.minimumOrderAmount === undefined ? "Chưa ghi nhận" : coupon.minimumOrderAmount === null || Number(coupon.minimumOrderAmount) === 0 ? "Không yêu cầu" : money(coupon.minimumOrderAmount)} />
       <Detail label="Giảm tối đa" value={coupon.maximumDiscountAmount === undefined ? "Chưa ghi nhận" : coupon.maximumDiscountAmount === null ? "Không giới hạn" : money(coupon.maximumDiscountAmount)} />
       <Detail label="Hạn sử dụng" value={coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString("vi-VN") : "Chưa đặt hạn"} />

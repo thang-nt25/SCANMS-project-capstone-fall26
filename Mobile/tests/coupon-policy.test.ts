@@ -57,9 +57,11 @@ test("Shop approval uses the coupon API state and cannot be exposed to other rol
 test("KOL proposals normalize the code and allow sending without a discount or note", () => {
   const proposal = {
     storeId: "550e8400-e29b-41d4-a716-446655440000",
+    productIds: ["550e8400-e29b-41d4-a716-446655440001"],
     code: "  thinh10  ",
   };
   assert.equal(ProposalSchema.parse(proposal).code, "THINH10");
+  assert.equal(ProposalSchema.parse(proposal).scopeType, "PRODUCTS");
   for (const patch of [
     { code: "12345" },
     { storeId: "wrong" },

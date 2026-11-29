@@ -216,6 +216,9 @@ function CouponManagementScreen() {
                 ? ` · Tối đa ${money(item.maximumDiscountAmount)}`
                 : ""}
             </Caption>
+            {item.scopeType === "PRODUCTS" && <Caption>
+              Sản phẩm áp dụng: {item.couponProducts?.map(row => row.product.title).join(", ") || "Sản phẩm đã chọn"}
+            </Caption>}
             {item.expiresAt && (
               <Caption>
                 Hạn {new Date(item.expiresAt).toLocaleString("vi-VN")}

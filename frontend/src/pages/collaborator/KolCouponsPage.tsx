@@ -34,6 +34,7 @@ export const KolCouponsPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [approvedStores, setApprovedStores] = useState<EligibleStore[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [proposeCode, setProposeCode] = useState('');
   const [proposeNote, setProposeNote] = useState<string>('');
   const [modalLoading, setModalLoading] = useState(false);
@@ -140,6 +141,7 @@ export const KolCouponsPage: React.FC = () => {
       setIsModalOpen(true);
       setModalError(null);
       setModalSuccess(null);
+      setSelectedProductIds([]);
     };
     window.addEventListener('scanms_open_propose_coupon', handleOpenPropose);
 
@@ -284,6 +286,10 @@ export const KolCouponsPage: React.FC = () => {
       setModalError('Mã không hợp lệ. Vui lòng kiểm tra lại các yêu cầu bên dưới');
       return;
     }
+    if (!selectedProductIds.length) {
+      setModalError('Vui lòng chọn sản phẩm áp dụng mã.');
+      return;
+    }
 
     try {
       setModalLoading(true);
@@ -294,7 +300,8 @@ export const KolCouponsPage: React.FC = () => {
         code: trimmedCode,
         discountType: 'PERCENTAGE',
         discountValue: 10,
-        scopeType: 'STORE_WIDE',
+        scopeType: 'PRODUCTS',
+        productIds: selectedProductIds,
         note: proposeNote.trim() || undefined,
       });
 
@@ -306,11 +313,12 @@ export const KolCouponsPage: React.FC = () => {
         setModalSuccess(null);
         setProposeCode('');
         setProposeNote('');
+        setSelectedProductIds([]);
         fetchCoupons();
         showToast(
           'success',
           'Đã gửi đề xuất tên mã thành công!',
-          `Tên mã định danh "${trimmedCode}" đã được gửi tới Quản lý gian hàng để duyệt kích hoạt (áp dụng toàn shop).`,
+          `Mã "${trimmedCode}" cho các sản phẩm đã chọn đang chờ Shop duyệt.`,
         );
       }, 500);
     } catch (err: any) {
@@ -327,11 +335,12 @@ export const KolCouponsPage: React.FC = () => {
   return (
     <div className="kol-coupon-page text-[#1A1612]">
       <KolCouponWorkspace coupons={coupons} summary={summary} loading={loading} error={loadError} copiedCode={copiedCode}
-        onCopy={handleCopy} onPropose={() => setIsModalOpen(true)} onRetry={() => void fetchCoupons()}
+        onCopy={handleCopy} onPropose={() => window.dispatchEvent(new Event('scanms_open_propose_coupon'))} onRetry={() => void fetchCoupons()}
         onToggle={handleTogglePause} onDelete={setDeleteTarget} />
 
       <CouponProposalDialog open={isModalOpen} onClose={() => setIsModalOpen(false)} stores={approvedStores}
-        storeId={selectedStoreId} setStoreId={setSelectedStoreId} code={proposeCode} setCode={setProposeCode}
+        storeId={selectedStoreId} setStoreId={id => { setSelectedStoreId(id); setSelectedProductIds([]); }}
+        productIds={selectedProductIds} setProductIds={setSelectedProductIds} code={proposeCode} setCode={setProposeCode}
         note={proposeNote} setNote={setProposeNote} valid={isCodeValid} validationError={codeValidationError}
         error={modalError} success={modalSuccess} busy={modalLoading} onSubmit={handleProposeSubmit} />
 

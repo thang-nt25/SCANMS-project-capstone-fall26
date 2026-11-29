@@ -55,7 +55,7 @@ export function KolCouponsScreen({
       <Button
         title="Đề xuất mã độc quyền"
         secondary
-        onPress={() => setProposal(true)}
+        onPress={() => { setProposal(true); void eligible.refetch(); }}
       />
       <QueryState
         loading={list.isLoading}

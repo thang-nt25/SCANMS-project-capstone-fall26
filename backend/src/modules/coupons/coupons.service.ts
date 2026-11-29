@@ -785,13 +785,36 @@ export class CouponsService {
         'Cần chấp nhận hợp tác với cửa hàng trước khi đề xuất mã ưu đãi.',
       );
     }
-    if (dto.campaignId || (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE)) {
-      throw new BadRequestException(
-        'Mã ưu đãi KOL mới chỉ áp dụng trong phạm vi cửa hàng hợp tác.',
-      );
+    const productIds = [...new Set(dto.productIds ?? [])];
+    const scopeType = dto.scopeType ?? (productIds.length ? CouponScope.PRODUCTS : CouponScope.STORE_WIDE);
+    if (dto.campaignId || (scopeType !== CouponScope.STORE_WIDE && scopeType !== CouponScope.PRODUCTS)) {
+      throw new BadRequestException('Mã chỉ áp dụng trong phạm vi cửa hàng hợp tác.');
+    }
+    if (scopeType === CouponScope.STORE_WIDE && productIds.length) {
+      throw new BadRequestException('Mã có danh sách sản phẩm phải dùng phạm vi sản phẩm đã chọn.');
+    }
+    if (scopeType === CouponScope.PRODUCTS && (productIds.length === 0 || productIds.length > 50)) {
+      throw new BadRequestException('Vui lòng chọn từ 1 đến 50 sản phẩm của cửa hàng.');
+    }
+    const products = productIds.length ? await this.prisma.product.findMany({
+      where: {
+        id: { in: productIds },
+        storeId: dto.storeId,
+        isDeleted: false,
+        isActive: true,
+        moderationStatus: 'APPROVED',
+      },
+      select: { id: true, title: true },
+    }) : [];
+    if (products.length !== productIds.length) {
+      throw new BadRequestException('Danh sách có sản phẩm không thuộc cửa hàng hoặc không còn được mở bán.');
     }
 
     // 6. Check quotas (Section 34)
+    const unexpiredCoupon: Prisma.CouponWhereInput = {
+      deletedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    };
     const [
       pendingStoreCount,
       pendingGlobalCount,
@@ -813,13 +836,16 @@ export class CouponsService {
       }),
       this.prisma.coupon.count({
         where: {
+          ...unexpiredCoupon,
           collaboratorId,
           storeId: dto.storeId,
-          status: { in: [CouponStatus.ACTIVE, CouponStatus.PAUSED, CouponStatus.PENDING_BLOCK_APPROVAL] },
+          // A paused code can be replaced once the new proposal is approved.
+          status: { in: [CouponStatus.ACTIVE, CouponStatus.PENDING_BLOCK_APPROVAL] },
         },
       }),
       this.prisma.coupon.count({
         where: {
+          ...unexpiredCoupon,
           collaboratorId,
           status: CouponStatus.ACTIVE,
         },
@@ -838,7 +864,7 @@ export class CouponsService {
     }
     if (activeStoreCount >= 1) {
       throw new BadRequestException(
-        'Đã có mã ưu đãi của bạn đang tồn tại tại Cửa hàng này. Mỗi KOC chỉ được phép có 1 mã trên mỗi cửa hàng.',
+        'Bạn đang có mã hoạt động hoặc chờ duyệt ngừng tại cửa hàng này. Mỗi KOC chỉ được dùng một mã tại mỗi cửa hàng.',
       );
     }
     if (activeGlobalCount >= 100) {
@@ -864,7 +890,7 @@ export class CouponsService {
         displayCode: codeNormalized,
         collaboratorId,
         storeId: dto.storeId,
-        campaignId: dto.campaignId || null,
+        campaignId: null,
         status: CouponStatus.PENDING_APPROVAL,
         discountType: dto.discountType || 'PERCENTAGE',
         discountValue:
@@ -877,7 +903,8 @@ export class CouponsService {
           : null,
         startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-        scopeType: (dto.scopeType as any) || 'STORE_WIDE',
+        scopeType,
+        ...(productIds.length ? { couponProducts: { create: productIds.map(productId => ({ productId })) } } : {}),
         stackableWithShopVoucher: false,
         stackableWithPlatformVoucher: false,
       },
@@ -936,7 +963,8 @@ export class CouponsService {
         type: 'COUPON_PROPOSAL',
         couponId: coupon.id,
         code: coupon.displayCode,
-        scopeType: 'STORE_WIDE',
+        scopeType,
+        productNames: products.map(product => product.title),
         storeId: dto.storeId,
         storeName: store.name,
         note: (dto as any).note || undefined,
@@ -1508,6 +1536,7 @@ export class CouponsService {
   ) {
     if (
       !dto.collaboratorId ||
+      dto.campaignId ||
       dto.benefitType === CouponBenefitType.SHIPPING ||
       (dto.scopeType && dto.scopeType !== CouponScope.STORE_WIDE)
     ) {
@@ -1726,7 +1755,12 @@ export class CouponsService {
       );
     }
 
-    if (dto.scopeType === CouponScope.CAMPAIGN)
+    const hasSelectedProducts = coupon.scopeType === CouponScope.PRODUCTS;
+    const scopeType = hasSelectedProducts
+      ? CouponScope.PRODUCTS
+      : (dto.scopeType ?? coupon.scopeType ?? CouponScope.STORE_WIDE);
+
+    if (scopeType === CouponScope.CAMPAIGN)
       await this.assertVoucherCampaign(
         storeId,
         dto.campaignId ?? coupon.campaignId,
@@ -1794,10 +1828,10 @@ export class CouponsService {
             : null,
           startsAt,
           expiresAt,
-          scopeType: dto.scopeType || CouponScope.STORE_WIDE,
+          scopeType,
           fundingSource,
           campaignId:
-            dto.scopeType === CouponScope.CAMPAIGN
+            scopeType === CouponScope.CAMPAIGN
               ? (dto.campaignId ?? coupon.campaignId)
               : null,
           shopFundingRate: new Prisma.Decimal(shopFundingRate),
@@ -1824,7 +1858,8 @@ export class CouponsService {
 
       // 2. Handle Scope products
       if (
-        dto.scopeType === CouponScope.PRODUCTS &&
+        !hasSelectedProducts &&
+        scopeType === CouponScope.PRODUCTS &&
         dto.productIds &&
         dto.productIds.length > 0
       ) {
@@ -1840,7 +1875,7 @@ export class CouponsService {
 
       // 3. Handle Scope categories
       if (
-        dto.scopeType === CouponScope.CATEGORIES &&
+        scopeType === CouponScope.CATEGORIES &&
         dto.categoryNames &&
         dto.categoryNames.length > 0
       ) {

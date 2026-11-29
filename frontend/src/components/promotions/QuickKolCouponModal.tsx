@@ -180,7 +180,6 @@ export function QuickKolCouponModal({
         discountValue: approveDiscount,
         maximumDiscountAmount: approveMaxDiscount,
         expiresAt: new Date(expiresAt).toISOString(),
-        scopeType: 'STORE_WIDE',
       });
       toast.success(
         approveDiscount > 10
@@ -345,6 +344,9 @@ export function QuickKolCouponModal({
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">Đề xuất mã chờ Shop duyệt</span>
                       <div className="mt-0.5 font-mono text-base font-black text-[#1A1612]">{pendingProposal.displayCode}</div>
+                      {pendingProposal.scopeType === 'PRODUCTS' && <p className="mt-1 break-words text-xs text-[#7D715E]">
+                        {pendingProposal.couponProducts?.map(row => row.product.title).join(', ') || 'Sản phẩm được chỉ định'}
+                      </p>}
                     </div>
                     <span className="rounded-full border border-[#FCD34D] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#B45309]">
                       Chờ duyệt

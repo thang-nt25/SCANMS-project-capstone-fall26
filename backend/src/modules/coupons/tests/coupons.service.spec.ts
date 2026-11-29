@@ -233,9 +233,23 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     });
   });
 
+  it('lists shops with an approved cooperation without requiring any deal', async () => {
+    mockPrisma.storeCollaborator.findMany.mockResolvedValue([{ store: { id: 'partner-shop' } }]);
+    await expect(service.getEligibleStores('kol')).resolves.toEqual([{ id: 'partner-shop' }]);
+    expect(mockPrisma.storeCollaborator.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        collaboratorId: 'kol',
+        status: 'APPROVED',
+        store: { isDeleted: false },
+      },
+    }));
+  });
+
   describe('Section 5 & 6: proposeCoupon', () => {
     const collaboratorId = 'collab-uuid-1';
     const storeId = 'store-uuid-1';
+    const productIds = ['selected-product'];
+    beforeEach(() => mockPrisma.product.findMany.mockResolvedValue([{ id: productIds[0], title: 'Sản phẩm thử' }]));
 
     it.each(['PENDING', 'REJECTED', 'TERMINATED', 'BLOCKED'])('rejects coupon proposals while cooperation is %s', async (status) => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
@@ -266,6 +280,30 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('rejects a product outside the approved Shop', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
+      mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, isDeleted: false });
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status: 'APPROVED' });
+      mockPrisma.product.findMany.mockResolvedValueOnce([]);
+      await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'NHICHOICE', productIds }))
+        .rejects.toThrow('Danh sách có sản phẩm không thuộc cửa hàng');
+      expect(mockPrisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ storeId, id: { in: productIds }, isActive: true, isDeleted: false }),
+      }));
+      expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
+    });
+
+    it('requires a selection for product-scoped proposals and rejects conflicting scope', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
+      mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, isDeleted: false });
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status: 'APPROVED' });
+      await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'NHICHOICE', scopeType: 'PRODUCTS' }))
+        .rejects.toThrow('Vui lòng chọn');
+      await expect(service.proposeCoupon(collaboratorId, { storeId, code: 'NHICHOICE', scopeType: 'STORE_WIDE', productIds }))
+        .rejects.toThrow('phạm vi sản phẩm đã chọn');
+      expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
+    });
+
     it('should throw ConflictException if code already exists in DB', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         id: collaboratorId,
@@ -290,6 +328,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         service.proposeCoupon(collaboratorId, {
           storeId,
           code: 'THANGVIP10',
+          productIds,
         }),
       ).rejects.toThrow(ConflictException);
     });
@@ -323,6 +362,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       const result = await service.proposeCoupon(collaboratorId, {
         storeId,
         code: 'thangvip10',
+        productIds,
       });
 
       expect(result.coupon.status).toBe(CouponStatus.PENDING_APPROVAL);
@@ -336,6 +376,35 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
           }),
         }),
       );
+    });
+
+    it.each([
+      { status: CouponStatus.PAUSED, expired: false, blocked: false },
+      { status: CouponStatus.ACTIVE, expired: true, blocked: false },
+      { status: CouponStatus.ACTIVE, expired: false, blocked: true },
+      { status: CouponStatus.PENDING_BLOCK_APPROVAL, expired: false, blocked: true },
+      { status: CouponStatus.PENDING_APPROVAL, expired: false, blocked: true },
+    ])('checks replacement eligibility for $status (expired=$expired)', async ({ status, expired, blocked }) => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: collaboratorId, isActive: true, isDeleted: false });
+      mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, isDeleted: false });
+      mockPrisma.storeCollaborator.findUnique.mockResolvedValue({ status: 'APPROVED' });
+      mockPrisma.coupon.findUnique.mockResolvedValue(null);
+      mockPrisma.coupon.create.mockResolvedValue({ id: 'replacement', status: CouponStatus.PENDING_APPROVAL });
+      const expiresAt = new Date(Date.now() + (expired ? -60_000 : 60_000));
+      mockPrisma.coupon.count.mockImplementation(async ({ where }) => {
+        const matchesStatus = typeof where.status === 'string' ? where.status === status : where.status.in.includes(status);
+        const deadline = where.OR?.find((condition) => condition.expiresAt?.gt)?.expiresAt.gt;
+        return Number(matchesStatus && (!deadline || expiresAt > deadline));
+      });
+
+      const result = service.proposeCoupon(collaboratorId, { storeId, code: 'NHIREPLACE5', productIds });
+      if (blocked) {
+        await expect(result).rejects.toThrow(BadRequestException);
+        expect(mockPrisma.coupon.create).not.toHaveBeenCalled();
+      } else {
+        await expect(result).resolves.toMatchObject({ coupon: { status: CouponStatus.PENDING_APPROVAL } });
+      }
+      expect(mockPrisma.coupon.update).not.toHaveBeenCalled();
     });
   });
 
@@ -498,6 +567,32 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('preserves the submitted products when Shop approves using an older store-wide payload', async () => {
+      mockPrisma.store.findUnique.mockResolvedValue({ id: storeId, ownerId: userId });
+      mockPrisma.coupon.findFirst.mockResolvedValue({
+        id: couponId,
+        storeId,
+        status: CouponStatus.PENDING_APPROVAL,
+        scopeType: CouponScope.PRODUCTS,
+        benefitType: 'GOODS',
+        fundingSource: CouponFundingSource.SHOP_FUNDED,
+        collaborator: { role: UserRole.COLLABORATOR },
+      });
+      mockPrisma.coupon.update.mockResolvedValue({ id: couponId, status: CouponStatus.ACTIVE });
+
+      await service.approveCoupon(storeId, couponId, userId, UserRole.SHOP_MANAGER, {
+        discountType: DiscountType.PERCENTAGE,
+        discountValue: 10,
+        maximumDiscountAmount: 50000,
+        scopeType: CouponScope.STORE_WIDE,
+      });
+
+      expect(mockPrisma.coupon.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ scopeType: CouponScope.PRODUCTS, status: CouponStatus.ACTIVE }),
+      }));
+      expect(mockPrisma.couponProduct.deleteMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('Section 19 & 20: validateCoupon', () => {
@@ -558,6 +653,38 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       expect(result.valid).toBe(true);
       expect(result.discountAmount).toBe(50000);
       expect(result.eligibleSubtotal).toBe(400000);
+    });
+
+    it('only discounts the selected product when the cart also contains a different product from the same Shop', async () => {
+      const otherId = 'prod-uuid-2';
+      mockPrisma.coupon.findUnique.mockResolvedValue({
+        id: 'product-coupon',
+        storeId,
+        status: CouponStatus.ACTIVE,
+        scopeType: CouponScope.PRODUCTS,
+        discountType: DiscountType.PERCENTAGE,
+        discountValue: new Prisma.Decimal(10),
+        stackableWithProductDiscount: true,
+        minimumOrderAmount: null,
+        maximumDiscountAmount: new Prisma.Decimal(50000),
+        budgetTotal: null,
+        benefitType: 'GOODS',
+        fundingSource: CouponFundingSource.SHOP_FUNDED,
+        collaborator: { role: UserRole.COLLABORATOR },
+        store: { id: storeId, name: 'Sora', isDeleted: false },
+        couponProducts: [{ productId: prod1Id }],
+        couponCategories: [],
+      });
+      mockPrisma.product.findMany.mockResolvedValue([
+        { id: prod1Id, storeId, price: new Prisma.Decimal(200000), isActive: true },
+        { id: otherId, storeId, price: new Prisma.Decimal(300000), isActive: true },
+      ]);
+
+      const result = await service.validateCoupon({
+        code: 'PRODUCT10',
+        items: [{ productId: prod1Id, quantity: 1 }, { productId: otherId, quantity: 1 }],
+      });
+      expect(result).toMatchObject({ valid: true, eligibleSubtotal: 200000, discountAmount: 20000 });
     });
 
     it('should calculate fixed amount discount correctly', async () => {

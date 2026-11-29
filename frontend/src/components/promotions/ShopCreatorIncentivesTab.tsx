@@ -48,6 +48,8 @@ interface CreatorCoupon {
   blockedReason?: string | null;
   benefitType?: string;
   scopeType?: string;
+  couponProducts?: { product: { id: string; title: string } }[];
+  couponCategories?: { categoryName: string }[];
   collaboratorId?: string;
   collaborator?: {
     id: string;
@@ -60,6 +62,21 @@ interface CreatorCoupon {
     } | null;
   };
   createdAt: string;
+}
+
+function describeCouponScope(coupon: CreatorCoupon) {
+  switch (coupon.scopeType) {
+    case 'PRODUCTS':
+      return coupon.couponProducts?.map(row => row.product.title).join(', ') || 'Sản phẩm được chỉ định';
+    case 'STORE_WIDE':
+      return 'Toàn bộ cửa hàng';
+    case 'CATEGORIES':
+      return coupon.couponCategories?.map(row => row.categoryName).join(', ') || 'Danh mục được chỉ định';
+    case 'CAMPAIGN':
+      return 'Theo chiến dịch';
+    default:
+      return 'Chưa ghi nhận';
+  }
 }
 
 let lastCreatorIncentivesSnapshot: { coupons: CreatorCoupon[]; partnerKols: any[]; currentStoreId: string; } | null = null;
@@ -332,8 +349,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         maximumDiscountAmount,
         minimumOrderAmount,
         expiresAt: new Date(expiresAt).toISOString(),
-        scopeType: 'STORE_WIDE',
-      } as any);
+      });
       toast.success(
         reviewDiscountPercent > 10
           ? `Đã xác nhận mã "${reviewingProposal.displayCode}" (${reviewDiscountPercent}%) và chuyển System Admin duyệt ngoại lệ (>10%)!`
@@ -507,6 +523,14 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         </span>
       );
     }
+    if (status === 'PAUSED') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#655A49]">
+          <Clock className="h-3 w-3" />
+          Tạm ngưng
+        </span>
+      );
+    }
     if (status === 'PENDING_APPROVAL') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
@@ -615,7 +639,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 >
                   <option value="ALL">Tất cả trạng thái ({couponFilterCounts.all})</option>
                   <option value="PENDING">Chờ duyệt ({couponFilterCounts.pending})</option>
-                  <option value="ACTIVE">Đang hiệu lực ({couponFilterCounts.active})</option>
+                  <option value="ACTIVE">Mã hiện tại ({couponFilterCounts.active})</option>
                   <option value="HISTORY">Lịch sử ({couponFilterCounts.history})</option>
                   <option value="EXPIRED">Hết hạn</option>
                   <option value="BLOCKED">Đã khóa / thay thế</option>
@@ -739,8 +763,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                       <span className="break-all font-mono font-extrabold text-[#B88E4F] text-sm tracking-wider">
                                         {p.displayCode || p.codeNormalized}
                                       </span>
-                                      <p className="m-0 text-[11px] text-[#7D715E] mt-0.5">
-                                        Phạm vi: <strong className="text-[#1A1612]">Toàn bộ cửa hàng</strong>
+                                      <p className="m-0 mt-0.5 break-words text-xs text-[#7D715E]">
+                                        Phạm vi: <strong className="text-[#1A1612]">{describeCouponScope(p)}</strong>
                                       </p>
                                     </div>
                                     {renderStatusBadge(p.status)}
@@ -814,8 +838,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                       </dd>
                                     </div>
                                   </dl>
-                                  <div className="flex items-center justify-end gap-2">
-                                    {coupon.scopeType === 'STORE_WIDE' && <span className="mr-auto text-xs text-[#7D715E]">Toàn Shop</span>}
+                                  <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <span className="mr-auto min-w-0 break-words text-xs text-[#7D715E]">{describeCouponScope(coupon)}</span>
                                     <button
                                       type="button"
                                       aria-label={`Chi tiết mã ${code}`}
@@ -885,7 +909,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
             </div>
             <div className="min-w-0 sm:px-4">
               <dt className="text-xs text-[#7D715E]">Phạm vi mã</dt>
-              <dd className="m-0 mt-1 text-sm font-semibold">Toàn cửa hàng</dd>
+              <dd className="m-0 mt-1 text-sm font-semibold wrap-anywhere">{describeCouponScope(reviewingProposal)}</dd>
             </div>
           </dl>
 
@@ -1144,7 +1168,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 </div>
               </dl>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-flow-col sm:auto-cols-fr sm:grid-cols-none [&>div]:min-w-0 [&_dt]:text-[11px] [&_dt]:text-[#7D715E] [&_dd]:mt-0.5 [&_dd]:text-xs [&_dd]:font-semibold [&_dd]:tabular-nums">
-                <div><dt>Phạm vi</dt><dd>{({ STORE_WIDE: 'Toàn cửa hàng', PRODUCTS: 'Sản phẩm được áp dụng', CATEGORIES: 'Danh mục được áp dụng', CAMPAIGN: 'Theo chiến dịch' } as Record<string, string>)[detailCoupon.scopeType ?? ''] || 'Chưa ghi nhận'}</dd></div>
+                <div><dt>Phạm vi</dt><dd className="wrap-anywhere">{describeCouponScope(detailCoupon)}</dd></div>
                 <div><dt>Đơn tối thiểu</dt><dd>{Number(detailCoupon.minimumOrderAmount) > 0 ? `${Number(detailCoupon.minimumOrderAmount).toLocaleString('vi-VN')} ₫` : 'Không yêu cầu'}</dd></div>
                 {detailCoupon.budgetTotal != null && <div><dt>Ngân sách</dt><dd>{Number(detailCoupon.budgetTotal).toLocaleString('vi-VN')} ₫</dd></div>}
               </dl>

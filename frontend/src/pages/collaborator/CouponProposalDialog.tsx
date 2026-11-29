@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Loader2, Ticket, Store } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Select } from '../../components/ui/Select';
+import { CouponProductPicker } from '../../components/coupons/CouponProductPicker';
 
 type Partner = { id?: string; storeId?: string; name?: string; storeName?: string; logoUrl?: string | null };
 
@@ -18,14 +19,15 @@ function StoreChoice({ store }: { store: Partner }) {
   </span>;
 }
 
-export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreId, code, setCode, note, setNote, valid, validationError, error, success, busy, onSubmit }: {
+export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreId, productIds, setProductIds, code, setCode, note, setNote, valid, validationError, error, success, busy, onSubmit }: {
   open: boolean; onClose: () => void; stores: Partner[]; storeId: string; setStoreId: (id: string) => void;
   code: string; setCode: (code: string) => void;
+  productIds: string[]; setProductIds: (ids: string[]) => void;
   note: string; setNote: (note: string) => void;
   valid: boolean; validationError: string; error: string | null; success: string | null; busy: boolean; onSubmit: (event: FormEvent) => void;
 }) {
   const selected = stores.find(s => (s.id || s.storeId) === storeId);
-  return <Modal isOpen={open} onClose={onClose} title="Đề xuất mã" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={onClose}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !stores.length || !storeId}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> : 'Gửi đề xuất'}</button></div>}>
+  return <Modal isOpen={open} onClose={onClose} title="Đề xuất mã" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={onClose}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !selected || !productIds.length}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> : 'Gửi đề xuất'}</button></div>}>
     <form id="kol-coupon-proposal-form" onSubmit={onSubmit} className="kc-proposal-form">
       {error && <p role="alert" className="kc-proposal-error">{error}</p>}
       {success && <p role="status" className="kc-proposal-success">{success}</p>}
@@ -52,6 +54,7 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
         />
         {!stores.length && <p id="coupon-store-help" className="kc-proposal-help">Bạn cần có cửa hàng đã chấp nhận hợp tác để đề xuất mã.</p>}
       </div>
+      {open && selected && <CouponProductPicker key={storeId} storeId={storeId} selected={productIds} onChange={setProductIds} disabled={busy} />}
       <div><div className="kc-proposal-label"><label htmlFor="coupon-proposal-code">Mã mong muốn <span>*</span></label><span>{code.length}/20</span></div>
         <input id="coupon-proposal-code" aria-describedby="coupon-code-feedback" aria-invalid={Boolean(code && !valid)} value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, ''))} maxLength={20} autoComplete="off" placeholder="Ví dụ: ANNHI10" required disabled={busy} />
         <p id="coupon-code-feedback" className={code && !valid ? 'kc-proposal-error' : 'kc-proposal-help'}>{code && !valid ? validationError : '4–20 ký tự, gồm chữ và số; có ít nhất một chữ cái.'}</p>

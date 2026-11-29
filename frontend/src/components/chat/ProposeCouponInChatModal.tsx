@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Check, Send, ShieldCheck, Store, Ticket, X } from 'lucide-react';
 import { couponService } from '../../services/coupon.service';
+import { CouponProductPicker } from '../coupons/CouponProductPicker';
 
 interface ProposeCouponInChatModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export function ProposeCouponInChatModal({
   onSuccess,
 }: ProposeCouponInChatModalProps) {
   const [code, setCode] = useState('');
+  const [selection, setSelection] = useState<{ storeId: string; ids: string[] }>({ storeId, ids: [] });
+  const productIds = selection.storeId === storeId ? selection.ids : [];
   const desiredPercent = 10;
   const validityDays = 30;
   const [note, setNote] = useState('');
@@ -94,6 +97,10 @@ export function ProposeCouponInChatModal({
       setError('Mã ưu đãi không hợp lệ (4-20 ký tự chữ và số, có ít nhất 1 chữ cái).');
       return;
     }
+    if (!productIds.length) {
+      setError('Vui lòng chọn sản phẩm áp dụng mã.');
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -110,11 +117,12 @@ export function ProposeCouponInChatModal({
         discountValue: desiredPercent,
         startsAt,
         expiresAt,
-        scopeType: 'STORE_WIDE',
+        scopeType: 'PRODUCTS',
+        productIds,
         note: note.trim() || undefined,
       });
 
-      const couponId = res?.id || res?.data?.id || (res as any)?.couponId;
+      const couponId = res?.coupon?.id || res?.id || res?.data?.id || (res as any)?.couponId;
 
       const cardPayload = {
         type: 'COUPON_PROPOSAL',
@@ -126,7 +134,7 @@ export function ProposeCouponInChatModal({
         validityDays,
         startsAt,
         expiresAt,
-        scopeType: 'STORE_WIDE',
+        scopeType: 'PRODUCTS',
         note: note.trim() || undefined,
         storeId,
         storeName,
@@ -180,6 +188,8 @@ export function ProposeCouponInChatModal({
               </div>
             )}
 
+            {storeId && <div className="mb-4"><CouponProductPicker key={storeId} storeId={storeId} selected={productIds} disabled={loading}
+              onChange={ids => setSelection({ storeId, ids })} /></div>}
             <div className="grid gap-4 sm:grid-cols-2">
               <section aria-labelledby="chat-coupon-form-heading" className="flex min-w-0 flex-col rounded-xl border border-[#EAE4D7] bg-white">
                 <h3 id="chat-coupon-form-heading" className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold text-[#1A1612]">Thông tin đề xuất</h3>
@@ -224,7 +234,7 @@ export function ProposeCouponInChatModal({
                 <h3 id="chat-coupon-terms" className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold text-[#1A1612]">Điều kiện ưu đãi</h3>
                 <dl className="m-4 grid grid-cols-2 overflow-hidden rounded-lg border border-[#EAE4D7] bg-white text-xs">
                   {[
-                    ['Phạm vi', 'Toàn cửa hàng'],
+                    ['Phạm vi', 'Sản phẩm đã chọn'],
                     ['Mức giảm', '3%–20%'],
                     ['Lượt dùng', 'Không giới hạn trong hạn dùng'],
                     ['Hạch toán', 'Trừ doanh thu đơn hàng'],
@@ -248,7 +258,7 @@ export function ProposeCouponInChatModal({
               className="min-h-9 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-50">
               Hủy
             </button>
-            <button type="submit" disabled={loading || !isCodeValid} aria-busy={loading}
+            <button type="submit" disabled={loading || !isCodeValid || !productIds.length} aria-busy={loading}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#C59B58] bg-[#C59B58] px-3 text-xs font-semibold text-[#231D15] hover:enabled:bg-[#B88E4F] disabled:border-[#EEDFC6] disabled:bg-[#FBF5EB] disabled:text-[#7D715E]">
               <Send size={14} aria-hidden="true" /> {loading ? 'Đang gửi…' : 'Gửi đề xuất mã'}
             </button>

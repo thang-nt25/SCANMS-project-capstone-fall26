@@ -2,13 +2,17 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { z } from "zod";
 import { ProposalSchema } from "./coupon-contracts";
 import { Icon } from "../../components/commerce";
 import { Button, ErrorNotice } from "../../components/ui";
 import { colors } from "../../theme/tokens";
-import { useCommand } from "../common/shared";
+import { useCommand, useResource } from "../common/shared";
 import { useSuccessToast } from "../../components/SuccessToast";
-
+const Products = z.object({
+  items: z.array(z.object({ id: z.string(), title: z.string(), store: z.object({ id: z.string() }) })),
+  pagination: z.object({ totalPages: z.number() }),
+});
 export function CouponProposalSheet({ stores, loading, error, retry, close }: {
   stores: readonly { id: string; name: string }[]; loading: boolean; error: unknown; retry(): void; close(): void;
 }) {
@@ -16,13 +20,16 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
   const command = useCommand();
   const showSuccess = useSuccessToast();
   const [storeId, setStoreId] = useState("");
+  const [productIds, setProductIds] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
   const [choosing, setChoosing] = useState(false);
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const selected = stores.find(store => store.id === storeId);
+  const products = useResource("coupon-scope-products", `/public/products?storeId=${storeId}&page=${page}&limit=8`, Products, Boolean(selected));
   const submit = () => {
-    const parsed = ProposalSchema.safeParse({ storeId, code, note: note.trim() || undefined });
+    const parsed = ProposalSchema.safeParse({ storeId, productIds, code, note: note.trim() || undefined });
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), issue.message])));
       return;
@@ -43,10 +50,35 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} disabled={command.busy || loading} onPress={() => setChoosing(!choosing)} style={s.selector}>
             <Icon name="shopping-bag" size={18} color={colors.strong} /><Text numberOfLines={2} style={s.selected}>{selected?.name || (loading ? "Đang tải gian hàng…" : "Chọn gian hàng")}</Text><Icon name={choosing ? "chevron-up" : "chevron-down"} size={18} color={colors.muted} />
           </Pressable>
-          {choosing && stores.map(store => <Pressable accessibilityRole="radio" accessibilityState={{ checked: storeId === store.id }} key={store.id} disabled={command.busy} style={[s.option, storeId === store.id && s.active]} onPress={() => { setStoreId(store.id); setChoosing(false); }}><Text style={s.optionText}>{store.name}</Text><Icon name={storeId === store.id ? "check-circle" : "circle"} size={18} color={colors.strong} /></Pressable>)}
-          {!loading && !error && !stores.length && <Text style={s.hint}>Bạn cần có gian hàng đã duyệt hợp tác để đề xuất mã.</Text>}
+          {choosing && stores.map(store => <Pressable accessibilityRole="radio" accessibilityState={{ checked: storeId === store.id }} key={store.id} disabled={command.busy} style={[s.option, storeId === store.id && s.active]} onPress={() => {
+            if (store.id !== storeId) { setStoreId(store.id); setProductIds([]); setPage(1); }
+            setChoosing(false);
+          }}><Text style={s.optionText}>{store.name}</Text><Icon name={storeId === store.id ? "check-circle" : "circle"} size={18} color={colors.strong} /></Pressable>)}
+          {!loading && !error && !stores.length && <Text style={s.hint}>Bạn cần có cửa hàng đã chấp nhận hợp tác để đề xuất mã.</Text>}
           <ErrorNotice error={error} retry={retry} />
           {errors.storeId && <Text style={s.error}>{errors.storeId}</Text>}
+          {selected && <>
+            <Text style={s.label}>Sản phẩm áp dụng *</Text>
+            <Text style={s.hint}>Đã chọn {productIds.length}/50. Mã chỉ giảm cho sản phẩm đã chọn.</Text>
+            <ErrorNotice error={products.error} retry={() => void products.refetch()} />
+            {products.isLoading && <Text style={s.hint}>Đang tải sản phẩm…</Text>}
+            {!products.isLoading && !products.error && !products.data?.items.length && <Text style={s.hint}>Chưa có sản phẩm để chọn.</Text>}
+            {products.data?.items.filter(product => product.store.id === storeId).map(product => {
+              const checked = productIds.includes(product.id);
+              return <Pressable key={product.id} accessibilityRole="checkbox" accessibilityState={{ checked }}
+                disabled={command.busy || (!checked && productIds.length >= 50)}
+                onPress={() => setProductIds(previous => checked ? previous.filter(id => id !== product.id) : [...previous, product.id])}
+                style={[s.option, checked && s.active]}>
+                <Text style={s.optionText}>{product.title}</Text>
+                <Icon name={checked ? "check-circle" : "circle"} size={18} color={colors.strong} />
+              </Pressable>;
+            })}
+            {(products.data?.pagination.totalPages ?? 0) > 1 && <View style={s.pagination}>
+              <Button title="Trang trước" secondary disabled={page <= 1 || command.busy} onPress={() => setPage(page - 1)} />
+              <Button title="Trang sau" secondary disabled={page >= (products.data?.pagination.totalPages ?? 0) || command.busy} onPress={() => setPage(page + 1)} />
+            </View>}
+          </>}
+          {errors.productIds && <Text style={s.error}>{errors.productIds}</Text>}
           <Text style={s.label}>Mã đề xuất *</Text>
           <TextInput accessibilityLabel="Mã đề xuất" editable={!command.busy} value={code} onChangeText={value => setCode(value.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={20} placeholder="VD: YENNHI10" placeholderTextColor={colors.muted} style={s.input} />
           <Text style={s.hint}>4–20 ký tự, gồm chữ Latin và số, không có khoảng trắng.</Text>
@@ -59,7 +91,7 @@ export function CouponProposalSheet({ stores, loading, error, retry, close }: {
         <View style={s.info}><Icon name="info" size={17} color={colors.strong} /><Text style={s.infoText}>Shop quyết định điều kiện và mức giảm cuối cùng. Mã chỉ sử dụng được sau khi được duyệt và kích hoạt; khách sao chép rồi nhập khi thanh toán.</Text></View>
         <ErrorNotice error={command.error} />
       </ScrollView>
-      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}><Button title="Gửi đề xuất đến Shop" secondary loading={command.busy} disabled={loading || !stores.length || Boolean(error)} onPress={submit} /></View>
+      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}><Button title="Gửi đề xuất đến Shop" secondary loading={command.busy} disabled={loading || !selected || !productIds.length || Boolean(error)} onPress={submit} /></View>
     </KeyboardAvoidingView>
   </Modal>;
 }
@@ -84,4 +116,5 @@ const s = StyleSheet.create({
   info: { flexDirection: "row", gap: 8, padding: 12, backgroundColor: colors.soft, borderRadius: 12, borderWidth: 1, borderColor: colors.brandBorder },
   infoText: { flex: 1, fontSize: 11, lineHeight: 18, color: colors.muted },
   footer: { padding: 16, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  pagination: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
 });

@@ -30,8 +30,8 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
     const base = `/stores/${encodeURIComponent(storeId)}/coupons`;
     void command.execute(proposal ? `${base}/${encodeURIComponent(proposal.id)}/approve` : base, proposal ? "PATCH" : "POST", {
       discountType: "PERCENTAGE", discountValue, maximumDiscountAmount, minimumOrderAmount,
-      expiresAt: new Date(timestamp).toISOString(), scopeType: "STORE_WIDE",
-      ...(proposal ? {} : { code, collaboratorId: kol, benefitType: "GOODS" }),
+      expiresAt: new Date(timestamp).toISOString(),
+      ...(proposal ? {} : { code, collaboratorId: kol, benefitType: "GOODS", scopeType: "STORE_WIDE" }),
     }, close);
   };
   return <BottomSheet title={proposal ? "Xét duyệt mã KOC" : "Cấp hoặc thay mã KOC"} close={() => { if (!command.busy) close(); }}>
@@ -40,7 +40,9 @@ export function KolCouponTermsSheet({ storeId, partners, proposal, initialKolId,
       {!partners.length && <Caption>Chưa có KOC đã chấp nhận hợp tác.</Caption>}
       <Field label="Tên mã mới" value={code} onChangeText={text => setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={20} autoCapitalize="characters" editable={!command.busy} />
     </>}
-    <Caption>Phạm vi mã · Toàn cửa hàng</Caption>
+    <Caption>Phạm vi mã · {proposal?.scopeType === "PRODUCTS"
+      ? proposal.couponProducts?.map(row => row.product.title).join(", ") || "Sản phẩm đã chọn"
+      : "Toàn cửa hàng"}</Caption>
     <View style={{ flexDirection: "row", gap: 6 }}>
       {[5, 10, 15, 20].map(value => <View key={value} style={{ flex: 1 }}>
         <Button title={`${value}%`} secondary={discountValue !== value} disabled={command.busy} onPress={() => setRate(String(value))} />
