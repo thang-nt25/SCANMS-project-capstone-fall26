@@ -29,3 +29,22 @@ export function parseDealCard(text?: string | null) {
     return null;
   }
 }
+
+const CouponCard = z.object({
+  type: z.string().regex(/^COUPON_/),
+  couponId: z.string().uuid(), code: z.string().optional(),
+  storeName: z.string().optional(), status: z.string().optional(),
+  scopeType: z.string().optional(), productNames: z.array(z.string()).optional(),
+});
+export function parseCouponCard(text?: string | null) {
+  if (!text || text.length > 30000 || !text.trimStart().startsWith("{")) return null;
+  try { const result = CouponCard.safeParse(JSON.parse(text)); return result.success ? result.data : null; }
+  catch { return null; }
+}
+export function partnershipPreview(text?: string | null) {
+  const coupon = parseCouponCard(text);
+  if (coupon) return `Mã ưu đãi · ${coupon.code || "Yêu cầu mới"}`;
+  const deal = parseDealCard(text);
+  if (deal) return `Deal · ${deal.productTitle || "Đề nghị hợp tác"}`;
+  return text?.trim() || "Đã gửi tệp đính kèm";
+}

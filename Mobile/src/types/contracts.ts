@@ -122,6 +122,7 @@ export const OrderSchema = z.object({
   couponCodeSnapshot: z.string().nullish(),
   trackingNumber: z.string().nullish(),
   carrierName: z.string().nullish(),
+  shopConfirmedAt: z.string().nullish(),
   ghnEnvironment: z.enum(["LIVE", "TEST"]).nullish(),
   rawPayload: z
     .object({
@@ -183,6 +184,8 @@ export const OrderSchema = z.object({
 export type Order = z.infer<typeof OrderSchema>;
 export const CooperationSchema = z.object({
   id: z.string(),
+  createdAt: z.string().nullish(),
+  updatedAt: z.string().nullish(),
   status: z.string(),
   requestedByKol: z.boolean(),
   storeId: z.string(),

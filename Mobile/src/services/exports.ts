@@ -13,6 +13,9 @@ export async function shareExport(
     mime,
     ...(body ? { method: "POST", body } : {}),
   });
+  await sharePrivateFile(data, name, mime, token);
+}
+export async function sharePrivateFile(data: string | Uint8Array, name: string, mime: string, token = tokenSession.get()) {
   const [{ File, Directory, Paths }, Sharing] = await Promise.all([
     import("expo-file-system"),
     import("expo-sharing"),
@@ -24,7 +27,7 @@ export async function shareExport(
   const directory = new Directory(Paths.cache, "scanms-exports");
   directory.create({ idempotent: true, intermediates: true });
   const file = new File(directory, name.replace(/[^a-zA-Z0-9_.-]/g, "_"));
-  file.write(data);
+  await file.write(data);
   if (token !== tokenSession.get()) {
     file.delete();
     throw new Error("Phiên đăng nhập đã thay đổi.");

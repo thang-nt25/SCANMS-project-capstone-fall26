@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { statusText } from "../src/types/contracts";
 import {
   couponActions,
+  couponStatusText,
   isCustomerKolCoupon,
 } from "../src/features/coupons/coupon-policy";
 import {
@@ -36,6 +37,20 @@ test("customer discovery shows only explicitly typed KOL goods coupons", () => {
     assert.equal(isCustomerKolCoupon(value), false);
 });
 
+test("coupon oversight retains cancellation reasons, product photos and manager approval state", () => {
+  const coupon = CouponSchema.parse({
+    id: "coupon", discountType: "PERCENTAGE", status: "PENDING_BLOCK_APPROVAL",
+    blockedReason: "KOC muốn đổi mã", usageCount: 2, budgetUsed: "40000",
+    couponProducts: [{ product: { id: "product", title: "Sữa rửa mặt", imageUrl: "https://example.com/product.webp" } }],
+    pendingPolicy: { discountValue: "15", minimumOrderAmount: "200000", maximumDiscountAmount: "50000" },
+  });
+  assert.equal(coupon.blockedReason, "KOC muốn đổi mã");
+  assert.equal(coupon.couponProducts?.[0].product.imageUrl, "https://example.com/product.webp");
+  assert.equal(coupon.pendingPolicy?.discountValue, "15");
+  assert.equal(couponStatusText("PENDING_ADMIN_APPROVAL"), "Chờ System Manager duyệt");
+  assert.equal(couponStatusText("PENDING_BLOCK_APPROVAL"), "Chờ duyệt hủy");
+});
+
 test("Shop approval uses the coupon API state and cannot be exposed to other roles", () => {
   assert.equal(statusText("PENDING_APPROVAL"), "Chờ Shop duyệt");
   assert.equal(couponActions("SHOP_MANAGER", "PENDING_APPROVAL").approve, true);
@@ -47,29 +62,28 @@ test("Shop approval uses the coupon API state and cannot be exposed to other rol
     "SYSTEM_ADMIN",
   ] as const)
     assert.equal(couponActions(role, "PENDING_APPROVAL").approve, false);
-  assert.equal(couponActions("COLLABORATOR", "PAUSED").togglePause, true);
+  assert.equal(couponActions("COLLABORATOR", "PAUSED").togglePause, false);
+  assert.equal(couponActions("COLLABORATOR", "ACTIVE").togglePause, false);
+  assert.equal(couponActions("SHOP_MANAGER", "PAUSED").togglePause, true);
+  assert.equal(couponActions("SHOP_MANAGER", "ACTIVE").togglePause, true);
   assert.equal(couponActions("COLLABORATOR", "BLOCKED").togglePause, false);
   assert.equal(couponActions("COLLABORATOR", "ACTIVE").remove, false);
   assert.equal(couponActions("SYSTEM_MANAGER", "BLOCKED").unblock, true);
   assert.equal(couponActions("SHOP_MANAGER", "BLOCKED").unblock, false);
 });
 
-test("KOL proposals normalize the code and validate the registered Shop and percentage", () => {
+test("KOL proposals normalize the code and allow sending without a discount or note", () => {
   const proposal = {
     storeId: "550e8400-e29b-41d4-a716-446655440000",
     productIds: ["550e8400-e29b-41d4-a716-446655440001"],
     code: "  thinh10  ",
-    discountValue: "10",
-    note: "Mã cho người theo dõi",
   };
   assert.equal(ProposalSchema.parse(proposal).code, "THINH10");
   assert.equal(ProposalSchema.parse(proposal).scopeType, "PRODUCTS");
   for (const patch of [
     { code: "12345" },
     { storeId: "wrong" },
-    { productIds: [] },
-    { discountValue: "101" },
-    { discountValue: "NaN" },
+    { note: "x".repeat(1001) },
   ])
     assert.equal(
       ProposalSchema.safeParse({ ...proposal, ...patch }).success,

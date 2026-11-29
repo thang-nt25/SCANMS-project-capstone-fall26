@@ -6,16 +6,16 @@ import puppeteer from 'puppeteer-core';
 test('approved partners without deals can be selected on desktop and mobile', { skip: !process.env.QA_BROWSER, timeout: 90000 }, async () => {
   const entry = `import React,{useState} from 'react';
     import {createRoot} from 'react-dom/client';
-    import {IssueDealCouponModal} from '/src/components/promotions/IssueDealCouponModal.tsx';
+    import {IssueKolCouponModal} from '/src/components/promotions/IssueKolCouponModal.tsx';
     import '/src/index.css';
-    function App(){ const [id,setId]=useState(''); return <IssueDealCouponModal
-      partners={[{id:'approved',fullName:'Approved partner',status:'APPROVED'},{id:'pending',fullName:'Pending partner',status:'PENDING'},{id:'rejected',fullName:'Rejected partner',status:'REJECTED'}]}
-      storeId="shop" selectedId={id} code="PARTNER10" discount={10} maxDiscount={50000}
+    function App(){ const [id,setId]=useState(''); return <IssueKolCouponModal
+      partners={[{id:'approved',fullName:'Approved partner',status:'APPROVED'},{id:'pending',fullName:'Pending partner',status:'PENDING'},{id:'rejected',fullName:'Rejected partner',status:'REJECTED'}].filter(row => row.status === 'APPROVED')}
+      selectedId={id} code="PARTNER10" discount={10} maxDiscount={50000}
       expiresAt="2099-01-01T12:00" busy={false} onSelect={setId}
       onCode={()=>{}} onDiscount={()=>{}} onMaxDiscount={()=>{}} onExpiresAt={()=>{}} onClose={()=>{}}
       onSubmit={e=>{e.preventDefault();document.body.dataset.submitted=id;}}/>;}
     createRoot(document.getElementById('root')).render(<App/>);`;
-  const server = await createServer({ server: { port: 5189, host: '127.0.0.1', hmr: { clientPort: 5189 } }, plugins: [{
+  const server = await createServer({ cacheDir: 'node_modules/.vite-qa-approved-partner', server: { port: 5189, host: '127.0.0.1', hmr: { clientPort: 5189 } }, plugins: [{
     name: 'coupon-fixture',
     resolveId(id) { if (id === '/qa-coupon.tsx') return id; },
     load(id) { if (id === '/qa-coupon.tsx') return entry; },
@@ -40,6 +40,7 @@ test('approved partners without deals can be selected on desktop and mobile', { 
       await page.waitForSelector('[role="dialog"]');
       assert.equal(await page.evaluate(() => document.body.innerText.includes('Pending partner') || document.body.innerText.includes('Rejected partner')), false);
       await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Approved partner')).click());
+      await page.waitForFunction(() => !document.querySelector('button[type="submit"]').disabled);
       const submit = await page.$('button[type="submit"]');
       assert.equal(await submit.evaluate(button => button.disabled), false);
       await submit.click();

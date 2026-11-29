@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   FlatList,
+  SectionList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,8 +21,10 @@ import { useAuth } from "../auth/AuthProvider";
 import { useStoreScope } from "../auth/StoreScope";
 import { useResource } from "../common/shared";
 import { ProductCard } from "./ProductCard";
+import { groupByStore } from "../marketing/store-groups";
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
 
-export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: number) => void } = {}) {
+export function CatalogScreen({ onScrollOffset, storeSelection }: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection } = {}) {
   const { session } = useAuth(),
     { store } = useStoreScope(),
     navigation = useMobileNavigation();
@@ -35,6 +38,7 @@ export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: nu
     [page, setPage] = useState(1);
   const [category, setCategory] = useState(""),
     [sortBy, setSortBy] = useState("newest");
+  const { value: partnerStore, onChange: setPartnerStore } = usePartnerStoreSelection(storeSelection);
   const role = session!.user.role,
     shop = role === "SHOP_MANAGER";
   useEffect(() => {
@@ -54,6 +58,7 @@ export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: nu
       session!.user.id,
       "products",
       store?.id,
+      partnerStore,
       role,
       keyword,
       page,
@@ -61,7 +66,7 @@ export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: nu
       sortBy,
     ],
     queryFn: ({ signal }) =>
-      products(role, page, keyword, shop ? store?.id : undefined, signal, {
+      products(role, page, keyword, shop ? store?.id : partnerStore || undefined, signal, {
         category,
         sortBy,
       }),
@@ -85,6 +90,7 @@ export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: nu
         ) : null}
       </AppBar>}
       <View style={styles.filterPanel}>
+        {role === "COLLABORATOR" && <PartnerStoreFilter value={partnerStore} onChange={value => { setPartnerStore(value); setPage(1); }} />}
         <View style={styles.search}>
           <Icon name="search" size={17} color={colors.muted} />
           <TextInput
@@ -201,6 +207,26 @@ export function CatalogScreen({ onScrollOffset }: { onScrollOffset?: (offset: nu
         <Empty text="Tài khoản chưa được phân công gian hàng." />
       ) : result.isLoading ? (
         <Loading />
+      ) : role === "COLLABORATOR" ? (
+        <SectionList
+          sections={groupByStore(result.data?.items || [], item => item.store || (item.storeId ? { id: item.storeId, name: "Cửa hàng đối tác" } : undefined)).map(group => ({
+            key: group.id, title: group.name,
+            data: group.items.filter((_, index) => index % 2 === 0).map((_, index) => group.items.slice(index * 2, index * 2 + 2)),
+          }))}
+          keyExtractor={row => row.map(item => item.id).join(":")}
+          stickySectionHeadersEnabled={false}
+          onScroll={onScrollOffset ? event => onScrollOffset(event.nativeEvent.contentOffset.y) : undefined}
+          scrollEventThrottle={onScrollOffset ? 32 : undefined}
+          contentContainerStyle={{ padding: 12, paddingBottom: 24, flexGrow: 1 }}
+          refreshing={result.isRefetching}
+          onRefresh={() => void result.refetch()}
+          renderSectionHeader={({ section }) => <Text style={{ paddingVertical: 12, color: colors.ink, fontWeight: "700", fontSize: 14 }}>{section.title}</Text>}
+          renderItem={({ item }) => <View style={{ flexDirection: "row", gap: 10, paddingBottom: 10 }}>
+            {item.map(product => <ProductCard key={product.id} grid product={product} onPress={() => navigation.navigate("ProductDetail", { product })} />)}
+          </View>}
+          ListEmptyComponent={!result.error ? <Empty text="Không có sản phẩm phù hợp với bộ lọc." /> : undefined}
+          ListFooterComponent={result.data ? <PageControls page={page} totalPages={result.data.totalPages} loading={result.isFetching} onChange={setPage} /> : undefined}
+        />
       ) : (
         <FlatList
           onScroll={onScrollOffset ? (event) => onScrollOffset(event.nativeEvent.contentOffset.y) : undefined}

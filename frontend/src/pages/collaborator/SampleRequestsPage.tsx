@@ -47,9 +47,10 @@ const date = (value?: string | number | null) =>
         timeStyle: 'short',
       });
 type Action = 'video' | 'issue' | 'cancel';
+const PAGE_SIZE = 10;
 
 export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: { embedded?: boolean; onSubmitVideo?: () => void } = {}) {
-  const { data, loading, error, refresh, updatedAt } = useWorkspaceResource<
+  const { data, loading, error, refresh } = useWorkspaceResource<
     SampleRequest[]
   >('/sample-requests/my');
   const [sandboxStates, setSandboxStates] = useState<Record<string, SandboxSampleState | null>>({});
@@ -64,6 +65,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
   const requests = useMemo(() => (data || []).map(item => withSampleSandboxState(item, sandboxStates[sampleSandboxCode(item) || ''])), [data, sandboxStates]);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [action, setAction] = useState<Action>('video');
   const [title, setTitle] = useState('');
@@ -91,6 +93,9 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
         ),
     [requests, status, search, now],
   );
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * PAGE_SIZE;
 
   function open(item: SampleRequest, next: Action) {
     setSelectedId(item.id);
@@ -164,7 +169,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
             className={`${workspaceInput} pl-9`}
             placeholder="Sản phẩm, gian hàng, mã vận đơn…"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setPage(1); }}
           />
         </label>
         <div className="kol-samples-toolbar-actions">
@@ -172,7 +177,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
           aria-label="Trạng thái yêu cầu"
           className="kol-samples-status-select"
           value={status}
-          onChange={(event) => setStatus(event.target.value)}
+          onChange={(event) => { setStatus(event.target.value); setPage(1); }}
         >
           <option value="ALL">Tất cả trạng thái</option>
           {Object.entries(SAMPLE_STATUS_LABELS).map(([value, label]) => (
@@ -207,12 +212,13 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
           onAction={() => {
             setSearch('');
             setStatus('ALL');
+            setPage(1);
           }}
         />
       ) : (
         <div className="samples-page-grid kol-samples-list">
           <div className="kol-samples-columns" aria-hidden="true"><span>Sản phẩm</span><span>Thời hạn</span><span>Giao nhận</span><span>Thao tác</span></div>
-          {visible.map((item) => {
+          {visible.slice(start, start + PAGE_SIZE).map((item) => {
             const deadline = sampleDeadline(item);
             const needsAttention = sampleNeedsAttention(item, now);
             const original = data?.find(request => request.id === item.id);
@@ -341,13 +347,14 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
               </article>
             );
           })}
+          {visible.length > 0 && (
+            <nav aria-label="Phân trang yêu cầu hàng mẫu" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3 text-xs text-[#7D715E]">
+              <button type="button" className={workspaceButton} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
+              <span aria-current="page" aria-live="polite" className="tabular-nums">Trang {currentPage} / {pageCount}</span>
+              <button type="button" className={workspaceButton} disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Sau</button>
+            </nav>
+          )}
         </div>
-      )}
-      {updatedAt && (
-        <p className="kol-samples-sync m-0 text-right text-[10px] text-[#7D715E]">
-          Đồng bộ lúc {date(updatedAt.getTime())} · {visible.length}/
-          {requests.length} yêu cầu
-        </p>
       )}
       <dialog
         ref={dialog}

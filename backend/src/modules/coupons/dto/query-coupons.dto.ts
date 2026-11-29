@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { CouponStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 
@@ -19,6 +19,10 @@ export class QueryCouponsDto {
   @IsOptional()
   @IsEnum(CouponStatus)
   status?: CouponStatus;
+
+  @IsOptional()
+  @IsIn(['true'])
+  pendingPolicy?: 'true';
 
   @ApiPropertyOptional({
     description: 'Lọc theo gian hàng (Shop)',

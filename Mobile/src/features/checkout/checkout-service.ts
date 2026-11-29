@@ -6,7 +6,9 @@ import {
   PurchaseInput,
   CreatedPurchase,
   PurchaseAttempt,
+  purchaseLineKey,
 } from "./checkout-contracts";
+import { CartSchema } from "../customer/customer-contracts";
 
 const Validation = z.object({
   isValid: z.boolean(),
@@ -15,13 +17,14 @@ const Validation = z.object({
     .array(
       z.object({
         productId: z.string(),
+        variantId: z.string().nullish(),
         currentPrice: z.number().finite().nonnegative(),
         stockQuantity: z.number(),
         isAvailable: z.boolean(),
         store: z.object({ id: z.string() }),
       }),
     )
-    .length(1),
+    .min(1),
 });
 export type CheckoutQuote = {
   subtotal: number;
@@ -30,35 +33,109 @@ export type CheckoutQuote = {
   total: number;
   couponCode?: string;
 };
+
+export async function quoteCart(
+  client: Pick<ApiClient, "request">,
+  groups: { storeId: string; lines: PurchaseLine[] }[],
+  address: string,
+  phone: string,
+  codes: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  const quotes = await Promise.all(
+    groups.map(async ({ storeId, lines }) => ({
+      storeId,
+      ...(await quoteStore(
+        client,
+        { storeId, lines, address, phone, couponCode: codes[storeId] ?? "" },
+        signal,
+      )),
+    })),
+  );
+  return {
+    subtotal: quotes.reduce((sum, quote) => sum + quote.subtotal, 0),
+    shippingFee: quotes.reduce((sum, quote) => sum + quote.shippingFee, 0),
+    discount: quotes.reduce((sum, quote) => sum + quote.discount, 0),
+    total: quotes.reduce((sum, quote) => sum + quote.total, 0),
+    stores: quotes,
+  };
+}
+
+export async function removePurchasedCartLines(
+  client: Pick<ApiClient, "request">,
+  purchased: PurchaseLine[],
+) {
+  const cart = CartSchema.parse(
+    unwrapEnvelope(await client.request("/customer/cart")),
+  );
+  const placed = new Map(
+    purchased.map((line) => [purchaseLineKey(line), line.quantity]),
+  );
+  // Keep unselected lines and items whose quantity changed on another device.
+  const remaining = cart.items.filter(
+    (line) => placed.get(purchaseLineKey(line)) !== line.quantity,
+  );
+  if (remaining.length === cart.items.length) return;
+  await client.request("/customer/cart", {
+    method: "PUT",
+    body: {
+      items: remaining.map(({ productId, variantId, quantity }) => ({
+        productId,
+        ...(variantId ? { variantId } : {}),
+        quantity,
+      })),
+    },
+  });
+}
 /** Reuse the web's quote/validation endpoints; prices and shipping are never submitted as authority. */
+type StoreQuoteInput = {
+  storeId: string;
+  address: string;
+  phone: string;
+  couponCode: string;
+};
+
 export async function quotePurchase(
   client: Pick<ApiClient, "request">,
-  input: {
-    line: PurchaseLine;
-    storeId: string;
-    address: string;
-    phone: string;
-    couponCode: string;
-  },
+  input: StoreQuoteInput & { line: PurchaseLine },
   signal?: AbortSignal,
 ): Promise<CheckoutQuote> {
-  const line = PurchaseLine.parse(input.line);
+  const { subtotal, shippingFee, discount, total, couponCode } =
+    await quoteStore(client, { ...input, lines: [input.line] }, signal);
+  return { subtotal, shippingFee, discount, total, couponCode };
+}
+
+async function quoteStore(
+  client: Pick<ApiClient, "request">,
+  input: StoreQuoteInput & { lines: PurchaseLine[] },
+  signal?: AbortSignal,
+) {
+  const lines = z.array(PurchaseLine).min(1).max(100).parse(input.lines);
   const validation = Validation.parse(
     unwrapEnvelope(
       await client.request("/orders/validate-cart", {
         method: "POST",
-        body: { items: [line] },
+        body: { items: lines },
         signal,
       }),
     ),
   );
-  const item = validation.items[0];
+  const validated = new Map(
+    validation.items.map((item) => [purchaseLineKey(item), item]),
+  );
+  const matched = lines.map((line) => ({
+    line,
+    item: validated.get(purchaseLineKey(line)),
+  }));
   if (
     !validation.isValid ||
-    !item.isAvailable ||
-    item.stockQuantity < line.quantity ||
-    item.productId !== line.productId ||
-    item.store.id !== input.storeId
+    validated.size !== lines.length ||
+    matched.some(
+      ({ line, item }) =>
+        !item?.isAvailable ||
+        item.stockQuantity < line.quantity ||
+        item.store.id !== input.storeId,
+    )
   )
     throw new Error(
       validation.warnings.join("\n") ||
@@ -73,14 +150,17 @@ export async function quotePurchase(
           body: {
             storeId: input.storeId,
             address: input.address,
-            items: [line],
+            items: lines,
           },
           signal,
           timeout: 30000,
         }),
       ),
     );
-  const subtotal = item.currentPrice * line.quantity;
+  const subtotal = matched.reduce(
+    (sum, { line, item }) => sum + item!.currentPrice * line.quantity,
+    0,
+  );
   let discount = 0,
     couponCode: string | undefined;
   const code = input.couponCode.trim().toUpperCase();
@@ -99,7 +179,7 @@ export async function quotePurchase(
               code,
               storeId: input.storeId,
               customerPhone: input.phone,
-              items: [line],
+              items: lines,
             },
             signal,
           }),
@@ -116,6 +196,12 @@ export async function quotePurchase(
     discount,
     total: subtotal - discount + shipping.totalFee,
     couponCode,
+    itemPrices: Object.fromEntries(
+      matched.map(({ line, item }) => [
+        purchaseLineKey(line),
+        item!.currentPrice,
+      ]),
+    ),
   };
 }
 

@@ -2,6 +2,7 @@ import type { IconName } from "../../components/commerce";
 import type { BusinessFeature } from "./policy";
 export const moduleIcons: Record<BusinessFeature, IconName> = {
   dashboard: "bar-chart-2",
+  leaderboard: "award",
   cart: "shopping-cart",
   addresses: "map-pin",
   profile: "settings",
@@ -14,9 +15,11 @@ export const moduleIcons: Record<BusinessFeature, IconName> = {
   wallet: "credit-card",
   payouts: "dollar-sign",
   "finance-reports": "file-text",
+  "customer-payouts": "credit-card",
   pricing: "tag",
   kyc: "shield",
   reviews: "star",
+  "product-reports": "flag",
   staff: "users",
   shop: "shopping-bag",
   "product-edit": "edit-3",

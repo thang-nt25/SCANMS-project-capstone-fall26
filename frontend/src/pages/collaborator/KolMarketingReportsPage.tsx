@@ -39,7 +39,7 @@ export default function KolMarketingReportsPage() {
 
 
   return <section id="kol-overview" className="kol-marketing-reports flex min-w-0 flex-col gap-4 pb-8" aria-label="Báo cáo tiếp thị">
-    <header className="kol-report-page-heading"><Link to="/collaborator/dashboard"><ArrowLeft size={16}/>Tổng quan</Link><span>Lũy kế mọi thời gian</span></header>
+    <header className="kol-report-page-heading"><Link to="/collaborator/dashboard"><ArrowLeft size={16}/>Tổng quan</Link></header>
       <div className="flex flex-col min-w-0 rounded-2xl border border-[#EAE4D7] bg-white shadow-xs overflow-hidden">
         {/* Khay tab điều hướng */}
         <div className="px-3 py-3 border-b border-[#EAE4D7] bg-white">
@@ -56,11 +56,6 @@ export default function KolMarketingReportsPage() {
             ))}
           </div>
 
-          <span className="kol-report-scope block mt-2 text-[11px] text-[#7D715E]">
-            Lũy kế mọi thời gian · {activeTab === 'orders' && '10 đơn mỗi trang'}
-            {activeTab === 'products' && `Top ${topProducts.length} sản phẩm theo thù lao ghi nhận`}
-            {activeTab === 'stores' && `${storeBreakdown.length} gian hàng đối tác`}
-          </span>
           {selectedStore && activeTab === 'orders' && <div className="kol-store-filter">Cửa hàng: {selectedStore.name}<button type="button" onClick={() => { setSelectedStore(null); setOrdersPage(1); }}>Xóa bộ lọc</button></div>}
         </div>
 
@@ -175,7 +170,7 @@ export default function KolMarketingReportsPage() {
                 })}
               </tbody>
             </table>
-            {referralOrdersData && <div className="kol-report-pagination"><span>{(ordersPage - 1) * 10 + 1}–{Math.min(ordersPage * 10, referralOrdersData.total)} / {referralOrdersData.total} đơn</span><div><button type="button" disabled={ordersPage <= 1} onClick={() => setOrdersPage(page => page - 1)}>Trước</button><span>{ordersPage} / {Math.max(1, referralOrdersData.totalPages)}</span><button type="button" disabled={ordersPage >= referralOrdersData.totalPages} onClick={() => setOrdersPage(page => page + 1)}>Sau</button></div></div>}
+            {referralOrdersData && <nav className="kol-report-pagination" aria-label="Phân trang đơn tiếp thị"><div className="ml-auto"><button type="button" disabled={ordersPage <= 1} onClick={() => setOrdersPage(page => page - 1)}>Trước</button><span aria-current="page">{ordersPage} / {Math.max(1, referralOrdersData.totalPages)}</span><button type="button" disabled={ordersPage >= referralOrdersData.totalPages} onClick={() => setOrdersPage(page => page + 1)}>Sau</button></div></nav>}
           </div>
         ))}
 

@@ -1,5 +1,6 @@
 import type { Product, Order, Conversation } from "../types/contracts";
 import type { BusinessParams } from "../features/workspace/policy";
+import type { CartItem } from "../features/customer/customer-contracts";
 export type RootStackParams = {
   Workspace: undefined;
   AccountSettings: undefined;
@@ -7,7 +8,7 @@ export type RootStackParams = {
   Conversations: undefined;
   VipExceptions: undefined;
   ProductDetail: { product: Product };
-  Checkout: { product: Product; variantId?: string; quantity: number };
+  Checkout: { product: Product; variantId?: string; quantity: number } | { cartItems: CartItem[] };
   ProductEditor: undefined;
   OrderDetail:
     | { order: Order; publicOrderCode?: never }

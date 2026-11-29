@@ -144,7 +144,7 @@ export const returnService = {
     headers: { 'x-skip-cache': 'true' },
   })),
   getShopQueue: async (page = 1, status?: ReturnStatus) =>
-    unwrap<{ total: number; page: number; items: ReturnDetail[] }>(
+    unwrap<{ total: number; page: number; items: ReturnDetail[]; statusCounts?: Partial<Record<ReturnStatus, number>> }>(
       await api.get('/returns/shop', { params: { page, status }, headers: { 'x-skip-cache': 'true' } }),
     ),
   setInstructions: async (id: string, data: { returnAddress: string; returnInstructions: string }) =>

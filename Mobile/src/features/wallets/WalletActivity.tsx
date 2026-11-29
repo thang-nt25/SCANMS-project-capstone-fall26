@@ -7,21 +7,49 @@ import { money } from "../../types/contracts";
 import { profileStyles as s } from "../account/profile-styles";
 import { colors as c } from "../../theme/tokens";
 import { monthlyWithdrawalTax } from './monthly-withdrawal-tax';
-type LedgerRow = { id: string; transactionType: string; balanceBucket?: string; amount: string | number; balanceBefore: string | number; balanceAfter: string | number; createdAt: string; referenceDetails?: { storeName?: string | null; orderCode?: string | null } | null };
-const ledgerNames: Record<string, string> = { COMMISSION_PENDING: "Hoa hồng tạm giữ", COMMISSION_APPROVED: "Giải tỏa hoa hồng", PAYOUT_WITHDRAW: "Giữ tiền cho yêu cầu rút", REVERSAL: "Điều chỉnh thu hồi", PAYOUT_REJECT_REFUND: "Hoàn tiền yêu cầu rút" };
-const bucketNames: Record<string, string> = { AVAILABLE: "Khả dụng", PENDING: "Bảo chứng", SHOPPING: "Mua sắm" };
+type LedgerRow = { id: string; transactionType: string; balanceBucket?: string; amount: string | number; balanceBefore: string | number; balanceAfter: string | number; createdAt: string; referenceType?: string | null; referenceDetails?: { storeName?: string | null; orderCode?: string | null; topUpCode?: string | null } | null };
+const ledgerNames: Record<string, string> = {
+  COMMISSION_PENDING: "Thù lao chờ đối soát",
+  COMMISSION_APPROVED: "Mở khóa thù lao",
+  PAYOUT_WITHDRAW: "Yêu cầu rút tiền",
+  REVERSAL: "Thu hồi thù lao",
+  PAYOUT_REJECT_REFUND: "Hoàn tiền yêu cầu rút",
+};
+const shoppingReferences: Record<string, string> = {
+  ORDER_PAYMENT: "Thanh toán đơn hàng",
+  ORDER_REFUND: "Hoàn tiền đổi trả đơn hàng",
+  CUSTOMER_WITHDRAWAL: "Giữ tiền chờ rút",
+  CUSTOMER_WITHDRAWAL_REFUND: "Hoàn tiền yêu cầu rút",
+  TOPUP_PAYOS: "Nạp ví qua payOS",
+  TOPUP_DEMO: "Nạp ví thử nghiệm",
+};
+const bucketNames: Record<string, string> = { AVAILABLE: "Khả dụng", PENDING: "Chờ đối soát", SHOPPING: "Ví mua sắm" };
 export function WalletLedgerRow({ item, last = false }: { item: LedgerRow; last?: boolean }) {
   const [detail, setDetail] = useState(false);
   const increase = Number(item.amount) > 0;
+  const shoppingLabel = item.balanceBucket === "SHOPPING" && item.referenceType
+    ? shoppingReferences[item.referenceType]
+    : undefined;
+  const label = shoppingLabel || ledgerNames[item.transactionType] || "Biến động số dư";
+  const bucket = item.balanceBucket ? bucketNames[item.balanceBucket] || item.balanceBucket : "Số dư ví";
   const time = new Date(item.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
   return <><Pressable accessibilityRole="button" accessibilityLabel="Xem chi tiết biến động số dư" onPress={() => setDetail(true)} style={{ padding: 12, gap: 6, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.line }}>
     <View style={[s.row, { alignItems: "flex-start" }]}>
       <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: c.soft, alignItems: "center", justifyContent: "center" }}><Icon name={increase ? "arrow-down-left" : "arrow-up-right"} size={16} color={c.strong} /></View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}><Text style={s.label}>{ledgerNames[item.transactionType] || "Biến động số dư"}</Text><Text style={[s.note, { fontSize: 10 }]}>{time}</Text></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}><Text style={s.label}>{label}</Text><Text style={s.note}>{time}</Text></View>
       <Text style={[s.label, { fontSize: 15, flexShrink: 1, textAlign: "right", color: increase ? c.strong : c.ink }]}>{increase ? "+" : ""}{money(item.amount)}</Text>
     </View>
-    <Text style={[s.note, { fontSize: 10, marginLeft: 40 }]}>{item.balanceBucket ? bucketNames[item.balanceBucket] || item.balanceBucket : "Số dư ví"}{item.referenceDetails?.storeName ? ` · ${item.referenceDetails.storeName}` : ""}</Text>
-  </Pressable>{detail && <BottomSheet title="Chi tiết giao dịch" close={() => setDetail(false)}><Text style={s.label}>{ledgerNames[item.transactionType] || "Biến động số dư"}</Text><Text style={s.label}>{increase ? "+" : ""}{money(item.amount)}</Text><Text style={s.note}>{time}</Text><Text style={s.note}>Số dư {item.balanceBucket ? bucketNames[item.balanceBucket] || item.balanceBucket : "ví"}: {money(item.balanceBefore)} → {money(item.balanceAfter)}</Text>{item.referenceDetails?.storeName && <Text style={s.label}>{item.referenceDetails.storeName}</Text>}{item.referenceDetails?.orderCode && <Text selectable style={s.note}>Đơn hàng: {item.referenceDetails.orderCode}</Text>}<Text selectable style={s.note}>Mã giao dịch: {item.id}</Text></BottomSheet>}</>;
+    <Text style={[s.note, { marginLeft: 40 }]}>{bucket}{item.referenceDetails?.storeName ? ` · ${item.referenceDetails.storeName}` : ""}</Text>
+  </Pressable>{detail && <BottomSheet title="Chi tiết giao dịch" close={() => setDetail(false)}>
+    <Text style={s.label}>{label}</Text>
+    <Text style={s.label}>{increase ? "+" : ""}{money(item.amount)}</Text>
+    <Text style={s.note}>{time} · {bucket}</Text>
+    <Text style={s.note}>Số dư trước → sau: {money(item.balanceBefore)} → {money(item.balanceAfter)}</Text>
+    {item.referenceDetails?.storeName && <Text style={s.label}>{item.referenceDetails.storeName}</Text>}
+    {item.referenceDetails?.orderCode && <Text selectable style={s.note}>Đơn hàng: {item.referenceDetails.orderCode}</Text>}
+    {item.referenceDetails?.topUpCode && <Text selectable style={s.note}>Mã nạp payOS: {item.referenceDetails.topUpCode}</Text>}
+    <Text selectable style={s.note}>Mã giao dịch: {item.id}</Text>
+  </BottomSheet>}</>;
 }
 
 type Source = { storeId: string; storeName: string; availableBalance: string | number; isActive: boolean };

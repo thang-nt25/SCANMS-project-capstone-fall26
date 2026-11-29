@@ -75,7 +75,7 @@ export class CreateCouponDto {
   @IsString()
   scopeType?: string;
 
-  @ApiProperty({ type: [String], description: 'Danh sách sản phẩm của Shop được áp dụng mã' })
+  @ApiPropertyOptional({ type: [String], description: 'Danh sách sản phẩm của Shop được áp dụng mã khi phạm vi là PRODUCTS' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)

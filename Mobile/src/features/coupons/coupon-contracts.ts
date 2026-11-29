@@ -3,6 +3,7 @@ import { amount } from "../common/validation";
 
 export const CouponSchema = z.object({
   id: z.string(),
+  storeId: z.string().optional(),
   code: z.string().optional(),
   displayCode: z.string().optional(),
   status: z.string().optional(),
@@ -14,16 +15,33 @@ export const CouponSchema = z.object({
   usageLimitTotal: amount.nullish(),
   usageLimitPerCustomer: amount.nullish(),
   expiresAt: z.string().nullish(),
+  startsAt: z.string().nullish(),
+  usageCount: amount.nullish(),
+  budgetUsed: amount.nullish(),
+  blockedReason: z.string().nullish(),
+  rejectedReason: z.string().nullish(),
+  deleteReason: z.string().nullish(),
   couponType: z.string().optional(),
   fundingSource: z.string().optional(),
   benefitType: z.string().optional(),
   scopeType: z.string().optional(),
-  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string() }) })).optional(),
+  pendingPolicy: z.object({
+    discountType: z.enum(["PERCENTAGE", "FIXED_AMOUNT"]).optional(),
+    discountValue: amount.optional(),
+    minimumOrderAmount: amount.optional(),
+    maximumDiscountAmount: amount.optional(),
+    expiresAt: z.string().optional(),
+  }).nullish(),
+  couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish() }) })).optional(),
   store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
+  collaborator: z.object({ fullName: z.string().nullish() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
 export const CouponPageSchema = z.object({
   data: z.array(CouponSchema),
+  summary: z.object({
+    totalSales: amount, totalCommission: amount, totalOrders: amount, activeCoupons: amount,
+  }).optional(),
   meta: z.object({ totalPages: z.number() }),
 });
 export const ProposalSchema = z
@@ -39,8 +57,7 @@ export const ProposalSchema = z
         /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
         "Mã cần có chữ, chỉ dùng chữ Latin và số.",
       ),
-    discountValue: z.coerce.number().min(1, "Mức giảm từ 1 đến 100%.").max(100, "Mức giảm không vượt 100%."),
-    note: z.string().trim().min(1, "Hãy nhập mục đích sử dụng.").max(1000),
+    note: z.string().trim().max(1000).optional(),
   })
   .transform((body) => ({
     ...body,
