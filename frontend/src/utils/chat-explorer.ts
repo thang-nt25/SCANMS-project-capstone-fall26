@@ -13,6 +13,7 @@ export interface CouponProposalCard {
   validityDays?: number;
   expiresAt?: string;
   scopeType?: string;
+  productNames?: string[];
   note?: string;
   storeName?: string;
   status?: string;
@@ -38,6 +39,9 @@ export function parseCouponProposalCard(text: string): CouponProposalCard | null
     validityDays: numberValue(card.validityDays),
     expiresAt: stringValue(card.expiresAt),
     scopeType: stringValue(card.scopeType),
+    productNames: Array.isArray(card.productNames)
+      ? card.productNames.filter((name): name is string => typeof name === 'string')
+      : undefined,
     note: stringValue(card.note),
     storeName: stringValue(card.storeName),
     status: stringValue(card.status),

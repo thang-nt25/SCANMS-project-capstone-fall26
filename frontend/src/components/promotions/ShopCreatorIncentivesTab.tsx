@@ -46,6 +46,8 @@ interface CreatorCoupon {
   blockedReason?: string | null;
   benefitType?: string;
   scopeType?: string;
+  couponProducts?: { product: { id: string; title: string } }[];
+  couponCategories?: { categoryName: string }[];
   collaboratorId?: string;
   collaborator?: {
     id: string;
@@ -58,6 +60,21 @@ interface CreatorCoupon {
     } | null;
   };
   createdAt: string;
+}
+
+function describeCouponScope(coupon: CreatorCoupon) {
+  switch (coupon.scopeType) {
+    case 'PRODUCTS':
+      return coupon.couponProducts?.map(row => row.product.title).join(', ') || 'Sản phẩm được chỉ định';
+    case 'STORE_WIDE':
+      return 'Toàn bộ cửa hàng';
+    case 'CATEGORIES':
+      return coupon.couponCategories?.map(row => row.categoryName).join(', ') || 'Danh mục được chỉ định';
+    case 'CAMPAIGN':
+      return 'Theo chiến dịch';
+    default:
+      return 'Chưa ghi nhận';
+  }
 }
 
 let lastCreatorIncentivesSnapshot: { coupons: CreatorCoupon[]; partnerKols: any[]; currentStoreId: string; } | null = null;
@@ -168,6 +185,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         const list = Array.isArray(raw)
           ? raw.map((item: any) => ({
               id: item.collaboratorId || item.collaborator?.id || item.id,
+              status: item.status,
               fullName: item.collaborator?.fullName || item.fullName || 'Nhà Sáng Tạo',
               email: item.collaborator?.email || item.email || '',
               avatarUrl: item.collaborator?.avatarUrl || item.collaborator?.collaboratorProfile?.avatarUrl || item.avatarUrl || '',
@@ -324,7 +342,6 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         maximumDiscountAmount: reviewMaxDiscount,
         minimumOrderAmount: reviewMinOrder,
         expiresAt: new Date(reviewExpiresAt).toISOString(),
-        scopeType: 'STORE_WIDE',
       } as any);
       toast.success(
         reviewDiscountPercent > 10
@@ -499,6 +516,14 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         </span>
       );
     }
+    if (status === 'PAUSED') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#655A49]">
+          <Clock className="h-3 w-3" />
+          Tạm ngưng
+        </span>
+      );
+    }
     if (status === 'PENDING_APPROVAL') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
@@ -607,7 +632,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 >
                   <option value="ALL">Tất cả trạng thái ({couponFilterCounts.all})</option>
                   <option value="PENDING">Chờ duyệt ({couponFilterCounts.pending})</option>
-                  <option value="ACTIVE">Đang hiệu lực ({couponFilterCounts.active})</option>
+                  <option value="ACTIVE">Mã hiện tại ({couponFilterCounts.active})</option>
                   <option value="HISTORY">Lịch sử ({couponFilterCounts.history})</option>
                   <option value="EXPIRED">Hết hạn</option>
                   <option value="BLOCKED">Đã khóa / thay thế</option>
@@ -731,8 +756,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                       <span className="break-all font-mono font-extrabold text-[#B88E4F] text-sm tracking-wider">
                                         {p.displayCode || p.codeNormalized}
                                       </span>
-                                      <p className="m-0 text-[11px] text-[#7D715E] mt-0.5">
-                                        Phạm vi: <strong className="text-[#1A1612]">Toàn bộ cửa hàng</strong>
+                                      <p className="m-0 mt-0.5 break-words text-xs text-[#7D715E]">
+                                        Phạm vi: <strong className="text-[#1A1612]">{describeCouponScope(p)}</strong>
                                       </p>
                                     </div>
                                     {renderStatusBadge(p.status)}
@@ -806,8 +831,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                                       </dd>
                                     </div>
                                   </dl>
-                                  <div className="flex items-center justify-end gap-2">
-                                    {coupon.scopeType === 'STORE_WIDE' && <span className="mr-auto text-xs text-[#7D715E]">Toàn Shop</span>}
+                                  <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <span className="mr-auto min-w-0 break-words text-xs text-[#7D715E]">{describeCouponScope(coupon)}</span>
                                     <button
                                       type="button"
                                       aria-label={`Chi tiết mã ${code}`}
@@ -843,20 +868,20 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       {/* SECTION 2: MONTHLY MILESTONE RULES (FR-09) - CHUẨN DOANH SỐ THÁNG */}
       {activeSection === 'milestones' && <ShopMonthlyBonusPanel storeId={currentStoreId} />}
 
-      {/* Chỉ cấp mã cho KOL đã có deal toàn Shop được duyệt. */}
+      {/* Only approved partners can receive exclusive coupons. */}
       {isIssueCouponOpen && <IssueDealCouponModal partners={partnerKols} storeId={currentStoreId} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
 
       {/* Modal Duyệt Đề Xuất Mã KOC */}
       {reviewingProposal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl shadow-2xl border border-[#EAE4D7] w-full max-w-md p-5 sm:p-6 text-left animate-in zoom-in-95 duration-150">
+          <div role="dialog" aria-modal="true" aria-labelledby="shop-coupon-review-title" className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#EAE4D7] bg-white p-5 text-left shadow-2xl animate-in zoom-in-95 duration-150 sm:p-6">
             <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[#EAE4D7]">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                   <Ticket className="w-4 h-4" />
                 </span>
                 <div>
-                  <h3 className="text-base font-bold text-[#1A1612] m-0">Xét duyệt mã KOC</h3>
+                  <h3 id="shop-coupon-review-title" className="text-base font-bold text-[#1A1612] m-0">Xét duyệt mã KOC</h3>
                 </div>
               </div>
               <button
@@ -882,10 +907,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                     {reviewingProposal.collaborator?.fullName || 'KOC Đối Tác'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <span className="text-xs text-[#7D715E]">Phạm vi áp dụng:</span>
-                  <span className="font-bold text-xs text-[#B88E4F]">
-                    Toàn bộ sản phẩm của gian hàng
+                  <span className="max-w-full break-words text-xs font-bold text-[#8C6226]">
+                    {describeCouponScope(reviewingProposal)}
                   </span>
                 </div>
               </div>
@@ -1152,7 +1177,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[#EAE4D7] p-3.5 [&_dd]:mt-1 [&_dd]:font-semibold [&_dt]:text-xs [&_dt]:text-[#7D715E]">
-                <div><dt>Phạm vi</dt><dd>{({ STORE_WIDE: 'Toàn cửa hàng', PRODUCTS: 'Sản phẩm được áp dụng', CATEGORIES: 'Danh mục được áp dụng', CAMPAIGN: 'Theo chiến dịch' } as Record<string, string>)[detailCoupon.scopeType ?? ''] || 'Chưa ghi nhận'}</dd></div>
+                <div className="min-w-0"><dt>Phạm vi</dt><dd className="break-words">{describeCouponScope(detailCoupon)}</dd></div>
                 <div><dt>Trạng thái</dt><dd>{renderStatusBadge(detailCoupon.status, detailCoupon.blockedReason)}</dd></div>
                 <div><dt>Đơn tối thiểu</dt><dd>{Number(detailCoupon.minimumOrderAmount) > 0 ? `${Number(detailCoupon.minimumOrderAmount).toLocaleString('vi-VN')} ₫` : 'Không yêu cầu'}</dd></div>
                 <div><dt>Giảm tối đa / đơn</dt><dd>{Number(detailCoupon.maximumDiscountAmount) > 0 ? `${Number(detailCoupon.maximumDiscountAmount).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}</dd></div>

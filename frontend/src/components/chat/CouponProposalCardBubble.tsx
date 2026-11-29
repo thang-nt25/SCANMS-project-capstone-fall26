@@ -54,8 +54,10 @@ export function CouponProposalCardBubble({ card, isShop, storeName }: CouponProp
           </div>
         )}
         <p className="break-words text-[#7D715E]">
-          {[card.storeName || storeName, card.scopeType === 'STORE_WIDE' ? 'Toàn gian hàng' : undefined].filter(Boolean).join(' · ')}
+          {[card.storeName || storeName, card.scopeType === 'STORE_WIDE' ? 'Toàn gian hàng'
+            : card.scopeType === 'PRODUCTS' ? 'Sản phẩm đã chọn' : undefined].filter(Boolean).join(' · ')}
         </p>
+        {card.productNames?.length ? <p className="break-words text-[#7D715E]">{card.productNames.join(', ')}</p> : null}
         {discountText && <p>{approved ? 'Mức giảm' : 'Mức giảm đề xuất'} · <strong>{discountText}</strong></p>}
         {validity && <p>Hiệu lực · <strong>{validity}</strong></p>}
         {card.minimumOrderAmount !== undefined && <p>Đơn tối thiểu · {formatMoney(card.minimumOrderAmount)}</p>}

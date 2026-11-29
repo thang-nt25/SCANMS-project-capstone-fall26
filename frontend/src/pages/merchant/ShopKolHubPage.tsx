@@ -3057,11 +3057,6 @@ export default function ShopKolHubPage() {
           kol={selectedKol}
           onClose={() => setShowQuickCouponModal(false)}
           onUpdated={() => void loadBackendData()}
-          onRequestOpenDealModal={() => {
-            if (selectedKol.cooperationStatus === 'APPROVED') {
-              setShowExclusiveDealModal(true);
-            }
-          }}
         />
       )}
 

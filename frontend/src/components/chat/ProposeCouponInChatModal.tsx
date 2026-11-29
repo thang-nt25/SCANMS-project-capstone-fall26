@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Ticket, X, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { couponService } from '../../services/coupon.service';
+import { CouponProductPicker } from '../coupons/CouponProductPicker';
 
 interface ProposeCouponInChatModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export function ProposeCouponInChatModal({
   onSuccess,
 }: ProposeCouponInChatModalProps) {
   const [code, setCode] = useState('');
+  const [selection, setSelection] = useState<{ storeId: string; ids: string[] }>({ storeId, ids: [] });
+  const productIds = selection.storeId === storeId ? selection.ids : [];
   const desiredPercent = 10;
   const validityDays = 30;
   const [note, setNote] = useState('');
@@ -68,6 +71,10 @@ export function ProposeCouponInChatModal({
       setError('Mã ưu đãi không hợp lệ (4-20 ký tự chữ và số, có ít nhất 1 chữ cái).');
       return;
     }
+    if (!productIds.length) {
+      setError('Vui lòng chọn sản phẩm áp dụng mã.');
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -84,11 +91,12 @@ export function ProposeCouponInChatModal({
         discountValue: desiredPercent,
         startsAt,
         expiresAt,
-        scopeType: 'STORE_WIDE',
+        scopeType: 'PRODUCTS',
+        productIds,
         note: note.trim() || undefined,
       });
 
-      const couponId = res?.id || res?.data?.id || (res as any)?.couponId;
+      const couponId = res?.coupon?.id || res?.id || res?.data?.id || (res as any)?.couponId;
 
       const cardPayload = {
         type: 'COUPON_PROPOSAL',
@@ -100,7 +108,7 @@ export function ProposeCouponInChatModal({
         validityDays,
         startsAt,
         expiresAt,
-        scopeType: 'STORE_WIDE',
+        scopeType: 'PRODUCTS',
         note: note.trim() || undefined,
         storeId,
         storeName,
@@ -132,7 +140,7 @@ export function ProposeCouponInChatModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="bg-white w-full max-w-2xl rounded-2xl border border-[#EAE4D7] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto text-left flex flex-col"
+        className="bg-white w-full max-w-2xl max-h-[calc(100dvh-2rem)] rounded-2xl border border-[#EAE4D7] shadow-2xl overflow-y-auto animate-in fade-in zoom-in-95 duration-150 my-auto text-left flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: Gọn gàng, loại bỏ câu chữ rườm rà */}
@@ -168,6 +176,8 @@ export function ProposeCouponInChatModal({
             </div>
           )}
 
+          {storeId && <CouponProductPicker key={storeId} storeId={storeId} selected={productIds} disabled={loading}
+            onChange={ids => setSelection({ storeId, ids })} />}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4.5 items-start">
             {/* CỘT TRÁI: Nhập mã, điều kiện & Lời nhắn */}
             <div className="space-y-3">
@@ -243,12 +253,12 @@ export function ProposeCouponInChatModal({
               <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] space-y-2 text-xs">
                 <p className="font-bold text-[#1A1612]">Điều kiện do Shop Manager thiết lập khi duyệt</p>
                 <p className="text-[11px] text-[#7D715E] leading-relaxed">
-                  Bạn chỉ cần đề xuất <strong>tên mã gắn thương hiệu</strong> và ghi chú. Shop Manager sẽ ấn định mức giảm (3%–20%), trần giảm tối đa/đơn và ngày hết hạn chiến dịch (trên 10% tự động chuyển System Admin duyệt).
+                  Chọn sản phẩm và nhập tên mã. Shop Manager sẽ ấn định mức giảm (3%–20%), trần giảm tối đa/đơn và hạn dùng (trên 10% chuyển System Admin duyệt).
                 </p>
                 <div className="pt-2 border-t border-[#EAE4D7] space-y-1.5">
                   <div className="flex items-center justify-between text-[#7D715E]">
                     <span>Áp dụng:</span>
-                    <span className="font-semibold text-[#1A1612]">Toàn cửa hàng</span>
+                    <span className="font-semibold text-[#1A1612]">Sản phẩm đã chọn</span>
                   </div>
                   <div className="flex items-center justify-between text-[#7D715E]">
                     <span>Số lượt dùng:</span>
@@ -274,7 +284,7 @@ export function ProposeCouponInChatModal({
             </button>
             <button
               type="submit"
-              disabled={loading || !isCodeValid}
+              disabled={loading || !isCodeValid || !productIds.length}
               className="px-5 py-2 text-xs font-bold bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               <Send size={13} />

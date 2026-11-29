@@ -162,6 +162,7 @@ export interface CreateCouponPayload {
   startsAt?: string;
   expiresAt?: string;
   scopeType?: CouponScope;
+  productIds: string[];
   note?: string;
 }
 
@@ -262,6 +263,19 @@ export const couponService = {
   proposeCoupon: async (payload: CreateCouponPayload) => {
     const res = await api.post('/collaborator/coupons', payload);
     return res.data;
+  },
+
+  getScopeProducts: async (storeId: string, page: number, search: string, signal: AbortSignal) => {
+    type Result = { items: { id: string; title: string; store: { id: string } }[]; pagination: { totalPages: number } };
+    const response = await api.get('/public/products', {
+      params: { storeId, page, limit: 12, search },
+      signal,
+    });
+    const result: Result = response.data?.items ? response.data : response;
+    return {
+      items: result.items.filter(product => product.store.id === storeId),
+      totalPages: result.pagination.totalPages,
+    };
   },
 
   togglePauseCoupon: async (id: string) => {

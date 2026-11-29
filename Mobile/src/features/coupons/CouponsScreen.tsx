@@ -27,10 +27,8 @@ import { ExpandableRecord, FilterTabs } from "../../components/RecordList";
 import { IconButton } from "../../components/commerce";
 import { couponActions } from "./coupon-policy";
 import {
-  CouponSchema,
   CouponPageSchema,
   CouponTermsSchema,
-  ProposalSchema,
   type Coupon,
 } from "./coupon-contracts";
 
@@ -97,8 +95,7 @@ function termFields(item: Coupon): FormField[] {
 export function CouponsScreen({ onScrollOffset }: { onScrollOffset?: (offset: number) => void } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} /> : <CouponManagementScreen />; }
 function CouponManagementScreen() {
   const { user, store, reviewer } = useActor();
-  const customer = user.role === "CUSTOMER",
-    koc = user.role === "COLLABORATOR";
+  const customer = user.role === "CUSTOMER";
   const command = useCommand();
   const [page, setPage] = useState(1),
     [status, setStatus] = useState("");
@@ -106,20 +103,12 @@ function CouponManagementScreen() {
   const [form, setForm] = useState<CommandFormSpec | null>(null);
   const base = reviewer
     ? "/admin/coupons"
-    : koc
-      ? "/collaborator/coupons"
-      : `/stores/${store?.id}/coupons`;
+    : `/stores/${store?.id}/coupons`;
   const list = useResource(
     "kol-coupon-management-v2",
     `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}`,
     CouponPageSchema,
     !customer && (user.role !== "SHOP_MANAGER" || Boolean(store)),
-  );
-  const eligible = useResource(
-    "coupon-stores",
-    "/collaborator/coupons/eligible-stores",
-    z.array(z.object({ id: z.string(), name: z.string() })),
-    koc,
   );
   const rows = customer ? undefined : list.data?.data;
   const reasonForm = (path: string, title: string, method = "PATCH") =>
@@ -150,47 +139,6 @@ function CouponManagementScreen() {
       {user.role === "SHOP_MANAGER" && !store && (
         <Empty text="Chọn gian hàng được phân công trong tab Tôi trước khi xử lý mã KOL." />
       )}
-      {koc && (
-        <>
-          <Button
-            title="Đề xuất mã KOL"
-            disabled={eligible.isLoading || !eligible.data?.length}
-            onPress={() =>
-              setForm({
-                title: "Đề xuất mã ưu đãi",
-                path: base,
-                method: "POST",
-                schema: ProposalSchema,
-                fields: [
-                  {
-                    key: "storeId",
-                    label: "Shop đã hợp tác",
-                    options: (eligible.data || []).map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                    })),
-                  },
-                  { key: "code", label: "Mã đề xuất (4–20 ký tự)" },
-                  {
-                    key: "discountValue",
-                    label: "Mức giảm phần trăm",
-                    numeric: true,
-                  },
-                  { key: "note", label: "Mục đích sử dụng", multiline: true },
-                ],
-              })
-            }
-          />
-          {!eligible.isLoading &&
-            !eligible.error &&
-            eligible.data?.length === 0 && (
-              <Caption>
-                Chưa có Shop đủ điều kiện. Hoàn tất hợp tác với Shop trước khi
-                đề xuất mã.
-              </Caption>
-            )}
-        </>
-      )}
       {!customer && (
         <FilterTabs
           label="Trạng thái mã"
@@ -203,14 +151,10 @@ function CouponManagementScreen() {
         />
       )}
       <QueryState
-        loading={
-          (!customer && list.isLoading) ||
-          (koc && eligible.isLoading)
-        }
-        error={list.error || eligible.error}
+        loading={!customer && list.isLoading}
+        error={list.error}
         retry={() => {
           if (!customer) void list.refetch();
-          if (koc) void eligible.refetch();
         }}
       />
       <ErrorNotice error={command.error} />
@@ -261,6 +205,9 @@ function CouponManagementScreen() {
                 ? ` · Tối đa ${money(item.maximumDiscountAmount)}`
                 : ""}
             </Caption>
+            {item.scopeType === "PRODUCTS" && <Caption>
+              Sản phẩm áp dụng: {item.couponProducts?.map(row => row.product.title).join(", ") || "Sản phẩm đã chọn"}
+            </Caption>}
             {item.expiresAt && (
               <Caption>
                 Hạn {new Date(item.expiresAt).toLocaleString("vi-VN")}

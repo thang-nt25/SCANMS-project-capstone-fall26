@@ -198,11 +198,10 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
 
   it("Customer cannot retrieve or mutate retired saved voucher inventories", async () => {const {service,prisma}=fixture();prisma.customerSavedCoupon={findMany:jest.fn(),deleteMany:jest.fn()};await expect(service.getSavedCouponIds('customer-a')).resolves.toEqual([]);await expect(service.removeSavedCoupon('customer-a','voucher-a')).rejects.toBeInstanceOf(GoneException);expect(prisma.customerSavedCoupon.findMany).not.toHaveBeenCalled();expect(prisma.customerSavedCoupon.deleteMany).not.toHaveBeenCalled();});
 
-  it('allows Shop Manager to issue and supersede a KOL exclusive coupon when approved store-wide deal exists', async () => {
+  it('allows Shop Manager to issue and supersede an exclusive coupon for an approved partner', async () => {
     const { service, prisma } = fixture();
     prisma.user = { findUnique: jest.fn().mockResolvedValue({ id: 'kol', fullName: 'Thảo Nhi', role: 'COLLABORATOR', isActive: true, isDeleted: false }) };
     prisma.storeCollaborator = { findUnique: jest.fn().mockResolvedValue({ status: 'APPROVED' }) };
-    prisma.exclusiveDealProposal = { findFirst: jest.fn().mockResolvedValue({ id: 'deal-wide' }) };
     prisma.coupon.count = jest.fn().mockResolvedValue(0);
 
     const issued = await service.createStoreCoupon('shop', 'owner', 'SHOP_MANAGER', {
