@@ -153,9 +153,9 @@ test("product submission requires one valid evidence link across both evidence g
     description: "QA product submission", ingredients: "ABS", origin: "Việt Nam",
     labelInfo: "Nhãn mẫu QA", imageUrl: "https://example.com/cover.png", subImages: [],
     barcode: "4006381333931", packageWeight: 250, packageLength: 15,
-    packageWidth: 10, packageHeight: 5, price: 150000, stockQuantity: 2,
+    packageWidth: 10, packageHeight: 5, price: 150000, floorPrice: 100000, stockQuantity: 2,
     isAffiliateEnabled: true, sampleEnabled: false, sampleQuota: 0,
-    variants: [{ name: "Mẫu A", sku: "QA-1-A", price: 150000, stockQuantity: 2,
+    variants: [{ name: "Mẫu A", sku: "QA-1-A", price: 150000, floorPrice: 100000, stockQuantity: 2,
       imageUrl: "https://example.com/cover.png", attributes: { model: "A" } }],
   };
   const proof = ["https://example.com/qa-proof.png"];

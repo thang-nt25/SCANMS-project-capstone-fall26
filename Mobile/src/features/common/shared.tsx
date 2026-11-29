@@ -33,6 +33,8 @@ import { Icon, IconButton } from "../../components/commerce";
 import { EvidenceViewer, evidenceKind } from "../../components/EvidenceViewer";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { SelectField } from "./SelectField";
+import { VietnamExpiryField } from "../coupons/VietnamExpiryField";
+import { useSuccessToast } from "../../components/SuccessToast";
 
 export { amount, https, required } from "./validation";
 import { https } from "./validation";
@@ -145,6 +147,7 @@ export interface FormField {
   numeric?: boolean;
   secret?: boolean;
   multiline?: boolean;
+  vietnamDateTime?: boolean;
   options?: readonly { value: string; label: string }[];
 }
 export interface CommandFormSpec {
@@ -153,6 +156,7 @@ export interface CommandFormSpec {
   schema: z.ZodType;
   path: string;
   method?: string;
+  successMessage?: string;
 }
 function FormChoice({
   compact,
@@ -175,6 +179,7 @@ export function CommandForm({
   compact?: boolean;
 }) {
   const command = useCommand();
+  const showSuccess = useSuccessToast();
   return (
     <ActionForm
       compact={compact}
@@ -185,7 +190,7 @@ export function CommandForm({
       error={command.error}
       close={close}
       submit={(body) =>
-        command.execute(spec.path, spec.method || "PATCH", body, close)
+        command.execute(spec.path, spec.method || "PATCH", body, () => { if (spec.successMessage) showSuccess(spec.successMessage); close(); })
       }
     />
   );
@@ -228,7 +233,9 @@ export function ActionForm<T>({
         <Screen scroll compact={compact}>
           {!compact && <Title>{title}</Title>}
           {fields.map((field) =>
-            field.options ? (
+            field.vietnamDateTime ? (
+              <VietnamExpiryField key={field.key} label={field.label} value={values[field.key]} disabled={busy || local.busy} onChange={value => setValues(old => ({ ...old, [field.key]: value }))} />
+            ) : field.options ? (
               <FormChoice
                 compact={compact}
                 key={field.key}

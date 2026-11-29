@@ -29,6 +29,7 @@ import {
   DealInputSchema,
 } from "./deal-policy";
 import type { Product } from "../../types/contracts";
+import { validDealCouponTerms } from "./deal-coupon-policy";
 
 export function DealEditorScreen({
   route,
@@ -137,11 +138,7 @@ export function DealEditorScreen({
           throw new Error("Các sản phẩm phải thuộc cùng một gian hàng.");
         if (
           shop &&
-          (!Number.isInteger(Number(discount)) ||
-            Number(discount) < 1 ||
-            Number(discount) > 20 ||
-            !Number.isInteger(Number(budget)) ||
-            Number(budget) <= 0)
+          !validDealCouponTerms(discount, budget)
         )
           throw new Error("Kiểm tra giảm giá và ngân sách coupon.");
         await api.request(

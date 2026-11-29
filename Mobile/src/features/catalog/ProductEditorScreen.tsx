@@ -24,14 +24,18 @@ interface VariantForm {
   name: string;
   sku: string;
   price: string;
+  floorPrice: string;
   stock: string;
+  imageUrl: string;
   attributes: Record<string, string>;
 }
 const blankVariant = (): VariantForm => ({
   name: "",
   sku: "",
   price: "",
+  floorPrice: "",
   stock: "",
+  imageUrl: "",
   attributes: {},
 });
 function EditorHeading({ icon, title, detail }: { icon: IconName; title: string; detail: string }) {
@@ -57,6 +61,7 @@ export function ProductEditorScreen({
     labelInfo: "",
     barcode: "",
     price: "",
+    floorPrice: "",
     weight: "",
     length: "",
     width: "",
@@ -108,6 +113,12 @@ export function ProductEditorScreen({
         ? [...current, url]
         : current.map((image, index) => index === replaceIndex ? url : image));
     });
+  const pickVariant = (index: number) => void operation.run(async () => {
+    const selected = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 1 });
+    if (selected.canceled || !selected.assets[0]) return;
+    const imageUrl = await uploadImage(selected.assets[0], true);
+    setVariants(current => current.map((item, row) => row === index ? { ...item, imageUrl } : item));
+  });
   const submit = () =>
     operation.run(
       async () => {
@@ -158,6 +169,7 @@ export function ProductEditorScreen({
           packageWidth: form.width,
           packageHeight: form.height,
           price: form.price,
+          floorPrice: form.floorPrice,
           stockQuantity: variants.reduce(
             (sum, item) => sum + Number(item.stock),
             0,
@@ -169,15 +181,16 @@ export function ProductEditorScreen({
             name: item.name,
             sku: item.sku,
             price: item.price || form.price,
+            floorPrice: item.floorPrice || form.floorPrice,
             stockQuantity: item.stock,
-            imageUrl: cover,
+            imageUrl: item.imageUrl || cover,
             attributes: item.attributes,
           })),
         };
         const checked = ProductInputSchema.safeParse(input);
         if (!checked.success) {
           const path = String(checked.error.issues[0]?.path[0] || "title");
-          const section = [ ["title", "sku", "description", "categoryName", "storeId"], ["imageUrl", "subImages"], ["price", "stockQuantity", "variants"], ["barcode", "packageWeight", "packageLength", "packageWidth", "packageHeight"], ["ingredients", "origin", "labelInfo", "originProofLinks", "labelProofLinks"], ["isAffiliateEnabled", "sampleEnabled", "sampleQuota"] ].findIndex(keys => keys.includes(path));
+          const section = [ ["title", "sku", "description", "categoryName", "storeId"], ["imageUrl", "subImages"], ["price", "floorPrice", "stockQuantity", "variants"], ["barcode", "packageWeight", "packageLength", "packageWidth", "packageHeight"], ["ingredients", "origin", "labelInfo", "originProofLinks", "labelProofLinks"], ["isAffiliateEnabled", "sampleEnabled", "sampleQuota"] ].findIndex(keys => keys.includes(path));
           goStep(Math.max(0, section));
         }
         const body = validateInput(ProductInputSchema, input);
@@ -223,6 +236,7 @@ export function ProductEditorScreen({
       {step === 2 && <View style={editor.section}>
       <EditorHeading icon="tag" title="Giá bán & tồn kho" detail="Quản lý giá và số lượng theo phân loại" />
       {field("price", "Giá bán chung (đ)", true)}
+      {field("floorPrice", "Giá sàn chung (đ)", true)}
       <View style={editor.summaryRow}><View style={editor.summaryCell}><Text style={editor.note}>Phân loại</Text><Text style={editor.summaryValue}>{variants.length}</Text></View><View style={editor.summaryCell}><Text style={editor.note}>Tổng tồn kho đã nhập</Text><Text style={editor.summaryValue}>{variants.every(item => item.stock.trim() && Number.isInteger(Number(item.stock)) && Number(item.stock) >= 0) ? variants.reduce((sum, item) => sum + Number(item.stock), 0).toLocaleString("vi-VN") : "Chưa đủ dữ liệu"}</Text></View></View>
       {variants.map((variant, index) => (
         <View
@@ -230,7 +244,7 @@ export function ProductEditorScreen({
           style={editor.variant}
         >
           <View style={editor.heading}><View style={editor.number}><Text style={editor.subTitle}>{index + 1}</Text></View><Text style={[editor.subTitle, { flex: 1 }]}>Phân loại sản phẩm</Text>{variants.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Xóa phân loại ${index + 1}`} disabled={operation.busy} onPress={() => setVariants(current => current.filter((_, row) => row !== index))} style={editor.deleteVariant}><Icon name="trash-2" size={17} color={colors.danger} /></Pressable>}</View>
-          <View style={editor.variantFields}>{(["name", "sku", "price", "stock"] as const).map((key, at) => <View key={key} style={{ width: at < 2 ? "100%" : "47%", flexGrow: 1 }}>
+          <View style={editor.variantFields}>{(["name", "sku", "price", "floorPrice", "stock"] as const).map((key, at) => <View key={key} style={{ width: at < 2 ? "100%" : "47%", flexGrow: 1 }}>
             <Field
               key={key}
               label={
@@ -238,11 +252,12 @@ export function ProductEditorScreen({
                   "Tên phân loại *",
                   "SKU riêng *",
                   "Giá riêng (đ)",
+                  "Giá sàn SKU (đ)",
                   "Tồn kho *",
                 ][at]
               }
               value={variant[key]}
-              placeholder={["Ví dụ: Chai 30 ml", "Mã quản lý phân loại", "Dùng giá chung", "Số lượng"][at]}
+              placeholder={["Ví dụ: Chai 30 ml", "Mã quản lý phân loại", "Dùng giá chung", "Dùng giá sàn chung", "Số lượng"][at]}
               style={{ minHeight: 46, fontSize: 13 }}
               editable={!operation.busy}
               keyboardType={at > 1 ? "numeric" : "default"}
@@ -280,6 +295,10 @@ export function ProductEditorScreen({
               }
             />
           ))}
+          <View style={editor.mediaBox}>
+            <View style={editor.coverPreview}>{variant.imageUrl || cover ? <Image source={{ uri: variant.imageUrl || cover }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : <Icon name="camera" size={25} color={colors.strong} />}</View>
+            <View style={{ flex: 1, gap: 8 }}><Text style={editor.subTitle}>Ảnh phân loại</Text><Button title={variant.imageUrl ? "Đổi ảnh SKU" : "Chọn ảnh SKU"} secondary loading={operation.busy} onPress={() => pickVariant(index)} />{variant.imageUrl && <Button title="Dùng ảnh bìa" secondary disabled={operation.busy} onPress={() => setVariants(current => current.map((item, row) => row === index ? { ...item, imageUrl: "" } : item))} />}</View>
+          </View>
           <Text style={editor.note}>Để trống giá riêng để dùng giá bán chung. Tồn kho được nhập bằng số nguyên từ 0.</Text>
         </View>
       ))}

@@ -8,6 +8,9 @@ import { OrdersScreen } from "../orders/OrdersScreen";
 import { PersonalScreen, WishlistScreen } from "../account/PersonalScreens";
 import { NotificationsScreen } from "../account/NotificationsScreen";
 import { ReturnsScreen } from "../returns/ReturnScreen";
+import { ShopOrderDisputesScreen } from "../returns/ShopOrderDisputesScreen";
+import { FilterTabs } from "../../components/RecordList";
+import { View } from "react-native";
 import { SamplesScreen } from "../samples/SamplesScreen";
 import { WalletScreen } from "../wallets/WalletScreen";
 import { MarketingScreen } from "../marketing/MarketingScreen";
@@ -36,7 +39,7 @@ import { BonusesScreen } from "../commissions/BonusesScreen";
 import { ShopFinanceScreen } from "../shop/ShopFinanceScreen";
 import { ReferralOversightScreen } from "../marketing/ReferralOversightScreen";
 import { LeaderboardScreen } from "../operations/LeaderboardScreen";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigation } from "expo-router";
 import { modules } from "./policy";
 export function BusinessScreen({ route }: ScreenProps<"Business">) {
@@ -61,6 +64,7 @@ export function BusinessScreen({ route }: ScreenProps<"Business">) {
   );
 }
 function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
+  const { user } = useActor();
   switch (route.params.feature) {
     case "addresses":
       return <AddressesScreen />;
@@ -75,7 +79,9 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
     case "wishlist":
       return <WishlistScreen />;
     case "returns":
-      return <ReturnsScreen params={route.params} />;
+      return user.role === "SHOP_MANAGER" && !route.params.id
+        ? <ShopReturnsWorkspace params={route.params} />
+        : <ReturnsScreen params={route.params} />;
     case "samples":
       return <SamplesScreen params={route.params} />;
     case "wallet":
@@ -127,6 +133,10 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
     case "bonuses":
       return <BonusesScreen />;
   }
+}
+function ShopReturnsWorkspace({ params }: { params: ScreenProps<"Business">["route"]["params"] }) {
+  const [tab, setTab] = useState(params.returnQueue === "disputes" ? "disputes" : "returns");
+  return <Screen><FilterTabs label="Hồ sơ Shop" value={tab} onChange={setTab} options={[{ value: "returns", label: "Yêu cầu đổi trả" }, { value: "disputes", label: "Khiếu nại đơn hàng" }]} /><View style={{ flex: 1 }}>{tab === "returns" ? <ReturnsScreen params={params} /> : <ShopOrderDisputesScreen />}</View></Screen>;
 }
 function MerchantOrPersonalWallet() {
   const { user } = useActor();

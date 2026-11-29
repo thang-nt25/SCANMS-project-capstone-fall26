@@ -57,9 +57,11 @@ export function OrdersScreen() {
     params = useLocalSearchParams<{ status?: string; entry?: string }>();
   const role = session!.user.role,
     navigation = useMobileNavigation(), router = useRouter();
-  const [selecting, setSelecting] = useState(false);
+  const client = useQueryClient();
+  const [selectionMode, setSelectionMode] = useState<"print" | "prepare" | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [printResult, setPrintResult] = useState<z.infer<typeof PrintBatch>>();
+  const [selectionMessage, setSelectionMessage] = useState("");
   const printing = useOperation();
   const [status, setStatus] = useState(""),
     [page, setPage] = useState(1),
@@ -77,6 +79,7 @@ export function OrdersScreen() {
   });
   const filters = [
     { value: "", label: "Tất cả" },
+    { value: "UNPAID", label: "Chưa thanh toán" },
     { value: "PENDING", label: "Chờ xác nhận" },
     { value: "SHIPPING", label: "Đang giao" },
     { value: "DELIVERED", label: "Đã giao" },
@@ -93,20 +96,33 @@ export function OrdersScreen() {
       method: "POST", body: { orderIds: picked }, timeout: 45000,
     })));
   });
+  const prepare = () => void printing.run(async () => {
+    const settled = await Promise.allSettled(picked.map(async id => z.object({ success: z.literal(true), shopConfirmedAt: z.string().min(1) }).parse(await api.request(`/orders/${id}/confirm`, { method: "POST" }))));
+    const confirmed = settled.filter(result => result.status === "fulfilled").length;
+    const failed = settled.length - confirmed;
+    setSelectionMessage(`Đã xác nhận ${confirmed} đơn${failed ? ` · ${failed} đơn thất bại, hãy tải lại và kiểm tra` : ""}.`);
+    setPicked([]);
+    await client.invalidateQueries({ queryKey: [session!.user.id, "orders"] });
+  });
+  const toggleMode = (mode: "print" | "prepare") => {
+    setSelectionMode(current => current === mode ? null : mode);
+    setPicked([]);
+    setSelectionMessage("");
+    printing.clearError();
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <AppBar
         title={role === "CUSTOMER" || role === "COLLABORATOR" ? "Đơn mua của tôi" : "Quản lý đơn hàng"}
       >
         {(role === "CUSTOMER" || role === "COLLABORATOR") && <IconButton name="search" label="Tra cứu đơn hàng" onPress={() => router.push("/tracking")} />}
-        {role === "SHOP_MANAGER" && <IconButton name="printer" label="In tem GHN hàng loạt" onPress={() => {
-          setSelecting(!selecting); setPicked([]); printing.clearError();
-        }} />}
+        {role === "SHOP_MANAGER" && <><IconButton name="check-square" label="Xác nhận đơn hàng loạt" onPress={() => toggleMode("prepare")} /><IconButton name="printer" label="In tem GHN hàng loạt" onPress={() => toggleMode("print")} /></>}
       </AppBar>
-      {selecting && <View style={{ paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
-        <Button title={`Tạo tem GHN A6 (${picked.length}/20)`} soft disabled={!picked.length}
-          loading={printing.busy} onPress={print} />
-        <Caption>Chọn đơn có vận đơn GHN. Mã đã chọn được giữ khi chuyển trang.</Caption>
+      {selectionMode && <View style={{ paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
+        <Button title={selectionMode === "print" ? `Tạo tem GHN A6 (${picked.length}/20)` : `Xác nhận ${picked.length} đơn đang chờ`} soft disabled={!picked.length}
+          loading={printing.busy} onPress={selectionMode === "print" ? print : prepare} />
+        <Caption>{selectionMode === "print" ? "Chọn đơn có vận đơn GHN." : "Chọn đơn PENDING chưa được Shop xác nhận."} Lựa chọn được giữ khi chuyển trang.</Caption>
+        {!!selectionMessage && <Caption>{selectionMessage}</Caption>}
         <ErrorNotice error={printing.error} />
       </View>}
       <View style={orderStyles.search}>
@@ -188,6 +204,7 @@ export function OrdersScreen() {
           renderItem={({ item }) => {
             const printable = Boolean(item.trackingNumber && /GHN|Giao Hàng Nhanh/i.test(item.carrierName || "") &&
               !/^(?:TEST-GHN-|GHN-)[A-Z0-9]{9}$/i.test(item.trackingNumber));
+            const selectable = selectionMode === "prepare" ? item.status === "PENDING" && !item.shopConfirmedAt : printable;
             const checked = picked.includes(item.id);
             const product = item.orderItems?.[0]?.product,
               title =
@@ -199,18 +216,18 @@ export function OrdersScreen() {
               item.items?.reduce((sum, row) => sum + row.quantity, 0);
             return (
               <Pressable
-                accessibilityRole={selecting ? "checkbox" : "button"}
-                accessibilityState={selecting ? { checked, disabled: !printable } : undefined}
-                accessibilityLabel={(selecting ? "Chọn đơn " : "Xem đơn ") + item.externalOrderSn}
-                disabled={selecting && (!printable || (!checked && picked.length >= 20) || printing.busy)}
+                accessibilityRole={selectionMode ? "checkbox" : "button"}
+                accessibilityState={selectionMode ? { checked, disabled: !selectable } : undefined}
+                accessibilityLabel={(selectionMode ? "Chọn đơn " : "Xem đơn ") + item.externalOrderSn}
+                disabled={Boolean(selectionMode && (!selectable || (!checked && picked.length >= 20) || printing.busy))}
                 onPress={() => {
-                  if (!selecting) navigation.navigate("OrderDetail", { order: item });
+                  if (!selectionMode) navigation.navigate("OrderDetail", { order: item });
                   else setPicked(current => checked ? current.filter(id => id !== item.id) : [...current, item.id]);
                 }}
                 style={orderStyles.card}
               >
                 <View style={orderStyles.shop}>
-                  {selecting && <Icon name={checked ? "check-square" : "square"} size={17} color={printable ? colors.strong : colors.line} />}
+                  {selectionMode && <Icon name={checked ? "check-square" : "square"} size={17} color={selectable ? colors.strong : colors.line} />}
                   <Icon name="shopping-bag" size={14} color={colors.strong} />
                   <Text style={orderStyles.shopName} numberOfLines={1}>
                     {item.store?.name || "SCANMS"}
@@ -246,7 +263,7 @@ export function OrdersScreen() {
                     {money(item.finalAmount)}
                   </Text>
                 </View>
-                <View style={orderStyles.detail}><Text style={orderStyles.link}>{selecting ? item.trackingNumber ?? "Chưa có vận đơn" : "Xem chi tiết"}</Text><Icon name={selecting ? "printer" : "chevron-right"} size={15} color={colors.strong} /></View>
+                <View style={orderStyles.detail}><Text style={orderStyles.link}>{selectionMode === "print" ? item.trackingNumber ?? "Chưa có vận đơn" : selectionMode === "prepare" ? "Chờ xác nhận" : "Xem chi tiết"}</Text><Icon name={selectionMode === "print" ? "printer" : selectionMode === "prepare" ? "check" : "chevron-right"} size={15} color={colors.strong} /></View>
               </Pressable>
             );
           }}

@@ -33,6 +33,7 @@ import {
 import { FilterTabs } from "../../components/RecordList";
 import { statusText, type Deal } from "../../types/contracts";
 import { canRespondToDeal, dealKpiDisplay } from "./deal-policy";
+import { validDealCouponTerms } from "./deal-coupon-policy";
 
 export function DealsScreen({
   exceptionQueue = false,
@@ -102,10 +103,7 @@ export function DealsScreen({
           if (
             approve &&
             role === "SHOP_MANAGER" &&
-            (!Number.isInteger(Number(discount)) ||
-              Number(discount) < 1 ||
-              Number(discount) > 20 ||
-              Number(budget) <= 0)
+            !validDealCouponTerms(discount, budget)
           )
             throw new Error("Kiểm tra mức giảm coupon và ngân sách.");
           await api.request(

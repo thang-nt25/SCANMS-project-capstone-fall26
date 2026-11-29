@@ -34,6 +34,7 @@ export const ProductInputSchema = z
     packageWidth: dimension,
     packageHeight: dimension,
     price: z.coerce.number().positive(),
+    floorPrice: z.coerce.number().positive("Nhập giá sàn chung lớn hơn 0."),
     stockQuantity: z.number().int().nonnegative(),
     isAffiliateEnabled: z.boolean(),
     sampleEnabled: z.boolean(),
@@ -44,6 +45,7 @@ export const ProductInputSchema = z
           name: text,
           sku: text,
           price: z.coerce.number().positive(),
+          floorPrice: z.coerce.number().positive("Nhập giá sàn SKU lớn hơn 0."),
           stockQuantity: z.coerce.number().int().nonnegative(),
           imageUrl: z.string().url(),
           attributes: z.record(z.string(), z.string().trim().min(1)),
@@ -53,6 +55,12 @@ export const ProductInputSchema = z
       .max(100),
   })
   .superRefine((input, context) => {
+    if (input.floorPrice > input.price)
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Giá sàn chung không được cao hơn giá bán chung.", path: ["floorPrice"] });
+    input.variants.forEach((variant, index) => {
+      if (variant.floorPrice > variant.price)
+        context.addIssue({ code: z.ZodIssueCode.custom, message: `Giá sàn SKU ${variant.sku} không được cao hơn giá bán.`, path: ["variants", index, "floorPrice"] });
+    });
     if (input.originProofLinks.length + input.labelProofLinks.length === 0)
       context.addIssue({
         code: z.ZodIssueCode.custom,

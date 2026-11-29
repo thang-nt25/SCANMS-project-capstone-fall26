@@ -138,6 +138,12 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                 numeric: true,
               },
               {
+                key: "floorPrice",
+                label: "Giá sàn",
+                initial: String(item.floorPrice ?? ""),
+                numeric: true,
+              },
+              {
                 key: "isActive",
                 label: "Kinh doanh",
                 initial: item.isActive === false ? "no" : "yes",
@@ -159,9 +165,11 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
             z
               .object({
                 price: z.coerce.number().positive().max(1e12),
+                floorPrice: z.coerce.number().positive().max(1e12),
                 isActive: z.enum(["yes", "no"]),
                 isAffiliateEnabled: z.enum(["yes", "no"]),
               })
+              .refine(body => body.price >= body.floorPrice, { message: "Giá bán không được thấp hơn giá sàn.", path: ["price"] })
               .transform((body) => ({
                 ...body,
                 isActive: body.isActive === "yes",
@@ -267,8 +275,9 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
           <Card key={variant.id}>
             <Title>{variant.name}</Title>
             <Text>
-              {money(variant.price ?? item.price)} · Tồn {variant.stockQuantity}
+              {money(variant.price ?? item.price)} · Giá sàn {money(variant.floorPrice ?? item.floorPrice ?? 0)} · Tồn {variant.stockQuantity}
             </Text>
+            <ImageUploadField label={`Ảnh SKU ${variant.name}`} url={variant.imageUrl || item.imageUrl} disabled={mediaBusy} onBusyChange={setUploading} onUploaded={(imageUrl) => command.execute(`/products/${item.id}/variants`, "PUT", { variants: item.variants!.filter(row => row.isActive !== false).map(row => ({ id: row.id, name: row.name, sku: row.sku, price: Number(row.price ?? item.price), floorPrice: Number(row.floorPrice ?? item.floorPrice ?? 0), stockQuantity: row.stockQuantity, attributes: row.attributes || {}, imageUrl: row.id === variant.id ? imageUrl : row.imageUrl })) })} />
             <Button
               title="Sửa giá & tồn kho SKU"
               secondary
@@ -285,6 +294,12 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                       numeric: true,
                     },
                     {
+                      key: "floorPrice",
+                      label: "Giá sàn SKU",
+                      initial: String(variant.floorPrice ?? item.floorPrice ?? ""),
+                      numeric: true,
+                    },
+                    {
                       key: "stockQuantity",
                       label: "Tồn kho",
                       initial: String(variant.stockQuantity),
@@ -294,12 +309,14 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                   schema: z
                     .object({
                       price: z.coerce.number().positive().max(1e12),
+                      floorPrice: z.coerce.number().positive().max(1e12),
                       stockQuantity: z.coerce
                         .number()
                         .int()
                         .nonnegative()
                         .max(2147483647),
                     })
+                    .refine(body => body.price >= body.floorPrice, { message: "Giá SKU không được thấp hơn giá sàn SKU.", path: ["price"] })
                     .transform((body) => ({
                       variants: item
                         .variants!.filter((row) => row.isActive !== false)
@@ -308,6 +325,7 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                           name: row.name,
                           sku: row.sku,
                           price: Number(row.price ?? item.price),
+                          floorPrice: Number(row.floorPrice ?? item.floorPrice ?? 0),
                           stockQuantity: row.stockQuantity,
                           attributes: row.attributes || {},
                           imageUrl: row.imageUrl,
