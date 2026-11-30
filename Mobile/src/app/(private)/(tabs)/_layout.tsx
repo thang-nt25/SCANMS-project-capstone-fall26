@@ -18,7 +18,7 @@ const labels: Record<TabKey, string> = {
   chat: "Tin nhắn",
   moderation: "Kiểm duyệt",
   exceptions: "Ngoại lệ VIP",
-  users: "Tài khoản sàn",
+  users: "Tài khoản",
   account: "Cá nhân",
 };
 const icons: Record<TabKey, IconName> = {
