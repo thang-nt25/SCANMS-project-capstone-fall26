@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { FlatList, Modal, View } from "react-native";
-import { Button, Caption, Field, Screen, Title } from "../../components/ui";
+import { Button, Caption, Empty, Field, Screen, Title } from "../../components/ui";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
@@ -26,6 +27,8 @@ export function SelectField({
 }) {
   const [open, setOpen] = useState(false),
     [search, setSearch] = useState("");
+  const query = normalizeVietnameseSearch(search);
+  const results = options.filter(option => matchesVietnameseSearch(query, option.label));
   return (
     <View style={{ gap: 6 }}>
       {!hideLabel && <Caption>{label}</Caption>}
@@ -57,12 +60,10 @@ export function SelectField({
             <Button title="Đóng" secondary onPress={() => setOpen(false)} />
           </View>
           <FlatList
-            data={options.filter((option) =>
-              option.label
-                .toLocaleLowerCase("vi")
-                .includes(search.toLocaleLowerCase("vi")),
-            )}
+            data={results}
             keyExtractor={(item) => item.value}
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={<Empty text={query ? "Không tìm thấy kết quả phù hợp." : "Chưa có lựa chọn."} />}
             contentContainerStyle={{ padding: 20, gap: 10 }}
             renderItem={({ item }) => (
               <Button

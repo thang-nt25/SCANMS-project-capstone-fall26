@@ -14,6 +14,7 @@ import {
 import { money } from "../../types/contracts";
 import { DetailLine, QueryState, amount, useActor, useResource } from "../common/shared";
 import { FinanceCostPanel } from "./FinanceCostPanel";
+import { MonthlyRewardReviewPanel } from "./MonthlyRewardReviewPanel";
 import { ExecutiveFinancePanel } from "./ExecutiveFinancePanel";
 import { taxCsv } from "./tax-csv";
 import { sharePrivateFile } from "../../services/exports";
@@ -161,6 +162,7 @@ export function FinanceReportsScreen() {
           { value: "tax", label: "Báo cáo thuế" },
           { value: "certificates", label: "Chứng từ thuế" },
           { value: "cost", label: "Ghi nhận giá vốn" },
+          { value: "monthly-rewards", label: "Duyệt thưởng doanh số tháng" },
           ...(user.role === "SYSTEM_ADMIN" ? [{ value: "executive", label: "Tài chính doanh nghiệp" }] : []),
           { value: "ledger", label: "Đối chiếu sổ cái" },
           { value: "escrow", label: "Bảo chứng Escrow" },
@@ -260,6 +262,7 @@ export function FinanceReportsScreen() {
         </>
       )}
       {tab === "cost" && <FinanceCostPanel />}
+      {tab === "monthly-rewards" && <MonthlyRewardReviewPanel key={month} month={month} />}
       {tab === "executive" && user.role === "SYSTEM_ADMIN" && <ExecutiveFinancePanel month={month} />}
       {active && <QueryState
         loading={active.isLoading}

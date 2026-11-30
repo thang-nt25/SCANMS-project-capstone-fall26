@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { messageOf } from "../src/components/error-message";
-import { normalizeVietnameseSearch, parseMinimumConversion } from "../src/features/catalog/ai-matching-input";
+import { parseMinimumConversion } from "../src/features/catalog/ai-matching-input";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../src/utils/vietnamese-search";
 import { parseDecimalInput } from "../src/utils/decimal-input";
 import { DealInputSchema } from "../src/features/deals/deal-policy";
 
@@ -10,6 +11,8 @@ test("KOC search matches Vietnamese without accents and with decomposed accents"
   assert.equal(normalizeVietnameseSearch(fullName.normalize("NFD")), "le hoang yen nhi");
   assert.equal(normalizeVietnameseSearch("  ĐỒNG   "), "dong");
   assert.ok(normalizeVietnameseSearch(fullName).includes(normalizeVietnameseSearch("Yen Nhi")));
+  assert.equal(matchesVietnameseSearch(normalizeVietnameseSearch(" Do  Bep "), undefined, "Thiết bị & Đồ bếp"), true);
+  assert.equal(matchesVietnameseSearch(normalizeVietnameseSearch("Không tồn tại"), null, fullName), false);
 });
 
 test("conversion accepts the Vietnamese decimal separator and rejects non-decimal input", () => {

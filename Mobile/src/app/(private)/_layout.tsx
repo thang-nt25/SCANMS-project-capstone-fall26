@@ -86,7 +86,7 @@ export default function PrivateLayout() {
               />
               <Stack.Screen
                 name="ai-matching"
-                options={{ title: "Gợi ý KOC (AI Radar)" }}
+                options={{ title: "Tìm KOL/KOC bằng AI" }}
               />
             </Stack.Protected>
             <Stack.Protected guard={partner}>

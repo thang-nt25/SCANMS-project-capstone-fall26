@@ -6,7 +6,7 @@ import type { KocRecommendationFilters } from "../../services/scanms";
 import { colors } from "../../theme/tokens";
 import { parseMinimumConversion } from "./ai-matching-input";
 
-type Filters = Omit<KocRecommendationFilters, "mode">;
+type Filters = Omit<KocRecommendationFilters, "mode" | "category" | "search">;
 export const defaultAiFilters: Filters = { limit: 6 };
 
 function Choices<T extends string | number | undefined>({ label, options, value, select }: {
@@ -40,7 +40,7 @@ export function AiMatchingFilters({ filters, coldStart, close, apply }: {
   const [draft, setDraft] = useState(filters);
   const [conversion, setConversion] = useState(filters.minConversionRate?.toString().replace(".", ",") ?? "");
   const rate = parseMinimumConversion(conversion);
-  return <BottomSheet title="Bộ lọc KOC" close={close}>
+  return <BottomSheet title="Bộ lọc KOL/KOC" close={close}>
     <Choices<Filters["minTier"]> label="Cấp bậc" value={draft.minTier}
       options={[[undefined, "Tất cả"], ["BRONZE", "Từ Đồng"], ["SILVER", "Từ Bạc"], ["GOLD", "Từ Vàng"], ["DIAMOND", "Kim Cương"]]}
       select={(minTier) => setDraft({ ...draft, minTier })} />
@@ -54,7 +54,7 @@ export function AiMatchingFilters({ filters, coldStart, close, apply }: {
       {rate === null && <Caption>Nhập một số từ 0 đến 15, ví dụ 2,5.</Caption>}
     </>}
     <Choices<number> label="Số gợi ý" value={draft.limit ?? 6}
-      options={[[3, "3 KOC"], [6, "6 KOC"], [12, "12 KOC"], [24, "24 KOC"]]}
+      options={[[3, "3 hồ sơ"], [6, "6 hồ sơ"], [12, "12 hồ sơ"], [24, "24 hồ sơ"]]}
       select={(limit) => setDraft({ ...draft, limit })} />
     <Button title="Áp dụng bộ lọc" disabled={!coldStart && rate === null} onPress={() =>
       apply({ ...draft, minConversionRate: coldStart ? draft.minConversionRate : rate || undefined })} />

@@ -74,7 +74,7 @@ export class AdminPayoutsController {
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Toàn bộ danh sách yêu cầu rút tiền' })
-  async list(@Query() query: QueryMerchantPayoutsDto & { search?: string }) {
+  async list(@Query() query: QueryMerchantPayoutsDto) {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
     const search = query.search?.trim();
@@ -98,6 +98,7 @@ export class AdminPayoutsController {
                 },
               },
               { bankAccountName: { contains: search, mode: 'insensitive' } },
+              { bankName: { contains: search, mode: 'insensitive' } },
               { bankAccountNumber: { contains: search, mode: 'insensitive' } },
               { bankRefCode: { contains: search, mode: 'insensitive' } },
               { store: { name: { contains: search, mode: 'insensitive' } } },

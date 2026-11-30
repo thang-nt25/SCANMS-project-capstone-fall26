@@ -1,13 +1,19 @@
 import { useState } from "react";
-import { z } from "zod";
 import { Button, Caption, ErrorNotice, Field } from "../../components/ui";
 import { BottomSheet } from "../../components/BottomSheet";
 import { RegionPicker } from "../addresses/RegionPicker";
 import { SelectField } from "../common/SelectField";
 import { ImageUploadField } from "../common/ImageUploadField";
-import { QueryState, useCommand, useResource } from "../common/shared";
+import { useCommand } from "../common/shared";
 import { StoreInput } from "./store-input";
 import { validateInput } from "../../utils/validate-input";
+
+const storeCategories = [
+  "Mỹ phẩm & Chăm sóc da chuyên sâu",
+  "Thời trang & May mặc thể thao năng động",
+  "Dinh dưỡng, Thảo mộc & Sức khỏe thiên nhiên",
+  "Thiết bị gia dụng & Đồ bếp thông minh",
+].map(name => ({ value: name, label: name }));
 export function CreateStoreSheet({ close }: { close(): void }) {
   const command = useCommand();
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -26,11 +32,6 @@ export function CreateStoreSheet({ close }: { close(): void }) {
     wardCode: "",
     wardName: "",
   });
-  const categories = useResource(
-    "store-categories",
-    "/public/products/categories",
-    z.array(z.object({ name: z.string() })),
-  );
   return (
     <BottomSheet
       title="Tạo cửa hàng nội bộ"
@@ -44,29 +45,23 @@ export function CreateStoreSheet({ close }: { close(): void }) {
       </Caption>
       <Field
         label="Tên nhãn hàng *"
+        maxLength={200}
         value={draft.name}
         editable={!command.busy}
         onChangeText={(name) => setDraft((old) => ({ ...old, name }))}
-      />
-      <QueryState
-        loading={categories.isLoading}
-        error={categories.error}
-        retry={() => void categories.refetch()}
       />
       <SelectField
         label="Ngành hàng cố định *"
         value={draft.categoryName}
         disabled={command.busy}
-        options={(categories.data || []).map((item) => ({
-          value: item.name,
-          label: item.name,
-        }))}
+        options={storeCategories}
         onChange={(categoryName) =>
           setDraft((old) => ({ ...old, categoryName }))
         }
       />
       <Field
         label="Mô tả nhãn hàng"
+        maxLength={1000}
         value={draft.description}
         multiline
         editable={!command.busy}
@@ -83,6 +78,7 @@ export function CreateStoreSheet({ close }: { close(): void }) {
       />
       <Field
         label="Người liên hệ kho *"
+        maxLength={150}
         value={draft.contactName}
         editable={!command.busy}
         onChangeText={(contactName) =>
@@ -91,6 +87,7 @@ export function CreateStoreSheet({ close }: { close(): void }) {
       />
       <Field
         label="Số điện thoại kho *"
+        maxLength={20}
         value={draft.contactPhone}
         keyboardType="phone-pad"
         editable={!command.busy}
@@ -115,6 +112,7 @@ export function CreateStoreSheet({ close }: { close(): void }) {
       />
       <Field
         label="Số nhà, đường của kho *"
+        maxLength={300}
         value={draft.detailAddress}
         editable={!command.busy}
         onChangeText={(detailAddress) =>

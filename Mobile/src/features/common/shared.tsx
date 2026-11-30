@@ -148,6 +148,8 @@ export interface FormField {
   secret?: boolean;
   multiline?: boolean;
   vietnamDateTime?: boolean;
+  keyboardType?: ComponentProps<typeof Field>["keyboardType"];
+  maxLength?: number;
   options?: readonly { value: string; label: string }[];
 }
 export interface CommandFormSpec {
@@ -188,6 +190,7 @@ export function CommandForm({
       schema={spec.schema}
       busy={command.busy}
       error={command.error}
+      clearError={command.clearError}
       close={close}
       submit={(body) =>
         command.execute(spec.path, spec.method || "PATCH", body, () => { if (spec.successMessage) showSuccess(spec.successMessage); close(); })
@@ -203,6 +206,7 @@ export function ActionForm<T>({
   submit,
   busy = false,
   error,
+  clearError,
   close,
   compact = false,
 }: {
@@ -212,6 +216,7 @@ export function ActionForm<T>({
   submit(body: T): Promise<unknown>;
   busy?: boolean;
   error?: unknown;
+  clearError?(): void;
   close(): void;
   compact?: boolean;
 }) {
@@ -219,6 +224,11 @@ export function ActionForm<T>({
     Object.fromEntries(fields.map((f) => [f.key, f.initial || ""])),
   );
   const local = useOperation();
+  const changeValue = (key: string, value: string) => {
+    local.clearError();
+    clearError?.();
+    setValues(old => ({ ...old, [key]: value }));
+  };
   return (
     <Modal
       visible
@@ -228,7 +238,7 @@ export function ActionForm<T>({
       }}
     >
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {compact && <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, backgroundColor: colors.white }}><Text style={{ flex: 1, fontSize: 16, fontWeight: "700", color: colors.ink }}>{title}</Text><IconButton name="x" label="Đóng biểu mẫu" disabled={busy || local.busy} onPress={close} /></View>}
         <Screen scroll compact={compact}>
           {!compact && <Title>{title}</Title>}
@@ -243,9 +253,7 @@ export function ActionForm<T>({
                 value={values[field.key]}
                 options={field.options}
                 disabled={busy || local.busy}
-                onChange={(value) =>
-                  setValues((old) => ({ ...old, [field.key]: value }))
-                }
+                onChange={value => changeValue(field.key, value)}
               />
             ) : (
               <Field
@@ -253,13 +261,13 @@ export function ActionForm<T>({
                 label={field.label}
                 value={values[field.key]}
                 secureTextEntry={field.secret}
-                keyboardType={field.numeric ? "numeric" : "default"}
+                keyboardType={field.keyboardType ?? (field.numeric ? "numeric" : "default")}
+                maxLength={field.maxLength}
+                autoCorrect={field.secret || field.keyboardType === "email-address" ? false : undefined}
                 multiline={field.multiline}
                 autoCapitalize="none"
                 editable={!busy && !local.busy}
-                onChangeText={(value) =>
-                  setValues((old) => ({ ...old, [field.key]: value }))
-                }
+                onChangeText={value => changeValue(field.key, value)}
               />
             ),
           )}
@@ -268,7 +276,7 @@ export function ActionForm<T>({
             title="Xác nhận"
             loading={busy || local.busy}
             onPress={() =>
-              void local.run(() => submit(validateInput(schema, values)))
+              void local.run(() => submit(validateInput(schema, values, fields)))
             }
           />
           {!compact && (

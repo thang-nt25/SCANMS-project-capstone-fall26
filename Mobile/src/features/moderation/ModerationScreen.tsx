@@ -28,6 +28,7 @@ import { useOperation } from "../../hooks/useOperation";
 import { money, ProductSchema, statusText } from "../../types/contracts";
 import { validateInput } from "../../utils/validate-input";
 import { canModerateProduct, ProductDecisionSchema } from "./moderation-policy";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 
 export function ModerationScreen() {
   const { queue, entry } = useLocalSearchParams<{
@@ -36,17 +37,25 @@ export function ModerationScreen() {
   }>();
   const { session } = useAuth();
   const [status, setStatus] = useState("DRAFT");
+  const [search, setSearch] = useState("");
   const navigation = useMobileNavigation();
   useEffect(() => {
-    if (queue === "pending") setStatus("DRAFT");
+    if (queue === "pending") {
+      setStatus("DRAFT");
+      setSearch("");
+    }
   }, [queue, entry]);
   const result = useQuery({
     queryKey: [session!.user.id, "moderation", status],
     queryFn: ({ signal }) => moderation(status, signal),
   });
+  const keyword = normalizeVietnameseSearch(search);
+  const rows = result.data?.filter(item => matchesVietnameseSearch(keyword, item.title, item.sku, item.store?.name)) ?? [];
   return (
     <Screen>
-      <View style={{ padding: 12 }}>
+      <View style={{ padding: 12, gap: 8 }}>
+        <Field label="Tìm sản phẩm cần kiểm duyệt" placeholder="Tên sản phẩm, mã SKU hoặc cửa hàng…"
+          value={search} onChangeText={setSearch} returnKeyType="search" />
         <FilterTabs
           label="Kiểm duyệt sản phẩm"
           value={status}
@@ -63,7 +72,8 @@ export function ModerationScreen() {
         <Loading />
       ) : (
         <FlatList
-          data={result.data || []}
+          data={rows}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.id}
           refreshing={result.isRefetching}
           onRefresh={() => void result.refetch()}
@@ -74,7 +84,7 @@ export function ModerationScreen() {
           }}
           ListEmptyComponent={
             !result.error ? (
-              <Empty text="Không có sản phẩm trong trạng thái này." />
+              <Empty text={keyword ? "Không tìm thấy sản phẩm phù hợp." : "Không có sản phẩm trong trạng thái này."} />
             ) : undefined
           }
           renderItem={({ item }) => (

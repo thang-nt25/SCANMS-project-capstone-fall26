@@ -33,7 +33,7 @@ export async function products(
   search: string,
   storeId?: string,
   signal?: AbortSignal,
-  filters?: { category?: string; sortBy?: string; anonymous?: boolean; limit?: number },
+  filters?: { category?: string; sortBy?: string; anonymous?: boolean; limit?: number; scope?: "chat-share" },
 ): Promise<Page<Product>> {
   const path =
     role === "CUSTOMER" || role === "COLLABORATOR"
@@ -55,7 +55,7 @@ export async function products(
   }
   const response = await api.request(
     path + query({ page, limit: filters?.limit ?? 20, search, storeId, category: filters?.category,
-      ...(path === "/public/products" ? { sortBy: filters?.sortBy } : {}) }),
+      ...(path === "/public/products" ? { sortBy: filters?.sortBy } : { scope: filters?.scope }) }),
     { signal, anonymous: path === "/public/products" && filters?.anonymous },
   );
   const parsed = z
@@ -209,9 +209,9 @@ export async function deals(role: Role, signal?: AbortSignal) {
     );
 }
 
-export const exceptions = async (signal?: AbortSignal) =>
+export const exceptions = async (signal?: AbortSignal, tab?: string) =>
   ExceptionQueueSchema.parse(
-    await api.request("/affiliate-deals/exceptions", { signal }),
+    await api.request("/affiliate-deals/exceptions" + query({ tab }), { signal }),
   ).items;
 export const dealState = async (id: string) =>
   z
@@ -235,7 +235,9 @@ export const moderation = async (status: string, signal?: AbortSignal) =>
 export const users = async (signal?: AbortSignal) =>
   z.array(UserSchema).parse(await api.request("/users", { signal }));
 export type KocRecommendationFilters = {
-  mode?: "PERFORMANCE" | "COLD_START";
+  mode?: "ALL" | "PERFORMANCE" | "COLD_START";
+  category?: string;
+  search?: string;
   priceRange?: "UNDER_200K" | "FROM_200K_TO_500K" | "FROM_500K_TO_1M" | "OVER_1M";
   minTier?: "BRONZE" | "SILVER" | "GOLD" | "DIAMOND";
   minConversionRate?: number;
@@ -260,6 +262,9 @@ export const recommendKocs = async (
           avatarUrl: z.string().nullish(),
           bio: z.string().optional(),
           matchedCategory: z.string().optional(),
+          specialtyCategories: z.array(z.string()).optional(),
+          categoryMatchSource: z.enum(["SALES", "PROFILE", "NONE"]).optional(),
+          scoringMode: z.enum(["PERFORMANCE", "COLD_START"]).optional(),
           email: z.string().nullish(),
           cooperationId: z.string().optional(),
           cooperationStatus: z.string().optional(),

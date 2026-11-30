@@ -106,7 +106,7 @@ export function DealEditorScreen({
           );
         if (shop && !route.params?.collaboratorId)
           throw new Error(
-            "Mở đề nghị từ hồ sơ KOC trong mục Gợi ý KOC hoặc Hợp tác.",
+            "Mở đề nghị từ hồ sơ đối tác trong mục Tìm KOL/KOC bằng AI hoặc Hợp tác.",
           );
         if (shop && route.params?.storeId && route.params.storeId !== store?.id)
           throw new Error(

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { BottomSheet } from "../../components/BottomSheet";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { Button, Caption, Empty, ErrorNotice, Field, Loading, PageControls } from "../../components/ui";
@@ -8,23 +8,23 @@ import { products } from "../../services/scanms";
 import { colors } from "../../theme/tokens";
 import { money, type Product } from "../../types/contracts";
 
-export const aiMatchProducts = (userId: string, storeId: string, page = 1, search = "") =>
-  queryOptions({
-    queryKey: [userId, "ai-match-products", storeId, page, search],
-    queryFn: ({ signal }) => products("COLLABORATOR", page, search, storeId, signal),
-  });
-
-export function AiMatchProductSheet({ userId, storeId, close, select }: {
+export function AiMatchProductSheet({ userId, storeId, category, close, select }: {
   userId: string;
   storeId: string;
+  category?: string | null;
   close(): void;
-  select(product: Product | null): void;
+  select(product: Product | null | undefined): void;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const result = useQuery(aiMatchProducts(userId, storeId, page, search.trim().normalize("NFC")));
-  return <BottomSheet title="Sản phẩm đối sánh" close={close}>
-    <Button title="Tất cả hồ sơ KOC" soft onPress={() => select(null)} />
+  const keyword = search.trim().normalize("NFC");
+  const result = useQuery({
+    queryKey: [userId, "ai-match-products", storeId, page, keyword],
+    queryFn: ({ signal }) => products("SHOP_MANAGER", page, keyword, storeId, signal, { scope: "chat-share" }),
+  });
+  return <BottomSheet title="Phạm vi đối sánh" close={close}>
+    {category && <Button title={`Ngành hàng của Shop · ${category}`} soft onPress={() => select(undefined)} />}
+    <Button title="Tất cả ngành hàng" secondary onPress={() => select(null)} />
     <Field label="Tìm sản phẩm đã duyệt" placeholder="Tên hoặc mã sản phẩm (SKU)…" value={search}
       autoCapitalize="none" returnKeyType="search" onChangeText={value => { setSearch(value); setPage(1); }} />
     <ErrorNotice error={result.error} retry={() => void result.refetch()} />

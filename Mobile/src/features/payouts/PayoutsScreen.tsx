@@ -58,6 +58,8 @@ export function PayoutsScreen() {
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
     [form, setForm] = useState<CommandFormSpec | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [search, setSearch] = useState("");
   const [approval, setApproval] = useState<z.infer<typeof Payout> | null>(null);
   const [bill, setBill] = useState<ImagePicker.ImagePickerAsset | null>(null),
     [bankRefCode, setBankRefCode] = useState("");
@@ -66,13 +68,23 @@ export function PayoutsScreen() {
     base = reviewer ? "/admin/payouts" : `/stores/${store?.id}/payouts`;
   const result = useResource(
     "payouts",
-    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}`,
+    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}${reviewer && search ? `&search=${encodeURIComponent(search)}` : ""}`,
     Payouts,
     reviewer || Boolean(store),
   );
+  const submitSearch = () => {
+    setPage(1);
+    setSearch(searchDraft.trim().normalize("NFC"));
+    command.clearError();
+  };
   return (
     <Screen scroll>
       {reviewer && <Title>Duyệt rút tiền</Title>}
+      {reviewer && <>
+        <Field label="Tìm yêu cầu rút tiền" placeholder="Tên, email, tài khoản hoặc mã giao dịch…"
+          value={searchDraft} onChangeText={setSearchDraft} returnKeyType="search" maxLength={200} onSubmitEditing={submitSearch} />
+        <Button title="Tìm yêu cầu" secondary onPress={submitSearch} />
+      </>}
       <Button
         title="Cập nhật danh sách"
         secondary
@@ -102,6 +114,7 @@ export function PayoutsScreen() {
         retry={() => void result.refetch()}
       />
       <ErrorNotice error={command.error} />
+      {result.isSuccess && result.data.requests.length === 0 && <Caption>Không tìm thấy yêu cầu rút tiền phù hợp.</Caption>}
       {result.data?.requests.map((item) => (
         <Card key={item.id}>
           <PayoutSummary item={item} />

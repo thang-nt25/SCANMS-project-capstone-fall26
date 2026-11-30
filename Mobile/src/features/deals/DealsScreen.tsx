@@ -36,6 +36,7 @@ import { canRespondToDeal, dealKpiDisplay } from "./deal-policy";
 import { validDealCouponTerms } from "./deal-coupon-policy";
 import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
 import { groupByStore } from "../marketing/store-groups";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 
 export function DealsScreen({
   exceptionQueue = false,
@@ -59,7 +60,10 @@ export function DealsScreen({
     [discount, setDiscount] = useState("5"),
     [budget, setBudget] = useState("1000000");
   const [filter, setFilter] = useState("all");
+  const [exceptionTab, setExceptionTab] = useState("pending");
+  const [exceptionSearch, setExceptionSearch] = useState("");
   const role = session!.user.role;
+  const canOpenExceptions = !exceptionQueue || role === "SYSTEM_ADMIN";
   const shop = role === "SHOP_MANAGER";
   const { store } = useStoreScope();
   const cooperation = useCooperations(store?.id, !exceptionQueue);
@@ -71,10 +75,11 @@ export function DealsScreen({
   const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, initialStoreId);
   const openedDeal = useRef<string | undefined>(undefined);
   const result = useQuery({
-    queryKey: [session!.user.id, exceptionQueue ? "exceptions" : "deals"],
+    queryKey: exceptionQueue ? [session!.user.id, "exceptions", exceptionTab] : [session!.user.id, "deals"],
     queryFn: ({ signal }) =>
-      exceptionQueue ? exceptions(signal) : deals(role, signal),
+      exceptionQueue ? exceptions(signal, exceptionTab) : deals(role, signal),
     refetchInterval: 15000,
+    enabled: canOpenExceptions,
   });
   const state = useQuery({
     queryKey: [session!.user.id, "deal-state", selected?.id],
@@ -135,7 +140,9 @@ export function DealsScreen({
         await result.refetch();
       },
     );
+  const exceptionQuery = normalizeVietnameseSearch(exceptionSearch);
   const rows = (result.data || []).filter(deal => {
+    if (exceptionQueue && !matchesVietnameseSearch(exceptionQuery, deal.store?.name, deal.collaborator?.fullName, deal.product?.title, deal.salesCommitment)) return false;
     const scopedStore = storeId || (shop ? store?.id : undefined);
     if (scopedStore && deal.storeId !== scopedStore) return false;
     if (partnerFilter && (shop ? deal.collaboratorId : deal.storeId) !== partnerFilter) return false;
@@ -146,6 +153,7 @@ export function DealsScreen({
   const groups = role === "COLLABORATOR" ? groupByStore(rows, item => item.store) : role === "SHOP_MANAGER"
     ? groupByStore(rows, item => ({ id: item.collaborator?.id, name: item.collaborator?.fullName || "KOL/KOC" }))
     : [{ id: "all", name: "", items: rows }];
+  if (!canOpenExceptions) return <Screen scroll><Caption>Chỉ Quản trị hệ thống được duyệt thỏa thuận đặc cách.</Caption></Screen>;
   return (
     <Screen>
       <View style={{ padding: 12, gap: 10 }}>
@@ -156,7 +164,16 @@ export function DealsScreen({
           onChange={setPartnerFilter}
         />}
         {exceptionQueue && (
-          <Caption>Đề nghị trên 16% cần Admin độc lập phê duyệt.</Caption>
+          <>
+            <Caption>Đề nghị trên 16% cần Admin độc lập phê duyệt.</Caption>
+            <Field label="Tìm thỏa thuận" placeholder="Tên KOL, cửa hàng hoặc sản phẩm…"
+              value={exceptionSearch} onChangeText={setExceptionSearch} returnKeyType="search" />
+            <FilterTabs label="Trạng thái đặc cách" value={exceptionTab} onChange={setExceptionTab} options={[
+              { value: "pending", label: "Chờ duyệt" },
+              { value: "approved", label: "Đã duyệt" },
+              { value: "rejected", label: "Từ chối" },
+            ]} />
+          </>
         )}
         {role === "COLLABORATOR" && !exceptionQueue && (
           <>
@@ -190,7 +207,8 @@ export function DealsScreen({
           keyExtractor={(row) => row.id}
           refreshing={result.isRefetching}
           onRefresh={() => void result.refetch()}
-          ListEmptyComponent={!result.error ? <Empty /> : undefined}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={!result.error ? <Empty text={exceptionQueue && exceptionQuery ? "Không tìm thấy thỏa thuận phù hợp." : undefined} /> : undefined}
           renderItem={({ item }) => (
             <View style={d.card}>
               <DealProduct

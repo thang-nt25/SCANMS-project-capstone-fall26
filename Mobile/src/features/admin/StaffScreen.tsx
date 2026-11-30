@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { z } from "zod";
-import { Button, Caption, ErrorNotice, Screen } from "../../components/ui";
+import { Button, Caption, Empty, ErrorNotice, Field, Screen } from "../../components/ui";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 import { roleLabels, RoleSchema } from "../../types/contracts";
 import { CreateStoreSheet } from "./CreateStoreSheet";
 import {
   CompactCommandForm as CommandForm,
   QueryState,
   confirmAction,
-  required,
   useActor,
   useCommand,
   useResource,
@@ -23,6 +23,7 @@ const Staff = z.object({
   id: z.string(),
   fullName: z.string(),
   email: z.string(),
+  phoneNumber: z.string().nullish(),
   role: RoleSchema,
   isActive: z.boolean(),
   stores: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
@@ -31,25 +32,33 @@ const Store = z.object({
   id: z.string(),
   name: z.string(),
   ownerId: z.string().nullish(),
+  categoryName: z.string().nullish(),
   isActive: z.boolean(),
 });
 export function StaffScreen() {
   const [tab, setTab] = useState("staff");
+  const [search, setSearch] = useState("");
   const [createStore, setCreateStore] = useState(false);
   const staff = useResource("staff", "/users/staff", z.array(Staff)),
     stores = useResource("all-stores", "/stores/all-admin", z.array(Store));
   const { user } = useActor(),
     command = useCommand(),
     [form, setForm] = useState<CommandFormSpec | null>(null);
+  const query = normalizeVietnameseSearch(search);
+  const staffRows = staff.data?.filter(item =>
+    matchesVietnameseSearch(query, item.fullName, item.email, item.phoneNumber, ...(item.stores ?? []).map(store => store.name)));
+  const storeRows = stores.data?.filter(item =>
+    matchesVietnameseSearch(query, item.name, item.categoryName, staff.data?.find(row => row.id === item.ownerId)?.fullName));
   const create = (role: "SHOP_MANAGER" | "SYSTEM_MANAGER") =>
     setForm({
       title: `Tạo ${roleLabels[role]}`,
       path: "/users/internal-staff",
       method: "POST",
       fields: [
-        { key: "fullName", label: "Họ tên" },
-        { key: "email", label: "Email" },
-        { key: "password", label: "Mật khẩu ban đầu", secret: true },
+        { key: "fullName", label: "Họ tên", maxLength: 150 },
+        { key: "email", label: "Email", keyboardType: "email-address", maxLength: 254 },
+        { key: "phoneNumber", label: "Số điện thoại (tùy chọn)", keyboardType: "phone-pad", maxLength: 20 },
+        { key: "password", label: "Mật khẩu ban đầu", secret: true, maxLength: 128 },
         ...(role === "SHOP_MANAGER"
           ? [
               {
@@ -65,10 +74,13 @@ export function StaffScreen() {
       ],
       schema: z
         .object({
-          fullName: required.max(150),
-          email: z.string().email(),
-          password: z.string().min(8).max(128),
-          ...(role === "SHOP_MANAGER" ? { storeId: z.string().uuid() } : {}),
+          fullName: z.string().trim().min(1, "Nhập họ tên nhân sự.").max(150, "Họ tên tối đa 150 ký tự."),
+          email: z.string().trim().email("Nhập địa chỉ email hợp lệ.").toLowerCase(),
+          phoneNumber: z.string().trim().regex(/^(?:|\+?[0-9().\-\s]{8,20})$/, "Nhập số điện thoại hợp lệ.")
+            .transform(value => value || undefined),
+          password: z.string().min(6, "Mật khẩu ban đầu cần ít nhất 6 ký tự.").max(128, "Mật khẩu tối đa 128 ký tự.")
+            .regex(/\S/, "Mật khẩu không được chỉ chứa khoảng trắng."),
+          ...(role === "SHOP_MANAGER" ? { storeId: z.string().uuid("Chọn cửa hàng phụ trách.") } : {}),
         })
         .transform((body) => ({ ...body, role })),
     });
@@ -81,8 +93,11 @@ export function StaffScreen() {
           { value: "staff", label: "Nhân sự" },
           { value: "stores", label: "Gian hàng" },
         ]}
-        onChange={setTab}
+        onChange={value => { setTab(value); setSearch(""); command.clearError(); }}
       />
+      <Field label={tab === "staff" ? "Tìm nhân sự" : "Tìm gian hàng"}
+        placeholder={tab === "staff" ? "Tên, email hoặc số điện thoại…" : "Tên cửa hàng, ngành hàng hoặc người phụ trách…"}
+        value={search} onChangeText={setSearch} returnKeyType="search" />
       {tab === "staff" && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           <Button
@@ -114,12 +129,14 @@ export function StaffScreen() {
       <ErrorNotice error={command.error} />
       <Caption>
         {tab === "staff"
-          ? `${staff.data?.length ?? "—"} nhân sự`
-          : `${stores.data?.length ?? "—"} gian hàng`}{" "}
+          ? `${staffRows?.length ?? "—"} nhân sự`
+          : `${storeRows?.length ?? "—"} gian hàng`}{" "}
         · Bấm một mục để xem và quản lý
       </Caption>
+      {(tab === "staff" ? staffRows : storeRows)?.length === 0 &&
+        <Empty text={query ? "Không tìm thấy kết quả phù hợp." : "Danh sách chưa có dữ liệu."} />}
       {tab === "staff" &&
-        staff.data?.map((item) => (
+        staffRows?.map((item) => (
           <ExpandableRecord
             key={item.id}
             title={item.fullName}
@@ -162,7 +179,7 @@ export function StaffScreen() {
         />
       )}
       {tab === "stores" &&
-        stores.data?.map((item) => (
+        storeRows?.map((item) => (
           <ExpandableRecord
             key={item.id}
             title={item.name}

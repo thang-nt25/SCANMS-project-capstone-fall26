@@ -3,10 +3,11 @@ import {
   UnauthorizedException,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import {
   CreateInternalStaffDto,
@@ -150,54 +151,55 @@ export class UsersService {
       );
     }
 
-    if (dto.role === UserRole.SHOP_MANAGER && dto.storeId) {
-      const store = await this.prisma.store.findUnique({
-        where: { id: dto.storeId },
-      });
-      if (!store || store.isDeleted) {
-        throw new NotFoundException('Cửa hàng trực thuộc không tồn tại');
-      }
-    }
-
+    const storeId = dto.role === UserRole.SHOP_MANAGER ? dto.storeId : undefined;
     const passwordHash = await this.hashPassword(dto.password);
-
-    const newUser = await this.prisma.user.create({
-      data: {
-        email,
-        fullName: dto.fullName.trim(),
-        phoneNumber: dto.phoneNumber?.trim() || null,
-        passwordHash,
-        role: dto.role,
-        storeId: dto.role === UserRole.SHOP_MANAGER && dto.storeId ? dto.storeId : null,
-        isActive: true,
-      },
-    });
-
-    if (dto.role === UserRole.SHOP_MANAGER && dto.storeId) {
-      const store = await this.prisma.store.findUnique({
-        where: { id: dto.storeId },
-        include: { owner: { select: { role: true } } },
-      });
-      if (
-        store &&
-        (!store.ownerId ||
-          store.owner?.role === UserRole.SYSTEM_ADMIN ||
-          store.owner?.role === UserRole.SYSTEM_MANAGER)
-      ) {
-        await this.prisma.store.update({
-          where: { id: dto.storeId },
-          data: { ownerId: newUser.id },
+    let userId: string;
+    try {
+      userId = await this.prisma.$transaction(async (tx) => {
+        if (storeId && !await tx.store.findFirst({ where: { id: storeId, isDeleted: false }, select: { id: true } })) {
+          throw new NotFoundException('Cửa hàng trực thuộc không tồn tại');
+        }
+        const user = await tx.user.create({
+          data: {
+            email,
+            fullName: dto.fullName.trim(),
+            phoneNumber: dto.phoneNumber?.trim() || null,
+            passwordHash,
+            role: dto.role,
+            storeId: storeId ?? null,
+            isActive: true,
+          },
+          select: { id: true },
         });
+        if (storeId) {
+          // Keep the existing owner when several managers are assigned to the same store.
+          await tx.store.updateMany({
+            where: {
+              id: storeId,
+              isDeleted: false,
+              owner: { role: { in: [UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER] } },
+            },
+            data: { ownerId: user.id },
+          });
+        }
+        return user.id;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Email ${email} đã được đăng ký trong hệ thống`);
       }
+      throw error;
     }
-
-    return this.findOneWithStore(newUser.id);
+    return this.findOneWithStore(userId);
   }
 
   async toggleUserStatus(id: string, dto?: ToggleUserStatusDto) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing || existing.isDeleted) {
       throw new NotFoundException('Không tìm thấy người dùng');
+    }
+    if (existing.role === UserRole.SYSTEM_ADMIN) {
+      throw new ForbiddenException('Không thể khóa hoặc mở khóa tài khoản Quản trị hệ thống tại đây.');
     }
 
     const nextActive =

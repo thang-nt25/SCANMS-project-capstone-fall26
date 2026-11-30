@@ -17,8 +17,8 @@ export function AiPartnerPicker({ storeId, close }: { storeId: string; close(): 
     queryKey: [session!.user.id, "shop-ai-products", storeId, search.trim(), page],
     queryFn: ({ signal }) => products("SHOP_MANAGER", page, search.trim(), storeId, signal),
   });
-  return <BottomSheet title="Tìm KOL bằng AI" close={close}>
-    <Button title="Tìm KOL tổng quan bằng AI Radar" secondary onPress={() => { close(); navigation.navigate("AiMatching", {}); }} />
+  return <BottomSheet title="Tìm KOL/KOC bằng AI" close={close}>
+    <Button title="Tìm KOL/KOC theo ngành hàng" secondary onPress={() => { close(); navigation.navigate("AiMatching", {}); }} />
     <Field label="Chọn sản phẩm cần quảng bá" value={search} onChangeText={value => { setSearch(value); setPage(1); }} placeholder="Tìm tên sản phẩm, SKU…" />
     <ErrorNotice error={result.error} retry={() => void result.refetch()} />
     {result.isLoading && <Loading />}

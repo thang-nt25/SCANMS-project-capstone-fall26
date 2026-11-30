@@ -21,6 +21,7 @@ import { ErrorNotice } from "../../components/ui";
 import { useMobileNavigation } from "../../navigation/router";
 import { colors } from "../../theme/tokens";
 import { money, roleLabels } from "../../types/contracts";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 import { useActor, useResource } from "../common/shared";
 import { moduleIcons } from "./module-presentation";
 import { canOpenModule, modules, type BusinessFeature } from "./policy";
@@ -52,6 +53,7 @@ export function OperationsWorkspaceScreen() {
   const navigation = useMobileNavigation();
   const router = useRouter();
   const [search, setSearch] = useState("");
+  const keyword = normalizeVietnameseSearch(search);
   const queue = useResource(
     "operations-queue",
     "/dashboard/operations/queue-summary",
@@ -82,10 +84,10 @@ export function OperationsWorkspaceScreen() {
         "reports",
       ].includes(key) &&
       canOpenModule(user.role, key) &&
-      `${shortTitles[key as BusinessFeature] || ""} ${item.title}`
-        .toLocaleLowerCase("vi")
-        .includes(search.trim().toLocaleLowerCase("vi")),
+      matchesVietnameseSearch(keyword, shortTitles[key as BusinessFeature], item.title),
   );
+  const showVip = user.role === "SYSTEM_ADMIN" &&
+    matchesVietnameseSearch(keyword, "Ngoại lệ VIP", "Thỏa thuận đặc cách");
   const refresh = () => {
     void queue.refetch();
     void overview.refetch();
@@ -282,10 +284,10 @@ export function OperationsWorkspaceScreen() {
             </Pressable>
           ))}
         </View>
-        {rows.length === 0 && (
+        {rows.length === 0 && !showVip && (
           <Text style={styles.empty}>Không tìm thấy công cụ phù hợp.</Text>
         )}
-        {user.role === "SYSTEM_ADMIN" && !search.trim() && (
+        {showVip && (
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.navigate("VipExceptions")}

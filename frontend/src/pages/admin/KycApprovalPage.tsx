@@ -388,13 +388,11 @@ export default function KycApprovalPage() {
     };
   });
 
+  const dossierSearch = normalizeVietnameseName(search);
   const filteredKols = displayKols.filter((u: any) => {
     const matchSearch =
-      u.fullName.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase()) ||
-      u.phone.includes(search) ||
-      u.idCardNumber.includes(search) ||
-      u.channelName.toLowerCase().includes(search.toLowerCase());
+      [u.fullName, u.email, u.phone, u.idCardNumber, u.channelName]
+        .some(value => normalizeVietnameseName(value || '').includes(dossierSearch));
     const matchStatus = activeTab === 'verified' ? u.reviewStatus === 'VERIFIED'
       : filterStatus === 'OPEN' ? u.kycStatus === 'UNVERIFIED'
       : filterStatus === 'FOLLOW_UP' ? u.isNeedsInfo || u.reviewStatus === 'REJECTED'
