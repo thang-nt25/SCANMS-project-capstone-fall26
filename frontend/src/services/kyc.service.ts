@@ -194,8 +194,8 @@ export const kycService = {
     return res.data;
   },
 
-  async getMyUpgradeStatus(): Promise<UpgradeStatusResponse> {
-    const res: any = await api.get('/kyc/upgrade/my-status');
+  async getMyUpgradeStatus(forceRefresh = false): Promise<UpgradeStatusResponse> {
+    const res: any = await api.get('/kyc/upgrade/my-status', forceRefresh ? { headers: { 'x-skip-cache': 'true' } } : undefined);
     return res.data;
   },
 

@@ -8,6 +8,7 @@ const Report = z.object({
   asOf: z.string(), gmv: amount, netRevenue: amount, ordersCount: z.number(),
   affiliateExpense: amount, affiliateExpenseRatio: amount.nullish(), escrowPending: amount,
   availableEarnings: amount, grossPaid: amount, netPaid: amount, taxWithheld: amount,
+  operatingFeeRevenue: amount.optional(),
   unrecognizedCommissions: amount, holdDays: z.number(), paidCount: z.number(),
   sandboxNetPaid: amount, sandboxTaxWithheld: amount, sandboxPaidCount: z.number(),
 });
@@ -29,15 +30,15 @@ export function ExecutiveFinancePanel({ month }: { month: string }) {
         <DetailLine label="Số dư khả dụng hiện tại" value={money(row.availableEarnings)} />
         <DetailLine label={`Bảo chứng hiện tại · ${row.holdDays} ngày`} value={money(row.escrowPending)} />
         <DetailLine label="Khoản chi thực tế" value={String(row.paidCount)} />
-        <DetailLine label="Chi trước thuế" value={money(row.grossPaid)} />
-        <DetailLine label="Thuế đã khấu trừ" value={money(row.taxWithheld)} />
+        <DetailLine label="Chi trước phí" value={money(row.grossPaid)} />
+        <DetailLine label="Doanh thu phí vận hành" value={money(row.operatingFeeRevenue ?? row.taxWithheld)} />
         <DetailLine label="Đã chi thực nhận" value={money(row.netPaid)} />
         <Caption>Cập nhật {financeDate(row.asOf)}</Caption>
       </Card>
       {row.sandboxPaidCount > 0 && <Card><Title>Chi trả thử nghiệm</Title>
         <DetailLine label="Số khoản" value={String(row.sandboxPaidCount)} />
         <DetailLine label="Thực nhận mô phỏng" value={money(row.sandboxNetPaid)} />
-        <DetailLine label="Thuế mô phỏng" value={money(row.sandboxTaxWithheld)} />
+        <DetailLine label="Phí vận hành mô phỏng" value={money(row.sandboxTaxWithheld)} />
       </Card>}
     </>}
   </>;

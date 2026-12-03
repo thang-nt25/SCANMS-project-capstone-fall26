@@ -265,10 +265,10 @@ function PayoutSummary({ item }: { item: z.infer<typeof Payout> }) {
       <View style={p.avatar}><Icon name="user" size={19} color={colors.strong} /></View>
       <View style={{ flex: 1, gap: 4 }}><Text style={p.name}>{item.collaboratorName || "Nhà sáng tạo"}</Text><Text selectable style={p.meta}>#{item.id.slice(0, 8).toUpperCase()}{date && Number.isFinite(date.getTime()) ? ` · ${date.toLocaleDateString("vi-VN")}` : ""}</Text></View>
     </View>
-    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" && sandbox ? "Hoàn tất · Sandbox" : statusText(item.status)}</Text></View>
+    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" ? "Hoàn tất" : statusText(item.status)}</Text></View>
     <View style={p.amounts}>
       <View style={p.cell}><Text style={p.meta}>Yêu cầu rút</Text><Text style={p.value}>{money(item.amount)}</Text></View>
-      <View style={p.cell}><Text style={p.meta}>{sandbox ? "Thuế mô phỏng" : "Thuế khấu trừ"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>
+      <View style={p.cell}><Text style={p.meta}>{sandbox ? "Phí vận hành mô phỏng" : "Phí vận hành"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>
     </View>
     <View style={p.net}><Text style={p.meta}>{sandbox ? "Thực nhận mô phỏng" : "Thực nhận theo lệnh"}</Text><Text style={p.netValue}>{money(item.netAmount)}</Text></View>
     <View style={p.bank}><Icon name="credit-card" size={18} color={colors.strong} /><View style={{ flex: 1, gap: 4 }}><Text style={p.bankName}>{item.bankName?.split(" (")[0] || "Chưa ghi nhận ngân hàng"}</Text><Text selectable style={p.account}>{item.bankAccountNumber || "Chưa ghi nhận số tài khoản"}</Text>{!!item.bankAccountName && <Text style={p.meta}>{item.bankAccountName}</Text>}</View></View>

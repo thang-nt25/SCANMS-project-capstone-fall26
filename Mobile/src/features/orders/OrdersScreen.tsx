@@ -76,6 +76,7 @@ export function OrdersScreen({ shopping = false }: { shopping?: boolean } = {}) 
     queryFn: ({ signal }) =>
       orders(role, page, keyword, store?.id, signal, status),
     enabled: role !== "SHOP_MANAGER" || Boolean(store),
+    refetchInterval: 5000,
   });
   const filters = [
     { value: "", label: "Tất cả" },
@@ -390,7 +391,7 @@ function ManagedOrderDetailScreen({
         throw new Error("Không tìm thấy đơn trong phạm vi tài khoản hiện tại.");
       return found;
     },
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const order = detail.data || initial;
   return (

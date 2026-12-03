@@ -558,7 +558,8 @@ export default function OrdersManagementPage({
     setGhnCreateError(null);
   };
 
-  const handleCreateGhnShippingOrder = async (environment: "LIVE" | "TEST") => {
+  const handleCreateGhnShippingOrder = async () => {
+    const environment = "TEST" as const;
     if (!shippingModalOrder || creatingGhnEnvironment !== null) return;
     const targetOrder = shippingModalOrder;
     const completeCreation = (trackingNumber: string, targetEnvironment?: "LIVE" | "TEST" | null) => {
@@ -602,7 +603,7 @@ export default function OrdersManagementPage({
       const message = Array.isArray(apiMessage)
         ? apiMessage.join(" ")
         : apiMessage || err?.message || "Không kết nối được GHN để tạo vận đơn. Vui lòng thử lại sau.";
-      const environmentMessage = `${environment === 'LIVE' ? 'GHN thật' : 'GHN sandbox'}: ${String(message)}`;
+      const environmentMessage = `GHN thử nghiệm: ${String(message)}`;
       setGhnCreateError(environmentMessage);
       toast.error("Chưa xác nhận được vận đơn GHN", { description: environmentMessage });
     } finally {
@@ -1886,57 +1887,32 @@ export default function OrdersManagementPage({
             <div className="shipping-dispatch-body min-h-0 overflow-y-auto overscroll-contain py-[24px] px-[28px] [scrollbar-width:thin] [scrollbar-color:#EEDFC6_transparent] [@media(max-width:540px)]:py-[20px] [@media(max-width:540px)]:px-[18px]">
               {/* --- 1-Click GHN API Dispatch Card --- */}
               <div className="shipping-dispatch-api p-0">
-                <div className="shipping-dispatch-choices grid grid-cols-[1fr_1fr] gap-[12px] mt-[18px] [@media(max-width:540px)]:grid-cols-[1fr] [@media(max-width:540px)]:gap-[10px]" role="group" aria-label="Chọn cách tạo vận đơn GHN">
+                <div className="shipping-dispatch-choices" role="group" aria-label="Tạo vận đơn GHN thử nghiệm">
                   <button
                     type="button"
                     disabled={creatingGhnEnvironment !== null || updatingFulfillment}
-                    onClick={() => handleCreateGhnShippingOrder("TEST")}
-                    className="shipping-dispatch-choice flex items-center gap-[12px] min-h-[88px] p-[16px] border border-[#EAE4D7] rounded-[14px] bg-white text-[#1A1612] text-left cursor-pointer transition-[border-color,background] duration-[150ms] ease-[ease] [&>_svg]:shrink-0 [&>_svg]:w-[21px] [&>_svg]:h-[21px] [&>_svg]:text-[#B88E4F] hover:border-[#C59B58] hover:bg-[#FBF5EB] [@media(max-width:540px)]:min-h-[76px] [@media(max-width:540px)]:p-[14px] shipping-dispatch-choice-test"
-                    title="Tạo vận đơn trên máy chủ thử nghiệm GHN, không điều phối giao hàng thật"
+                    onClick={() => handleCreateGhnShippingOrder()}
+                    className="shipping-dispatch-choice shipping-dispatch-choice-test !flex !min-h-[76px] !w-full !items-center !gap-3 !rounded-[12px] !border !border-[#EEDFC6] !bg-[#FAF8F5] !p-3.5 !text-left !text-[#1A1612] transition-colors hover:!border-[#C59B58] disabled:!cursor-wait disabled:!opacity-100"
                   >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#EEDFC6] bg-white text-[#B88E4F]">
                     {creatingGhnEnvironment === "TEST" ? (
-                      <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#B88E4F]" />
+                      <RefreshCw size={19} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <FlaskConical className="h-4 w-4 shrink-0 text-[#B88E4F]" />
+                      <FlaskConical size={19} aria-hidden="true" />
                     )}
-                    <span className="min-w-0">
-                      <span className="shipping-dispatch-choice-title block text-[13px] font-bold leading-[1.45]">
-                        {creatingGhnEnvironment === "TEST" ? "Đang tạo vận đơn thử nghiệm…" : "GHN thử nghiệm"}
-                      </span>
-                      <span className="shipping-dispatch-choice-description block mt-[5px] text-[#7D715E] text-[11px] leading-[1.5]">
-                        Không tạo chuyến giao hàng thật
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold leading-5">GHN thử nghiệm</span>
+                      <span role={creatingGhnEnvironment ? 'status' : undefined} className="mt-1 block text-[11px] leading-[18px] text-[#7D715E]">
+                        {creatingGhnEnvironment === "TEST" ? 'Đang cấp mã · Tự cập nhật khi hoàn tất' : 'Tạo mã thử nghiệm · Không giao hàng thực tế'}
                       </span>
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={creatingGhnEnvironment !== null || updatingFulfillment}
-                    onClick={() => handleCreateGhnShippingOrder("LIVE")}
-                    className="shipping-dispatch-choice flex items-center gap-[12px] min-h-[88px] p-[16px] border border-[#EAE4D7] rounded-[14px] bg-white text-[#1A1612] text-left cursor-pointer transition-[border-color,background] duration-[150ms] ease-[ease] [&>_svg]:shrink-0 [&>_svg]:w-[21px] [&>_svg]:h-[21px] [&>_svg]:text-[#B88E4F] hover:border-[#C59B58] hover:bg-[#FBF5EB] [@media(max-width:540px)]:min-h-[76px] [@media(max-width:540px)]:p-[14px] shipping-dispatch-choice-live [&.shipping-dispatch-choice-live]:border-[#EEDFC6] [&.shipping-dispatch-choice-live]:bg-[#FBF5EB] [&.shipping-dispatch-choice-live:hover]:bg-[#F3EFE6] [&.shipping-dispatch-choice-live:hover]:border-[#C59B58]"
-                    title="Tạo vận đơn thật trên GHN Production"
-                  >
-                    {creatingGhnEnvironment === "LIVE" ? (
-                      <RefreshCw className="h-4 w-4 shrink-0 animate-spin" />
-                    ) : (
-                      <Truck className="h-4 w-4 shrink-0" />
-                    )}
-                    <span className="min-w-0">
-                      <span className="shipping-dispatch-choice-title block text-[13px] font-bold leading-[1.45]">
-                        {creatingGhnEnvironment === "LIVE" ? "Đang tạo vận đơn…" : "GHN giao hàng thật"}
-                      </span>
-                      <span className="shipping-dispatch-choice-description block mt-[5px] text-[#7D715E] text-[11px] leading-[1.5]">
-                        Gửi yêu cầu giao hàng đến GHN
-                      </span>
+                    <span className={`inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] px-3 text-[11px] font-semibold ${creatingGhnEnvironment ? 'border border-[#EEDFC6] bg-white text-[#795A2D]' : 'bg-[#C59B58] text-[#231D15]'}`}>
+                      {creatingGhnEnvironment ? 'Đang xử lý' : 'Tạo vận đơn'}
                     </span>
                   </button>
+
                 </div>
-                <div className="shipping-dispatch-note flex items-start gap-[8px] mt-[12px] py-0 px-[2px] [&_p]:m-0">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#B88E4F]" />
-                  <p className="m-0 text-[11px] leading-relaxed text-[#7D715E]">
-                    GHN giao hàng thật sẽ nhận thông tin khách để xử lý vận chuyển.
-                  </p>
-                </div>
-                {creatingGhnEnvironment !== null && <p role="status" className="mt-3 rounded-lg bg-[#FBF5EB] px-3 py-2 text-[11px] leading-relaxed text-[#795A2D]">Đang chờ GHN cấp mã vận đơn. Hệ thống sẽ tự cập nhật khi hoàn tất; vui lòng không bấm tạo lại.</p>}
                 {ghnCreateError && (
                   <div
                     role="alert"

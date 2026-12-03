@@ -36,7 +36,6 @@ import { ShopSampleProducts } from "./ShopSampleProducts";
 import type { BusinessParams } from "../workspace/policy";
 import { SandboxSamplePanel } from "./SandboxSamplePanel";
 import { canReviewVideo, sampleDeadline } from "./sample-policy";
-import { confirmAction } from "../common/shared";
 import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
 import { groupByStore } from "../marketing/store-groups";
 export function SamplesScreen({ params, storeSelection }: { params: BusinessParams; storeSelection?: PartnerStoreSelection }) {
@@ -656,23 +655,6 @@ export function SamplesScreen({ params, storeSelection }: { params: BusinessPara
                         `/shipping/ghn/create-sample/${row.id}`,
                         "POST",
                         { environment: "TEST" },
-                      )
-                    }
-                  />
-                  <Button
-                    title="Gửi hàng mẫu qua GHN thật"
-                    secondary
-                    loading={command.busy}
-                    onPress={() =>
-                      confirmAction(
-                        "Tạo vận đơn giao hàng thật?",
-                        "GHN sẽ nhận địa chỉ và thông tin người nhận để xử lý lấy hàng thực tế.",
-                        () =>
-                          void command.execute(
-                            `/shipping/ghn/create-sample/${row.id}`,
-                            "POST",
-                            { environment: "LIVE" },
-                          ),
                       )
                     }
                   />

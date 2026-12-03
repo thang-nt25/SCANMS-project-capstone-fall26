@@ -146,7 +146,7 @@ test("validates EAN-13 using the checksum, not just the digit count", () => {
 test("invalid product input shows local field errors rather than pretending the server failed", () => {
   assert.throws(() => validateInput(ProductInputSchema, {}), /title/);
 });
-test("product submission requires one valid evidence link across both evidence groups", () => {
+test("product submission requires one valid evidence link or image across both evidence groups", () => {
   const product = {
     storeId: "91545028-6b04-44e1-b2c1-b99701d9abe1",
     title: "QA Product", sku: "QA-1", categoryName: "Thiết bị điện tử & Phụ kiện",
@@ -161,11 +161,13 @@ test("product submission requires one valid evidence link across both evidence g
   const proof = ["https://example.com/qa-proof.png"];
   assert.throws(
     () => validateInput(ProductInputSchema, { ...product, originProofLinks: [], labelProofLinks: [] }),
-    /Thêm ít nhất một đường dẫn minh chứng/,
+    /Thêm ít nhất một link hoặc ảnh minh chứng/,
   );
   for (const [originProofLinks, labelProofLinks] of [[proof, []], [[], proof]]) {
     assert.equal(ProductInputSchema.safeParse({ ...product, originProofLinks, labelProofLinks }).success, true);
   }
+  assert.equal(ProductInputSchema.safeParse({ ...product, originProofLinks: [], labelProofLinks: [], originProofImages: proof }).success, true);
+  assert.equal(ProductInputSchema.safeParse({ ...product, originProofLinks: [], labelProofLinks: [], labelProofImages: proof }).success, true);
 });
 test("chat reconnect merges duplicate IDs, preserves order, excludes another conversation", () => {
   const a = {

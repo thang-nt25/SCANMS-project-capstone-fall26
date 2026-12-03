@@ -444,6 +444,20 @@ describe('KOL recommendations from real attribution records', () => {
       service = new AiRecommendationService(prisma, cache as any, semantic);
     });
 
+    it('recalculates a manual refresh with the same filters instead of returning the two-minute cache', async () => {
+      const query = { productId: 'product' };
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER, undefined, true);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+      expect(cache.set).toHaveBeenCalledTimes(2);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+      await expect(service.getRecommendedKols(query, 'stranger', UserRole.SHOP_MANAGER, undefined, true)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+    });
+
     it('rejects a foreign shop even after an authorized caller warmed the cache', async () => {
       await service.getRecommendedKols(
         { productId: 'product' },

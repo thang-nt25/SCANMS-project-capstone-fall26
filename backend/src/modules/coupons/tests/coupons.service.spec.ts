@@ -17,10 +17,12 @@ import {
 } from '@prisma/client';
 
 import { CacheService } from '../../../core/cache/cache.service';
+import { ChatGateway } from '../../chat/chat.gateway';
 
 describe('CouponsService (FR-12 Unit Tests)', () => {
   let service: CouponsService;
   let prisma: PrismaService;
+  const chatGateway = { broadcastNewMessage: jest.fn().mockResolvedValue(undefined) };
 
   const mockCache = {
     get: jest.fn(),
@@ -34,6 +36,8 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
   };
 
   const mockPrisma = {
+    conversation: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    chatMessage: { create: jest.fn() },
     user: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -97,6 +101,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         CouponsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: CacheService, useValue: mockCache },
+        { provide: ChatGateway, useValue: chatGateway },
       ],
     }).compile();
 
@@ -354,6 +359,9 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     });
 
     it('accepts a store-wide proposal without selecting products or requiring a deal', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValue({ id: 'proposal-conversation' });
+      const storedMessage = { id: 'proposal-message', conversationId: 'proposal-conversation', senderId: collaboratorId, messageText: '{}' };
+      mockPrisma.chatMessage.create.mockResolvedValue(storedMessage);
       mockPrisma.user.findUnique.mockResolvedValue({
         id: collaboratorId,
         isActive: true,
@@ -362,6 +370,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       mockPrisma.store.findUnique.mockResolvedValue({
         id: storeId,
         name: 'Sora Skin Official',
+        ownerId: 'shop-owner',
         isDeleted: false,
         defaultCommissionRate: 0,
       });
@@ -386,6 +395,8 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       });
 
       expect(result.coupon.status).toBe(CouponStatus.PENDING_APPROVAL);
+      expect(chatGateway.broadcastNewMessage).toHaveBeenCalledWith('proposal-conversation', storedMessage, [collaboratorId, 'shop-owner']);
+      expect(result.chatMessage).toBe(storedMessage);
       const [{ data }] = mockPrisma.coupon.create.mock.calls[0];
       expect(data.scopeType).toBe(CouponScope.STORE_WIDE);
       expect(data.couponProducts).toBeUndefined();

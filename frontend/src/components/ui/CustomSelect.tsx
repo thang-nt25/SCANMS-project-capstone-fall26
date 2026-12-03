@@ -16,6 +16,8 @@ export interface CustomSelectProps {
   required?: boolean;
   className?: string;
   searchable?: boolean;
+  placement?: 'auto' | 'top' | 'bottom';
+  compact?: boolean;
 }
 
 export const CustomSelect: React.FC<CustomSelectProps> = ({
@@ -28,6 +30,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   required = false,
   className = '',
   searchable,
+  placement = 'auto',
+  compact = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,10 +64,14 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
       const below = Math.max(0, viewportBottom - rect.bottom - 14);
       const above = Math.max(0, rect.top - viewportTop - 14);
-      const upwards = below < 240 && above > below;
+      const upwards = placement === 'top'
+        ? above >= 160 || above > below
+        : placement === 'bottom'
+        ? below < 160 && above > below
+        : below < 240 && above > below;
       const available = upwards ? above : below;
-      menu.style.width = `${Math.min(rect.width, viewportWidth - 16)}px`;
-      menu.style.maxHeight = `${Math.min(280, available)}px`;
+      menu.style.width = `${Math.min(rect.width, compact ? 360 : Infinity, viewportWidth - 16)}px`;
+      menu.style.maxHeight = `${Math.min(compact ? 220 : 280, available)}px`;
       menu.style.left = `${Math.max(viewportLeft + 8, Math.min(rect.left, viewportLeft + viewportWidth - menu.offsetWidth - 8))}px`;
       menu.style.top = `${upwards ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6}px`;
       menu.dataset.side = upwards ? 'top' : 'bottom';
@@ -86,7 +94,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       observer.disconnect();
       if (menu.matches(':popover-open')) menu.hidePopover?.();
     };
-  }, [isOpen, disabled, isSearchable]);
+  }, [isOpen, disabled, isSearchable, placement, compact]);
 
   useEffect(() => { if (disabled) setIsOpen(false); }, [disabled]);
 
@@ -180,7 +188,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           role="listbox"
           aria-labelledby={selectId}
           style={{ position: 'fixed', inset: 'auto', margin: 0 }}
-          className="z-[100] bg-white border border-[#EEDFC6] rounded-xl shadow-xl p-1.5 flex flex-col gap-1 overflow-hidden"
+          className={`custom-select-menu ${compact ? 'custom-select-menu-compact' : ''} z-[100] bg-white border border-[#EEDFC6] rounded-xl shadow-xl p-1.5 flex flex-col gap-1 overflow-hidden`}
         >
           {/* Quick Search Header if options > 7 */}
           {isSearchable && (

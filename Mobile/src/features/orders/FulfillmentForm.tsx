@@ -15,7 +15,7 @@ import { validateInput } from "../../utils/validate-input";
 import type { Order } from "../../types/contracts";
 import { confirmAction } from "../common/shared";
 import { useSuccessToast } from "../../components/SuccessToast";
-import { fulfillmentStage, type GhnEnvironment } from "./fulfillment-policy";
+import { fulfillmentStage } from "./fulfillment-policy";
 const Input = z.object({
   trackingNumber: z
     .string()
@@ -57,14 +57,14 @@ export function FulfillmentForm({
         body: { ...input, status: "SHIPPING" },
       });
     }, async () => { await refresh(); success("Đã cập nhật vận đơn và trạng thái đang giao"); });
-  const create = (environment: GhnEnvironment) =>
+  const create = () =>
     void operation.run(async () => {
       try {
         const result = await api.request(
           `/shipping/ghn/create-order/${order.id}`,
           {
             method: "POST",
-            body: { environment, note: note.trim() },
+            body: { environment: "TEST", note: note.trim() },
             timeout: 65000,
           },
         );
@@ -72,7 +72,7 @@ export function FulfillmentForm({
           .object({ trackingNumber: z.string().min(1) })
           .parse(result);
         success(
-          `Đã tạo vận đơn ${environment === "LIVE" ? "GHN" : "thử nghiệm"} · ${trackingNumber}`,
+          `Đã tạo vận đơn thử nghiệm · ${trackingNumber}`,
         );
       } finally {
         // A lost response can still leave a valid waybill on the server.
@@ -115,22 +115,10 @@ export function FulfillmentForm({
           {stage === "create" && (
             <View style={{ gap: 8 }}>
               <Button
-                title="Tạo vận đơn GHN thật"
+                title="Tạo vận đơn GHN thử nghiệm"
                 soft
                 loading={operation.busy}
-                onPress={() =>
-                  confirmAction(
-                    "Tạo vận đơn GHN thật?",
-                    `Đơn ${order.externalOrderSn} sẽ được gửi sang GHN để giao hàng.`,
-                    () => create("LIVE"),
-                  )
-                }
-              />
-              <Button
-                title="GHN thử nghiệm"
-                secondary
-                disabled={operation.busy}
-                onPress={() => create("TEST")}
+                onPress={create}
               />
             </View>
           )}

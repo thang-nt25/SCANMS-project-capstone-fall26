@@ -106,6 +106,8 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
       "links",
       `/collaborator/referral-links?${query}`,
       Links,
+      true,
+      5000,
     );
   useEffect(() => { if (sync.data?.supported) void links.refetch(); }, [sync.data, sync.dataUpdatedAt, links.refetch]);
   return (

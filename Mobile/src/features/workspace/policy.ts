@@ -44,7 +44,7 @@ export const modules = {
     title: "Quản lý chi trả KOL",
     roles: ["SHOP_MANAGER", ...operations],
   },
-  "finance-reports": { title: "Thuế, Escrow & đối soát", roles: operations },
+  "finance-reports": { title: "Phí vận hành, Escrow & đối soát", roles: operations },
   "customer-payouts": { title: "Duyệt rút tiền khách hàng", roles: operations },
   pricing: {
     title: "Giá sàn & khuyến mãi",

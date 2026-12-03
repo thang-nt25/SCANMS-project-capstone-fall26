@@ -21,11 +21,11 @@ export async function assertPayoutFunding(
     request.netAmount.lte(0) ||
     !request.netAmount.plus(request.taxAmount).equals(request.amount)
   )
-    throw new BadRequestException('Yêu cầu thiếu số tiền đối soát thuế hợp lệ');
+    throw new BadRequestException('Yêu cầu thiếu số tiền đối soát phí hợp lệ');
   if (request.status === 'PENDING') {
     const expected = new PayoutTaxService().calculateSnapshot(request.amount, request.taxContext);
     if (!expected.taxAmount.eq(request.taxAmount) || !expected.netAmount.eq(request.netAmount)) {
-      throw new BadRequestException('Phiếu rút đang chờ có snapshot thuế khác chính sách hiện tại. Cần đối soát trước khi giải ngân.');
+      throw new BadRequestException('Phiếu rút đang chờ có khoản phí khác chính sách đã lưu. Cần đối soát trước khi giải ngân.');
     }
   }
   const funded = await tx.financialLedger.aggregate({

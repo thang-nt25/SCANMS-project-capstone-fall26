@@ -2251,6 +2251,7 @@ export class CommissionRulesService {
                   tx,
                   comm.collaboratorId,
                   dealBonus,
+                    { id: comm.id, type: 'COMMISSION' },
                 );
                 await tx.commission.update({
                   where: { id: comm.id },
@@ -2264,6 +2265,7 @@ export class CommissionRulesService {
                     tx,
                     comm.collaboratorId,
                     dealBonus,
+                    { id: comm.id, type: 'COMMISSION' },
                   );
                 }
                 await tx.commission.update({
@@ -2310,6 +2312,7 @@ export class CommissionRulesService {
                   tx,
                   comm.collaboratorId,
                   dealReversal,
+                    { id: comm.id, type: 'COMMISSION' },
                 );
               } else if (comm.dealBonusStatus === DealBonusStatus.QUALIFIED) {
                 if (comm.status === CommissionStatus.APPROVED) {
@@ -2319,6 +2322,7 @@ export class CommissionRulesService {
                     tx,
                     comm.collaboratorId,
                     dealReversal,
+                    { id: comm.id, type: 'COMMISSION' },
                   );
                 }
               }

@@ -215,8 +215,8 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
         <BottomSheet title="Chi tiết yêu cầu rút" close={() => setRequestDetail(null)}>
           <Badge>{requestDetail.status === "APPROVED" && isSandboxPayout(requestDetail) ? "Hoàn tất · Sandbox" : statusText(requestDetail.status)}</Badge>
           <DetailLine label="Yêu cầu" value={money(requestDetail.amount)} />
-          <DetailLine label="Thuế" value={requestDetail.taxCalculated ? money(requestDetail.taxAmount) : "Chưa tính"} />
-          <DetailLine label="Sau thuế" value={requestDetail.taxCalculated ? money(requestDetail.netAmount) : "Chưa xác định"} />
+          <DetailLine label="Phí vận hành" value={requestDetail.taxCalculated ? money(requestDetail.taxAmount) : "Chưa tính"} />
+          <DetailLine label="Sau phí" value={requestDetail.taxCalculated ? money(requestDetail.netAmount) : "Chưa xác định"} />
           <DetailLine label="Nguồn thù lao" value={requestDetail.store?.name || "Toàn bộ ví khả dụng"} />
           <Caption>{payoutDisplayCode(requestDetail.id, requestDetail.createdAt)}</Caption>
           <Caption>Mã yêu cầu</Caption>
@@ -247,7 +247,7 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
           submit={() =>
               confirmAction(
                 "Xác nhận rút hoa hồng?",
-                `Số tiền yêu cầu: ${money(value)}. Số tiền và thuế chính thức được hệ thống xác nhận.`,
+                `Số tiền yêu cầu: ${money(value)}. Số tiền và phí chính thức được hệ thống xác nhận.`,
                 () =>
                   void command.execute(
                     "/wallets/withdrawals",

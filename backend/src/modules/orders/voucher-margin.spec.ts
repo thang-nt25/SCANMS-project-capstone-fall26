@@ -1,7 +1,7 @@
 // Pricing transactions have separate PostgreSQL integration coverage.
 jest.mock('../pricing/pricing-policy', () => ({ lockPricingProducts: jest.fn(), reservePromotionBudget: jest.fn(), releasePromotionBudget: jest.fn() }));
 import { OrdersService } from './orders.service';
-import { allocateDiscount, liveVoucherActive, priceVoucherLines } from '../coupons/voucher-pricing';
+import { allocateDiscount, priceVoucherLines } from '../coupons/voucher-pricing';
 
 describe('Word section 6 checkout margin protection', () => {
   function fixture() {
@@ -43,12 +43,12 @@ describe('Word section 6 checkout margin protection', () => {
     return { coupons, tx, params, run: () => service.executeStoreOrderInTransaction(tx, params) };
   }
 
-  it('applies a product-scoped coupon only to that product before its distinct commission rate', async () => {
+  it('funds the voucher from shop proceeds while preserving KOL pay on the agreed goods price', async () => {
     const { tx, run } = fixture();
     await run();
     const data = tx.order.create.mock.calls[0][0].data;
     expect(data.orderItems.create).toEqual(expect.arrayContaining([
-      expect.objectContaining({ productId: 'a', appliedCommissionRate: 13, calculatedCommissionAmount: 26000 }),
+      expect.objectContaining({ productId: 'a', appliedCommissionRate: 13, calculatedCommissionAmount: 32500 }),
       expect.objectContaining({ productId: 'b', appliedCommissionRate: 10, calculatedCommissionAmount: 25000 }),
     ]));
     expect(Number(data.finalAmount)).toBe(475000);

@@ -151,7 +151,7 @@ export const returnService = {
     unwrap<ReturnDetail>(await api.patch(`/returns/${id}/instructions`, data)),
   saveWarehouse: async (id: string, data: ReturnAddress) =>
     unwrap<ReturnDetail>(await api.patch(`/returns/${id}/warehouse`, data)),
-  bookPickup: async (id: string, data: PickupBookingInput) =>
+  bookPickup: async (id: string, data: Omit<PickupBookingInput, 'length' | 'width' | 'height'>) =>
     unwrap<ReturnDetail>(await api.post(`/returns/${id}/pickup`, data)),
   simulatePickup: async (id: string, data: { status: 'picked' | 'delivered' }) =>
     unwrap<ReturnDetail>(await api.patch(`/returns/${id}/pickup/simulate`, data)),

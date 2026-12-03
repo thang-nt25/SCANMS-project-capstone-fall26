@@ -48,7 +48,7 @@ export function PayoutApprovalDialog({ item, busy, uploadProgress = 0, onClose, 
     }>
       <div className="payout-review-content">
       {busy && <p role="status" aria-live="polite" className="compact-payout-notice">{uploadProgress < 100 ? `Đang tải chứng từ · ${uploadProgress}%` : 'Đang lưu chứng từ và ghi nhận chi trả…'}</p>}
-      <PayoutCompactSummary name={item.collaboratorName} code="Thực nhận" amount={item.netAmount} bankName={item.bankName} accountNumber={item.bankAccountNumber} accountName={item.bankAccountName} detail={item.amount && item.taxAmount ? `Yêu cầu ${Number(item.amount).toLocaleString('vi-VN')} đ · Thuế ${Number(item.taxAmount).toLocaleString('vi-VN')} đ` : undefined}/>
+      <PayoutCompactSummary name={item.collaboratorName} code="Thực nhận" amount={item.netAmount} bankName={item.bankName} accountNumber={item.bankAccountNumber} accountName={item.bankAccountName} detail={item.amount && item.taxAmount ? `Yêu cầu ${Number(item.amount).toLocaleString('vi-VN')} đ · Phí vận hành ${Number(item.taxAmount).toLocaleString('vi-VN')} đ` : undefined}/>
 
       {reconciling && <p className="compact-payout-notice">Đối soát lệnh đã gửi trước khi chuyển mới.</p>}
       {blocked && <div role="alert" className="compact-payout-issues">

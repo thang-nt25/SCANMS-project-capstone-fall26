@@ -101,7 +101,7 @@ export function useSandboxSampleStates(codes: string[]) {
 
 export function sandboxSampleStatusLabel(state: SandboxSampleState | null) {
   if (!state) return 'Đang cập nhật';
-  if (state.status === 'COMPLETED') return 'Đã nghiệm thu · Sandbox';
+  if (state.status === 'COMPLETED') return 'Đã nghiệm thu';
   if (state.status === 'REVISION_REQUIRED') return 'Cần sửa video · Sandbox';
   if (state.videoUrl || state.status === 'VIDEO_SUBMITTED') return 'Đã nộp video kiểm thử';
   if (state.status === 'OVERDUE') return 'Quá hạn';

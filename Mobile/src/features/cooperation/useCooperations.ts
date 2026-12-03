@@ -11,6 +11,6 @@ export function useCooperations(storeId?: string, enabled = true) {
     queryKey: [user.id, "cooperation", scope],
     queryFn: ({ signal }) => cooperations(user.role, scope, signal),
     enabled: enabled && (user.role === "COLLABORATOR" || (shop && Boolean(scope))),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
 }

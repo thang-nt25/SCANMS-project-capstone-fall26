@@ -7,8 +7,8 @@ import { PayoutEvidenceDialog } from './PayoutEvidenceDialog';
 export const accountLabels: Record<string, string> = {
   PARTNER_EARNINGS_PAYABLE: 'Thu nhập khả dụng', AFFILIATE_ESCROW: 'Thu nhập bảo chứng',
   CUSTOMER_FUNDS: 'Tiền mua hàng', PAYOUT_RESERVED: 'Tiền giữ chi trả KOL',
-  CORPORATE_BANK: 'Thực chi KOL + Customer', PIT_TAX_PAYABLE: 'Thuế TNCN phải nộp',
-  BIDV_SANDBOX_BANK: 'Chi trả thử nghiệm cũ', SANDBOX_PIT_PAYABLE: 'Thuế thử nghiệm cũ',
+  CORPORATE_BANK: 'Thực chi KOL + Customer', PIT_TAX_PAYABLE: 'Doanh thu phí vận hành', OPERATING_FEE_REVENUE: 'Doanh thu phí vận hành', SANDBOX_OPERATING_FEE: 'Phí thử nghiệm',
+  BIDV_SANDBOX_BANK: 'Chi trả thử nghiệm cũ', SANDBOX_PIT_PAYABLE: 'Phí thử nghiệm cũ',
 };
 export type Reconciliation = { yearMonth?: string; balanced: boolean; items: { account: string; walletAmount: string; bookAmount: string; difference: string }[] };
 type EvidenceRow = { id: string; referenceId: string | null; referenceType: string; createdAt: string; amount: string; signedAmount?: string; debitAccount?: string; creditAccount?: string; status?: string; payout?: { processedAt: string | null; createdAt: string; status: string } | null };

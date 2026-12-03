@@ -23,6 +23,8 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { ReturnService } from './return.service';
 import {
   bookPickupSchema,
+  customerPickupSchema,
+  type CustomerPickupInput,
   disputeSchema,
   inspectionSchema,
   instructionsSchema,
@@ -100,7 +102,7 @@ export class ReturnController {
     @CurrentUser('id') userId: string,
     @CurrentUser('role') role: UserRole,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ReturnZodPipe(bookPickupSchema)) body: BookPickupInput,
+    @Body(new ReturnZodPipe(customerPickupSchema)) body: CustomerPickupInput,
   ) {
     return this.returns.bookPickup(userId, role, id, body);
   }

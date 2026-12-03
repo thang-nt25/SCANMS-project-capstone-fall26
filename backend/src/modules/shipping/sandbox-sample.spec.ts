@@ -245,7 +245,7 @@ describe('sandbox sample receipt isolation', () => {
       service.sandboxSampleState('LIVE123', 'shop', 'receive'),
     ).rejects.toThrow('Không tìm thấy');
   });
-  it('advances sandbox delivery from pickup to transit to delivered after one minute per step', async () => {
+  it('advances sandbox delivery from pickup to transit to delivered after thirty seconds per step', async () => {
     const { service, db, tx } = fixture();
     jest.useFakeTimers().setSystemTime(new Date('2026-10-17T12:00:00.000Z'));
     try {
@@ -268,18 +268,18 @@ describe('sandbox sample receipt isolation', () => {
         started.simulationStartedAt,
       );
       expect(repeatedStart.deliveryStatus).toBe('WAITING_PICKUP');
-      jest.advanceTimersByTime(40_000);
+      jest.advanceTimersByTime(10_000);
       const transit = await service.sandboxSampleState('TEST123', 'kol');
       expect(transit.deliveryStatus).toBe('IN_TRANSIT');
       expect(transit.receivedAt).toBeNull();
-      jest.advanceTimersByTime(60_000);
+      jest.advanceTimersByTime(30_000);
       const delivered = await service.sandboxSampleState('TEST123', 'kol');
       expect(delivered.deliveryStatus).toBe('DELIVERED');
       expect(delivered.status).toBe('RECEIVED');
       expect(
         Date.parse(delivered.receivedAt!) -
           Date.parse(started.simulationStartedAt!),
-      ).toBe(120_000);
+      ).toBe(60_000);
       expect(
         Date.parse(delivered.deadlineAt!) - Date.parse(delivered.receivedAt!),
       ).toBe(14 * 86400000);
@@ -288,6 +288,24 @@ describe('sandbox sample receipt isolation', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+  it('completes delivery immediately during a run and retains delivery on subsequent refreshes', async () => {
+    const { service, db } = fixture();
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-02T07:00:00Z'));
+    try {
+      await service.sandboxSampleState('TEST123', 'shop', 'start');
+      jest.advanceTimersByTime(5000);
+      const delivered = await service.sandboxSampleState('TEST123', 'shop', 'receive');
+      expect(delivered.deliveryStatus).toBe('DELIVERED');
+      expect(delivered.status).toBe('RECEIVED');
+      jest.advanceTimersByTime(5000);
+      const refreshed = await service.sandboxSampleState('TEST123', 'kol');
+      expect(refreshed.deliveryStatus).toBe('DELIVERED');
+      expect(refreshed.receivedAt).toBe(delivered.receivedAt);
+      const repeated = await service.sandboxSampleState('TEST123', 'shop', 'receive');
+      expect(repeated.deadlineAt).toBe(delivered.deadlineAt);
+      expect(db.sampleProductRequest.update).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
   });
   it('only the Shop can start a simulated shipment and can restart a legacy received-only sample', async () => {
     const { service } = fixture();

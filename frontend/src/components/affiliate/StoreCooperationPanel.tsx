@@ -102,7 +102,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
               : current?.status === 'BLOCKED'
                 ? 'Cửa hàng đã khóa hợp tác'
                 : 'Chưa liên kết hợp tác';
-  return <><div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
+  return <><div data-incoming-invitation={loaded && current?.status === 'PENDING' && !current.requestedByKol} className="cooperation-status-panel flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
     <div className="min-w-0 flex-1">
       <span className={`font-semibold ${current?.status === 'REJECTED' || current?.status === 'BLOCKED' ? 'text-[#DC2626]' : current?.status === 'TERMINATED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}>{statusLabel}</span>
       {loaded && current?.status === 'PENDING' && !current.requestedByKol && current.note && (

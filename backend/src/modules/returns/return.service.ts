@@ -41,6 +41,7 @@ import {
 } from './ghn-compensation-claim';
 import type {
   BookPickupInput,
+  CustomerPickupInput,
   DisputeInput,
   InspectionInput,
   InstructionsInput,
@@ -1009,7 +1010,7 @@ export class ReturnService {
     userId: string,
     role: UserRole,
     id: string,
-    input: BookPickupInput,
+    input: CustomerPickupInput,
   ) {
     const detail = await this.scopedDetail(userId, role, id);
     this.requireCustomer(userId, detail);
@@ -1031,9 +1032,13 @@ export class ReturnService {
     if (detail.shipByAt.getTime() <= Date.now())
       throw new ConflictException('Đã quá hạn đặt lấy hàng');
     const clientOrderCode = `SC-R-${id.replace(/-/g, '')}`;
+    const dimensions = input.length && input.width && input.height ? input : buildShippingPackage(
+      detail.items.map(item => ({ product: item.orderItem.product, variant: item.orderItem.variant, quantity: item.quantity })),
+    );
+    const pickup: BookPickupInput = { ...input, length: dimensions.length!, width: dimensions.width!, height: dimensions.height! };
     const booking = await this.pickupGateway.book({
       clientOrderCode,
-      pickup: input,
+      pickup,
       warehouse: effectiveWarehouse,
       content:
         detail.items
@@ -1063,7 +1068,7 @@ export class ReturnService {
         ReturnRequestStatus.PICKUP_BOOKED,
         userId,
         {
-          pickupContact: input,
+          pickupContact: pickup,
           returnAddress: effectiveWarehouse.address,
         },
       );

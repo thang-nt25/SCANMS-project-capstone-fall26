@@ -1,5 +1,9 @@
 # SCANMS Android
 
+**Bản Mobile ngày 03/12/2026 — 1.0.9 (versionCode 10):** [tải APK mới nhất](artifacts/SCANMS-1.0.9-Android.apk), dùng API HTTPS `https://api.scanms.io.vn/api`, không cần cùng Wi-Fi với máy local. Xem [đối chiếu chức năng và giới hạn nghiệm thu](PARITY-20261203.md). Bản này không có nạp tiền sandbox Customer. Các hướng dẫn APK 1.0.2 và môi trường LAN bên dưới là lịch sử.
+
+Đợt cập nhật này bổ sung theo dõi trạng thái tự động, khám phá KOL, chi tiết đối soát và ngăn Deal, phí vận hành, minh chứng sản phẩm, vận chuyển thử nghiệm, đổi trả và quảng bá gian hàng. TypeScript, lint và 211 bài kiểm tra đã đạt; 47 kiểm tra API chỉ đọc trên 5 vai trò đã đạt. Kết quả kiểm tra bản cài được lưu cùng APK trong `artifacts/`.
+
 **Đối chiếu dev 23/11/2026:** dev vẫn ở `b660e9dd` và đã có trên thinh. Xem [khác biệt với bản cũ và các việc Mobile cần làm tiếp](docs/DEV_SYNC_2026-11-23.md): cấu hình/build Google, checklist KYC, nghiệm thu khiếu nại video hàng mẫu và đồng bộ thưởng tháng.
 
 **Đồng bộ source 23/11/2026:** đã merge dev mới, chuyển đề nghị VIP mới sang KPI số đơn, giữ khóa xác nhận nhận hàng GHN và bổ sung khiếu nại kết quả video theo dev. APK 1.0.2 bên dưới là bản build ngày 22/11; cần build lại để kiểm tra các thay đổi source ngày 23/11 trên điện thoại.

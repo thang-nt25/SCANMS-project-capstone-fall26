@@ -50,6 +50,8 @@ export type Bootstrap = z.infer<typeof BootstrapSchema>;
 const MoneySchema = z.union([z.number(), z.string()]);
 export const ProductSchema = z.object({
   id: z.string(),
+  createdAt: z.string().nullish(),
+  submittedAt: z.string().nullish(),
   title: z.string(),
   sku: z.string().optional(),
   price: MoneySchema,

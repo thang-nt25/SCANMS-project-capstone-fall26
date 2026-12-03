@@ -39,6 +39,7 @@ function DealProgress({ deal, close }: { deal: Deal; close(): void }) {
       <View accessibilityRole="progressbar" accessibilityLabel="Tiến độ KPI Deal" accessibilityValue={{ min: 0, max: 100, now: percent }} style={{ height: 7, borderRadius: 5, overflow: "hidden", backgroundColor: c.line }}><View style={{ width: `${percent}%`, height: "100%", backgroundColor: c.brand }} /></View>
       <Caption>{data.percent.toLocaleString("vi-VN")}% KPI · {revenue ? `${money(data.pendingRevenue || 0)} chờ đối soát` : `${data.pendingOrders} đơn chờ đối soát · Còn thiếu ${data.missingOrders} đơn`}</Caption>
       {data.settlementEndsAt && <Caption>Hạn đối soát: {new Date(data.settlementEndsAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</Caption>}
+      {data.baseCommissionEarned !== undefined && <DetailValue label="Tiêu chuẩn đã ghi nhận" value={money(data.baseCommissionEarned)} />}
       {data.vipRebateEscrow !== undefined && <DetailValue label="Chênh lệch đang giữ" value={money(data.vipRebateEscrow)} />}
     </>}
     <Button title="Xem thỏa thuận Deal" secondary onPress={() => { close(); navigation.navigate("Deals", { dealId: deal.id, storeId: deal.storeId }); }} />

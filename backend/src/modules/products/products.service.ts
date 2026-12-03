@@ -686,6 +686,7 @@ export class ProductsService {
               id: true,
               sku: true,
               name: true,
+              imageUrl: true,
               price: true,
               listPrice: true,
               stockQuantity: true,
@@ -1106,7 +1107,7 @@ export class ProductsService {
           orderBy: { createdAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     const evidenceByProduct = await this.loadProductEvidence(
       items.map((product) => product.id),

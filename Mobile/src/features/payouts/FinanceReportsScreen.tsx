@@ -21,6 +21,9 @@ import { sharePrivateFile } from "../../services/exports";
 import { useOperation } from "../../hooks/useOperation";
 import { ErrorNotice } from "../../components/ui";
 import { SelectField } from "../common/SelectField";
+import { EscrowReport, type EscrowRow, escrowAmounts } from "./escrow-contract";
+import { EscrowDetails, EscrowProducts } from "./EscrowDetails";
+import { SponsorshipPanel } from "../shop/SponsorshipPanel";
 import { TaxCertificateUploadSheet } from "./TaxCertificateUploadSheet";
 import {
   canAccessTaxCertificate,
@@ -65,42 +68,25 @@ const Ledger = z.object({
     }),
   ),
 });
-const Escrow = z.object({
-  total: z.number(),
-  holdDays: z.number(),
-  pendingAmount: amount,
-  items: z.array(
-    z.object({
-      id: z.string(),
-      commissionAmount: amount,
-      availableAt: z.string().nullish(),
-      order: z.object({
-        id: z.string(),
-        externalOrderSn: z.string().nullish(),
-        deliveredAt: z.string().nullish(),
-        attributedCollaborator: z.object({ fullName: z.string() }).nullish(),
-        store: z.object({ name: z.string() }),
-        returnRequest: z.object({ status: z.string() }).nullish(),
-        referralReviewRequired: z.boolean().optional(),
-      }),
-    }),
-  ),
-});
 const accounts: Record<string, string> = {
   PARTNER_EARNINGS_PAYABLE: "Thu nhập khả dụng",
   AFFILIATE_ESCROW: "Hoa hồng bảo chứng",
   CUSTOMER_FUNDS: "Tiền mua hàng",
   PAYOUT_RESERVED: "Tiền giữ chi trả",
   CORPORATE_BANK: "Chi trả ngoài Sandbox",
-  PIT_TAX_PAYABLE: "Thuế ngoài Sandbox",
+  PIT_TAX_PAYABLE: "Phí vận hành ngoài Sandbox",
+  OPERATING_FEE_REVENUE: "Doanh thu phí vận hành",
+  SANDBOX_OPERATING_FEE: "Phí vận hành mô phỏng",
   BIDV_SANDBOX_BANK: "Chi trả Sandbox",
-  SANDBOX_PIT_PAYABLE: "Thuế mô phỏng Sandbox",
+  SANDBOX_PIT_PAYABLE: "Phí vận hành mô phỏng Sandbox",
 };
 const date = (value: string | null | undefined) =>
   value && Number.isFinite(Date.parse(value))
     ? new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
     : "Chưa ghi nhận";
 export function FinanceReportsScreen() {
+  const [escrowDetail, setEscrowDetail] = useState<z.infer<typeof EscrowRow> | null>(null);
+  const [sponsorshipOpen, setSponsorshipOpen] = useState(false);
   const { user } = useActor();
   const exportTax = useOperation();
   const [tab, setTab] = useState("tax"),
@@ -137,7 +123,7 @@ export function FinanceReportsScreen() {
   const escrow = useResource(
     "finance-escrow",
     `/admin/payouts/escrow?page=${page}`,
-    Escrow,
+    EscrowReport,
     tab === "escrow",
   );
   const active =
@@ -152,20 +138,20 @@ export function FinanceReportsScreen() {
   const selected = taxed.find((row) => row.id === certificateId);
   return (
     <Screen scroll>
-      <Title>Thuế & đối soát</Title>
+      <Title>Phí vận hành & đối soát</Title>
       <SelectField
         label="Nội dung"
         value={tab}
         onChange={setTab}
         compact
         options={[
-          { value: "tax", label: "Báo cáo thuế" },
-          { value: "certificates", label: "Chứng từ thuế" },
+          { value: "tax", label: "Doanh thu phí vận hành" },
+          { value: "certificates", label: "Chứng từ phí vận hành" },
           { value: "cost", label: "Ghi nhận giá vốn" },
           { value: "monthly-rewards", label: "Duyệt thưởng doanh số tháng" },
           ...(user.role === "SYSTEM_ADMIN" ? [{ value: "executive", label: "Tài chính doanh nghiệp" }] : []),
           { value: "ledger", label: "Đối chiếu sổ cái" },
-          { value: "escrow", label: "Bảo chứng Escrow" },
+          { value: "escrow", label: "Đối soát thù lao" },
         ]}
       />
       {tab !== "escrow" && tab !== "cost" && (
@@ -190,7 +176,7 @@ export function FinanceReportsScreen() {
             }}
           />
           <Caption>
-            Kỳ {month} theo giờ Việt Nam. Chi trả và thuế tính theo ngày hoàn
+            Kỳ {month} theo giờ Việt Nam. Chi trả và phí tính theo ngày hoàn
             tất payout, tách Sandbox.
           </Caption>
         </>
@@ -198,7 +184,7 @@ export function FinanceReportsScreen() {
       {tab === "certificates" && certificates.data && (
         <>
           {!taxed.length && (
-            <Empty text="Kỳ này chưa có khoản chi trả thực tế đã khấu trừ thuế." />
+            <Empty text="Kỳ này chưa có khoản chi trả thực tế đã khấu trừ phí vận hành." />
           )}
           {taxed
             .slice((certificatePage - 1) * 10, certificatePage * 10)
@@ -211,7 +197,7 @@ export function FinanceReportsScreen() {
                 </Caption>
                 <DetailLine label="Khoản chi" value={money(row.amount)} />
                 <DetailLine
-                  label="Thuế đã khấu trừ"
+                  label="Phí vận hành đã khấu trừ"
                   value={money(row.taxAmount)}
                 />
                 {row.certificate ? (
@@ -271,7 +257,7 @@ export function FinanceReportsScreen() {
       />}
       {tab === "tax" && tax.data && (
         <>
-          <Button title="Xuất CSV báo cáo thuế" secondary loading={exportTax.busy}
+          <Button title="Xuất CSV báo cáo phí vận hành" secondary loading={exportTax.busy}
             disabled={!tax.data.items.length} onPress={() => {
               const report = tax.data;
               void exportTax.run(() => sharePrivateFile(taxCsv(report.items), `SCANMS-thue-${report.yearMonth}.csv`, "text/csv"));
@@ -282,7 +268,7 @@ export function FinanceReportsScreen() {
             <Caption>
               {tax.data.items.length} khoản đã hoàn tất trong kỳ
             </Caption>
-            <DetailLine label="Trước thuế" value={money(tax.data.gross)} />
+            <DetailLine label="Trước phí" value={money(tax.data.gross)} />
             <DetailLine label="Khấu trừ" value={money(tax.data.tax)} />
             <DetailLine label="Thực nhận" value={money(tax.data.net)} />
           </Card>
@@ -292,11 +278,11 @@ export function FinanceReportsScreen() {
               {tax.data.sandbox.count} khoản · không xác nhận chuyển tiền thật
             </Caption>
             <DetailLine
-              label="Trước thuế"
+              label="Trước phí"
               value={money(tax.data.sandbox.gross)}
             />
             <DetailLine
-              label="Thuế mô phỏng"
+              label="Phí vận hành mô phỏng"
               value={money(tax.data.sandbox.tax)}
             />
             <DetailLine
@@ -351,10 +337,12 @@ export function FinanceReportsScreen() {
                   "Chưa có tên KOL"}{" "}
                 · {row.order.store.name}
               </Caption>
+              <EscrowProducts row={row} />
               <DetailLine
-                label="Hoa hồng giữ"
-                value={money(row.commissionAmount)}
+                label="Tiêu chuẩn chờ đối soát"
+                value={money(escrowAmounts(row).standard)}
               />
+              {escrowAmounts(row).deal != null && <DetailLine label="Deal đang giữ" value={money(escrowAmounts(row).deal!)} />}
               <DetailLine
                 label="Giao thành công"
                 value={date(row.order.deliveredAt)}
@@ -371,6 +359,8 @@ export function FinanceReportsScreen() {
               {row.order.referralReviewRequired && (
                 <Caption>Đang cần thẩm định tiếp thị.</Caption>
               )}
+              {row.order.holdReasons?.map(reason => <Caption key={reason}>{reason}</Caption>)}
+              <Button title="Lịch sử & chi tiết đối soát" secondary onPress={() => setEscrowDetail(row)} />
             </Card>
           ))}
           <PageControls
@@ -381,6 +371,9 @@ export function FinanceReportsScreen() {
           />
         </>
       )}
+      {escrowDetail && <EscrowDetails row={escrowDetail} close={() => setEscrowDetail(null)} />}
+      <Button title="Xét duyệt quảng bá gian hàng" secondary onPress={() => setSponsorshipOpen(true)} />
+      {sponsorshipOpen && <SponsorshipPanel close={() => setSponsorshipOpen(false)} />}
     </Screen>
   );
 }

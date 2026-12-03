@@ -47,6 +47,8 @@ export const CustomerWalletTab: React.FC = () => {
   const [demoAvailable, setDemoAvailable] = useState(false);
 
   useEffect(() => {
+    // Demo credit is a local development tool, never a hosted wallet action.
+    if (!import.meta.env.DEV) return;
     let active = true;
     void walletService.demoTopUpAvailability().then(result => {
       if (active) setDemoAvailable(result.available === true);
@@ -99,7 +101,7 @@ export const CustomerWalletTab: React.FC = () => {
   }, [fetchWalletData]);
 
   const handleTopUp = async (amount: number) => {
-    if (!demoAvailable || topUpLoading) return;
+    if (!import.meta.env.DEV || !demoAvailable || topUpLoading) return;
     if (!amount || amount < 10000) {
       toast.error('Số tiền nạp tối thiểu là 10.000 ₫');
       return;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
-import { Plus, CheckCircle2, MessageSquareText } from "lucide-react";
+import { Plus, CheckCircle2 } from "lucide-react";
 import {
   monthlyRewards,
   currentRewardMonth,
@@ -13,6 +13,8 @@ import { toast } from "../../utils/toast";
 import { KolMonthlyRewards } from './KolMonthlyRewards';
 import { ShopRewardPolicyHistory } from './ShopRewardPolicyHistory';
 import { RewardReviewHistoryButton } from './RewardReviewHistoryButton';
+import { sortRewardMembers } from '../../utils/reward-member-order';
+import { RewardReviewNoteButton } from './RewardReviewNoteButton';
 
 const money = (value: string | number) =>
   `${Number(value).toLocaleString("vi-VN")} đ`;
@@ -38,11 +40,13 @@ export function MonthlyRewardsPanel({
   mode = "shop",
   initialMonth,
   onChanged,
+  showMonthPicker = true,
 }: {
   storeId?: string;
   mode?: "shop" | "operator" | "kol";
   initialMonth?: string;
   onChanged?: () => void;
+  showMonthPicker?: boolean;
 }) {
   const [searchParams] = useSearchParams();
   const requestedMonth = searchParams.get('yearMonth');
@@ -152,13 +156,13 @@ export function MonthlyRewardsPanel({
   </section>;
   return (
     <section aria-label="Thưởng doanh số tháng" className={`monthly-rewards grid gap-4 text-[#1A1612] ${mode === 'shop' ? 'monthly-rewards-shop [&_.monthly-rewards-toolbar]:min-h-[60px] [&_.monthly-rewards-toolbar]:rounded-xl [&_.monthly-rewards-toolbar]:border [&_.monthly-rewards-toolbar]:border-[#EAE4D7] [&_.monthly-rewards-toolbar]:bg-white [&_.monthly-rewards-toolbar]:p-3 [&_.monthly-reward-summary]:grid-cols-1! sm:[&_.monthly-reward-summary]:grid-cols-[1.4fr_1fr_1fr]! [&_.monthly-reward-summary]:gap-4! [&_.monthly-reward-summary]:bg-white! [&_.monthly-reward-summary]:py-4! [&_.monthly-reward-team-table_td]:h-[72px] [&_.monthly-reward-team-table_td]:py-3! [&_.monthly-reward-progress]:mt-0! [&_.monthly-reward-progress]:flex-col [&_.monthly-reward-progress]:items-start! [&_.monthly-reward-progress]:gap-1! [&_.monthly-reward-progress-track]:h-[3px]! [&_.monthly-reward-progress-track]:w-full! [&_.monthly-reward-progress-track]:max-w-none! [&_.monthly-reward-initials]:size-7! [&_.monthly-reward-initials]:flex-[0_0_28px]!' : ''}`}>
-      <div className="monthly-rewards-toolbar">
-          <VietnamMonthPicker
+      {(showMonthPicker || mode === 'shop') && <div className="monthly-rewards-toolbar">
+          {showMonthPicker && <VietnamMonthPicker
             value={month}
             max="9999-12"
             onChange={setMonth}
             disabled={busy}
-          />
+          />}
           {mode === "shop" && (
             <div className="flex flex-wrap items-center gap-2">
             {storeId && <ShopRewardPolicyHistory key={storeId} storeId={storeId} revision={revision} month={month} onSelect={next => { scrollToDetail.current = true; if (next === month) { scrollToDetail.current = false; detailRef.current?.scrollIntoView({behavior: 'smooth', block: 'start'}); } else setMonth(next); }}/>}
@@ -175,7 +179,7 @@ export function MonthlyRewardsPanel({
             </button>
             </div>
           )}
-      </div>
+      </div>}
       {mode === 'shop' && submissionNotice && <div role="status" className="flex items-start gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-sm text-[#715126]"><CheckCircle2 size={17} className="mt-0.5 shrink-0"/><span>{submissionNotice}</span></div>}
       <div ref={detailRef} className="grid min-w-0 scroll-mt-4 gap-4">
       {loading && (
@@ -216,7 +220,7 @@ export function MonthlyRewardsPanel({
         {history.members.length ? <div className="overflow-x-auto"><table className="monthly-reward-table w-full min-w-[680px] text-left text-sm">
           <colgroup><col style={{width:'25%'}}/><col style={{width:'27%'}}/><col style={{width:'23%'}}/><col style={{width:'25%'}}/></colgroup>
           <thead className="text-xs text-[#7D715E]"><tr><th className="font-medium">KOL hợp tác</th><th className="font-medium">Doanh số đối soát</th><th className="font-medium">Tiền thưởng</th><th className="text-center font-medium">Trạng thái</th></tr></thead>
-          <tbody>{history.members.map(row => <tr key={row.id} className="border-t border-[#EAE4D7]">
+          <tbody>{sortRewardMembers(history.members).map(row => <tr key={row.id} className="border-t border-[#EAE4D7]">
             <td><strong className="font-semibold">{row.name}</strong>{row.appliedRuleName && !history.rules.length && <p className="mb-0 mt-1 text-xs text-[#7D715E]">{row.appliedRuleName}</p>}</td>
             <td><strong className="font-semibold tabular-nums">{row.validRevenue === null ? '—' : money(row.validRevenue)}</strong><p className="mb-0 mt-1 text-xs text-[#7D715E]">{row.error ?? (row.isSettled ? 'Đã chốt' : `${row.validOrdersCount ?? 0} đơn`)}</p></td>
             <td className="font-semibold tabular-nums text-[#926729]">{row.amount === null ? '—' : money(row.amount)}</td>
@@ -243,20 +247,16 @@ export function MonthlyRewardsPanel({
         >
           {mode === 'operator' && policy.status === 'PENDING' ? <header className="monthly-reward-roster-heading"><h3>Theo dõi KOL</h3><span>{policy.members.length} KOL · Tháng {policy.yearMonth.split('-').reverse().join('/')}</span></header> : <header className="monthly-reward-summary">
             <div className="monthly-reward-identity">
-              <h3 className="flex flex-wrap items-center gap-2">{policy.name}{mode === 'shop' && <span className="monthly-reward-status">{statuses[policy.status] || policy.status}</span>}<RewardReviewHistoryButton entries={policy.reviewHistory} month={policy.yearMonth}/></h3>
+              <h3 className="flex flex-wrap items-center gap-2">{policy.name}{mode === 'shop' && <><span className="monthly-reward-status">{statuses[policy.status] || policy.status}</span><RewardReviewNoteButton policy={policy}/></>}<RewardReviewHistoryButton entries={policy.reviewHistory} month={policy.yearMonth}/></h3>
               <p>{mode === 'shop' ? 'Tháng ' : `${policy.storeName} · `}{policy.yearMonth.split("-").reverse().join("/")}
               </p>
             </div>
             <div className="monthly-reward-metric"><span>Mốc doanh số</span><strong>{money(policy.targetRevenue)}</strong></div>
             <div className="monthly-reward-metric monthly-reward-amount"><span>Tiền thưởng</span><strong>{money(policy.rewardAmount)}</strong></div>
-            {mode !== 'shop' && <span className="monthly-reward-status">
+            {mode !== 'shop' && <div className="flex items-center justify-end gap-2"><span className="monthly-reward-status">
               {statuses[policy.status]}
-            </span>}
+            </span><RewardReviewNoteButton policy={policy}/></div>}
           </header>}
-          {policy.reviewNote && !policy.isDemo && <section className="monthly-reward-note" aria-label={policy.status === 'REJECTED' ? 'Lý do từ chối' : 'Ghi chú xét duyệt'}>
-            <span className="monthly-reward-note-icon" aria-hidden="true"><MessageSquareText size={16}/></span>
-            <div className="monthly-reward-note-content"><div className="monthly-reward-note-heading"><strong>{policy.status === 'REJECTED' ? 'Lý do từ chối' : 'Ghi chú xét duyệt'}</strong>{policy.reviewedAt && Number.isFinite(Date.parse(policy.reviewedAt)) && <time dateTime={policy.reviewedAt}>{new Date(policy.reviewedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time>}</div><p>{policy.reviewNote}</p></div>
-          </section>}
           {mode === 'shop' && policy.status === 'REJECTED' && policy.yearMonth >= currentRewardMonth() && <div className="monthly-reward-resubmit"><span>Chỉnh sửa chính sách rồi gửi lại kiểm duyệt.</span><button type="button" className={button} disabled={busy} onClick={() => { setCreateMonth(policy.yearMonth); setName(policy.name); setTarget(String(Number(policy.targetRevenue))); setReward(String(Number(policy.rewardAmount))); setResubmitting(true); setCreating(true); }}>Chỉnh sửa & gửi lại</button></div>}
           {mode === 'operator' && policy.members.some(member => member.grant?.status === 'PENDING') && <section className="monthly-reward-queue" aria-label={`Đề nghị chờ duyệt tháng ${policy.yearMonth}`}>
             <header className="monthly-reward-queue-heading"><h4>Đề nghị chờ duyệt <span>{policy.members.filter(member => member.grant?.status === 'PENDING').length}</span></h4><span>Tháng {policy.yearMonth.split('-').reverse().join('/')}</span></header>
@@ -268,6 +268,9 @@ export function MonthlyRewardsPanel({
               {member.error && <p role="status" className="monthly-reward-queue-error">{member.error}</p>}
             </div>)}
           </section>}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] px-4 py-3 text-xs text-[#7D715E]">
+            <span className="font-medium text-[#715126]">{policy.members.filter(member => member.grant?.status === 'PAID').length} KOL đã cộng ví · {policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length} KOL đạt chỉ tiêu chưa cộng ví</span>
+          </div>
           <div className="overflow-x-auto">
             <table className="monthly-reward-table monthly-reward-team-table w-full text-left text-sm">
               <colgroup><col style={{width:'25%'}}/><col style={{width:'22%'}}/><col style={{width:'16%'}}/><col style={{width:'17%'}}/><col style={{width:'20%'}}/></colgroup>
@@ -283,14 +286,14 @@ export function MonthlyRewardsPanel({
                 </tr>
               </thead>
               <tbody>
-                {policy.members.map((member) => (
+                {sortRewardMembers(policy.members).map((member) => (
                   <tr
                     key={member.collaboratorId}
                     className="border-t border-[#EAE4D7]"
                     data-reward-state={member.grant?.status ?? (member.eligible ? 'ELIGIBLE' : 'TRACKING')}
                   >
                     <td className="p-4">
-                      <div className="monthly-reward-person"><span aria-hidden="true" className="monthly-reward-initials">{member.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><div><strong>{member.name}</strong><span className="monthly-reward-order-count">{member.validOrdersCount} đơn</span></div></div>
+                      <div className="monthly-reward-person"><span aria-hidden="true" className="monthly-reward-initials">{member.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><div><strong>{member.name}</strong><span className="monthly-reward-order-count">{member.validOrdersCount} đơn{member.grant?.status === 'PAID' ? ' · Đã nhận thưởng' : member.eligible && !member.error && member.validRevenue !== null ? ' · Đạt chỉ tiêu' : ''}</span></div></div>
                     </td>
                     <td className="p-4">
                       <strong className="monthly-reward-revenue tabular-nums">
@@ -317,7 +320,7 @@ export function MonthlyRewardsPanel({
                           : member.validRevenue === null || member.error
                             ? "Chưa đối soát"
                           : member.eligible
-                            ? "Chưa gửi duyệt"
+                            ? "Đạt chỉ tiêu · Chưa gửi duyệt"
                             : "Đang theo dõi"}
                       </span>
                       {member.grant?.paidAt && <time dateTime={member.grant.paidAt} className="mt-1 block text-[11px] text-[#7D715E]">{new Date(member.grant.paidAt).toLocaleDateString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'})}</time>}

@@ -393,7 +393,7 @@ export const AdminPersonnelPage: React.FC = () => {
 
     setStoreSubmitting(true);
     try {
-      await personnelService.createStore({
+      const createdStore = await personnelService.createStore({
         name: storeForm.name.trim(),
         categoryName: storeForm.categoryName.trim(),
         defaultCommissionRate: 10,
@@ -413,6 +413,14 @@ export const AdminPersonnelPage: React.FC = () => {
         ghnDistrictId: Number(storeForm.ghnDistrictId) || 1442,
         ghnWardCode: String(storeForm.ghnWardCode || '20109'),
       });
+      setStores((previous) => {
+        const next = [createdStore, ...previous.filter((store) => store.id !== createdStore.id)];
+        cachedStoresList = next;
+        return next;
+      });
+      setSearchQuery('');
+      setStoreStatusFilter('ALL');
+      setRoleFilter('STORES');
       toast.success(`Đã khởi tạo nhãn hàng "${storeForm.name}" thành công!`);
       setIsStoreModalOpen(false);
       loadData();
@@ -774,30 +782,29 @@ export const AdminPersonnelPage: React.FC = () => {
               </div>
 
               <div className={staffForm.role === 'SHOP_MANAGER' ? '' : 'invisible'} aria-hidden={staffForm.role !== 'SHOP_MANAGER'} inert={staffForm.role !== 'SHOP_MANAGER'}>
-                  <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                  <label htmlFor="staff-store-select" className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                     Cửa hàng phụ trách <span className="text-[#DC2626]">*</span>
                   </label>
-                  <div className="relative">
-                  <select
+                  <CustomSelect
+                    id="staff-store-select"
+                    className="personnel-store-select"
+                    compact
+                    placement="bottom"
+                    searchable
                     disabled={staffForm.role !== 'SHOP_MANAGER'}
                     value={staffForm.storeId || ''}
-                    onChange={(e) => setStaffForm((prev) => ({ ...prev, storeId: e.target.value }))}
-                    aria-label="Cửa hàng phụ trách" className="h-[42px] w-full appearance-none! rounded-lg border border-[#EAE4D7] bg-white px-3 pr-10 py-0 text-sm leading-[40px] focus:outline-none focus:border-[#C59B58] [&::picker-icon]:hidden"
-                  >
-                    <option value="">Chọn cửa hàng phụ trách</option>
-                    {stores
+                    onChange={(storeId) => setStaffForm((prev) => ({ ...prev, storeId }))}
+                    placeholder="Chọn cửa hàng phụ trách"
+                    options={stores
                       .filter((st) => !st.isDeleted)
                       .map((st) => {
                         const hasRealManager = st.owner && st.owner.role === 'SHOP_MANAGER';
-                        return (
-                          <option key={st.id} value={st.id}>
-                            {st.name} {hasRealManager ? `(${st.owner?.fullName})` : '(Chưa có quản lý)'}
-                          </option>
-                        );
+                        return {
+                          value: st.id,
+                          label: `${st.name} ${hasRealManager ? `(${st.owner?.fullName})` : '(Chưa có quản lý)'}`,
+                        };
                       })}
-                  </select>
-                    <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs leading-none text-[#7D715E]">▼</span>
-                  </div>
+                  />
                 </div>
 
               <div>
@@ -873,12 +880,13 @@ export const AdminPersonnelPage: React.FC = () => {
             <button type="button" disabled={storeSubmitting} onClick={() => setIsStoreModalOpen(false)} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-5 text-sm disabled:opacity-50">Hủy</button>
             <button type="submit" form="create-store-form" disabled={storeSubmitting || uploadingLogo} className="inline-flex h-[42px] items-center gap-2 rounded-lg bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50">{storeSubmitting && <Loader2 size={16} className="animate-spin" />}{storeSubmitting ? 'Đang lưu…' : 'Tạo cửa hàng'}</button>
           </div>}>
-<form id="create-store-form" onSubmit={handleCreateStore} className="space-y-4">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#EAE4D7]">
+<form id="create-store-form" onSubmit={handleCreateStore} className="store-setup-form space-y-4">
+              <div className="store-setup-grid">
                 {/* Cột 1: Thông tin thương hiệu & Logo Upload */}
-                <div className="space-y-4 md:pr-5">
-                  <div className="text-xs font-bold text-[#1A1612] uppercase tracking-wider pb-1 border-b border-[#FAF8F5]">
-                    Thông tin cửa hàng
+                <div className="store-setup-card space-y-4">
+                  <div className="store-setup-heading">
+                    <span className="store-setup-heading-icon"><Store size={18} /></span>
+                    <span>Thông tin cửa hàng</span>
                   </div>
 
                   {/* Logo Upload (Ảnh thật, không dùng URL text) */}
@@ -980,9 +988,9 @@ export const AdminPersonnelPage: React.FC = () => {
                 </div>
 
                 {/* Cột 2: Cấu hình Kho xuất hàng GHN (Chuẩn Customer: Tỉnh/Thành -> Quận/Huyện -> Phường/Xã -> Số nhà) */}
-                <div className="space-y-4 md:pl-5">
-                  <div className="text-xs font-bold text-[#1A1612] uppercase tracking-wider pb-1 border-b border-[#FAF8F5] flex items-center gap-1.5">
-                    <MapPin size={13} className="text-[#C59B58]" />
+                <div className="store-setup-card space-y-4">
+                  <div className="store-setup-heading">
+                    <span className="store-setup-heading-icon"><MapPin size={18} /></span>
                     <span>Kho xuất hàng GHN</span>
                   </div>
 
@@ -1015,6 +1023,8 @@ export const AdminPersonnelPage: React.FC = () => {
                       Tỉnh / Thành phố <span className="text-[#DC2626]">*</span>
                     </label>
                     <CustomSelect
+                      placement="top"
+                      compact
                       value={storeForm.provinceCode}
                       onChange={(code) => {
                         const p = shippingProvinces.find((item) => String(item.code) === String(code));
@@ -1041,6 +1051,8 @@ export const AdminPersonnelPage: React.FC = () => {
                         Quận / Huyện <span className="text-[#DC2626]">*</span>
                       </label>
                       <CustomSelect
+                      placement="top"
+                      compact
                         value={storeForm.districtCode}
                         onChange={(code) => {
                           const d = createSelectedProvince?.districts.find(
@@ -1070,6 +1082,8 @@ export const AdminPersonnelPage: React.FC = () => {
                         Phường / Xã <span className="text-[#DC2626]">*</span>
                       </label>
                       <CustomSelect
+                      placement="top"
+                      compact
                         value={storeForm.wardCode}
                         onChange={(code) => {
                           const w = createSelectedDistrict?.wards.find(
@@ -1107,22 +1121,6 @@ export const AdminPersonnelPage: React.FC = () => {
                     />
                   </div>
 
-                  {/* Address Summary Preview */}
-                  {(storeForm.detailAddress || storeForm.wardName || storeForm.provinceName) && (
-                    <div className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] text-[11px] text-[#7D715E]">
-                      <span className="font-semibold text-[#1A1612] block mb-0.5">Địa chỉ xuất hàng dự kiến:</span>
-                      <span>
-                        {[
-                          storeForm.detailAddress,
-                          storeForm.wardName,
-                          storeForm.districtName,
-                          storeForm.provinceName,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 

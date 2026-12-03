@@ -12,6 +12,7 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
@@ -48,6 +49,7 @@ import {
   voucherProductWhere,
 } from './voucher-discovery';
 import { calculateMinSafePrice } from '../pricing/pricing-math';
+import { ChatGateway } from '../chat/chat.gateway';
 
 // Banned words list as per Section 10
 const BANNED_CODE_WORDS = [
@@ -73,6 +75,7 @@ export class CouponsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cacheService: CacheService = NOOP_CACHE_SERVICE,
+    @Optional() private readonly chatGateway?: ChatGateway,
   ) {}
 
   private couponSlotWhere(collaboratorId: string): Prisma.CouponWhereInput {
@@ -1009,6 +1012,7 @@ export class CouponsService {
         where: { id: conversation.id },
         data: { lastMessageAt: new Date() },
       });
+      await this.chatGateway?.broadcastNewMessage(conversation.id, chatMessage, [collaboratorId, store.ownerId]);
     } catch {
       // Không chặn luồng tạo mã nếu chat notification phụ trợ gặp sự cố tạm thời
     }

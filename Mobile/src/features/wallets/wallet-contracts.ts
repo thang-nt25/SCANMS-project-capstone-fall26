@@ -29,6 +29,7 @@ export const WalletDealProgressSchema = z.object({
   endsAt: z.string().datetime({ offset: true }).nullish(),
   settlementEndsAt: z.string().datetime({ offset: true }).nullish(),
   vipRebateEscrow: z.number().finite().nonnegative().optional(),
+  baseCommissionEarned: z.number().finite().nonnegative().optional(),
 });
 export const WalletSummarySchema = z.object({
   availableBalance: decimal,

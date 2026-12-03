@@ -7,6 +7,7 @@ import { productService, type Product } from '../../services/product.service';
 import { toast } from '../../utils/toast';
 import { authService } from '../../services/auth.service';
 import { isOwnProductSubmission } from '../../utils/product-moderation.policy';
+import { newestProductsFirst } from '../../utils/product-moderation-order';
 import { calculateMinSafePrice, estimateMaxLossPerUnit } from '../../utils/pricing-math';
 
 type ModerationProduct = Product & {
@@ -65,7 +66,7 @@ export default function ProductModerationPage() {
     setLoading(true);
     try {
       const response = await productService.getModerationProducts(filter);
-      setProducts(extractItems(response));
+      setProducts(newestProductsFirst(extractItems(response)));
     } catch (error: any) {
       toast.error(error?.response?.data?.message || error?.message || 'Không tải được hàng đợi kiểm duyệt sản phẩm.');
       setProducts([]);
@@ -115,7 +116,7 @@ export default function ProductModerationPage() {
 
   const isPending = selected?.moderationStatus === 'DRAFT';
   const gallery = selected
-    ? [...new Set([selected.imageUrl, ...(selected.mediaAssets || []).map((asset) => asset.urlOrContent), ...(selected.subImages || []), ...(selected.variants || []).map((variant) => variant.imageUrl)].filter(Boolean) as string[])]
+    ? [...new Set([selected.imageUrl, ...(selected.mediaAssets || []).map((asset) => asset.urlOrContent), ...(selected.subImages || [])].filter(Boolean) as string[])]
     : [];
 
   return (

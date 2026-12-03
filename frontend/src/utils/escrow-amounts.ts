@@ -33,6 +33,15 @@ export function escrowMoney(value: unknown): string {
   return amount === null ? 'Chưa có dữ liệu' : `${amount.toLocaleString('vi-VN')} ₫`;
 }
 
+/** Row value includes received standard pay; pending totals must stay unchanged. */
+export function escrowStandardDisplayAmount(item: EscrowAmounts): number | null {
+  if (['APPROVED', 'PAID'].includes(item.status || '')) {
+    return escrowNumber(item.baseCommissionAmount)
+      ?? (item.baseCommissionAmount === null ? escrowNumber(item.commissionAmount) : null);
+  }
+  return escrowAmounts(item).standard;
+}
+
 export function escrowTotal(items: EscrowAmounts[], part: 'standard' | 'deal'): number | null {
   let total = 0;
   for (const item of items) {

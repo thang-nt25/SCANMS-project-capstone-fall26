@@ -238,16 +238,16 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
       let res;
       if (selectedProductId) {
-        res = await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params);
+        res = await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params, isManualRefresh);
       } else {
-        res = await aiRecommendationService.getGeneralRecommendations(params);
+        res = await aiRecommendationService.getGeneralRecommendations(params, isManualRefresh);
       }
 
       if (version !== scanVersion.current) return;
       if (selectedProductId && res.targetProduct?.productId !== selectedProductId) {
         throw new Error('Kết quả chưa đúng sản phẩm đang chọn. Vui lòng quét lại.');
       }
-      setCalculatedAt(isManualRefresh ? new Date().toISOString() : (res.calculatedAt || new Date().toISOString()));
+      setCalculatedAt(res.calculatedAt || new Date().toISOString());
       setTotalScanned(res.totalKolsScanned || 0);
       setKols(res.recommendedKols || []);
       if (res.summaryCounts) {
@@ -255,6 +255,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
       }
       setTargetProduct(res.targetProduct || null);
       lastSuccessfulScan.current = scanKey;
+      if (isManualRefresh) toast.success('Đã quét lại gợi ý KOC.');
     } catch (err: any) {
       if (version !== scanVersion.current) return;
       if (lastSuccessfulScan.current !== scanKey) {
@@ -262,6 +263,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         setTargetProduct(null);
       }
       setScanError(err.message || 'Không kết nối được máy chủ để quét KOL.');
+      if (isManualRefresh) toast.error('Chưa quét lại được. Vui lòng thử lại.');
     } finally {
       if (version === scanVersion.current) {
         scanBusy.current = false;
@@ -467,14 +469,14 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
           <div className="radar-command-heading"><button type="button" aria-label="Cơ chế đối sánh" title="Cơ chế đối sánh" onClick={() => setShowInfoModal(true)}><Info size={15} /><span>Cách tính điểm</span></button>
             <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý KOC"
               title={`Quét lại${calculatedAt ? ` · Cập nhật ${new Date(calculatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
-              onClick={() => { if (!scanBusy.current) void fetchRecommendations(); }} disabled={loading}>
+              onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }} disabled={loading} aria-busy={loading}>
               <RotateCcw size={16} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
             </button>          </div>
         </div>
         <div className="radar-results-toolbar">
           <div className="radar-mode-tabs" role="group" aria-label="Nhóm KOC"><div>
-            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có hiệu suất</span><span className="tabular-nums">{summaryCounts.performanceCount}</span></button>
-            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>KOC mới</span><span className="tabular-nums">{summaryCounts.coldStartCount}</span></button>
+            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có hiệu suất</span><span className="radar-mode-count tabular-nums">{summaryCounts.performanceCount}</span></button>
+            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>KOC mới</span><span className="radar-mode-count tabular-nums">{summaryCounts.coldStartCount}</span></button>
           </div></div>
           <label className="radar-search"><Search size={15} /><input aria-label="Tìm KOC" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tìm KOC…" /></label>
           <div className="relative"><button className="radar-advanced" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Filter size={14} />Bộ lọc{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}</button>

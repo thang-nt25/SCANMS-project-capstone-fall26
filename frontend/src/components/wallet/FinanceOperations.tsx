@@ -61,19 +61,19 @@ export function FinanceOperations() {
   const [busy, setBusy] = useState(false);
   const [issuePayoutId, setIssuePayoutId] = useState<string | null>(null);
   const [showTaxIssues, setShowTaxIssues] = useState(false);
-  const missingTaxRows = report?.items.filter(row => !row.collaborator.collaboratorProfile?.taxCode?.trim()) ?? [];
+  const missingTaxRows: TaxRow[] = []; // Tax IDs do not gate operating-fee reconciliation.
   const loadTaxReport = useCallback(async () => {
     const requestId = ++taxRequest.current;
     setReportLoading(true); setMessage(''); setReport(null);
     try {
-      const next = data<TaxReport>(await api.get('/admin/payouts/tax-report', {
+      const next = data<TaxReport>(await api.get('/admin/payouts/operating-fee-report', {
         params: { yearMonth: month }, headers: { 'x-skip-cache': 'true' },
       }));
       if (requestId !== taxRequest.current) return;
       if (next.yearMonth !== month || !Array.isArray(next.items)) throw new Error('Báo cáo trả về chưa khớp kỳ đã chọn.');
       setReport(next);
     } catch (error) {
-      if (requestId === taxRequest.current) setMessage(error instanceof Error ? error.message : 'Không tải được báo cáo thuế.');
+      if (requestId === taxRequest.current) setMessage(error instanceof Error ? error.message : 'Không tải được báo cáo phí vận hành.');
     } finally { if (requestId === taxRequest.current) setReportLoading(false); }
   }, [month]);
   useEffect(() => {
@@ -147,7 +147,7 @@ export function FinanceOperations() {
         "Đối tác",
         "Mã số thuế",
         "Thu nhập gộp",
-        "Thuế khấu trừ",
+        "Phí vận hành",
         "Thực nhận",
         "Mã ngân hàng",
       ],
@@ -177,7 +177,7 @@ export function FinanceOperations() {
     <section className="finance-operations space-y-5 rounded-2xl border border-[#EAE4D7] bg-white p-5 text-[#1A1612]">
       {issuePayoutId && <PayoutEvidenceDialog id={issuePayoutId} focusCode="TAX_ID" onClose={() => setIssuePayoutId(null)}/>}
       <div className="finance-operation-tabs" role="tablist" aria-label="Nghiệp vụ đối soát">
-        {([{ id: 'tax', label: 'Báo cáo thuế' }, { id: 'cost', label: 'Bổ sung giá vốn' }, { id: 'certificate', label: 'Chứng từ thuế' }, { id: 'ledger', label: 'Sổ cái' }] as const).map((tab, index) => (
+        {([{ id: 'tax', label: 'Doanh thu phí vận hành' }, { id: 'cost', label: 'Bổ sung giá vốn' }, { id: 'certificate', label: 'Chứng từ phí vận hành' }, { id: 'ledger', label: 'Sổ cái' }] as const).map((tab, index) => (
           <button key={tab.id} type="button" role="tab" aria-selected={section === tab.id} disabled={busy} onClick={() => setSection(tab.id)}>
             <span className="finance-tab-number">{index + 1}</span>{tab.label}
           </button>
@@ -199,8 +199,8 @@ export function FinanceOperations() {
           <p className="mb-3 text-xs text-[#7D715E]">Kỳ {report.yearMonth.slice(5)}/{report.yearMonth.slice(0, 4)} · {report.items.length} khoản chi trả thực tế đã hoàn tất.</p>
           <dl className="finance-tax-totals">
             {[
-              { label: 'Trước thuế', value: report.gross, icon: Wallet },
-              { label: 'Thuế khấu trừ', value: report.tax, icon: ReceiptText },
+              { label: 'Trước phí', value: report.gross, icon: Wallet },
+              { label: 'Phí vận hành', value: report.tax, icon: ReceiptText },
               { label: 'Thực nhận', value: report.net, icon: Landmark },
             ].map(item => <div key={item.label}>
               <dt><span aria-hidden="true"><item.icon size={18}/></span>{item.label}</dt>
@@ -209,7 +209,7 @@ export function FinanceOperations() {
           </dl>
           {missingTaxRows.length > 0 && <div className="finance-tax-issues">
             <button type="button" className="finance-tax-issue-trigger" aria-expanded={missingTaxRows.length > 1 ? showTaxIssues : undefined} onClick={() => missingTaxRows.length === 1 ? setIssuePayoutId(missingTaxRows[0].id) : setShowTaxIssues(value => !value)}>
-              <AlertCircle size={17}/><span>{missingTaxRows.length} khoản chi có hồ sơ thuế cần bổ sung</span><span className="finance-tax-issue-action">Xem hồ sơ <ArrowRight size={15}/></span>
+              <AlertCircle size={17}/><span>{missingTaxRows.length} khoản chi có chứng từ cần bổ sung</span><span className="finance-tax-issue-action">Xem hồ sơ <ArrowRight size={15}/></span>
             </button>
             {showTaxIssues && missingTaxRows.length > 1 && <div className="finance-tax-issue-list">{missingTaxRows.map(row => <button type="button" key={row.id} onClick={() => setIssuePayoutId(row.id)}><span>{row.collaborator.fullName}<small>Lệnh {row.id.slice(0, 8).toUpperCase()} · {Number(row.amount).toLocaleString('vi-VN')} ₫</small></span><ArrowRight size={16}/></button>)}</div>}
           </div>}
@@ -309,7 +309,7 @@ export function FinanceOperations() {
           Ghi nhận chi phí
         </button>
       </form>
-      {section === 'certificate' && !reportLoading && report && !report.items.some(row => Number(row.taxAmount) > 0) && <p className="rounded-xl border border-[#EAE4D7] p-4 text-sm text-[#7D715E]">Chưa có khoản chi trả thực tế đã khấu trừ thuế trong kỳ này.</p>}
+      {section === 'certificate' && !reportLoading && report && !report.items.some(row => Number(row.taxAmount) > 0) && <p className="rounded-xl border border-[#EAE4D7] p-4 text-sm text-[#7D715E]">Chưa có khoản chi trả thực tế đã khấu trừ phí vận hành trong kỳ này.</p>}
       <form
         hidden={section !== 'certificate' || reportLoading || !report?.items.some(row => Number(row.taxAmount) > 0)}
         className="grid gap-3 border-t border-[#EAE4D7] pt-5 sm:grid-cols-2"
@@ -322,7 +322,7 @@ export function FinanceOperations() {
             body.append("issuer", issuer);
             body.append("certificateNumber", number);
             body.append("issuedAt", issuedAt);
-            await api.post(`/admin/payouts/${payoutId}/tax-certificate`, body, {
+            await api.post(`/admin/payouts/${payoutId}/fee-certificate`, body, {
               headers: { "Content-Type": "multipart/form-data" },
             });
             setMessage(
@@ -333,13 +333,13 @@ export function FinanceOperations() {
         }}
       >
         <h3 className="font-semibold sm:col-span-2">
-          Đính kèm chứng từ thuế đã phát hành
+          Đính kèm chứng từ phí vận hành đã phát hành
         </h3>
         <p className="text-sm text-[#7D715E] sm:col-span-2">
           Đính kèm PDF đã phát hành cho khoản chi trong kỳ đã chọn.
         </p>
         <label className="grid gap-1 text-sm">
-          Khoản chi đã khấu trừ thuế
+          Khoản chi đã khấu trừ phí vận hành
           <select
             className={input}
             required

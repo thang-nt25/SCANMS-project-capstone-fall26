@@ -30,7 +30,7 @@ export function WalletLedgerRow({ item, last = false }: { item: LedgerRow; last?
   const shoppingLabel = item.balanceBucket === "SHOPPING" && item.referenceType
     ? shoppingReferences[item.referenceType]
     : undefined;
-  const label = shoppingLabel || ledgerNames[item.transactionType] || "Biến động số dư";
+  const label = item.referenceType === "ESCROW_REVERSAL_FIX" ? "Hoàn phần thù lao bị thu hồi dư" : shoppingLabel || ledgerNames[item.transactionType] || "Biến động số dư";
   const bucket = item.balanceBucket ? bucketNames[item.balanceBucket] || item.balanceBucket : "Số dư ví";
   const time = new Date(item.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
   return <><Pressable accessibilityRole="button" accessibilityLabel="Xem chi tiết biến động số dư" onPress={() => setDetail(true)} style={{ padding: 12, gap: 6, borderBottomWidth: last ? 0 : 1, borderBottomColor: c.line }}>
@@ -79,13 +79,13 @@ export function WithdrawSheet({ stores, storeId, setStoreId, value, setValue, mi
     </View>
     <View style={w.receipt}>
       <View style={w.row}><Text style={w.note}>Số tiền yêu cầu</Text><Text style={w.label}>{money(Number.isFinite(gross) ? gross : 0)}</Text></View>
-      <View style={w.row}><Text style={[w.note, { flex: 1 }]}>Thuế dự tính{policy.policy !== "MONTHLY_PROGRESSIVE_V1" ? ` · ${policy.rate * 100}%` : " · Lũy tiến theo tháng"}</Text><Text style={w.label}>{money(tax)}</Text></View>
-      <View style={[w.row, { paddingTop: 14, marginTop: 3, borderTopWidth: 1, borderTopColor: c.brandBorder }]}><View style={{ flex: 1, gap: 3 }}><Text style={w.label}>Thực nhận dự tính</Text><Text style={w.note}>Sau khấu trừ thuế</Text></View><Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 25, lineHeight: 34, fontWeight: "800", color: c.strong, flexShrink: 1 }}>{money(Number.isFinite(gross) ? gross - tax : 0)}</Text></View>
+      <View style={w.row}><Text style={[w.note, { flex: 1 }]}>Phí vận hành dự tính{policy.policy !== "MONTHLY_PROGRESSIVE_V1" ? ` · ${policy.rate * 100}%` : " · Lũy tiến theo tháng"}</Text><Text style={w.label}>{money(tax)}</Text></View>
+      <View style={[w.row, { paddingTop: 14, marginTop: 3, borderTopWidth: 1, borderTopColor: c.brandBorder }]}><View style={{ flex: 1, gap: 3 }}><Text style={w.label}>Thực nhận dự tính</Text><Text style={w.note}>Sau khấu trừ phí vận hành</Text></View><Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 25, lineHeight: 34, fontWeight: "800", color: c.strong, flexShrink: 1 }}>{money(Number.isFinite(gross) ? gross - tax : 0)}</Text></View>
     </View>
     {value !== "" && !valid && <Text style={[w.note, { color: c.danger }]}>Số tiền phải từ mức tối thiểu và không vượt khả dụng của gian hàng đã chọn.</Text>}
     <ErrorNotice error={error} />
     <View style={w.row}>{!inline && <View style={{ flex: 1 }}><Button title="Hủy" secondary disabled={busy} onPress={close} /></View>}<View style={{ flex: 2 }}><Button title="Gửi yêu cầu rút tiền" loading={busy} disabled={!valid || !canWithdraw} onPress={submit} /></View></View>
-    <View style={{ flexDirection: "row", gap: 7, alignItems: "flex-start" }}><Icon name="shield" size={14} color={c.muted} /><Text style={[w.note, { flex: 1 }]}>Vận hành duyệt trước khi chuyển tiền. Thuế và số tiền chính thức được xác nhận khi tạo lệnh.</Text></View>
+    <View style={{ flexDirection: "row", gap: 7, alignItems: "flex-start" }}><Icon name="shield" size={14} color={c.muted} /><Text style={[w.note, { flex: 1 }]}>Vận hành duyệt trước khi chuyển tiền. Phí vận hành và số tiền chính thức được xác nhận khi tạo lệnh.</Text></View>
     {picker && <BottomSheet title="Chọn nguồn hoa hồng" close={() => setPicker(false)}>{stores.filter(item => item.isActive).map(item => <Pressable key={item.storeId} accessibilityRole="radio" accessibilityState={{ checked: item.storeId === storeId }} onPress={() => { setStoreId(item.storeId); setPicker(false); }} style={[s.card, s.row]}><View style={{ flex: 1 }}><Text style={s.label}>{item.storeName}</Text><Text style={s.note}>Khả dụng: {money(item.availableBalance)}</Text></View><Icon name={item.storeId === storeId ? "check-circle" : "circle"} size={18} color={c.strong} /></Pressable>)}</BottomSheet>}
   </>;
   return inline ? <View style={w.form}>{content}</View> : <BottomSheet title="Rút thù lao" close={() => { if (!busy) close(); }}>{content}</BottomSheet>;

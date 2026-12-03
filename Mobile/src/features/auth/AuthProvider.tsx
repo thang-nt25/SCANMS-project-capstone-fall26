@@ -8,6 +8,7 @@ import {
   type PropsWithChildren,
 } from "react";
 import * as SecureStore from "expo-secure-store";
+import { AppState } from "react-native";
 import { z } from "zod";
 import { api, tokenSession } from "../../services/api";
 import { ApiError } from "../../services/api/client";
@@ -121,6 +122,30 @@ export function AuthProvider({ children }: PropsWithChildren) {
       api.cancelAll();
     };
   }, [logout, restore]);
+  const actorId = session?.user.id;
+  const actorRole = session?.user.role;
+  useEffect(() => {
+    if (!actorId || actorRole !== "CUSTOMER") return;
+    const version = generation.current;
+    let active = true, busy = false;
+    const refreshRole = async () => {
+      if (!active || busy || AppState.currentState !== "active") return;
+      busy = true;
+      try {
+        const user = UserSchema.parse(await api.request("/auth/me"));
+        if (!active || version !== generation.current || user.id !== actorId || user.role === actorRole) return;
+        const bootstrap = BootstrapSchema.parse(await api.request("/mobile/bootstrap"));
+        if (!active || version !== generation.current || bootstrap.actor.id !== user.id || bootstrap.actor.role !== user.role) return;
+        queryClient.clear();
+        setSession({ user, bootstrap });
+      } catch {
+        // Transient network failures leave the current session intact; 401 is handled centrally.
+      } finally { busy = false; }
+    };
+    const timer = setInterval(() => void refreshRole(), 5000);
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") void refreshRole(); });
+    return () => { active = false; clearInterval(timer); subscription.remove(); };
+  }, [actorId, actorRole]);
   const completeLogin = async (version: number, rawResponse: unknown, startKolOnboarding = false) => {
     if (version !== generation.current) return;
     const response = z.object({ accessToken: z.string().min(1) }).parse(rawResponse);

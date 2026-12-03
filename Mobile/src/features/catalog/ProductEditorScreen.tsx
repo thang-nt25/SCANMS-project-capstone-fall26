@@ -19,6 +19,7 @@ import {
 } from "../../components/ui";
 import { colors } from "../../theme/tokens";
 import { ProductInputSchema } from "./product-input";
+import { ImageUploadField } from "../common/ImageUploadField";
 
 interface VariantForm {
   name: string;
@@ -49,6 +50,8 @@ export function ProductEditorScreen({
     operation = useOperation(),
     client = useQueryClient();
   const [step, setStep] = useState(0);
+  const [originProofImages, setOriginProofImages] = useState<string[]>([]), [labelProofImages, setLabelProofImages] = useState<string[]>([]);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
   const insets = useSafeAreaInsets();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const goStep = (next: number) => { setStep(next); scroll.current?.scrollTo({ y: 0, animated: false }); };
@@ -164,6 +167,8 @@ export function ProductEditorScreen({
             .map((item) => item.trim())
             .filter(Boolean),
           barcode: form.barcode,
+          originProofImages,
+          labelProofImages,
           packageWeight: form.weight,
           packageLength: form.length,
           packageWidth: form.width,
@@ -335,7 +340,13 @@ export function ProductEditorScreen({
         false,
         true,
         false,
-      )}</View><Text style={editor.note}>Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác. Nhập mỗi URL trên một dòng và cấp quyền xem cho người thẩm định.</Text>
+      )}</View>
+      {([{ title: "Ảnh xuất xứ & hóa đơn", images: originProofImages, update: setOriginProofImages }, { title: "Ảnh nhãn mác & giấy phép", images: labelProofImages, update: setLabelProofImages }]).map(group => <View key={group.title} style={editor.evidence}>
+        <Text style={editor.subTitle}>{group.title}</Text>
+        {group.images.map((url, index) => <ImageUploadField key={url} label={`Chứng từ ${index + 1}`} url={url} disabled={operation.busy || evidenceBusy} onUploaded={next => group.update(current => current.map((old, i) => i === index ? next : old))} onRemove={() => group.update(current => current.filter((_, i) => i !== index))} onBusyChange={setEvidenceBusy} />)}
+        {group.images.length < 10 && <ImageUploadField label="Thêm ảnh chứng từ" disabled={operation.busy || evidenceBusy} onUploaded={url => group.update(current => [...current, url])} onBusyChange={setEvidenceBusy} />}
+      </View>)}
+      <Text style={editor.note}>Ít nhất một link hoặc ảnh minh chứng. Link cần cấp quyền xem.</Text>
       </View>}
       {step === 5 && <View style={editor.section}>
       <EditorHeading icon="users" title="Tiếp thị & cấp mẫu" detail="Thiết lập quyền quảng bá cho KOL/KOC" />
@@ -362,7 +373,7 @@ export function ProductEditorScreen({
       <View style={editor.evidence}><Text style={editor.subTitle}>Tóm tắt trước khi gửi</Text><Text style={editor.note}>{form.title.trim() || "Chưa nhập tên sản phẩm"}</Text><View style={editor.reviewRow}><Text style={editor.note}>Ảnh bìa / ảnh phụ</Text><Text style={editor.reviewValue}>{cover ? "Đã chọn" : "Chưa chọn"} · {gallery.length}/4</Text></View><View style={editor.reviewRow}><Text style={editor.note}>Phân loại</Text><Text style={editor.reviewValue}>{variants.length}</Text></View><View style={editor.reviewRow}><Text style={editor.note}>Giá bán chung</Text><Text style={editor.reviewValue}>{Number(form.price) > 0 ? `${Number(form.price).toLocaleString("vi-VN")} đ` : "Chưa nhập"}</Text></View></View>
       </View>}
       <ErrorNotice error={operation.error} />
-      <View style={[editor.footer, { paddingBottom: Math.max(12, insets.bottom + 8) }]}><View style={editor.buttons}>{step > 0 && <View style={{ flex: 1 }}><Button title="Quay lại" secondary disabled={operation.busy} onPress={() => goStep(step - 1)} /></View>}<View style={{ flex: 1 }}>{step < 5 ? <Button title="Tiếp tục" soft disabled={operation.busy} onPress={() => goStep(step + 1)} /> : <Button title="Gửi duyệt sản phẩm" soft loading={operation.busy} disabled={!store} onPress={() => void submit()} />}</View></View></View>
+      <View style={[editor.footer, { paddingBottom: Math.max(12, insets.bottom + 8) }]}><View style={editor.buttons}>{step > 0 && <View style={{ flex: 1 }}><Button title="Quay lại" secondary disabled={operation.busy} onPress={() => goStep(step - 1)} /></View>}<View style={{ flex: 1 }}>{step < 5 ? <Button title="Tiếp tục" soft disabled={operation.busy} onPress={() => goStep(step + 1)} /> : <Button title="Gửi duyệt sản phẩm" soft loading={operation.busy} disabled={!store || evidenceBusy} onPress={() => void submit()} />}</View></View></View>
       </ScrollView>
     </Screen>
   );

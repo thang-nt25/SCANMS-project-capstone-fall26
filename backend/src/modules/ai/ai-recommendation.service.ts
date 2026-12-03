@@ -41,6 +41,7 @@ export class AiRecommendationService {
     currentUserId: string,
     currentUserRole: string,
     onlyCollaboratorId?: string,
+    fresh = false,
   ): Promise<AiRecommendationResponseDto> {
     let targetProduct: any = null;
     let targetCategory = query.category;
@@ -110,7 +111,7 @@ export class AiRecommendationService {
       mode,
       onlyCollaboratorId ?? null,
     ])}`;
-    const cached =
+    const cached = fresh ? undefined :
       await this.cacheService.get<AiRecommendationResponseDto>(cacheKey);
     if (cached) {
       return this.attachCooperationStatuses(

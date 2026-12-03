@@ -99,9 +99,10 @@ export function validateRevenueKpi(
   return { targetRevenue, commitmentDays: commitmentDays! };
 }
 
-/** Revenue is calculated from the checkout snapshot, never shipping or another
- * creator's items. Old orders without snapshots allocate goods discount pro rata. */
-export function eligibleRevenue(order: any, deal: KpiDeal): number {
+/** KPI revenue uses net goods. Remuneration uses beforeVoucher=true so shop
+ * voucher funding never reduces KOL income. Neither basis includes shipping or
+ * another creator's items. */
+export function eligibleRevenue(order: any, deal: KpiDeal, beforeVoucher = false): number {
   const items = order.orderItems || [];
   const gross = items.reduce(
     (sum: number, item: any) => sum + Number(item.unitPrice) * item.quantity,
@@ -120,6 +121,7 @@ export function eligibleRevenue(order: any, deal: KpiDeal): number {
       ? item.referralLink?.collaboratorId === deal.collaboratorId
       : order.attributedCollaboratorId === deal.collaboratorId;
     if (!inScope || !attributed) return sum;
+    if (beforeVoucher) return sum + Number(item.unitPrice) * item.quantity;
     const snapshot = Array.isArray(snapshots)
       ? snapshots.find(
           (entry: any) =>
@@ -152,6 +154,7 @@ export function evaluateRevenueKpi(
   completedOrders = 0,
   pendingOrders = 0,
   now = new Date(),
+  commissionGoodsValue = validRevenue,
 ) {
   const target = Number(deal.targetRevenue || 0);
   const legacy = evaluateDealKpi(
@@ -159,7 +162,7 @@ export function evaluateRevenueKpi(
     validRevenue >= target ? 1 : 0,
     pendingOrders,
     now,
-    validRevenue,
+    commissionGoodsValue,
   );
   return {
     ...legacy,

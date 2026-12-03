@@ -720,9 +720,9 @@ export class GhnService {
       const now = Date.now();
       const startedAt = previous.simulationStartedAt ? Date.parse(previous.simulationStartedAt) : NaN;
       const elapsed = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : -1;
-      const deliveryStatus = elapsed < 0 ? (previous.receivedAt ? 'DELIVERED' : 'NOT_STARTED')
-        : elapsed < 60_000 ? 'WAITING_PICKUP' : elapsed < 120_000 ? 'IN_TRANSIT' : 'DELIVERED';
-      const simulatedDeliveryAt = Number.isFinite(startedAt) ? new Date(startedAt + 120_000).toISOString() : null;
+      const deliveryStatus = previous.receivedAt ? 'DELIVERED' : elapsed < 0 ? 'NOT_STARTED'
+        : elapsed < 30_000 ? 'WAITING_PICKUP' : elapsed < 60_000 ? 'IN_TRANSIT' : 'DELIVERED';
+      const simulatedDeliveryAt = Number.isFinite(startedAt) ? new Date(startedAt + 60_000).toISOString() : null;
       let receivedAt = deliveryStatus === 'DELIVERED'
         ? previous.receivedAt || simulatedDeliveryAt || (action === 'receive' ? new Date().toISOString() : null)
         : previous.receivedAt || null;
@@ -743,7 +743,7 @@ export class GhnService {
         (receivedAt !== (previous.receivedAt || null));
       // Starting an existing run must be idempotent. The timestamp is stored
       // in the sandbox event, so revisiting the page or retrying the request
-      // must never restart the two-minute clock.
+      // must never restart the one-minute clock (30 seconds per stage).
       if (action === 'start' && !simulationStartedAt) {
         if (videoUrlSaved) throw new BadRequestException('Hành trình đã có video kiểm thử, không thể bắt đầu lại.');
         simulationStartedAt = new Date().toISOString();

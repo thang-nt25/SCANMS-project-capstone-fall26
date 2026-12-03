@@ -84,7 +84,7 @@ export const NAVIGATION_BY_ROLE: Record<string, RoleNavigationGroup> = {
     subTitle: 'Ban Giám Đốc Điều Hành',
     items: [
       { path: '/admin/analytics', label: 'Báo cáo doanh thu', icon: TrendingUp, group: 1 },
-      { path: '/admin/payouts', label: 'Quyết toán & Thuế', icon: ReceiptText, group: 1 },
+      { path: '/admin/payouts', label: 'Quyết toán & Phí', icon: ReceiptText, group: 1 },
       { path: '/admin/vip-exceptions', label: 'Thỏa thuận Đặc cách', icon: ShieldCheck, group: 1 },
       { path: '/admin/personnel', label: 'Nhân sự & Cửa hàng', icon: UserPlus, group: 2 },
       { path: '/admin/users', label: 'Duyệt hồ sơ đối tác', icon: ShieldCheck, group: 2 },

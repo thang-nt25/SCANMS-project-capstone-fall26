@@ -150,7 +150,6 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
     };
   }, []);
   const [sampleShippingError, setSampleShippingError] = useState('');
-  const [sampleGhnEnvironment, setSampleGhnEnvironment] = useState<'LIVE' | 'TEST'>('LIVE');
   useEffect(() => { setSampleShippingError(''); }, [trackingModalItem?.id]);
   const [carrierInput, setCarrierInput] = useState('GHN');
   const [trackingCodeInput, setTrackingCodeInput] = useState('');
@@ -413,7 +412,7 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
     let reusedSandbox = false;
     try {
       if (carrierInput === 'GHN') {
-        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { environment: sampleGhnEnvironment });
+        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { environment: 'TEST' });
         const result = response?.data?.data || response?.data || response;
         reusedSandbox = Boolean(result.reused);
       } else {
@@ -421,7 +420,7 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
           trackingNumber: trackingCodeInput.trim(), carrier: carrierInput,
         });
       }
-      toast.success(carrierInput === 'GHN' ? sampleGhnEnvironment === 'TEST' ? reusedSandbox ? 'Dùng lại mã sandbox hiện có, không tạo thêm vận đơn.' : 'Đã tạo mã sandbox. Giữ nguyên đơn thật và hạn video.' : 'Đã phát hành vận đơn mẫu. Shop chịu phí ship, KOL nhận hàng với COD 0 đ.' : 'Đã lưu mã vận đơn hàng mẫu.');
+      toast.success(carrierInput === 'GHN' ? reusedSandbox ? 'Dùng lại mã sandbox hiện có, không tạo thêm vận đơn.' : 'Đã tạo mã sandbox. Giữ nguyên đơn thật và hạn video.' : 'Đã lưu mã vận đơn hàng mẫu.');
       await loadData();
       setTrackingModalItem(null);
     } catch (err: any) {
@@ -432,7 +431,6 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
   };
 
   const openTrackingModal = (s: SampleRequestItem) => {
-    setSampleGhnEnvironment(s.status === 'SHIPPED' || isSandboxShipment(s) ? 'TEST' : 'LIVE');
     setTrackingModalItem(s);
     setCarrierInput('GHN');
     setTrackingCodeInput(s.trackingCode || '');
@@ -824,11 +822,6 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
       {trackingModalItem && (
         <SampleWaybillDialog
           sample={trackingModalItem}
-          environment={sampleGhnEnvironment}
-          onEnvironmentChange={value => {
-            setSampleGhnEnvironment(value);
-            setSampleShippingError('');
-          }}
           manualTracking={carrierInput === 'GHN' ? undefined : { value: trackingCodeInput, onChange: setTrackingCodeInput }}
           busy={isSubmittingTracking}
           error={sampleShippingError}

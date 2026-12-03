@@ -19,6 +19,7 @@ describe('CommissionsService', () => {
     let orderItemUpdateInput: unknown;
     let commissionCreateInput: unknown;
     const tx = {
+      notification: { create: jest.fn().mockResolvedValue({}) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       order: { findUnique: jest.fn() },
       orderItem: {
@@ -106,7 +107,7 @@ describe('CommissionsService', () => {
       Number(
         (getOrderItemUpdateInput() as any).data.calculatedCommissionAmount,
       ),
-    ).toBe(27600);
+    ).toBe(30000);
   });
 
   it('creates one pending commission and credits the pending wallet atomically', async () => {
@@ -270,6 +271,7 @@ describe('CommissionsService', () => {
       tx,
       collaboratorId,
       new Prisma.Decimal('30000'),
+      { id: expect.any(String), type: 'COMMISSION' },
     );
   });
 
@@ -468,6 +470,9 @@ describe('CommissionsService', () => {
     ).resolves.toBe(true);
 
     expect(wallets.releasePendingBalance).toHaveBeenCalledTimes(1);
+    expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      userId: collaboratorId, type: 'COMMISSION_APPROVED', data: expect.objectContaining({ amount: '34000.00', balanceBucket: 'AVAILABLE' }),
+    }) }));
     expect(tx.commission.update).toHaveBeenCalledWith({
       where: { id: commissionId },
       data: { status: CommissionStatus.APPROVED, approvedAt: now },
@@ -494,6 +499,29 @@ describe('CommissionsService', () => {
     await expect(service.approveMatureCommission(commissionId, new Date('2026-02-01'))).resolves.toBe(false);
     expect(wallets.releasePendingBalance).not.toHaveBeenCalled();
     expect(tx.commission.update).not.toHaveBeenCalled();
+  });
+
+  it('never announces a release when the wallet transfer fails', async () => {
+    const { service, tx, wallets } = createService();
+    tx.commission.findUnique.mockResolvedValueOnce({ orderId }).mockResolvedValueOnce({
+      id: commissionId, orderId, collaboratorId, status: CommissionStatus.PENDING,
+      commissionAmount: new Prisma.Decimal(62400), baseCommissionAmount: new Prisma.Decimal(42900),
+      availableAt: new Date('2026-01-01'), order: { status: OrderStatus.COMPLETED },
+    });
+    wallets.releasePendingBalance.mockRejectedValueOnce(new Error('insufficient pending balance'));
+    await expect(service.approveMatureCommission(commissionId, new Date('2026-02-01'))).rejects.toThrow('insufficient');
+    expect(tx.notification.create).not.toHaveBeenCalled();
+    expect(tx.commission.update).not.toHaveBeenCalled();
+  });
+
+  it('does not credit or notify an already released commission again', async () => {
+    const { service, tx, wallets } = createService();
+    tx.commission.findUnique.mockResolvedValueOnce({ orderId }).mockResolvedValueOnce({
+      id: commissionId, status: CommissionStatus.APPROVED, order: {},
+    });
+    await expect(service.approveMatureCommission(commissionId)).resolves.toBe(false);
+    expect(wallets.releasePendingBalance).not.toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
   });
 
   it.each([

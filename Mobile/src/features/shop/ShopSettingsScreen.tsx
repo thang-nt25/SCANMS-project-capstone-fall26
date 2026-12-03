@@ -14,6 +14,7 @@ import { validateInput } from "../../utils/validate-input";
 import { WarehouseEditor, WarehouseLocation } from "./WarehouseEditor";
 import { QueryState, required, useCommand, useResource, type CommandFormSpec } from "../common/shared";
 import { ImageUploadField } from "../common/ImageUploadField";
+import { SponsorshipPanel } from "./SponsorshipPanel";
 const Store = z.object({
   id: z.string(), name: z.string(), logoUrl: z.string().nullish(), description: z.string().nullish(), categoryName: z.string().nullish(),
   policyReturn: z.string().nullish(), policyWarranty: z.string().nullish(), policyShipping: z.string().nullish(), onboardingStatus: z.string().optional(), attributionWindowDays: z.number().optional(),
@@ -27,6 +28,7 @@ const Store = z.object({
 });
 type Form = CommandFormSpec & { kind: "info" | "policy" | "bank" | "affiliate" };
 export function ShopSettingsScreen() {
+  const [sponsorshipOpen, setSponsorshipOpen] = useState(false);
   const result = useResource("shop-settings", "/stores/my-store", Store), command = useCommand();
   const [form, setForm] = useState<Form | null>(null), [warehouseOpen, setWarehouseOpen] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
@@ -91,11 +93,13 @@ export function ShopSettingsScreen() {
       </View>
       <View style={s.group}><SettingRow icon="credit-card" title="Tài khoản ngân hàng Shop" subtitle={data?.payoutBankName ? `${data.payoutBankName} · ••••${data.payoutBankAccountNumber?.slice(-4) || ""}` : "Chưa bổ sung tài khoản"} onPress={() => edit("bank")} last /></View>
       <View style={s.group}><SettingRow icon="link" title="Ghi nhận tiếp thị qua link" subtitle={`Thù lao cơ sở 10% · Thời hạn ${item.attributionWindowDays ?? 30} ngày`} onPress={() => edit("affiliate")} last /></View>
+      <View style={s.group}><SettingRow icon="star" title="Quảng bá gian hàng" subtitle="Đăng ký hiển thị, thanh toán và theo dõi xét duyệt" onPress={() => setSponsorshipOpen(true)} last /></View>
     </>}
     <ErrorNotice error={command.error} />
     {verificationOpen && <BottomSheet title="Xác minh gian hàng" close={() => setVerificationOpen(false)}><View style={s.row}><Icon name="shield" size={20} color={c.strong} /><Text style={s.name}>{statusText(item?.onboardingStatus || "PENDING")}</Text></View><Button title="Đóng" secondary onPress={() => setVerificationOpen(false)} /></BottomSheet>}
     {warehouseOpen && <WarehouseEditor data={data} close={() => setWarehouseOpen(false)} />}
     {form && <SettingsForm spec={form} close={() => setForm(null)} />}
+    {sponsorshipOpen && <SponsorshipPanel close={() => setSponsorshipOpen(false)} />}
   </Screen>;
 }
 function SettingRow({ icon, title, subtitle, onPress, disabled, last }: { icon: IconName; title: string; subtitle: string; onPress(): void; disabled?: boolean; last?: boolean }) {

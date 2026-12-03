@@ -143,16 +143,16 @@ export function MarketplaceHero({ products }: { products: Product[] }) {
               role="group"
               aria-roledescription="slide"
               aria-label={`${activeIndex + 1} / ${slides.length}`}
-              className="relative isolate flex flex-col bg-[#FAF8F5] motion-safe:animate-[marketplace-banner-enter_350ms_ease-out_both] sm:min-h-[365px] sm:justify-center sm:px-14 sm:pb-12 sm:pt-14"
+              className="marketplace-hero-slide relative isolate flex flex-col bg-[#FAF8F5] motion-safe:animate-[marketplace-banner-enter_350ms_ease-out_both] sm:min-h-[365px] sm:justify-center sm:px-14 sm:pb-12 sm:pt-14"
             >
-              <div className={`pointer-events-none relative flex h-[228px] flex-col justify-center px-5 py-4 sm:static sm:h-auto sm:px-0 sm:py-0 ${current.sponsored ? 'sm:max-w-[64%]' : 'sm:w-[49%] sm:max-w-[368px]'}`}>
+              <div className={`marketplace-hero-copy pointer-events-none relative flex h-[228px] flex-col justify-center px-5 py-4 sm:static sm:h-auto sm:px-0 sm:py-0 ${current.sponsored ? 'sm:max-w-[64%]' : 'sm:w-[49%] sm:max-w-[368px]'}`}>
                 {current.sponsored && (
                   <span className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#795A2D]">
                     <Megaphone size={15} aria-hidden="true" />Được tài trợ
                   </span>
                 )}
                 {isDiscovery && (
-                  <span className="mb-3 flex items-center gap-2 text-sm font-black tracking-wide text-[#795A2D] sm:absolute sm:left-14 sm:top-5 sm:mb-0 sm:text-base">
+                  <span className="marketplace-hero-wordmark mb-3 flex items-center gap-2 text-sm font-black tracking-wide text-[#795A2D] sm:absolute sm:left-14 sm:top-5 sm:mb-0 sm:text-base">
                     <ShoppingBag size={20} aria-hidden="true" />SCANMS
                   </span>
                 )}
@@ -177,15 +177,15 @@ export function MarketplaceHero({ products }: { products: Product[] }) {
                 </Link>
               </div>
               {backdrop ? <>
-                <img src={backdrop} alt="" fetchPriority={isDiscovery ? 'high' : 'auto'} onError={current.sponsored ? handleStoreImageError : undefined} className="h-[144px] w-full object-cover object-right min-[420px]:h-[165px] sm:absolute sm:inset-0 sm:-z-20 sm:h-full" />
-                <div aria-hidden="true" className={`absolute inset-0 -z-10 hidden sm:block ${current.sponsored ? 'bg-[linear-gradient(90deg,#FAF8F5_0%,#FAF8F5f5_48%,#FAF8F5db_57%,transparent_88%)]' : 'bg-[linear-gradient(90deg,#FAF8F5f5_0%,#FAF8F5de_34%,#FAF8F573_51%,transparent_75%)]'}`} />
+                <img src={backdrop} alt="" fetchPriority={isDiscovery ? 'high' : 'auto'} onError={current.sponsored ? handleStoreImageError : undefined} className="marketplace-hero-photo h-[144px] w-full object-cover object-right min-[420px]:h-[165px] sm:absolute sm:inset-0 sm:-z-20 sm:h-full" />
+                <div aria-hidden="true" className={`marketplace-hero-wash absolute inset-0 -z-10 hidden sm:block ${current.sponsored ? 'bg-[linear-gradient(90deg,#FAF8F5_0%,#FAF8F5f5_48%,#FAF8F5db_57%,transparent_88%)]' : 'bg-[linear-gradient(90deg,#FAF8F5f5_0%,#FAF8F5de_34%,#FAF8F573_51%,transparent_75%)]'}`} />
               </> : (
-                <div aria-hidden="true" className="grid h-[144px] place-items-center bg-[#F3EFE6] p-3 min-[420px]:h-[165px] sm:absolute sm:inset-y-8 sm:right-14 sm:-z-10 sm:h-auto sm:w-[34%] sm:rounded-2xl">
+                <div aria-hidden="true" className="marketplace-hero-fallback grid h-[144px] place-items-center bg-[#F3EFE6] p-3 min-[420px]:h-[165px] sm:absolute sm:inset-y-8 sm:right-14 sm:-z-10 sm:h-auto sm:w-[34%] sm:rounded-2xl">
                   {current.image ? <img src={current.image} onError={handleStoreImageError} alt="" className="size-full min-h-0 object-contain" /> : <Store size={40} className="text-[#B88E4F]" />}
                 </div>
               )}
               {!isDiscovery && !current.sponsored && (
-                <div className="absolute right-2.5 top-[237px] flex items-center gap-1 rounded-lg border border-[#B88E4F] bg-[#FBF5EB] px-1.5 py-1 text-[#231D15] shadow-sm sm:right-4 sm:top-4 sm:gap-1.5 sm:px-2">
+                <div className="marketplace-hero-shipping absolute right-2.5 top-[237px] flex items-center gap-1 rounded-lg border border-[#B88E4F] bg-[#FBF5EB] px-1.5 py-1 text-[#231D15] shadow-sm sm:right-4 sm:top-4 sm:gap-1.5 sm:px-2">
                   <Truck className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
                   <div className="text-[9px] leading-tight sm:text-[10px]">
                     <strong className="block text-[10px] sm:text-[12px]">FREESHIP</strong>
@@ -208,20 +208,40 @@ export function MarketplaceHero({ products }: { products: Product[] }) {
           </div>
         </div>
 
-        <div className="grid min-w-0 auto-rows-fr gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-1 lg:grid-rows-2">
+        <div className="marketplace-hero-shortcuts grid min-w-0 grid-cols-2 auto-rows-fr gap-2 sm:gap-3 lg:grid-cols-1 lg:grid-rows-2">
           <Link
             to="/marketplace#featured-stores"
             aria-label="Xem gian hàng"
-            className="relative block min-h-[126px] overflow-hidden rounded-2xl border border-[#EEDFC6] bg-[#F5E8D3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
+            className="marketplace-hero-shortcut relative block min-h-[126px] overflow-hidden rounded-2xl border border-[#EEDFC6] bg-[#F5E8D3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
           >
             <img src="/assets/marketplace/hero-side-stores.webp" alt="" className="absolute inset-0 h-full w-full object-contain" />
           </Link>
-          <Link to={hasDiscounts ? discountedCatalogPath : '/search'} aria-label="Khám phá sản phẩm" className="relative block min-h-[126px] overflow-hidden rounded-2xl border border-[#EEDFC6] bg-[#F5E8D3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
+          <Link to={hasDiscounts ? discountedCatalogPath : '/search'} aria-label="Khám phá sản phẩm" className="marketplace-hero-shortcut relative block min-h-[126px] overflow-hidden rounded-2xl border border-[#EEDFC6] bg-[#F5E8D3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
             <img src="/assets/marketplace/hero-side-products.png" alt="" className="absolute inset-0 h-full w-full object-contain" />
           </Link>
         </div>
       </div>
-      <style>{`@keyframes marketplace-banner-enter { from { opacity: .55; } to { opacity: 1; } }`}</style>
+      <style>{`
+        @keyframes marketplace-banner-enter { from { opacity: .55; } to { opacity: 1; } }
+        @media (max-width: 639px) {
+          .marketplace-hero-shortcut { min-height: 0; aspect-ratio: 2 / 1; border-radius: 12px; }
+          .marketplace-hero-shortcut img { object-fit: cover; }
+          .marketplace-hero-slide { height: 228px; justify-content: center; }
+          .marketplace-hero-copy { width: 53%; height: 100%; padding: 16px 0 16px 14px; }
+          .marketplace-hero-copy > span { font-size: 10px; line-height: 1.45; letter-spacing: .025em; }
+          .marketplace-hero-copy .marketplace-hero-wordmark { display: none; }
+          .marketplace-hero-copy h1 { font-size: clamp(18px, 5.2vw, 23px); line-height: 1.15; margin: 9px 0; }
+          .marketplace-hero-copy p { font-size: 11px; line-height: 1.45; margin-bottom: 12px; }
+          .marketplace-hero-copy a { min-height: 36px; padding: 0 9px; gap: 5px; font-size: 10px; white-space: nowrap; }
+          .marketplace-hero-copy a svg { width: 13px; }
+          .marketplace-hero-copy ul { margin-bottom: 12px; padding: 0; }
+          .marketplace-hero-copy li { font-size: 9px; gap: 4px; }
+          .marketplace-hero-photo { position: absolute; inset: 0; z-index: -20; height: 100%; width: 100%; object-fit: cover; object-position: right center; }
+          .marketplace-hero-wash { display: block; background: linear-gradient(90deg, #faf8f5 0%, #faf8f5f2 28%, #faf8f5b3 43%, #faf8f500 65%); }
+          .marketplace-hero-fallback { position: absolute; right: 0; top: 0; z-index: -10; height: 100%; width: 44%; padding: 12px; }
+          .marketplace-hero-shipping { top: 10px; right: 8px; border-radius: 8px; padding: 4px 6px; }
+        }
+      `}</style>
     </section>
   );
 }

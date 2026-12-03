@@ -68,7 +68,7 @@ export class FinanceReportController {
   ) {
     return this.reports.recordCost(storeId, user.id, body);
   }
-  @Get('admin/payouts/tax-report')
+  @Get(['admin/payouts/operating-fee-report', 'admin/payouts/tax-report'])
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
   taxReport(
     @Query('yearMonth') month: string,
@@ -87,7 +87,7 @@ export class FinanceReportController {
     return this.reports.reconciliationDetails(month, account, page === undefined ? 1 : Number(page));
   }
 
-  @Post('admin/payouts/:id/tax-certificate')
+  @Post(['admin/payouts/:id/fee-certificate', 'admin/payouts/:id/tax-certificate'])
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -120,9 +120,9 @@ export class FinanceReportController {
       });
       if (!payout)
         throw new NotFoundException(
-          'Không tìm thấy khoản chi đã khấu trừ thuế',
+          'Không tìm thấy khoản chi đã khấu trừ phí vận hành',
         );
-      if (isTestPayout(payout)) throw new BadRequestException('Không phát hành chứng từ thuế cho giao dịch thử nghiệm cũ');
+      if (isTestPayout(payout)) throw new BadRequestException('Không phát hành chứng từ phí vận hành cho giao dịch thử nghiệm cũ');
       const certificate = await tx.payoutTaxCertificate.create({
         data: {
           payoutId: id,
@@ -155,7 +155,7 @@ export class FinanceReportController {
     });
   }
 
-  @Get('wallets/tax-invoices/:id/certificate')
+  @Get(['wallets/payout-statements/:id/certificate', 'wallets/tax-invoices/:id/certificate'])
   @Roles(UserRole.COLLABORATOR)
   async downloadCertificate(
     @Param('id', ParseUUIDPipe) id: string,
@@ -177,7 +177,7 @@ export class FinanceReportController {
       },
     });
     if (!payout) throw new NotFoundException('Không tìm thấy chứng từ của bạn');
-    if (isTestPayout(payout)) throw new BadRequestException('Giao dịch thử nghiệm cũ không có chứng từ thuế thực tế');
+    if (isTestPayout(payout)) throw new BadRequestException('Giao dịch thử nghiệm cũ không có chứng từ phí vận hành thực tế');
     const certificate = await this.prisma.payoutTaxCertificate.findUnique({
       where: { payoutId: id },
     });
@@ -187,7 +187,7 @@ export class FinanceReportController {
     response.setHeader('Content-Type', 'application/pdf');
     response.setHeader(
       'Content-Disposition',
-      `attachment; filename="SCANMS-tax-${id}.pdf"`,
+      `attachment; filename="SCANMS-operating-fee-${id}.pdf"`,
     );
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -205,12 +205,12 @@ export class FinanceReportController {
   escrowMovements(@Param('id', ParseUUIDPipe) id: string, @Query('page') page?: string) {
     return this.reports.escrowMovements(id, page === undefined ? 1 : Number(page));
   }
-  @Get('wallets/tax-invoices')
+  @Get(['wallets/payout-statements', 'wallets/tax-invoices'])
   @Roles(UserRole.COLLABORATOR)
   taxStatements(@CurrentUser() user: AuthenticatedUser) {
     return this.reports.taxStatements(user.id);
   }
-  @Get('wallets/tax-invoices/:id')
+  @Get(['wallets/payout-statements/:id', 'wallets/tax-invoices/:id'])
   @Roles(UserRole.COLLABORATOR)
   receipt(
     @CurrentUser() user: AuthenticatedUser,
@@ -239,11 +239,11 @@ function buildTaxCertificatePdf(payout: {
       .replace(/[^\x20-\x7E]/g, '')
       .replace(/[()\\]/g, '\\$&');
   const lines = [
-    'SCANMS - CHUNG TU KHAU TRU THUE TNCN (10%)',
+    'SCANMS - BANG KE PHI VAN HANH HE THONG',
     `Ma phieu chi: ${payout.id.slice(0, 8).toUpperCase()}`,
     `Doi tac: ${esc(payout.collaborator?.fullName || 'Cong tac vien SCANMS')}`,
     `So tien yeu cau (Gross): ${Number(payout.amount || 0).toLocaleString('en-US')} VND`,
-    `Thue TNCN da khau tru (10%): ${Number(payout.taxAmount || 0).toLocaleString('en-US')} VND`,
+    `Phi van hanh da thu: ${Number(payout.taxAmount || 0).toLocaleString('en-US')} VND`,
     `Thuc nhan (Net 90%): ${Number(payout.netAmount || 0).toLocaleString('en-US')} VND`,
     `Ma giao dich ngan hang: ${esc(payout.bankRefCode || 'N/A')}`,
     `Ngay duyet chi: ${(payout.processedAt || payout.createdAt).toISOString().slice(0, 10)}`,
