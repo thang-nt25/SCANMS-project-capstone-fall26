@@ -9,6 +9,8 @@ import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
 import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { JwtStrategy } from '../../common/strategies/jwt.strategy';
+import { AccountListQueryDto, ChangeAccountStatusDto } from './dto/account-management.dto';
 import {
   CreateInternalStaffDto,
   ToggleUserStatusDto,
@@ -17,6 +19,75 @@ import {
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
+
+  private readonly accountSelect = {
+    id: true, email: true, fullName: true, phoneNumber: true, role: true,
+    isActive: true, createdAt: true, updatedAt: true,
+    collaboratorProfile: { select: {
+      kycStatus: true, totalFollowers: true, totalOrdersReferred: true,
+      totalEarnedCommission: true, tier: { select: { name: true } },
+    } },
+    wallet: { select: {
+      availableBalance: true, pendingBalance: true, shoppingBalance: true,
+      conditionalDealEscrowBalance: true,
+    } },
+    _count: { select: { customerOrders: true, commissions: true } },
+  } as const;
+
+  async listAccounts(query: AccountListQueryDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const search = query.search?.trim();
+    const where: Prisma.UserWhereInput = {
+      role: query.role,
+      isDeleted: false,
+      ...(query.status === 'ACTIVE' ? { isActive: true } : query.status === 'LOCKED' ? { isActive: false } : {}),
+      ...(search ? { OR: [
+        { fullName: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        { phoneNumber: { contains: search, mode: 'insensitive' } },
+      ] } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({ where, select: this.accountSelect, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items, total, page, pageSize };
+  }
+
+  async getAccount(id: string) {
+    const account = await this.prisma.user.findFirst({
+      where: { id, role: { in: [UserRole.CUSTOMER, UserRole.COLLABORATOR] }, isDeleted: false },
+      select: this.accountSelect,
+    });
+    if (!account) throw new NotFoundException('Không tìm thấy tài khoản');
+    return account;
+  }
+
+  async changeAccountStatus(id: string, dto: ChangeAccountStatusDto, actorId: string) {
+    const account = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.user.findFirst({
+        where: { id, role: { in: [UserRole.CUSTOMER, UserRole.COLLABORATOR] }, isDeleted: false },
+        select: { id: true, role: true, isActive: true },
+      });
+      if (!existing) throw new NotFoundException('Không tìm thấy tài khoản');
+      if (existing.isActive === dto.isActive) throw new ConflictException('Tài khoản đã ở trạng thái này');
+      const changed = await tx.user.updateMany({
+        where: { id, role: existing.role, isDeleted: false, isActive: existing.isActive },
+        data: { isActive: dto.isActive },
+      });
+      if (changed.count !== 1) throw new ConflictException('Trạng thái tài khoản vừa thay đổi, vui lòng tải lại');
+      const updated = await tx.user.findUniqueOrThrow({ where: { id }, select: this.accountSelect });
+      await tx.auditLog.create({ data: {
+        userId: actorId,
+        action: 'ACCOUNT_STATUS_CHANGED',
+        details: { targetUserId: id, targetRole: existing.role, previousActive: existing.isActive, isActive: dto.isActive, reason: dto.reason },
+      } });
+      return updated;
+    });
+    JwtStrategy.invalidateUser(id);
+    return account;
+  }
 
   private async hashPassword(password: string): Promise<string> {
     try {
@@ -201,11 +272,14 @@ export class UsersService {
     if (existing.role === UserRole.SYSTEM_ADMIN) {
       throw new ForbiddenException('Không thể khóa hoặc mở khóa tài khoản Quản trị hệ thống tại đây.');
     }
+    if (existing.role !== UserRole.SHOP_MANAGER && existing.role !== UserRole.SYSTEM_MANAGER) {
+      throw new ForbiddenException('Tài khoản KOL và khách hàng phải được quản lý tại mục Tài khoản KOL & Khách hàng.');
+    }
 
     const nextActive =
       typeof dto?.isActive === 'boolean' ? dto.isActive : !existing.isActive;
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data: { isActive: nextActive },
       select: {
@@ -216,6 +290,8 @@ export class UsersService {
         isActive: true,
       },
     });
+    JwtStrategy.invalidateUser(id);
+    return updated;
   }
 
   async getMe(userId: string) {

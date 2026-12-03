@@ -40,6 +40,15 @@ describe('Admin internal staff inputs', () => {
     expect(user.update).not.toHaveBeenCalled();
   });
 
+  it('requires the audited account route for KOL and customers', async () => {
+    for (const role of [UserRole.COLLABORATOR, UserRole.CUSTOMER]) {
+      const user = { findUnique: jest.fn().mockResolvedValue({ role }), update: jest.fn() };
+      const service = new UsersService({ user } as unknown as PrismaService);
+      await expect(service.toggleUserStatus('account-id', { isActive: false })).rejects.toBeInstanceOf(ForbiddenException);
+      expect(user.update).not.toHaveBeenCalled();
+    }
+  });
+
   it('creates staff and conditionally updates ownership in the same transaction', async () => {
     const tx = {
       user: { create: jest.fn().mockResolvedValue({ id: 'new-manager' }) },
