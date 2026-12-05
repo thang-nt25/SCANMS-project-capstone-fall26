@@ -36,7 +36,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { useCooperations } from "../cooperation/useCooperations";
 import { CampaignLinkSheet } from "./CampaignLinkSheet";
 import { syncCooperationLinks } from "./sync-cooperation-links";
-import { linkChannels } from "./referral-link-input";
+import { linkChannels, referralBrowserUrl } from "./referral-link-input";
 const LinkSchema = z.object({
   id: z.string(),
   label: z.string().nullish(),
@@ -69,7 +69,7 @@ type ReferralLink = z.infer<typeof LinkSchema>;
 export function MarketingScreen({ params, onScrollOffset, storeSelection }: { params: BusinessParams; onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection }) {
   const showSuccess = useSuccessToast();
   const [page, setPage] = useState(1),
-    [qr, setQr] = useState<string | null>(null),
+    [qr, setQr] = useState<ReferralLink | null>(null),
     [qrError, setQrError] = useState("");
   const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, params.storeId);
   const { session } = useAuth();
@@ -160,7 +160,7 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
               setCopiedLink(item.id);
               showSuccess("Sao chép liên kết thành công");
             })} style={[styles.smallAction, styles.copyAction]}><Icon name={copiedLink === item.id ? "check" : "copy"} size={16} color={colors.strong} /><Text style={styles.actionLabel}>{copiedLink === item.id ? "Đã sao chép" : "Sao chép link"}</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => { setQrError(""); setQr(item.id); }} style={styles.smallAction}><Icon name="grid" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Mã QR</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => { command.clearError(); setQrError(""); setQr(item); }} style={styles.smallAction}><Icon name="grid" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Mã QR</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={() => setAnalyticsLink(item)} style={styles.smallAction}><Icon name="bar-chart-2" size={16} color={colors.strong} /><Text style={styles.actionLabel}>Thống kê</Text></Pressable>
           </View>
         </View>
@@ -179,11 +179,7 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
         {menu.commissionRate != null && <DetailLine label="Tỷ lệ thù lao" value={`${menu.commissionRate}%`} />}
         {menu.channel && <DetailLine label="Kênh" value={menu.channel} />}
         {menu.expiresAt && <DetailLine label="Hết hạn" value={new Date(menu.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} />}
-        <Button title="Mở liên kết" secondary disabled={command.busy} onPress={() => void command.run(async () => {
-          const url = new URL(menu.shortUrl);
-          if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("Địa chỉ link không hợp lệ.");
-          await Linking.openURL(url.toString());
-        })} />
+        <Button title="Mở liên kết" secondary disabled={command.busy} onPress={() => void command.run(() => Linking.openURL(referralBrowserUrl(menu.shortUrl)))} />
         <Button title="Chia sẻ liên kết" secondary disabled={command.busy} onPress={() => void command.run(() => Share.share({ message: menu.shortUrl }))} />
         <Button title={menu.status === "ACTIVE" ? "Tạm dừng link" : "Kích hoạt link"} secondary disabled={command.busy || !["ACTIVE", "PAUSED"].includes(menu.status)} onPress={() => void command.execute(`/collaborator/referral-links/${menu.id}/status`, "PATCH", { status: menu.status === "ACTIVE" ? "PAUSED" : "ACTIVE" }, () => setMenu(null))} />
         <Button title="Xóa link" danger disabled={command.busy} onPress={() => confirmAction("Xóa link tiếp thị?", "Link đã chia sẻ sẽ không tiếp tục hoạt động.", () => void command.execute(`/collaborator/referral-links/${menu.id}`, "DELETE", undefined, () => setMenu(null)))} />
@@ -194,7 +190,7 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
         <Sheet title="Mã QR tiếp thị" close={() => setQr(null)}>
           <Image
             source={{
-              uri: `${environment.apiUrl}/collaborator/referral-links/${qr}/qr?format=png&size=512`,
+              uri: `${environment.apiUrl}/collaborator/referral-links/${encodeURIComponent(qr.id)}/qr?format=png&size=512`,
               headers: { Authorization: `Bearer ${tokenSession.get() || ""}` },
             }}
             style={{ width: "100%", aspectRatio: 1 }}
@@ -204,7 +200,9 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
             }
           />
           <ErrorNotice error={qrError} />
-          <Caption>Mã QR trỏ tới link tiếp thị do hệ thống quản lý.</Caption>
+          <Text selectable style={styles.url}>{qr.shortUrl}</Text>
+          <Button title="Mở liên kết QR" disabled={command.busy}
+            onPress={() => void command.run(() => Linking.openURL(referralBrowserUrl(qr.shortUrl, true)))} />
           <Button
             title="Lưu / chia sẻ ảnh PNG"
             secondary
@@ -212,8 +210,8 @@ export function MarketingScreen({ params, onScrollOffset, storeSelection }: { pa
             onPress={() =>
               void command.run(() =>
                 shareExport(
-                  `/collaborator/referral-links/${qr}/qr?format=png&size=1024&download=true`,
-                  `SCANMS-QR-${qr}.png`,
+                  `/collaborator/referral-links/${encodeURIComponent(qr.id)}/qr?format=png&size=1024&download=true`,
+                  `SCANMS-QR-${qr.id}.png`,
                   "image/png",
                 ),
               )

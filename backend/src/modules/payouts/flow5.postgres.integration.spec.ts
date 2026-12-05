@@ -117,7 +117,8 @@ suite('Flow 5 real PostgreSQL transactions', () => {
     const request = await prisma.payoutRequest.findFirstOrThrow({
       where: { collaboratorId: user.id },
     });
-    expect(request.taxAmount.toFixed(2)).toBe('207200.00');
+    expect(request.taxAmount.toFixed(2)).toBe('0.00');
+    expect(request.operatingFeeAmount.toFixed(2)).toBe('207200.00');
     expect(
       await prisma.financePosting.count({ where: { referenceId: request.id } }),
     ).toBe(1);
@@ -649,7 +650,8 @@ suite('Flow 5 real PostgreSQL transactions', () => {
     const reserved = await payouts.createWithdrawal(kol.id, {
       amount: '2072000',
     });
-    expect(reserved.request.taxAmount).toBe('207200.00');
+    expect(reserved.request.taxAmount).toBe('0.00');
+    expect(reserved.request.operatingFeeAmount).toBe('207200.00');
     await prisma.order.update({
       where: { id: order.id },
       data: { status: 'RETURN_REQUESTED' },

@@ -15,6 +15,7 @@ import { assertCooperationOpen } from '../../common/policies/cooperation.policy'
 import { MediaService } from '../media/media.service';
 import { GhnService } from '../shipping/ghn.service';
 import { normalizeSamplePhone, SAMPLE_PHONE_PATTERN, SAMPLE_PHONE_ERROR } from './sample-phone';
+import { validateSampleVideoPlatform } from './sample-video-platform';
 import {
   CreateSampleRequestDto,
   UpdateSampleRequestDto,
@@ -798,32 +799,7 @@ export class SamplesService {
       throw new BadRequestException('Link video phải sử dụng HTTPS.');
     }
     this.mediaService.validateAllowedUrl(dto.videoUrl, 'Link video');
-    const parsedUrl = new URL(dto.videoUrl);
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      throw new BadRequestException('Link video phải sử dụng HTTPS.');
-    }
-    const host = parsedUrl.hostname.toLowerCase();
-    const platformHosts: Record<string, string[]> = {
-      TIKTOK: ['tiktok.com'],
-      YOUTUBE: ['youtube.com', 'youtu.be'],
-      FACEBOOK: ['facebook.com', 'fb.watch'],
-      INSTAGRAM: ['instagram.com'],
-    };
-    const committedPlatform =
-      req.socialPlatformSnapshot || req.socialChannel?.platformName;
-    const expectedHosts = committedPlatform
-      ? platformHosts[committedPlatform]
-      : undefined;
-    if (
-      expectedHosts &&
-      !expectedHosts.some(
-        (domain) => host === domain || host.endsWith(`.${domain}`),
-      )
-    ) {
-      throw new BadRequestException(
-        `Link video phải được đăng trên kênh ${committedPlatform} đã cam kết.`,
-      );
-    }
+    validateSampleVideoPlatform(new URL(dto.videoUrl.trim()), req);
     const submittedAt = new Date();
     const effectiveDeadline = req.revisionDeadlineAt || req.deadlineAt;
     const late = Boolean(effectiveDeadline && submittedAt > effectiveDeadline);

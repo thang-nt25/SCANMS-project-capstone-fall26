@@ -1,3 +1,4 @@
+import { payoutDeductionText } from './payout-operating-fee';
 import {
   BadRequestException,
   Body,
@@ -229,12 +230,12 @@ export class AdminPayoutsController {
         this.prisma.payoutRequest.aggregate({
           where: { status: PayoutStatus.PENDING, ...actualPayoutWhere },
           _count: { id: true },
-          _sum: { amount: true, netAmount: true, taxAmount: true },
+          _sum: { amount: true, netAmount: true, taxAmount: true, operatingFeeAmount: true },
         }),
         this.prisma.payoutRequest.aggregate({
           where: { status: PayoutStatus.APPROVED, ...actualPayoutWhere },
           _count: { id: true },
-          _sum: { amount: true, netAmount: true, taxAmount: true },
+          _sum: { amount: true, netAmount: true, taxAmount: true, operatingFeeAmount: true },
         }),
         this.prisma.payoutRequest.count({
           where: { status: PayoutStatus.PROCESSING, ...actualPayoutWhere },
@@ -254,6 +255,7 @@ export class AdminPayoutsController {
         grossAmount: approvedAgg._sum.amount?.toFixed(2) || '0.00',
         netAmount: approvedAgg._sum.netAmount?.toFixed(2) || '0.00',
         taxAmount: approvedAgg._sum.taxAmount?.toFixed(2) || '0.00',
+        operatingFeeAmount: approvedAgg._sum.operatingFeeAmount?.toFixed(2) || '0.00',
       },
       processingCount,
       totalRequests,
@@ -309,7 +311,7 @@ export class AdminPayoutsController {
       contact: { email: request.collaborator.email ?? null, phone: request.collaborator.phoneNumber ?? null, avatarUrl: profile?.avatarUrl ?? request.collaborator.avatarUrl ?? null },
       payout: {
         createdAt: request.createdAt?.toISOString() ?? null, processedAt: request.processedAt?.toISOString() ?? null,
-        amount: request.amount.toFixed(2), taxAmount: request.taxAmount.toFixed(2), netAmount: request.netAmount.toFixed(2),
+        amount: request.amount.toFixed(2), taxAmount: request.taxAmount.toFixed(2), operatingFeeAmount: request.operatingFeeAmount?.toFixed(2) ?? '0.00', netAmount: request.netAmount.toFixed(2),
         bankName: request.bankName, accountNumber: request.bankAccountNumber, accountName: request.bankAccountName,
         bankRefCode: request.bankRefCode, approvedBy: request.approvedBy?.fullName ?? null,
         hasBill: Boolean(request.proofImagePublicId), isTest: isTestPayout(request),
@@ -481,7 +483,7 @@ export class AdminPayoutsController {
             userId: locked.collaboratorId,
             type: 'PAYOUT_COMPLETED',
             title: 'Đã chi trả thu nhập đối tác',
-            message: `Đã xác nhận chuyển ${locked.netAmount.toFixed(2)} VND. Thuế khấu trừ ${locked.taxAmount.toFixed(2)} VND.`,
+            message: `Đã xác nhận chuyển ${locked.netAmount.toFixed(2)} VND. ${payoutDeductionText(locked)}`,
             data: { payoutId, actionUrl: '/collaborator/wallet' },
           },
         });

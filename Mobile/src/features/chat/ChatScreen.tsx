@@ -45,6 +45,8 @@ import { usePartnerActivity } from "../cooperation/use-partner-activity";
 import { KolShopWorkspace } from "../cooperation/KolShopWorkspace";
 import { partnershipStatus } from "../cooperation/partner-presentation";
 import { ChatPinnedDeals } from "./ChatPinnedDeals";
+import { canRespondToCooperation } from "../cooperation/cooperation-policy";
+import { useCommand } from "../common/shared";
 interface Ack {
   ok: boolean;
   error?: string;
@@ -69,6 +71,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   const [original, setOriginal] = useState<Message | null>(null);
   const reactionOperation = useOperation();
   const originalOperation = useOperation();
+  const invitation = useCommand();
   const [reply, setReply] = useState<Message | null>(null);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -113,6 +116,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     row.storeId === conversation.store.id && row.collaboratorId === partnerId,
   );
   const blocked = cooperation?.status === "BLOCKED";
+  const incoming = shop ? cooperation : relationship;
   const partnerName = shop ? conversation.customer?.fullName || conversation.collaborator?.fullName || "Đối tác" : conversation.store.name;
   const summary = (message: { messageText?: string | null; mediaName?: string | null }) =>
     message.messageText?.startsWith("{") ? "Thông tin hợp tác" : message.messageText || message.mediaName || "Tệp đính kèm";
@@ -278,9 +282,19 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
         <Text style={{ color: colors.muted, fontSize: 11 }}>{relationship ? partnershipStatus(relationship) : partnerActivity.result.isLoading ? "Đang tải trạng thái hợp tác…" : "Chưa liên kết hợp tác"}</Text>
         <KolShopWorkspace storeId={conversation.store.id} name={conversation.store.name} relationship={relationship}
           conversation={currentConversation} deals={partnerActivity.proposals.data} showDeals={false} />
-        <ChatPinnedDeals messages={rows} deals={partnerActivity.proposals.data} storeId={conversation.store.id} />
+        <ChatPinnedDeals key={id} messages={rows} deals={partnerActivity.proposals.data} storeId={conversation.store.id} />
         <ErrorNotice error={partnerActivity.result.error || partnerActivity.proposals.error} retry={() => { void partnerActivity.result.refetch(); void partnerActivity.proposals.refetch(); }} />
       </View>}
+      {incoming && canRespondToCooperation(incoming, shop) && (
+        <View style={{ gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.soft }}>
+          <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "600" }}>{shop ? "KOL gửi yêu cầu hợp tác" : "Shop đã gửi lời mời hợp tác"}</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}><Button title="Từ chối" secondary disabled={invitation.busy} onPress={() => void invitation.execute(`/store-collaborators/${incoming.id}/reject`)} /></View>
+            <View style={{ flex: 1 }}><Button title="Chấp nhận" loading={invitation.busy} onPress={() => void invitation.execute(`/store-collaborators/${incoming.id}/accept`)} /></View>
+          </View>
+          <ErrorNotice error={invitation.error} />
+        </View>
+      )}
       {showExplorer && <ChatExplorerSheet key={id} conversationId={id} close={() => setShowExplorer(false)} />}
       <ErrorNotice
         error={error || reactionOperation.error || originalOperation.error || socketError || result.error}
@@ -293,6 +307,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
         <Loading />
       ) : (
         <FlatList
+          style={{ flex: 1 }}
           inverted={rows.length > 0}
           data={rows}
           keyExtractor={(row) => row.id}
@@ -309,9 +324,10 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           </View> : undefined}
           ListFooterComponent={result.isFetchingNextPage ? <Loading /> : undefined}
           renderItem={({ item }) => {
-            const own = item.senderId === session!.user.id,
-              structured =
-                Boolean(parseDealCard(item.messageText) || parseCouponCard(item.messageText));
+            const own = item.senderId === session!.user.id;
+            const dealCard = parseDealCard(item.messageText);
+            const couponCard = parseCouponCard(item.messageText);
+            const deal = dealCard && partnerActivity.proposals.data?.find(row => row.id === dealCard.proposalId);
             return (
               <View style={{ maxWidth: "88%", alignSelf: own ? "flex-end" : "flex-start", gap: 3 }}><Pressable
                 onLongPress={() => setSelectedMessage(item)}
@@ -335,8 +351,10 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
                   <Text style={styles.quoteName}>{item.replyTo.sender?.fullName || "Đối tác"}</Text>
                   <Text numberOfLines={2} style={styles.quoteText}>{summary(item.replyTo)}</Text>
                 </Pressable>}
-                {structured ? (
-                  session!.user.role !== "CUSTOMER" ? parseCouponCard(item.messageText) ? <CouponMessageCard text={item.messageText || ""} /> : <DealMessageCard text={item.messageText || ""} /> : <Text>Thông tin thỏa thuận</Text>
+                {dealCard || couponCard ? (
+                  session!.user.role === "CUSTOMER" ? <Text>Thông tin thỏa thuận</Text> :
+                    dealCard ? <DealMessageCard card={dealCard} deal={deal || undefined} /> :
+                      <CouponMessageCard text={item.messageText || ""} />
                 ) : (
                   <Text selectable style={{ fontSize: 14, lineHeight: 21, color: colors.ink }}>
                     {item.messageText}

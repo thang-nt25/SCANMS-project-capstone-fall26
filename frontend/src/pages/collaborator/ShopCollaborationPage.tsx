@@ -1593,17 +1593,10 @@ setActiveTab('samples');
                         </button>
                       </div>
                       <div className="collaboration-shop-status">
-                      <div className="collaboration-cooperation-inline">
-                        <StoreCooperationPanel
-                          mode="kol"
-                          storeId={selectedStoreId || undefined}
-                          onChanged={() => {
-                            void reloadCooperations();
-                            void loadConversationsAndStores();
-                          }}
-                        />
-                      </div>
                         <span className="collaboration-shop-verified"><CheckCircle2 size={13} aria-hidden="true" />Đã xác minh</span>
+                        {selectedStore.cooperationStatus === 'APPROVED' && (
+                          <span className="text-[11px] font-medium text-[#795A2D]">Đang hợp tác</span>
+                        )}
                         {selectedStore.cooperationStatus === 'APPROVED' && (
                           <button
                             type="button"
@@ -1629,38 +1622,53 @@ setActiveTab('samples');
                         : isClosedRelation(selectedStore.cooperationStatus)
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
                           : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
+                    const actionClass = 'inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-medium text-[#855F2D] hover:bg-[#F3EFE6] focus-visible:ring-2 focus-visible:ring-[#C59B58] disabled:cursor-not-allowed disabled:opacity-45 [&>span]:truncate [&>svg]:shrink-0';
                     return (
-                      <div className="collaboration-heading-actions flex flex-wrap items-center gap-2 shrink-0">
-                        {!isCoopLocked && <button type="button"
+                      <div data-collaboration-heading-actions className="grid max-w-full grid-cols-2 gap-2 min-[480px]:grid-cols-[repeat(3,minmax(0,1fr))_2.5rem] min-[1101px]:shrink-0">
+                        <button type="button"
+                          disabled={isCoopLocked}
+                          title={isCoopLocked ? coopLockTitle : 'Link tiếp thị của cửa hàng'}
                           onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FBF5EB]">
-                          <Link2 size={14} aria-hidden="true" /> Link tiếp thị
-                        </button>}
+                          className={`${actionClass} bg-[#FBF5EB]`}>
+                          <Link2 size={14} aria-hidden="true" /> <span>Link tiếp thị</span>
+                        </button>
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setDealPickerStoreId(selectedStore.id)}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất Deal độc quyền với ${selectedStore.name}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E] text-xs font-semibold cursor-pointer hover:bg-[#F3EFE6] disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                         >
-                          <Plus size={13} aria-hidden="true" /> Đề xuất Deal
+                          <Plus size={13} aria-hidden="true" /> <span>Đề xuất Deal</span>
                         </button>
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setCouponProposalStore({ id: selectedStore.id, name: selectedStore.name })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer shrink-0 select-none disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                           aria-label={`Xin mã ưu đãi từ ${selectedStore.name}`}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOC toàn shop ${selectedStore.name}`}
                         >
                           <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
                           <span>Xin mã ưu đãi</span>
                         </button>
-                        <button type="button" className="collaboration-search-messages" aria-label="Tìm tin nhắn và tệp trong hội thoại" title="Tìm tin nhắn và tệp" onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}><Search size={17} /></button>
+                        <button type="button" className={`${actionClass} w-10 justify-self-end bg-white`} aria-label="Tìm tin nhắn và tệp trong hội thoại" title="Tìm tin nhắn và tệp" onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}><Search size={17} aria-hidden="true" /></button>
                       </div>
                     );
                   })()}
                 </div>
+
+                {selectedStore.cooperationStatus !== 'APPROVED' && (
+                  <StoreCooperationPanel
+                    key={selectedStore.id}
+                    mode="kol"
+                    storeId={selectedStore.id}
+                    onChanged={() => {
+                      void reloadCooperations();
+                      void loadConversationsAndStores();
+                    }}
+                  />
+                )}
 
 {/* Sub-Tabs Bar: Cố định 3 Tab (Tin nhắn, Sản phẩm, Hàng mẫu) */}
                 <div
@@ -1712,7 +1720,7 @@ setActiveTab('samples');
           {/* SUB-TAB CONTENTS */}
           <div data-collaboration-content className="flex-1 min-h-0 relative overflow-hidden flex flex-col bg-white">
             {/* 1. CHAT TAB - Mounted persistently to retain conversation state, socket listeners, and scroll */}
-            <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'messages' ? 'flex' : 'hidden'}`}>
+            <div className={`min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'messages' ? 'flex' : 'hidden'}`}>
               <div className="collaboration-chat-section flex-1 min-h-0 min-w-0 overflow-hidden">
                 <ChatBoxPage
                   embedded

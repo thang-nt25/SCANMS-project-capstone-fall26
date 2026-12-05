@@ -95,6 +95,8 @@ const accounts: Record<string, string> = {
   PIT_TAX_PAYABLE: "Thuế ngoài Sandbox",
   BIDV_SANDBOX_BANK: "Chi trả Sandbox",
   SANDBOX_PIT_PAYABLE: "Thuế mô phỏng Sandbox",
+  OPERATING_FEE_REVENUE: "Doanh thu phí vận hành",
+  SANDBOX_OPERATING_FEE_REVENUE: "Phí vận hành mô phỏng Sandbox",
 };
 const date = (value: string | null | undefined) =>
   value && Number.isFinite(Date.parse(value))
@@ -152,7 +154,7 @@ export function FinanceReportsScreen() {
   const selected = taxed.find((row) => row.id === certificateId);
   return (
     <Screen scroll>
-      <Title>Thuế & đối soát</Title>
+      <Title>Chi trả & đối soát</Title>
       <SelectField
         label="Nội dung"
         value={tab}

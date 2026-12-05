@@ -30,6 +30,7 @@ import {
 } from "../common/shared";
 import { SelectField } from "../common/SelectField";
 import { isSandboxPayout } from "./gateway-contract";
+import { payoutDeduction } from "./payout-deduction";
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 const Payout = z.object({
@@ -37,6 +38,7 @@ const Payout = z.object({
   status: z.string(),
   amount,
   taxAmount: amount,
+  operatingFeeAmount: amount.nullish(),
   netAmount: amount,
   collaboratorName: z.string().optional(),
   bankName: z.string().nullish(),
@@ -257,6 +259,7 @@ export function PayoutsScreen() {
 
 function PayoutSummary({ item }: { item: z.infer<typeof Payout> }) {
   const sandbox = isSandboxPayout(item);
+  const deduction = payoutDeduction(item, sandbox);
   const reference = item.bankRefCode;
   const date = item.createdAt ? new Date(item.createdAt) : null;
   const statusIcon = item.status === "APPROVED" ? "check-circle" : item.status === "REJECTED" ? "x-circle" : "clock";
@@ -268,7 +271,7 @@ function PayoutSummary({ item }: { item: z.infer<typeof Payout> }) {
     <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" && sandbox ? "Hoàn tất · Sandbox" : statusText(item.status)}</Text></View>
     <View style={p.amounts}>
       <View style={p.cell}><Text style={p.meta}>Yêu cầu rút</Text><Text style={p.value}>{money(item.amount)}</Text></View>
-      <View style={p.cell}><Text style={p.meta}>{sandbox ? "Thuế mô phỏng" : "Thuế khấu trừ"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>
+      <View style={p.cell}><Text style={p.meta}>{deduction.label}</Text><Text style={p.value}>{money(deduction.amount)}</Text></View>
     </View>
     <View style={p.net}><Text style={p.meta}>{sandbox ? "Thực nhận mô phỏng" : "Thực nhận theo lệnh"}</Text><Text style={p.netValue}>{money(item.netAmount)}</Text></View>
     <View style={p.bank}><Icon name="credit-card" size={18} color={colors.strong} /><View style={{ flex: 1, gap: 4 }}><Text style={p.bankName}>{item.bankName?.split(" (")[0] || "Chưa ghi nhận ngân hàng"}</Text><Text selectable style={p.account}>{item.bankAccountNumber || "Chưa ghi nhận số tài khoản"}</Text>{!!item.bankAccountName && <Text style={p.meta}>{item.bankAccountName}</Text>}</View></View>

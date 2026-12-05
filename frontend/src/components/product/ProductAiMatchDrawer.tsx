@@ -61,7 +61,7 @@ export function ProductAiMatchDrawer({ product, isOpen, onClose }: Props) {
     <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose}>
       <div ref={dialog} tabIndex={-1} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="ai-drawer-title" className="absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-[#EAE4D7] bg-[#FAF8F5] shadow-xl outline-none">
         <header className="flex items-center justify-between border-b border-[#EAE4D7] bg-white p-4">
-          <h2 id="ai-drawer-title" className="flex items-center gap-2 font-bold text-[#1A1612]"><Cpu size={18} className="text-[#B88E4F]" />Gợi ý KOC cho sản phẩm</h2>
+          <h2 id="ai-drawer-title" className="flex items-center gap-2 font-bold text-[#1A1612]"><Cpu size={18} className="text-[#B88E4F]" />Gợi ý KOL cho sản phẩm</h2>
           <button type="button" onClick={onClose} aria-label="Đóng gợi ý KOC" className="rounded-lg p-2 text-[#7D715E] hover:bg-[#F3EFE6]"><X size={18} /></button>
         </header>
         <div className="flex items-center gap-3 border-b border-[#EAE4D7] bg-white p-4">

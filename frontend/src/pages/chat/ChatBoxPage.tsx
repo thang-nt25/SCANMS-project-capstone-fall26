@@ -1547,8 +1547,10 @@ export default function ChatBoxPage({
         });
       }
     }
-    return candidates;
-  }, [canSeeAffiliateDeals, messages, isShop, dealStates]);
+    return embedded && hideHeaderInChat
+      ? candidates.filter(({ card }) => ['PENDING', 'PENDING_ADMIN_APPROVAL'].includes(card.status))
+      : candidates;
+  }, [canSeeAffiliateDeals, messages, isShop, dealStates, embedded, hideHeaderInChat]);
 
   const jumpToDealMessage = useCallback((messageId: string) => {
     const el = document.getElementById(`chat-message-${messageId}`);
@@ -2301,7 +2303,13 @@ export default function ChatBoxPage({
   const locateReply = async (message: ChatReply) => {
     const element = document.getElementById(`chat-message-${message.id}`);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const container = messagesContainerRef.current;
+      if (container) {
+        container.scrollTo({
+          top: container.scrollTop + element.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight / 3,
+          behavior: 'smooth',
+        });
+      }
       setHighlightedMessage(message.id);
       setTimeout(() => setHighlightedMessage(id => id === message.id ? null : id), 2200);
       return;
@@ -3093,7 +3101,7 @@ export default function ChatBoxPage({
             )}
 
 
-            <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />
+            {pinnedDeals.length > 0 && <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />}
 
             {!embedded && visibleMessages.length > 0 && (
               <div className="chat-history-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2 text-xs text-[#7D715E]">

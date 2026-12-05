@@ -40,6 +40,19 @@ export class RedirectController {
     return resolvePublicAppUrl(this.configService.get<string>('PUBLIC_APP_URL'), this.configService.get<string>('FRONTEND_URL'));
   }
 
+  private getLocalPreviewOrigin(req: Request): string | undefined {
+    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+    if (process.env.NODE_ENV === 'production' || req.query?.preview !== 'local' ||
+      !loopback.includes(req.socket?.remoteAddress ?? '')) return;
+    try {
+      const url = new URL(this.configService.get<string>('FRONTEND_URL') ?? '');
+      if (['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+        !url.username && !url.password) return url.origin;
+    } catch {
+      return;
+    }
+  }
+
   private getJwtSecret(): string {
     const secret = this.configService.get<string>('JWT_SECRET');
     if (!secret) {
@@ -331,7 +344,7 @@ export class RedirectController {
         const cleanPath = result.destinationPath.startsWith('/')
           ? result.destinationPath
           : `/${result.destinationPath}`;
-        destinationUrl = `${publicAppUrl}${cleanPath}`;
+        destinationUrl = `${this.getLocalPreviewOrigin(req) ?? publicAppUrl}${cleanPath}`;
       }
 
       // 7. Nhận diện Social Crawlers (Facebook, Zalo, Twitter...) để phục vụ Server-Side Open Graph (Issue 7)

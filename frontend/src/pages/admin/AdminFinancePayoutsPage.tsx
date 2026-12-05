@@ -40,6 +40,7 @@ interface PayoutItem {
   storeName?: string;
   amount: string;
   taxAmount: string;
+  operatingFeeAmount?: string;
   taxContext?: MonthlyTaxContext | null;
   monthlyWithdrawalSummary?: { month: string; totalGross: string; pendingGross: string; processingGross: string; approvedGross: string; count: number };
   netAmount: string;
@@ -66,7 +67,7 @@ interface PayoutItem {
 
 interface PayoutStats {
   pending: { count: number; grossAmount: string; netAmount: string; taxAmount: string };
-  approved: { count: number; grossAmount: string; netAmount: string; taxAmount: string };
+  approved: { count: number; grossAmount: string; netAmount: string; taxAmount: string; operatingFeeAmount?: string };
   processingCount: number;
   totalRequests: number;
 }
@@ -400,10 +401,10 @@ export default function AdminFinancePayoutsPage() {
 
             <div className="bg-white border border-[#EAE4D7] rounded-2xl p-4 shadow-xs">
               <div className="text-[11px] font-bold text-[#7D715E] uppercase tracking-wider mb-1">
-                Thuế TNCN đã khấu trừ
+                Doanh thu phí vận hành
               </div>
               <div className="text-2xl font-bold font-mono tabular-nums text-[#1A1612]">
-                {formatMoney(stats?.approved.taxAmount || '0')}
+                {formatMoney(stats?.approved.operatingFeeAmount || '0')}
               </div>
               <div className="text-[11px] text-[#7D715E] mt-1">
                 Lũy kế chi trả thực tế đã hoàn tất
@@ -515,7 +516,7 @@ export default function AdminFinancePayoutsPage() {
                           </td>
 
                           <td className="p-3.5">
-                            <div className="payout-money-cell"><strong title={item.status === 'REJECTED' ? 'Số tiền yêu cầu' : item.status === 'APPROVED' ? 'Thực nhận đã ghi nhận' : 'Thực nhận dự kiến'}>{formatMoney(item.status === 'REJECTED' ? item.amount : item.netAmount)}</strong>{item.status === 'REJECTED' ? <span className="payout-refund-note">{Number(item.refundedAmount) > 0 ? `Đã hoàn về ví ${formatMoney(item.refundedAmount!)}` : 'Chưa xác nhận bút toán hoàn'}</span> : <button type="button" className="payout-money-breakdown" onClick={() => setDetailItem(item)} title={payoutTaxLabel(item.amount, item.taxContext)}><span>Yêu cầu</span><span>{formatMoney(item.amount)}</span><span>{payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext)}</span><span>{formatMoney(item.taxAmount)}</span></button>}</div>
+                            <div className="payout-money-cell"><strong title={item.status === 'REJECTED' ? 'Số tiền yêu cầu' : item.status === 'APPROVED' ? 'Thực nhận đã ghi nhận' : 'Thực nhận dự kiến'}>{formatMoney(item.status === 'REJECTED' ? item.amount : item.netAmount)}</strong>{item.status === 'REJECTED' ? <span className="payout-refund-note">{Number(item.refundedAmount) > 0 ? `Đã hoàn về ví ${formatMoney(item.refundedAmount!)}` : 'Chưa xác nhận bút toán hoàn'}</span> : <button type="button" className="payout-money-breakdown" onClick={() => setDetailItem(item)} title={Number(item.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTaxLabel(item.amount, item.taxContext)}><span>Yêu cầu</span><span>{formatMoney(item.amount)}</span><span>{Number(item.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext)}</span><span>{formatMoney(Number(item.operatingFeeAmount) > 0 ? item.operatingFeeAmount! : item.taxAmount)}</span></button>}</div>
                           </td>
 
                           <td className="p-3.5 text-center">
@@ -663,7 +664,7 @@ export default function AdminFinancePayoutsPage() {
         <div className="grid gap-4 text-sm">
           <div className="flex items-start justify-between gap-4"><div><strong>{detailItem.collaboratorName}</strong><p className="mb-0 mt-1 text-xs text-[#7D715E]">{new Date(detailItem.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></div><span className="text-xs text-[#7D715E]">{detailItem.status === 'APPROVED' ? ((detailItem.transferProvider === 'BIDV_SANDBOX' || detailItem.bankRefCode?.startsWith('SBX-')) ? 'Hoàn tất thử nghiệm' : 'Hoàn tất') : STATUS_BADGES[detailItem.status]?.label}</span></div>
           <PayoutBankAccount bankName={detailItem.bankName} accountNumber={detailItem.bankAccountNumber} accountName={detailItem.bankAccountName}/>
-          <dl className="m-0 grid gap-3 rounded-xl border border-[#EAE4D7] bg-[#FDFCF9] p-4">{[['Yêu cầu', formatMoney(detailItem.amount)], [payoutTaxLabel(detailItem.amount, detailItem.taxContext), formatMoney(detailItem.taxAmount)], [detailItem.status === 'REJECTED' ? 'Đã hoàn về ví' : 'Thực nhận', detailItem.status === 'REJECTED' ? (Number(detailItem.refundedAmount) > 0 ? formatMoney(detailItem.refundedAmount!) : 'Chưa xác nhận bút toán hoàn') : formatMoney(detailItem.netAmount)]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-[#7D715E]">{label}</dt><dd className="m-0 font-semibold tabular-nums">{value}</dd></div>)}</dl>
+          <dl className="m-0 grid gap-3 rounded-xl border border-[#EAE4D7] bg-[#FDFCF9] p-4">{[['Yêu cầu', formatMoney(detailItem.amount)], [Number(detailItem.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTaxLabel(detailItem.amount, detailItem.taxContext), formatMoney(Number(detailItem.operatingFeeAmount) > 0 ? detailItem.operatingFeeAmount! : detailItem.taxAmount)], [detailItem.status === 'REJECTED' ? 'Đã hoàn về ví' : 'Thực nhận', detailItem.status === 'REJECTED' ? (Number(detailItem.refundedAmount) > 0 ? formatMoney(detailItem.refundedAmount!) : 'Chưa xác nhận bút toán hoàn') : formatMoney(detailItem.netAmount)]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-[#7D715E]">{label}</dt><dd className="m-0 font-semibold tabular-nums">{value}</dd></div>)}</dl>
           {detailItem.status === 'REJECTED' && <div className="rounded-xl border border-red-100 p-3"><span className="text-xs text-red-600">Lý do từ chối</span><p className="mb-0 mt-1 whitespace-pre-line">{detailItem.rejectedReason || 'Lệnh cũ chưa lưu lý do chi tiết.'}</p></div>}
           {detailItem.bankRefCode && <p className="m-0 break-all text-xs text-[#7D715E]">Mã giao dịch: {detailItem.bankRefCode}</p>}
           <div className="flex flex-wrap gap-2">{detailItem.monthlyWithdrawalSummary && <button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setMonthlyItem(detailItem); setDetailItem(null); }}>Tổng tháng / Cách tính thuế</button>}<button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setRiskItem(detailItem); setDetailItem(null); }}>Kiểm tra hồ sơ</button>{detailItem.hasBill && <button className="inline-flex items-center gap-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs" onClick={() => { void handleViewBill(detailItem); setDetailItem(null); }}><Eye size={13}/>Xem chứng từ</button>}</div>

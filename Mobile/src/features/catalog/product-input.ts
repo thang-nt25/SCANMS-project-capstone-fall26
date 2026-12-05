@@ -1,4 +1,13 @@
 import { z } from "zod";
+
+export function normalizeVariantAttributes(name: string, values: Record<string, string>, primaryKey: string) {
+  const attributes = Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => value.trim() ? [[key, value.trim()]] : []),
+  );
+  if (!attributes[primaryKey] && name.trim()) attributes[primaryKey] = name.trim();
+  return attributes;
+}
+
 export function validEan13(value: string): boolean {
   if (!/^\d{13}$/.test(value)) return false;
   const sum = value

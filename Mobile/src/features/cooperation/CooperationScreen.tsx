@@ -260,7 +260,7 @@ export function CooperationScreen() {
             </View>
             <Icon name="chevron-right" size={18} color={colors.strong} />
           </Pressable>}
-          <Button title="Tìm KOL/KOC bằng AI" soft disabled={!store} onPress={() => setAiOpen(true)} />
+          <Button title="Gợi ý KOL" soft disabled={!store} onPress={() => setAiOpen(true)} />
           <View style={quickStyles.row}><View style={{ flex: 1 }}><Button title="Mời KOL/KOC" secondary disabled={!store} onPress={() => setInviteOpen(true)} /></View><View style={{ flex: 1 }}><Button title="Deal độc quyền" secondary disabled={!store} onPress={() => navigation.navigate("Deals", { storeId: store?.id })} /></View></View>
           <View style={merchantStyles.searchBox}><Icon name="search" size={17} color={colors.muted} /><TextInput accessibilityLabel="Tìm đối tác" value={search} onChangeText={value => { setFocusedRequest(undefined); setSearch(value); }} placeholder="Tìm tên hoặc email KOL/KOC…" placeholderTextColor={colors.muted} style={{ flex: 1, minHeight: 44, fontSize: 13, color: colors.ink }} /></View>
           <FilterTabs label="Lọc đối tác KOL" value={filter} onChange={value => { setFocusedRequest(undefined); setFilter(value); }} options={[

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, Image, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Image, Linking, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
@@ -20,6 +20,7 @@ import { Sample, Eligibility } from "../samples/sample-contracts";
 import { SampleRequestForm } from "../samples/SampleRequestForm";
 import { usePartnerActivity } from "./use-partner-activity";
 import { productRemuneration, productSampleState } from "./kol-product-library";
+import { referralBrowserUrl } from "../marketing/referral-link-input";
 
 const Products = z.object({ items: z.array(ProductSchema), pagination: PaginationSchema });
 const Link = z.object({ id: z.string(), productId: z.string().optional(), product: z.object({ id: z.string().optional() }).nullish(), shortUrl: z.string().url(), expiresAt: z.string().nullish() });
@@ -126,6 +127,7 @@ export function KolProductLibraryScreen({ storeId }: { storeId?: string }) {
       <Text selectable style={styles.name}>{link.shortUrl}</Text>
       <Image source={{ uri: `${environment.apiUrl}/collaborator/referral-links/${encodeURIComponent(link.id)}/qr?format=png&size=512`, headers: { Authorization: `Bearer ${tokenSession.get() || ""}` } }} style={{ width: "100%", aspectRatio: 1 }} resizeMode="contain" onError={() => setQrError("Chưa tải được mã QR. Hãy đóng và thử lại.")} />
       <Button title="Sao chép link" onPress={() => void operation.run(async () => { await Clipboard.setStringAsync(link.shortUrl); toast("Đã sao chép link tiếp thị"); })} />
+      <Button title="Mở liên kết QR" secondary disabled={operation.busy} onPress={() => void operation.run(() => Linking.openURL(referralBrowserUrl(link.shortUrl, true)))} />
       <Button title="Chia sẻ link" secondary onPress={() => void operation.run(() => Share.share({ message: link.shortUrl }))} />
       <ErrorNotice error={qrError || operation.error} />
     </BottomSheet>}

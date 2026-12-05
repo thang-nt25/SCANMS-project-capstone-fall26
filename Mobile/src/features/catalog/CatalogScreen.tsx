@@ -13,7 +13,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { AppBar, Icon, IconButton } from "../../components/commerce";
-import { Empty, ErrorNotice, Loading, PageControls } from "../../components/ui";
+import { Button, Empty, ErrorNotice, Loading, PageControls } from "../../components/ui";
 import { useMobileNavigation } from "../../navigation/router";
 import { products } from "../../services/scanms";
 import { colors } from "../../theme/tokens";
@@ -255,16 +255,18 @@ export function CatalogScreen({ onScrollOffset, storeSelection }: { onScrollOffs
               <Empty text="Thử từ khóa khác hoặc chọn danh mục mới." />
             ) : undefined
           }
-          renderItem={({ item }) => (
-            <ProductCard
-              grid
-              product={item}
-              showModerationStatus={shop}
-              onPress={() =>
-                navigation.navigate("ProductDetail", { product: item })
-              }
-            />
-          )}
+          renderItem={({ item }) => {
+            const open = () => navigation.navigate("ProductDetail", { product: item });
+            if (!shop) return <ProductCard grid product={item} onPress={open} />;
+            return (
+              <View style={{ width: "48%", gap: 6 }}>
+                <ProductCard product={item} showModerationStatus onPress={open} />
+                {item.moderationStatus === "APPROVED" && item.isActive !== false && (
+                  <Button title="Gợi ý KOL" soft onPress={() => navigation.navigate("AiMatching", { product: item })} />
+                )}
+              </View>
+            );
+          }}
           ListFooterComponent={
             result.data ? (
               <PageControls

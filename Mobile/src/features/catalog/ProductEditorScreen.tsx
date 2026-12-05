@@ -18,7 +18,7 @@ import {
   Screen,
 } from "../../components/ui";
 import { colors } from "../../theme/tokens";
-import { ProductInputSchema } from "./product-input";
+import { normalizeVariantAttributes, ProductInputSchema } from "./product-input";
 
 interface VariantForm {
   name: string;
@@ -132,15 +132,6 @@ export function ProductEditorScreen({
           );
           }
         for (const variant of variants) {
-          const missing = fields.filter(
-            (item) => !variant.attributes[item.key]?.trim(),
-          );
-          if (missing.length)
-            { goStep(2);
-            throw new Error(
-              `Phân loại ${variant.name || "mới"} còn thiếu: ${missing.map((item) => item.label).join(", ")}.`,
-            );
-            }
           if (!variant.stock.trim())
             { goStep(2); throw new Error("Nhập tồn kho cho từng phân loại."); }
         }
@@ -184,7 +175,7 @@ export function ProductEditorScreen({
             floorPrice: item.floorPrice || form.floorPrice,
             stockQuantity: item.stock,
             imageUrl: item.imageUrl || cover,
-            attributes: item.attributes,
+            attributes: normalizeVariantAttributes(item.name, item.attributes, fields[0].key),
           })),
         };
         const checked = ProductInputSchema.safeParse(input);
@@ -270,11 +261,11 @@ export function ProductEditorScreen({
               }
             /></View>
           )}</View>
-          {store?.variantFields?.map((attribute) => (
+          {store?.variantFields?.map((attribute, attributeIndex) => (
             <Field
               key={attribute.key}
               label={attribute.label}
-              placeholder={`Nhập ${attribute.label.toLowerCase()}`}
+              placeholder={attributeIndex === 0 ? "Để trống sẽ dùng tên phân loại" : "Không bắt buộc"}
               style={{ minHeight: 46, fontSize: 13 }}
               value={variant.attributes[attribute.key] || ""}
               editable={!operation.busy}

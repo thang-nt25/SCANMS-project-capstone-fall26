@@ -443,7 +443,7 @@ export function ProductDetailScreen({
         {shop && (
           <View style={styles.section}>
             <Button
-              title="Tìm KOC phù hợp bằng AI"
+              title="Gợi ý KOL"
               disabled={product.moderationStatus !== "APPROVED"}
               onPress={() => navigation.navigate("AiMatching", { product })}
             />

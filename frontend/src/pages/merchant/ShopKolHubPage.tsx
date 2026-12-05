@@ -670,7 +670,8 @@ export default function ShopKolHubPage() {
           };
           if (!grouped[kolId]) grouped[kolId] = [];
           if (!grouped[kolId].some((s) => s.id === transformed.id)) {
-            grouped[kolId].unshift(transformed);
+            // Preserve the endpoint's newest-first creation order.
+            grouped[kolId].push(transformed);
           }
           const currentStats = sampleStatsByKol[kolId] || (sampleStatsByKol[kolId] = { total: 0, pending: 0, completed: 0 });
           currentStats.total += 1;
@@ -1875,7 +1876,7 @@ export default function ShopKolHubPage() {
         <Users className="w-9 h-9 text-[#B88E4F] mb-3" />
         <h2 className="text-base font-bold text-[#1A1612]">Chưa có dữ liệu KOL hoặc yêu cầu mẫu</h2>
         <p className="max-w-lg mt-2 text-sm text-[#7D715E]">
-          Khi KOL kết nối với Shop, được mời qua AI Radar hoặc gửi yêu cầu nhận mẫu, hồ sơ và lịch sử thật sẽ xuất hiện tại đây.
+          Khi KOL kết nối với Shop, nhận lời mời hợp tác hoặc gửi yêu cầu nhận mẫu, hồ sơ và lịch sử sẽ xuất hiện tại đây.
         </p>
         <button type="button" onClick={() => setShowDiscoveryModal(true)} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#C59B58] px-4 py-2.5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F]">
           <Plus className="h-4 w-4" /> Tìm nhà sáng tạo
@@ -1942,7 +1943,7 @@ export default function ShopKolHubPage() {
             aria-pressed={isAiMatchingMode}
           >
             <Radar size={16} aria-hidden="true" />
-            <span>Gợi ý KOC (AI Radar)</span>
+            <span>Gợi ý KOL</span>
           </button>
         </div>
 

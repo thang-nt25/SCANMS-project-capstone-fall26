@@ -464,25 +464,10 @@ function ReturnDetail({ id }: { id: string }) {
               method: "POST",
               fields: [
                 ...addressFields,
-                ...["weight", "length", "width", "height"].map(
-                  (key, index) => ({
-                    key,
-                    label: [
-                      "Khối lượng (g)",
-                      "Dài (cm)",
-                      "Rộng (cm)",
-                      "Cao (cm)",
-                    ][index],
-                    numeric: true,
-                    initial: ["500", "15", "10", "5"][index],
-                  }),
-                ),
+                { key: "weight", label: "Khối lượng kiện trả (g)", numeric: true },
               ],
               schema: AddressInput.safeExtend({
                 weight: z.coerce.number().int().min(1).max(19999),
-                length: z.coerce.number().int().min(1).max(200),
-                width: z.coerce.number().int().min(1).max(200),
-                height: z.coerce.number().int().min(1).max(200),
               }),
             })
           }

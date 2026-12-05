@@ -216,7 +216,7 @@ export class FinanceReportService {
                 { OR: [{ transferProvider: null }, { transferProvider: { not: 'BIDV_SANDBOX' } }] },
                 { OR: [{ bankRefCode: null }, { bankRefCode: { not: { startsWith: 'SBX-' } } }] },
               ] },
-              _sum: { amount: true, taxAmount: true, netAmount: true },
+              _sum: { amount: true, taxAmount: true, netAmount: true, operatingFeeAmount: true },
               _count: true,
             }),
             tx.bonusAdjustment.aggregate({
@@ -231,7 +231,7 @@ export class FinanceReportService {
               where: { status: { not: 'REVERSED' }, order: { status: { not: 'COMPLETED' }, ...(period ? { createdAt: period } : {}) } },
               _sum: { commissionAmount: true },
             }),
-            tx.payoutRequest.aggregate({ where: { status: 'APPROVED', ...(period ? { processedAt: period } : {}), ...sandboxFilter }, _sum: { netAmount: true, taxAmount: true }, _count: true }),
+            tx.payoutRequest.aggregate({ where: { status: 'APPROVED', ...(period ? { processedAt: period } : {}), ...sandboxFilter }, _sum: { netAmount: true, taxAmount: true, operatingFeeAmount: true }, _count: true }),
           ]);
         const gmv = orders.reduce(
           (sum, order) => sum.plus(order.subtotalAmount),
@@ -253,6 +253,8 @@ export class FinanceReportService {
           walletScope: 'CURRENT_BALANCE',
           sandboxNetPaid: (sandboxPayouts._sum.netAmount ?? new Prisma.Decimal(0)).toFixed(2),
           sandboxTaxWithheld: (sandboxPayouts._sum.taxAmount ?? new Prisma.Decimal(0)).toFixed(2),
+          sandboxOperatingFeeRevenue: (sandboxPayouts._sum.operatingFeeAmount ?? new Prisma.Decimal(0)).toFixed(2),
+          operatingFeeRevenue: (payouts._sum.operatingFeeAmount ?? new Prisma.Decimal(0)).toFixed(2),
           sandboxPaidCount: sandboxPayouts._count,
           recognitionBasis: 'COMPLETED_ORDERS',
           unrecognizedCommissions: (unrecognizedCommissions._sum.commissionAmount ?? new Prisma.Decimal(0)).toFixed(2),
@@ -361,6 +363,7 @@ export class FinanceReportService {
         collaboratorId: true,
         amount: true,
         taxAmount: true,
+        operatingFeeAmount: true,
         netAmount: true,
         bankRefCode: true,
         transferProvider: true,
@@ -476,13 +479,13 @@ export class FinanceReportService {
         tx.financePosting.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { debitAccount: true, creditAccount: true, amount: true, referenceType: true } }),
         tx.payoutRequest.aggregate({ where: { createdAt: { gte: start, lt: end } }, _sum: { amount: true } }),
         tx.payoutRequest.aggregate({ where: { status: { in: ['APPROVED', 'REJECTED'] }, processedAt: { gte: start, lt: end } }, _sum: { amount: true } }),
-        tx.payoutRequest.findMany({ where: { status: 'APPROVED', processedAt: { gte: start, lt: end } }, select: { transferProvider: true, bankRefCode: true, netAmount: true, taxAmount: true } }),
+        tx.payoutRequest.findMany({ where: { status: 'APPROVED', processedAt: { gte: start, lt: end } }, select: { transferProvider: true, bankRefCode: true, netAmount: true, taxAmount: true, operatingFeeAmount: true } }),
         tx.customerWithdrawal.aggregate({ where: { status: 'APPROVED', processedAt: { gte: start, lt: end } }, _sum: { amount: true } }),
       ]);
       // This row compares completed withdrawals only, excluding bank receipts/top-ups.
       const book = (account: string) => postings.filter(row => account !== 'CORPORATE_BANK' || ['PAYOUT_REQUEST', 'CUSTOMER_WITHDRAWAL'].includes(row.referenceType)).reduce((sum, row) => sum.plus(row.creditAccount === account ? row.amount : 0).minus(row.debitAccount === account ? row.amount : 0), new Prisma.Decimal(0));
       const movement = (bucket: string) => new Prisma.Decimal(ledgers.find(row => row.balanceBucket === bucket)?._sum.amount ?? 0);
-      const paidTotal = (sandbox: boolean, key: 'netAmount' | 'taxAmount') => paid.filter(row => (row.transferProvider === 'BIDV_SANDBOX' || !!row.bankRefCode?.startsWith('SBX-')) === sandbox).reduce((sum, row) => sum.plus(row[key]), new Prisma.Decimal(0));
+      const paidTotal = (sandbox: boolean, key: 'netAmount' | 'taxAmount' | 'operatingFeeAmount') => paid.filter(row => (row.transferProvider === 'BIDV_SANDBOX' || !!row.bankRefCode?.startsWith('SBX-')) === sandbox).reduce((sum, row) => sum.plus(row[key] ?? 0), new Prisma.Decimal(0));
       const values = [
         ['PARTNER_EARNINGS_PAYABLE', movement('AVAILABLE')],
         ['AFFILIATE_ESCROW', movement('PENDING')],
@@ -492,6 +495,8 @@ export class FinanceReportService {
         ['PIT_TAX_PAYABLE', paidTotal(false, 'taxAmount')],
         ['BIDV_SANDBOX_BANK', paidTotal(true, 'netAmount')],
         ['SANDBOX_PIT_PAYABLE', paidTotal(true, 'taxAmount')],
+        ['OPERATING_FEE_REVENUE', paidTotal(false, 'operatingFeeAmount')],
+        ['SANDBOX_OPERATING_FEE_REVENUE', paidTotal(true, 'operatingFeeAmount')],
       ] as const;
       const items = values.map(([account, expected]) => ({ account, walletAmount: expected.toFixed(2), bookAmount: book(account).toFixed(2), difference: book(account).minus(expected).toFixed(2) }));
       return { yearMonth, basis: 'MONTHLY_MOVEMENT', start, end, asOf: new Date().toISOString(), balanced: items.every(row => row.difference === '0.00'), items };
@@ -503,7 +508,7 @@ export class FinanceReportService {
       PARTNER_EARNINGS_PAYABLE: 'AVAILABLE', AFFILIATE_ESCROW: 'PENDING', CUSTOMER_FUNDS: 'SHOPPING',
     };
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth ?? '') || !Number.isInteger(page) || page < 1 ||
-      ![...Object.keys(buckets), 'PAYOUT_RESERVED', 'CORPORATE_BANK', 'PIT_TAX_PAYABLE', 'BIDV_SANDBOX_BANK', 'SANDBOX_PIT_PAYABLE'].includes(account))
+      ![...Object.keys(buckets), 'PAYOUT_RESERVED', 'CORPORATE_BANK', 'PIT_TAX_PAYABLE', 'BIDV_SANDBOX_BANK', 'SANDBOX_PIT_PAYABLE', 'OPERATING_FEE_REVENUE', 'SANDBOX_OPERATING_FEE_REVENUE'].includes(account))
       throw new BadRequestException('Kỳ, tài khoản hoặc trang đối soát không hợp lệ');
     const [year, month] = yearMonth.split('-').map(Number);
     const period = { gte: new Date(Date.UTC(year, month - 1, 1, -7)), lt: new Date(Date.UTC(year, month, 1, -7)) };
@@ -534,6 +539,7 @@ export class FinanceReportService {
           : { status: 'APPROVED', processedAt: period };
         if (account !== 'PAYOUT_RESERVED') {
           const sandbox: Prisma.PayoutRequestWhereInput = { OR: [{ transferProvider: 'BIDV_SANDBOX' }, { bankRefCode: { startsWith: 'SBX-' } }] };
+          if (account.endsWith('OPERATING_FEE_REVENUE')) payoutWhere.operatingFeeAmount = { gt: 0 };
           payoutWhere.AND = [account.startsWith('BIDV_') || account.startsWith('SANDBOX_') ? sandbox : actualPayoutWhere];
         }
         const [rows, count] = await Promise.all([
@@ -547,7 +553,7 @@ export class FinanceReportService {
           if (account === 'PAYOUT_RESERVED') {
             if (row.createdAt >= period.gte && row.createdAt < period.lt) source.push({ ...base, id: `${row.id}:created`, createdAt: row.createdAt, amount: row.amount.toFixed(2) });
             if (row.processedAt && row.processedAt >= period.gte && row.processedAt < period.lt && ['APPROVED', 'REJECTED'].includes(row.status)) source.push({ ...base, id: `${row.id}:closed`, createdAt: row.processedAt, amount: row.amount.negated().toFixed(2) });
-          } else source.push({ ...base, id: row.id, createdAt: row.processedAt!, amount: (account.includes('PIT') ? row.taxAmount : row.netAmount).toFixed(2) });
+          } else source.push({ ...base, id: row.id, createdAt: row.processedAt!, amount: (account.includes('PIT') ? row.taxAmount : account.endsWith('OPERATING_FEE_REVENUE') ? row.operatingFeeAmount : row.netAmount).toFixed(2) });
         }
         if (account === 'CORPORATE_BANK') {
           const customerWhere = { status: 'APPROVED' as const, processedAt: period };

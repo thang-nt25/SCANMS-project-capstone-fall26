@@ -9,6 +9,7 @@ import { money } from "../../types/contracts";
 import { colors } from "../../theme/tokens";
 import { amount, DetailLine, QueryState, useResource } from "../common/shared";
 import { isSandboxPayout } from "../payouts/gateway-contract";
+import { payoutDeduction } from "../payouts/payout-deduction";
 import {
   canAccessTaxCertificate,
   Certificate,
@@ -19,6 +20,7 @@ import {
 const Statement = z.object({
   amount,
   taxAmount: amount,
+  operatingFeeAmount: amount.nullish(),
   netAmount: amount,
   bankAccountNumber: z.string().nullish(),
   transferProvider: z.string().nullish(),
@@ -56,9 +58,11 @@ export function PayoutDocuments({
   );
   const statement = receipt.data;
   const sandbox = isSandboxPayout(statement ?? payout);
+  const deduction = statement && payoutDeduction(statement, sandbox);
   const certificate = statement?.certificate;
   const printStatement = (row: z.infer<typeof Statement>) => {
     const title = sandbox ? "Bảng kê chi trả thử nghiệm" : "Bảng kê chi trả thu nhập";
+    const deduction = payoutDeduction(row, sandbox);
     const rows = [
       ["Mã chi trả", payout.id],
       ["Đối tác", row.collaborator.fullName],
@@ -66,7 +70,7 @@ export function PayoutDocuments({
       ["Tài khoản nhận", row.bankAccountNumber || "—"],
       ["Ngày chi trả", financeDate(row.processedAt)],
       ["Thu nhập gộp", money(row.amount)],
-      [sandbox ? "Thuế mô phỏng" : "Thuế đã khấu trừ", money(row.taxAmount)],
+      [deduction.label, money(deduction.amount)],
       ["Thực nhận", money(row.netAmount)],
       ["Mã chuyển khoản", row.bankRefCode || "—"],
     ];
@@ -161,11 +165,8 @@ export function PayoutDocuments({
                 label="Ngày chi trả"
                 value={financeDate(statement.processedAt)}
               />
-              <DetailLine label="Trước thuế" value={money(statement.amount)} />
-              <DetailLine
-                label={sandbox ? "Thuế mô phỏng" : "Thuế đã khấu trừ"}
-                value={money(statement.taxAmount)}
-              />
+              <DetailLine label="Số tiền yêu cầu" value={money(statement.amount)} />
+              {deduction && <DetailLine label={deduction.label} value={money(deduction.amount)} />}
               <DetailLine
                 label="Thực nhận"
                 value={money(statement.netAmount)}

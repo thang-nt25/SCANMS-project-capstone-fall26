@@ -1,4 +1,5 @@
 import { ProductRowActions } from '../../components/product/ProductRowActions';
+import { normalizeVariantAttributes } from '../../utils/product-variant-attributes';
 import { ProductPreviewDialog } from '../../components/product/ProductPreviewDialog';
 import { ProductAiMatchDrawer } from '../../components/product/ProductAiMatchDrawer';
 import { productGroupsForCategory } from '../../utils/product-groups';
@@ -1921,19 +1922,6 @@ export default function ProductManagementPage() {
     const primaryAttrKey = fields[0]?.key || 'type';
     const secondaryAttrKey = fields[1]?.key || 'specification';
     const normalizedVariants = formVariants.map((v) => {
-      const cleanAttrs: Record<string, string> = {};
-      if (v.tier1Value?.trim()) {
-        cleanAttrs[primaryAttrKey] = v.tier1Value.trim();
-      } else if (v.attributes?.[primaryAttrKey]?.trim()) {
-        cleanAttrs[primaryAttrKey] = v.attributes[primaryAttrKey].trim();
-      } else {
-        cleanAttrs[primaryAttrKey] = v.name.trim();
-      }
-      if (v.tier2Value?.trim()) {
-        const secKey = secondaryAttrKey && secondaryAttrKey !== primaryAttrKey ? secondaryAttrKey : 'specification';
-        cleanAttrs[secKey] = v.tier2Value.trim();
-      }
-
       const vFloorPrice = Number(v.floorPrice || formFloorPrice || 0) || Math.round((Number(v.price) || effectivePrice) * 0.7);
 
       return {
@@ -1944,7 +1932,7 @@ export default function ProductManagementPage() {
         price: Number(v.price) || effectivePrice,
         floorPrice: vFloorPrice,
         stockQuantity: Number(v.stockQuantity) || 0,
-        attributes: cleanAttrs,
+        attributes: normalizeVariantAttributes(v, primaryAttrKey, secondaryAttrKey),
       };
     });
 
@@ -2036,12 +2024,13 @@ export default function ProductManagementPage() {
       const message = 'Tên phân loại tối đa 150 ký tự và SKU tối đa 100 ký tự.';
       setSaveError(message); showToast(message, 'error'); return;
     }
-    if (formVariants.some((variant) => !variant.id && !getVariantFields(formCategory).some((field) => variant.attributes[field.key]?.trim()))) {
-      const message = 'Mỗi phân loại mới cần ít nhất một thuộc tính phù hợp với danh mục.';
+    const optionKeys = normalizedVariants.map((variant) => getVariantFields(formCategory)
+      .map((field) => variant.attributes[field.key]?.toLocaleLowerCase('vi-VN') || '').join('|'));
+    const variantSkus = normalizedVariants.map(variant => variant.sku);
+    if (new Set(variantSkus).size !== variantSkus.length) {
+      const message = 'Các phân loại đang dùng trùng SKU. Hãy nhập một SKU riêng cho mỗi phân loại.';
       setSaveError(message); showToast(message, 'error'); return;
     }
-    const optionKeys = formVariants.map((variant) => getVariantFields(formCategory)
-      .map((field) => variant.attributes[field.key]?.trim().toLocaleLowerCase('vi-VN') || '').join('|'));
     const filledKeys = optionKeys.filter((key) => key.replace(/\|/g, '').trim());
     if (new Set(filledKeys).size !== filledKeys.length) {
       const message = 'Có phân loại trùng tổ hợp thuộc tính. Hãy nhập màu, size hoặc quy cách khác nhau cho từng SKU.';

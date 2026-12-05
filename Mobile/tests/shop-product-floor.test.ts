@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ProductInputSchema } from "../src/features/catalog/product-input";
+import { normalizeVariantAttributes, ProductInputSchema } from "../src/features/catalog/product-input";
 
 const product = {
   storeId: "11111111-1111-4111-8111-111111111111",
@@ -40,4 +40,12 @@ test("Shop cannot leave floor prices empty or higher than selling price", () => 
     assert.equal(ProductInputSchema.safeParse({ ...product, floorPrice }).success, false);
     assert.equal(ProductInputSchema.safeParse({ ...product, variants: [{ ...product.variants[0], floorPrice }] }).success, false);
   }
+});
+
+test("blank optional attributes are omitted and the primary attribute falls back to the SKU name", () => {
+  const variant = product.variants[0];
+  const attributes = normalizeVariantAttributes(variant.name, { size: " ", material: " Vải ", color: "" }, "size");
+  const input = ProductInputSchema.parse({ ...product, variants: [{ ...variant, attributes }] });
+  assert.deepEqual(input.variants[0].attributes, { size: "Tiêu chuẩn", material: "Vải" });
+  assert.deepEqual(normalizeVariantAttributes(variant.name, { size: " M " }, "size"), { size: "M" });
 });

@@ -39,6 +39,12 @@ export function sharedConversationDeals(messages: { messageText?: string | null 
   return deals.filter(deal => deal.store?.id === storeId && ids.has(deal.id));
 }
 
+export function pendingConversationDeals(messages: { messageText?: string | null }[], deals: Deal[], storeId: string) {
+  return sharedConversationDeals(messages, deals, storeId).filter(
+    deal => !deal.closedAt && (deal.status === "PENDING" || deal.status === "PENDING_ADMIN_APPROVAL"),
+  );
+}
+
 const CouponCard = z.object({
   type: z.string().regex(/^COUPON_/),
   couponId: z.string().uuid(), code: z.string().optional(),

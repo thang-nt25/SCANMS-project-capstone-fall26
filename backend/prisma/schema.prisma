@@ -1794,8 +1794,9 @@ model PayoutRequest {
   storeId            String?      @map("store_id") @db.Uuid
   amount             Decimal      @db.Decimal(15, 2) // Gross Amount
   taxAmount          Decimal      @default(0.00) @map("tax_amount") @db.Decimal(15, 2)
+  operatingFeeAmount Decimal      @default(0.00) @map("operating_fee_amount") @db.Decimal(15, 2)
   taxContext         Json?        @map("tax_context")
-  netAmount          Decimal      @default(0.00) @map("net_amount") @db.Decimal(15, 2) // Net Amount after tax
+  netAmount          Decimal      @default(0.00) @map("net_amount") @db.Decimal(15, 2)
   status             PayoutStatus @default(PENDING)
   bankName           String?      @map("bank_name") @db.VarChar(100)
   bankAccountNumber  String?      @map("bank_account_number") @db.VarChar(50)

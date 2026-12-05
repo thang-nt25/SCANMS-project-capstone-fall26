@@ -1,12 +1,14 @@
 import { Prisma } from '@prisma/client';
 import { PayoutTaxService } from './payout-tax.service';
 import { walletBalanceConsistency } from '../wallets/wallet-balance-consistency';
+import { payoutAmountsBalance } from './payout-operating-fee';
 
 type Money = Prisma.Decimal;
 type Balance = { availableBalance: Money; pendingBalance: Money };
 export type PayoutRiskInput = {
   amount: Money;
   taxAmount: Money;
+  operatingFeeAmount?: Money | null;
   taxContext?: Prisma.JsonValue | null;
   netAmount: Money;
   status: string;
@@ -37,8 +39,8 @@ export function evaluatePayoutRisk(request: PayoutRiskInput) {
     const field = key as 'bankName' | 'bankAccountNumber' | 'bankAccountName';
     return Boolean(normalize(request[field])) && normalize(request[field]) === normalize(profile?.[field]);
   });
-  let taxMatches = request.amount.gt(0) && request.taxAmount.gte(0) && request.netAmount.gt(0) && request.taxAmount.plus(request.netAmount).eq(request.amount);
-  if (taxMatches && request.status === 'PENDING') {
+  let taxMatches = payoutAmountsBalance(request);
+  if (taxMatches && request.status === 'PENDING' && !request.operatingFeeAmount?.gt(0)) {
     try {
       const expected = new PayoutTaxService().calculateSnapshot(request.amount, request.taxContext);
       taxMatches = expected.taxAmount.eq(request.taxAmount) && expected.netAmount.eq(request.netAmount);
@@ -50,7 +52,7 @@ export function evaluatePayoutRisk(request: PayoutRiskInput) {
     { code: 'BENEFICIARY_MATCH', label: 'Ngân hàng khớp hồ sơ KYC', passed: bankMatches, blocking: true },
     { code: 'WALLET_CONSISTENCY', label: 'Ví không có khoản chờ đối soát', passed: Boolean(wallet && !wallet.earningsReviewRequired && !wallet.availableBalance.isNegative() && !wallet.pendingBalance.isNegative() && !walletBalanceConsistency(wallet, wallet.storeWallets).requiresReview), blocking: true },
     { code: 'FUNDED_PAYOUT', label: 'Có đủ bút toán giữ tiền', passed: Boolean(request.fundedAmount?.eq(request.amount.negated())), blocking: true },
-    { code: 'TAX_SNAPSHOT', label: 'Số tiền và thuế hợp lệ', passed: taxMatches, blocking: true },
+    { code: 'TAX_SNAPSHOT', label: 'Số tiền và khoản khấu trừ hợp lệ', passed: taxMatches, blocking: true },
     { code: 'TAX_ID', label: 'Mã số thuế đã khai báo', passed: request.taxAmount.isZero() || Boolean(profile?.taxCode?.trim()), blocking: false },
   ];
   return {
