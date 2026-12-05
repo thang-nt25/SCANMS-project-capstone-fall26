@@ -24,7 +24,6 @@ import { ReturnService } from './return.service';
 import {
   bookPickupSchema,
   customerPickupSchema,
-  type CustomerPickupInput,
   disputeSchema,
   inspectionSchema,
   instructionsSchema,
@@ -39,6 +38,7 @@ import {
   ghnClaimActionSchema,
   warehouseSchema,
   type BookPickupInput,
+  type CustomerPickupInput,
   type DisputeInput,
   type InspectionInput,
   type InstructionsInput,

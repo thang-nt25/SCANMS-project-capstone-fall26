@@ -11,3 +11,12 @@ export const createLinkInput = z.object({
 });
 
 export const linkChannels = createLinkInput.shape.channel.options.map(value => ({ value, label: value.replace("_", " ") }));
+
+export function referralBrowserUrl(shortUrl: string, viaQr = false) {
+  const url = new URL(shortUrl);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("Địa chỉ liên kết tiếp thị không hợp lệ.");
+  }
+  if (viaQr) url.searchParams.set("via", "qr");
+  return url.href;
+}

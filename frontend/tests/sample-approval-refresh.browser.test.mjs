@@ -21,6 +21,12 @@ test('approved sample leaves the pending inbox, survives refresh and exposes way
     createdAt: new Date().toISOString(), recipientName: 'QA Recipient', recipientPhone: '0912345678',
     shippingAddress: '15 Test, Ward, District, City', shippingCharges: [], events: [], videoAssets: [],
     product: { id: 'sample-product', title: 'Sample approval regression', price: 180000, storeId, store: { id: storeId, defaultCommissionRate: 10 } } };
+  const olderSample = {
+    ...sample,
+    id: '00000000-0000-4000-8000-000000000021',
+    status: 'COMPLETED',
+    createdAt: new Date(Date.parse(sample.createdAt) - 86400000).toISOString(),
+  };
   let approvals = 0, inboxReads = 0, releaseApproval;
   const errors = [];
   try {
@@ -56,7 +62,7 @@ test('approved sample leaves the pending inbox, survives refresh and exposes way
         let data = [];
         if (url.pathname === '/api/auth/me') data = user;
         if (url.pathname === '/api/customer/cart') data = { items: [] };
-        if (url.pathname === '/api/sample-requests/shop') { inboxReads++; data = [sample]; }
+        if (url.pathname === '/api/sample-requests/shop') { inboxReads++; data = [sample, olderSample]; }
         if (url.pathname === '/api/sample-requests/shop/stats') data = { grantedCount: sample.status === 'APPROVED' ? 1 : 0, issuedValue: sample.status === 'APPROVED' ? 180000 : 0 };
         if (url.pathname === '/api/store-collaborators/shop') data = { store: { id: storeId, name: 'QA Store' }, members: [] };
         if (url.pathname === '/api/chat/search-collaborators') data = [creator];
@@ -72,6 +78,10 @@ test('approved sample leaves the pending inbox, survives refresh and exposes way
     await page.goto(`${origin}/merchant/kol-hub?kol=${kolId}&tab=samples`);
     const card = `[data-sample-request-id="${sampleId}"]`;
     await page.waitForSelector(card);
+    assert.deepEqual(
+      await page.$$eval('[data-sample-request-id]', cards => cards.map(card => card.dataset.sampleRequestId)),
+      [sampleId, olderSample.id],
+    );
     await page.waitForFunction(() => [...document.querySelectorAll('[data-sample-request-id] button')].some(button => button.textContent.trim() === 'Duyệt mẫu' && !button.disabled));
     await page.click('[data-sample-filter="PENDING"]');
     const approving = page.waitForRequest(request => request.url().endsWith(`/sample-requests/${sampleId}/approve`));

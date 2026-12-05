@@ -1,4 +1,5 @@
 import { ProductRowActions } from '../../components/product/ProductRowActions';
+import { normalizeVariantAttributes } from '../../utils/product-variant-attributes';
 import { mergeSampleVideoRecords } from '../../utils/sample-video-records';
 import { ProductPreviewDialog } from '../../components/product/ProductPreviewDialog';
 import { ProductAiMatchDrawer } from '../../components/product/ProductAiMatchDrawer';
@@ -2092,7 +2093,7 @@ export default function ProductManagementPage() {
         price: Number(v.price) || effectivePrice,
         floorPrice: vFloorPrice,
         stockQuantity: Number(v.stockQuantity) || 0,
-        attributes: cleanAttrs,
+        attributes: { ...normalizeVariantAttributes(v, primaryAttrKey, secondaryAttrKey), ...cleanAttrs },
       };
     });
 

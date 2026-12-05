@@ -69,6 +69,7 @@ export interface WithdrawalRequest {
   id: string;
   amount: string;
   taxAmount: string;
+  operatingFeeAmount?: string;
   netAmount: string;
   taxCalculated: boolean;
   status: PayoutStatus;

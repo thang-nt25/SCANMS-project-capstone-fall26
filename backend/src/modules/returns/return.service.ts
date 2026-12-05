@@ -31,6 +31,7 @@ import { assertReturnTransition } from './return-state.machine';
 import {
   assertShippingPackage,
   buildShippingPackage,
+  lockedOrderPackage,
 } from '../shipping/shipping-package';
 import { PickupGateway } from './pickup.gateway';
 import { configuredReturnWarehouse } from './return.schemas';
@@ -1031,11 +1032,23 @@ export class ReturnService {
     }
     if (detail.shipByAt.getTime() <= Date.now())
       throw new ConflictException('Đã quá hạn đặt lấy hàng');
+    let pickup: BookPickupInput;
+    if (input.length !== undefined && input.width !== undefined && input.height !== undefined) {
+      pickup = { ...input, length: input.length, width: input.width, height: input.height };
+    } else {
+      const raw = detail.order.rawPayload;
+      const snapshot = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const dimensions = snapshot.shippingPackage
+        ? lockedOrderPackage(snapshot, 0)
+        : buildShippingPackage(detail.items.map(({ orderItem, quantity }) => ({
+            product: orderItem.product,
+            variant: orderItem.variant,
+            quantity,
+          })));
+      pickup = { ...input, length: dimensions.length, width: dimensions.width, height: dimensions.height };
+      assertShippingPackage(pickup);
+    }
     const clientOrderCode = `SC-R-${id.replace(/-/g, '')}`;
-    const dimensions = input.length && input.width && input.height ? input : buildShippingPackage(
-      detail.items.map(item => ({ product: item.orderItem.product, variant: item.orderItem.variant, quantity: item.quantity })),
-    );
-    const pickup: BookPickupInput = { ...input, length: dimensions.length!, width: dimensions.width!, height: dimensions.height! };
     const booking = await this.pickupGateway.book({
       clientOrderCode,
       pickup,

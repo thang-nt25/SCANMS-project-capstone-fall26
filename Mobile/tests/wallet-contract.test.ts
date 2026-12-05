@@ -6,8 +6,10 @@ import {
   TopUpSchema,
   isOpenTopUp,
   safePayosCheckout,
+  WithdrawalRecordSchema,
 } from "../src/features/wallets/wallet-contracts";
 import { paymentQrImage } from "../src/features/wallets/payment-qr";
+import { estimateOperatingFee, payoutDeduction } from "../src/features/payouts/payout-deduction";
 
 const summary = {
   availableBalance: "1500000.00",
@@ -19,6 +21,20 @@ const summary = {
   bankAccount: null,
   withdrawalTaxPolicy: { threshold: "0.00", rate: "0.10" },
 };
+test("new payouts deduct 10% at every amount with the API's rounding", () => {
+  assert.equal(estimateOperatingFee("400000"), 40000);
+  assert.equal(estimateOperatingFee("200005.00"), 20001);
+  assert.equal(estimateOperatingFee("200000.05"), 20000.01);
+  assert.equal(estimateOperatingFee(""), 0);
+});
+
+test("withdrawal history retains the recorded operating fee and supports legacy tax", () => {
+  const base = { id: "payout", status: "APPROVED", createdAt: "2026-12-04T00:00:00Z", amount: "400000", netAmount: "360000" };
+  const fee = WithdrawalRecordSchema.parse({ ...base, operatingFeeAmount: "40000", taxAmount: "0" });
+  assert.deepEqual(payoutDeduction(fee, true), { label: "Phí vận hành mô phỏng", amount: "40000" });
+  const historical = WithdrawalRecordSchema.parse({ ...base, taxAmount: "40000" });
+  assert.deepEqual(payoutDeduction(historical), { label: "Thuế đã khấu trừ", amount: "40000" });
+});
 test("wallet accepts the actual Prisma Decimal tax policy instead of rejecting the whole summary", () => {
   const actual = WalletSummarySchema.parse(summary);
   assert.equal(actual.availableBalance, "1500000.00");

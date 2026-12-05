@@ -14,6 +14,7 @@ export interface MerchantPayout {
   storeId: string;
   amount: string;
   taxAmount: string;
+  operatingFeeAmount?: string;
   netAmount: string;
   status: PayoutStatus;
   bankName: string | null;
