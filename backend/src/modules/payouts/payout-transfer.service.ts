@@ -1,4 +1,3 @@
-import { payoutAmountsBalance, payoutDeductionText } from './payout-operating-fee';
 import {
   BadRequestException,
   ConflictException,
@@ -148,7 +147,7 @@ export class PayoutTransferService {
         !row.bankAccountNumber ||
         !row.bankAccountName ||
         row.netAmount.lte(0) ||
-        !payoutAmountsBalance(row)
+        !row.netAmount.plus(row.taxAmount).equals(row.amount)
       )
         throw new BadRequestException(
           'Thiếu tài khoản nhận hoặc số tiền đối soát không hợp lệ',
@@ -312,7 +311,7 @@ export class PayoutTransferService {
           title: sandbox ? 'Đã duyệt rút tiền qua BIDV Sandbox' : 'Đã chi trả thu nhập đối tác',
           message: sandbox
             ? `Đã hoàn tất yêu cầu ${current.netAmount.toFixed(2)} VND trong SCANMS (BIDV Sandbox). Không chuyển tiền ngoài đời.`
-            : `Đã chuyển ${current.netAmount.toFixed(2)} VND. ${payoutDeductionText(current)}`,
+            : `Đã chuyển ${current.netAmount.toFixed(2)} VND. Phí vận hành ${current.taxAmount.toFixed(2)} VND.`,
           data: { payoutId: id, actionUrl: '/collaborator/wallet', environment: sandbox ? 'SANDBOX' : 'LIVE' },
         },
       });

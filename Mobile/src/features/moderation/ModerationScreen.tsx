@@ -48,6 +48,7 @@ export function ModerationScreen() {
   const result = useQuery({
     queryKey: [session!.user.id, "moderation", status],
     queryFn: ({ signal }) => moderation(status, signal),
+    refetchInterval: 5000,
   });
   const keyword = normalizeVietnameseSearch(search);
   const rows = result.data?.filter(item => matchesVietnameseSearch(keyword, item.title, item.sku, item.store?.name)) ?? [];

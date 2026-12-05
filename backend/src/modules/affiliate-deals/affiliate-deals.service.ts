@@ -44,6 +44,7 @@ import {
 } from './exclusive-deal-activation';
 import {
   dealOrderWhere,
+  DEAL_SETTLEMENT_DAYS,
   dealWindow,
   evaluateDealKpi,
   KpiDeal,
@@ -85,6 +86,13 @@ export class AffiliateDealsService {
   }
 
   private async calculateProgress(deal: KpiDeal, db: any = this.prisma) {
+    // Older approved deals have a commitment window but no persisted settlement end.
+    if (!deal.settlementEndsAt && deal.commitmentEndsAt) {
+      deal = { ...deal, settlementEndsAt: new Date(deal.commitmentEndsAt.getTime() + DEAL_SETTLEMENT_DAYS * 86400000) };
+    }
+    if (deal.scopeType === 'SELECTED_PRODUCTS' && !deal.scopeProducts) {
+      deal = { ...deal, scopeProducts: await db.exclusiveDealProduct.findMany({ where: { proposalId: deal.id }, select: { productId: true } }) };
+    }
     if (
       deal.tierBonus === undefined &&
       deal.collaboratorId &&
@@ -154,7 +162,7 @@ export class AffiliateDealsService {
             new Date(Math.min(Date.now(), deal.settlementEndsAt!.getTime())),
       );
       const pending = orders.filter((order: any) => !valid.includes(order));
-      return evaluateRevenueKpi(
+      return this.recordedDealAmounts(evaluateRevenueKpi(
         deal,
         valid.reduce(
           (sum: number, order: any) => sum + eligibleRevenue(order, deal),
@@ -166,7 +174,9 @@ export class AffiliateDealsService {
         ),
         valid.length,
         pending.length,
-      );
+        new Date(),
+        valid.reduce((sum: number, order: any) => sum + eligibleRevenue(order, deal, true), 0),
+      ), deal, db);
     }
     if (
       !deal.targetOrders ||
@@ -211,9 +221,9 @@ export class AffiliateDealsService {
               ],
             },
             select: {
+              attributedCollaboratorId: true,
               orderItems: {
-                where: { productId: deal.productId },
-                select: { unitPrice: true, quantity: true },
+                select: { productId: true, unitPrice: true, quantity: true, referralLinkId: true, referralLink: { select: { collaboratorId: true } } },
               },
             },
           })
@@ -221,11 +231,23 @@ export class AffiliateDealsService {
     ]);
     let validSales = 0;
     for (const order of completedOrdersData || []) {
-      for (const item of order.orderItems || []) {
-        validSales += Number(item.unitPrice || 0) * (item.quantity || 1);
-      }
+      validSales += eligibleRevenue(order, deal, true);
     }
-    return evaluateDealKpi(deal, completed, pending, new Date(), validSales);
+    return this.recordedDealAmounts(evaluateDealKpi(deal, completed, pending, new Date(), validSales), deal, db);
+  }
+
+  /** Financial totals use the rate and refund adjustments saved on each commission.
+   * KPI counts still follow the commitment window; a tier change never reprices history. */
+  private async recordedDealAmounts<T extends { baseCommissionEarned: number; vipRebateEscrow: number }>(progress: T, deal: KpiDeal, db: any): Promise<T> {
+    if (!deal.id || typeof db.commission?.findMany !== 'function') return progress;
+    const commissions = await db.commission.findMany({
+      where: { dealProposalId: deal.id, collaboratorId: deal.collaboratorId, status: { not: 'REVERSED' } },
+      select: { baseCommissionAmount: true, commissionAmount: true, dealBonusAmount: true },
+    });
+    return { ...progress,
+      baseCommissionEarned: commissions.reduce((sum: number, row: any) => sum + Number(row.baseCommissionAmount ?? Math.max(0, Number(row.commissionAmount) - Number(row.dealBonusAmount || 0))), 0),
+      vipRebateEscrow: commissions.reduce((sum: number, row: any) => sum + Number(row.dealBonusAmount || 0), 0),
+    };
   }
 
   async getProgress(id: string, userId: string, role: UserRole) {
@@ -1232,13 +1254,7 @@ export class AffiliateDealsService {
           },
         }),
         this.prisma.exclusiveDealProposal.findMany({
-          where: {
-            OR: [
-              { status: 'PENDING_ADMIN_APPROVAL' },
-              { proposedCommissionRate: { gt: 16 } },
-              { adminApprovedById: { not: null } },
-            ],
-          },
+          where: whereCondition,
           select: {
             targetOrders: true,
             targetRevenue: true,
@@ -1261,10 +1277,10 @@ export class AffiliateDealsService {
         ? escalatedProposals.reduce(
             (sum, p) =>
               sum +
-              Number(p.approvedCommissionRate || p.proposedCommissionRate || 0),
+              Number(p.approvedCommissionRate ?? p.proposedCommissionRate ?? 0),
             0,
           ) / escalatedProposals.length
-        : 18.5;
+        : 0;
 
     return {
       items,
@@ -1277,7 +1293,7 @@ export class AffiliateDealsService {
         rejectedCount,
         totalTargetOrders,
         totalTargetRevenue,
-        avgRate: Math.round(avgRate * 10) / 10,
+        avgRate: Math.round(avgRate * 100) / 100,
       },
     };
   }

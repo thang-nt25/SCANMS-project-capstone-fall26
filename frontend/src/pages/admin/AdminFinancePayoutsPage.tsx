@@ -1,4 +1,6 @@
 import { MonthlyRewardsPanel } from '../../components/promotions/MonthlyRewardsPanel';
+import { VietnamMonthPicker } from '../../components/ui/VietnamMonthPicker';
+import { currentRewardMonth } from '../../services/monthly-rewards.service';
 import AdminCustomerWithdrawals from '../../components/wallet/AdminCustomerWithdrawals';
 import { PayoutEvidenceDialog } from '../../components/wallet/PayoutEvidenceDialog';
 import { payoutTaxLabel, payoutTableTaxLabel, type MonthlyTaxContext } from '../../utils/payout-tax';
@@ -40,7 +42,6 @@ interface PayoutItem {
   storeName?: string;
   amount: string;
   taxAmount: string;
-  operatingFeeAmount?: string;
   taxContext?: MonthlyTaxContext | null;
   monthlyWithdrawalSummary?: { month: string; totalGross: string; pendingGross: string; processingGross: string; approvedGross: string; count: number };
   netAmount: string;
@@ -67,17 +68,18 @@ interface PayoutItem {
 
 interface PayoutStats {
   pending: { count: number; grossAmount: string; netAmount: string; taxAmount: string };
-  approved: { count: number; grossAmount: string; netAmount: string; taxAmount: string; operatingFeeAmount?: string };
+  approved: { count: number; grossAmount: string; netAmount: string; taxAmount: string };
   processingCount: number;
   totalRequests: number;
 }
 
+export interface RewardPeriod { month: string; pending: number; approved: number; rejected: number; other: number }
 interface PendingFinanceWork {
   kol: number;
   customer: number;
   escrow: number;
   escrowWaitingExchange?: number;
-  monthly: { policies: number; grants: number; total: number; months: string[] };
+  monthly: { policies: number; grants: number; total: number; months: string[]; periods?: RewardPeriod[] };
   checkedAt: string;
 }
 function FinanceWorkBadge({ count, label }: { count?: number; label: string }) {
@@ -98,8 +100,8 @@ const STATUS_BADGES: Record<string, { label: string; className: string }> = {
 let lastAdminPayoutsSnapshot: { payouts: PayoutItem[]; stats: PayoutStats | null; total: number } | null = null;
 registerPrivateCacheReset(() => { lastAdminPayoutsSnapshot = null; });
 
-function PendingRewardMonthPicker({ months, selectedMonth, onSelect }: {
-  months: string[];
+export function PendingRewardMonthPicker({ periods, selectedMonth, onSelect }: {
+  periods: RewardPeriod[];
   selectedMonth?: string;
   onSelect: (month: string) => void;
 }) {
@@ -115,23 +117,23 @@ function PendingRewardMonthPicker({ months, selectedMonth, onSelect }: {
         className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-[#EAE4D7] bg-white px-3.5 text-[13px] font-medium whitespace-nowrap text-[#715126] transition-colors hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
       >
         <Trophy size={16} aria-hidden="true" />
-        <span>Kỳ chờ duyệt</span>
-        <span className="border-l border-[#EAE4D7] pl-2 tabular-nums text-[#7D715E]">{months.length}</span>
+        <span>Kỳ thưởng</span>
+        <span className="border-l border-[#EAE4D7] pl-2 tabular-nums text-[#7D715E]">{periods.length}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && createPortal(
-        <Modal isOpen title="Kỳ thưởng chờ duyệt" onClose={() => setOpen(false)} maxWidth="sm" stickyHeader bodyClassName="p-2 sm:p-2">
-          <ul className="divide-y divide-[#EAE4D7]">
-            {months.map(month => (
-              <li key={month} className="py-1 first:pt-0 last:pb-0">
+        <Modal isOpen title="Chọn kỳ thưởng" subtitle="Theo dõi trạng thái xét duyệt của từng tháng" icon={<Trophy size={18} />} onClose={() => setOpen(false)} maxWidth="lg" stickyHeader bodyClassName="p-3 sm:p-4">
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {periods.map(({ month, pending, approved, rejected, other }) => (
+              <li key={month}>
                 <button
                   type="button"
                   aria-current={selectedMonth === month ? 'true' : undefined}
                   onClick={() => { setOpen(false); onSelect(month); }}
-                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-medium text-[#1A1612] transition-colors hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#B88E4F] aria-[current=true]:bg-[#FBF5EB] aria-[current=true]:text-[#715126]"
+                  className="flex min-h-[76px] w-full items-center justify-between gap-3 rounded-xl border border-[#EAE4D7] px-3.5 py-3 text-left text-sm font-medium text-[#1A1612] transition-colors hover:border-[#C59B58] hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#B88E4F] aria-[current=true]:border-[#C59B58] aria-[current=true]:bg-[#FBF5EB] aria-[current=true]:text-[#715126]"
                 >
-                  <span className="tabular-nums">Tháng {month.split('-').reverse().join('/')}</span>
-                  {selectedMonth === month && <Check size={16} aria-hidden="true" />}
+                  <span className="min-w-0"><span className="block text-[15px] font-semibold tabular-nums">Tháng {month.split('-').reverse().join('/')}</span><span className="mt-1 block text-xs font-normal text-[#7D715E]">{pending > 0 ? `${pending} mục chưa duyệt${approved ? ` · ${approved} mục đã duyệt` : ''}` : rejected > 0 ? `${rejected} mục từ chối${approved ? ` · ${approved} mục đã duyệt` : ''}` : other > 0 ? 'Còn mục cần kiểm tra trạng thái' : 'Đã xét duyệt các mục trong kỳ'}</span></span>
+                  <span className="flex shrink-0 items-center gap-2"><span className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] ${pending > 0 ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226]' : rejected > 0 ? 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]' : 'border-[#EAE4D7] bg-white text-[#715126]'}`}>{pending > 0 ? (approved > 0 ? 'Duyệt một phần' : rejected > 0 ? 'Đang xét duyệt' : 'Chưa duyệt') : rejected > 0 ? (approved > 0 ? 'Đã xử lý' : 'Đã từ chối') : other > 0 ? 'Cần kiểm tra' : 'Đã duyệt'}</span><span className="grid size-5 place-items-center">{selectedMonth === month && <Check size={16} aria-hidden="true" />}</span></span>
                 </button>
               </li>
             ))}
@@ -309,7 +311,7 @@ export default function AdminFinancePayoutsPage() {
   };
 
   return (
-    <div className="w-full min-w-0 space-y-4 pb-12" id="admin-finance-payouts-page">
+    <div className="flex w-full min-w-0 flex-col gap-3 pb-12" id="admin-finance-payouts-page">
       {/* 2. Top Tabs */}
       <div className="finance-main-tabs admin-workspace-tabs">
         <button
@@ -322,8 +324,7 @@ export default function AdminFinancePayoutsPage() {
               : 'border-transparent text-[#7D715E] hover:text-[#1A1612]'
           }`}
         >
-          <span className="finance-tab-number">1</span>
-          <span>Yêu cầu chi trả</span><FinanceWorkBadge count={pendingWork?.kol} label="yêu cầu KOL chờ duyệt" />
+          <span>Rút tiền KOL</span><FinanceWorkBadge count={pendingWork?.kol} label="yêu cầu rút tiền KOL chờ duyệt" />
         </button>
 
         <button
@@ -336,39 +337,32 @@ export default function AdminFinancePayoutsPage() {
               : 'border-transparent text-[#7D715E] hover:text-[#1A1612]'
           }`}
         >
-          <span className="finance-tab-number">2</span>
-          <span>Bảo chứng Escrow · 14 ngày</span>
+          <span>Đối soát thù lao</span>
           <FinanceWorkBadge count={pendingWork?.escrow} label="khoản cần đối soát" />
         </button>
-        <button type="button" aria-pressed={activeTab === 'customer'} onClick={() => setActiveTab('customer')} className="flex items-center gap-2 cursor-pointer"><span className="finance-tab-number">3</span><span>Rút tiền Customer</span><FinanceWorkBadge count={pendingWork?.customer} label="yêu cầu Customer chờ duyệt" /></button>
+        <button type="button" aria-pressed={activeTab === 'customer'} onClick={() => setActiveTab('customer')} className="flex items-center gap-2 cursor-pointer"><span>Rút tiền Customer</span><FinanceWorkBadge count={pendingWork?.customer} label="yêu cầu Customer chờ duyệt" /></button>
         <button type="button" aria-pressed={activeTab === 'operations'} onClick={() => setActiveTab('operations')} className="flex items-center gap-2 cursor-pointer">
-          <span className="finance-tab-number">4</span><span>Thuế &amp; Đối soát</span>
-        </button><button type="button" aria-pressed={activeTab === 'monthly'} onClick={() => { setRewardMonth(pendingWork?.monthly.months[0]); setActiveTab('monthly'); }} className="flex items-center gap-2"><span className="finance-tab-number">5</span><span>Thưởng tháng</span><FinanceWorkBadge count={pendingWork?.monthly.total} label="chính sách hoặc đề nghị thưởng chờ duyệt" /></button>
+          <span>Phí &amp; Đối soát</span>
+        </button><button type="button" aria-pressed={activeTab === 'monthly'} onClick={() => { setRewardMonth(pendingWork?.monthly.months[0]); setActiveTab('monthly'); }} className="flex items-center gap-2"><span>Thưởng tháng</span><FinanceWorkBadge count={pendingWork?.monthly.total} label="chính sách hoặc đề nghị thưởng chờ duyệt" /></button>
       </div>
       {workError && <div className="finance-work-notice" role="status"><span>Chưa cập nhật được số việc cần xử lý{pendingWork ? '; số đang hiện là lần kiểm tra gần nhất.' : '.'}</span><button type="button" onClick={() => void fetchPendingWork()}>Thử lại</button></div>}
-      {!workError && pendingWork && activeTab === 'customer' && pendingWork.customer > 0 && <div className="finance-work-notice" role="status"><span><strong>{pendingWork.customer} yêu cầu rút tiền Customer chờ duyệt.</strong></span></div>}
-      {!workError && pendingWork && activeTab === 'monthly' && pendingWork.monthly.total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-[#EEDFC6] bg-[#FFFDFA] px-4 py-2">
-          <p role="status" className="m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-[#7D715E]">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FBF5EB] px-2.5 py-1 font-medium text-[#715126]">
-              <strong className="font-semibold tabular-nums">{pendingWork.monthly.total}</strong>{' '}việc chờ duyệt
-            </span>
-            <span className="inline-flex flex-wrap items-center gap-y-1">
-              <span className="whitespace-nowrap pr-2.5">
-                <strong className="font-semibold tabular-nums text-[#1A1612]">{pendingWork.monthly.policies}</strong>{' '}chính sách
-              </span>
-              <span className="whitespace-nowrap border-l border-[#EAE4D7] pl-2.5">
-                <strong className="font-semibold tabular-nums text-[#1A1612]">{pendingWork.monthly.grants}</strong>{' '}đề nghị thưởng
-              </span>
-            </span>
+      {activeTab === 'monthly' && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#EEDFC6] bg-[#FFFDFA] p-3 sm:gap-4">
+          <div className="w-full shrink-0 sm:w-auto"><VietnamMonthPicker value={rewardMonth || currentRewardMonth()} max="9999-12" onChange={setRewardMonth}/></div>
+          {!workError && pendingWork && <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+          <p role="status" className="reward-work-summary">
+            <span className="reward-work-label">Chờ duyệt</span>
+            <span><strong>{pendingWork.monthly.policies}</strong> chính sách</span>
+            <span><strong>{pendingWork.monthly.grants}</strong> đề nghị thưởng</span>
           </p>
-          {pendingWork.monthly.months.length > 0 && (
-            <PendingRewardMonthPicker months={pendingWork.monthly.months} selectedMonth={rewardMonth} onSelect={setRewardMonth} />
+          {(pendingWork.monthly.periods?.length || pendingWork.monthly.months.length) > 0 && (
+            <PendingRewardMonthPicker periods={pendingWork.monthly.periods ?? pendingWork.monthly.months.map(month => ({ month, pending: 1, approved: 0, rejected: 0, other: 0 }))} selectedMonth={rewardMonth} onSelect={setRewardMonth} />
           )}
+          </div>}
         </div>
       )}
       {activeTab === 'customer' && <AdminCustomerWithdrawals onChanged={fetchPendingWork}/>}
-      {activeTab === 'monthly' && <MonthlyRewardsPanel key={rewardMonth || 'current'} initialMonth={rewardMonth} mode="operator" onChanged={fetchPendingWork}/>}
+      {activeTab === 'monthly' && <MonthlyRewardsPanel key={rewardMonth || 'current'} initialMonth={rewardMonth} showMonthPicker={false} mode="operator" onChanged={fetchPendingWork}/>}
 
       {/* Tab 1: Chi trả hoa hồng KOL */}
       {activeTab === 'kol' && (
@@ -404,7 +398,7 @@ export default function AdminFinancePayoutsPage() {
                 Doanh thu phí vận hành
               </div>
               <div className="text-2xl font-bold font-mono tabular-nums text-[#1A1612]">
-                {formatMoney(stats?.approved.operatingFeeAmount || '0')}
+                {formatMoney(stats?.approved.taxAmount || '0')}
               </div>
               <div className="text-[11px] text-[#7D715E] mt-1">
                 Lũy kế chi trả thực tế đã hoàn tất
@@ -425,34 +419,22 @@ export default function AdminFinancePayoutsPage() {
           </div>
 
           {/* Filter Bar */}
-          <div className="finance-filter bg-white border border-[#EAE4D7] rounded-2xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="finance-filter bg-white border border-[#EAE4D7] rounded-xl p-3 shadow-none">
             <div className="flex items-center gap-1.5 flex-wrap">
-              {['ALL', 'PENDING', 'PROCESSING', 'APPROVED', 'REJECTED'].map((st) => (
-                <button
-                  key={st}
-                  type="button"
+              {['ALL', 'PENDING', 'PROCESSING', 'APPROVED', 'REJECTED'].map(st => (
+                <button key={st} type="button" aria-pressed={statusFilter === st}
                   onClick={() => { setStatusFilter(st); setPage(1); }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                    statusFilter === st
-                      ? 'bg-[#FBF5EB] text-[#8F682E] border-[#EEDFC6]'
-                      : 'bg-white text-[#7D715E] border-[#EAE4D7] hover:bg-[#FAF8F5]'
-                  }`}
-                >
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border ${statusFilter === st ? 'bg-[#FBF5EB] text-[#8F682E] border-[#EEDFC6]' : 'bg-white text-[#7D715E] border-[#EAE4D7] hover:bg-[#FAF8F5]'}`}>
                   {st === 'ALL' ? 'Tất cả' : STATUS_BADGES[st]?.label || st}
                 </button>
               ))}
             </div>
-
-            <div className="relative w-64">
-              <Search className="w-3.5 h-3.5 text-[#7D715E] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Tìm KOL, STK, mã lệnh..."
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="w-full h-8.5 pl-8 pr-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs outline-none focus:border-[#B88E4F]"
-              />
-            </div>
+            <label className="relative block w-full">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]" />
+              <input type="search" aria-label="Tìm KOL, số tài khoản, mã lệnh" placeholder="Tìm KOL, STK, mã lệnh…"
+                value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}
+                className="h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-3 text-[13px] outline-none focus:border-[#C59B58]" />
+            </label>
           </div>
 
           {/* Table */}
@@ -500,8 +482,8 @@ export default function AdminFinancePayoutsPage() {
                             </time>
                           </td>
 
-                          <td className="p-3.5">
-                            <div className="payout-person-heading"><span className="payout-avatar translate-y-1.5">{item.collaboratorName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}{item.collaboratorAvatar && <img src={item.collaboratorAvatar} alt="" onError={event => { event.currentTarget.hidden = true; }}/>}</span><button type="button" className="payout-person-name" onClick={() => setRiskItem(item)} title="Xem hồ sơ KOL"><strong>{item.collaboratorName}</strong></button></div>
+                          <td className="p-3.5 payout-creator-cell">
+                            <div className="payout-person-heading"><span className="payout-avatar">{item.collaboratorName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}{item.collaboratorAvatar && <img src={item.collaboratorAvatar} alt="" onError={event => { event.currentTarget.hidden = true; }}/>}</span><button type="button" className="payout-person-name" onClick={() => setRiskItem(item)} title="Xem hồ sơ KOL"><strong>{item.collaboratorName}</strong></button></div>
                             <div className="payout-person-tools">
                             {item.monthlyWithdrawalSummary && <button type="button" className="payout-month-total" onClick={() => setMonthlyItem(item)} title={`Tháng ${item.monthlyWithdrawalSummary.month.split('-').reverse().join('/')}`} aria-label={`Xem tổng yêu cầu rút tháng ${item.monthlyWithdrawalSummary.month} của ${item.collaboratorName}`}><span>Tháng {item.monthlyWithdrawalSummary.month.split('-').reverse().join('/')}:</span><strong>{formatMoney(item.monthlyWithdrawalSummary.totalGross)}</strong><span aria-hidden="true">↗</span></button>}
                             {item.risk ? <button type="button" onClick={() => setRiskItem(item)} className="payout-risk-trigger" aria-label={`Xem kiểm tra rủi ro của ${item.collaboratorName}`}>
@@ -516,7 +498,12 @@ export default function AdminFinancePayoutsPage() {
                           </td>
 
                           <td className="p-3.5">
-                            <div className="payout-money-cell"><strong title={item.status === 'REJECTED' ? 'Số tiền yêu cầu' : item.status === 'APPROVED' ? 'Thực nhận đã ghi nhận' : 'Thực nhận dự kiến'}>{formatMoney(item.status === 'REJECTED' ? item.amount : item.netAmount)}</strong>{item.status === 'REJECTED' ? <span className="payout-refund-note">{Number(item.refundedAmount) > 0 ? `Đã hoàn về ví ${formatMoney(item.refundedAmount!)}` : 'Chưa xác nhận bút toán hoàn'}</span> : <button type="button" className="payout-money-breakdown" onClick={() => setDetailItem(item)} title={Number(item.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTaxLabel(item.amount, item.taxContext)}><span>Yêu cầu</span><span>{formatMoney(item.amount)}</span><span>{Number(item.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext)}</span><span>{formatMoney(Number(item.operatingFeeAmount) > 0 ? item.operatingFeeAmount! : item.taxAmount)}</span></button>}</div>
+                            {item.status === 'REJECTED' ? <div className="payout-money-cell"><strong>{formatMoney(item.amount)}</strong><span className="payout-refund-note">{Number(item.refundedAmount) > 0 ? `Đã hoàn về ví ${formatMoney(item.refundedAmount!)}` : 'Chưa xác nhận bút toán hoàn'}</span></div> :
+                              <div className="payout-settlement">
+                                <span className="payout-settlement-heading">{item.status === 'APPROVED' ? 'Thực nhận' : 'Thực nhận dự kiến'}</span>
+                                <button type="button" className="payout-settlement-net" onClick={() => setDetailItem(item)} title="Xem chi tiết chi trả">{formatMoney(item.netAmount)}</button>
+                                <dl className="payout-settlement-lines"><div><dt>Yêu cầu</dt><dd>{formatMoney(item.amount)}</dd></div><div><dt>{payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext)}</dt><dd>{Number(item.taxAmount) > 0 ? '−' : ''}{formatMoney(item.taxAmount)}</dd></div></dl>
+                              </div>}
                           </td>
 
                           <td className="p-3.5 text-center">
@@ -524,7 +511,7 @@ export default function AdminFinancePayoutsPage() {
                               <div className="flex flex-col items-center gap-1.5">
                                 <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-semibold text-[#715126]">
                                   <CheckCircle2 size={14} className="shrink-0 text-[#059669]" aria-hidden="true" />
-                                  {(item.transferProvider === 'BIDV_SANDBOX' || item.bankRefCode?.startsWith('SBX-')) ? 'Hoàn tất thử nghiệm' : 'Hoàn tất'}
+                                  Hoàn tất
                                 </span>
 
                               </div>
@@ -611,7 +598,7 @@ export default function AdminFinancePayoutsPage() {
             </p>
 
             <form onSubmit={handleRejectSubmit} className="space-y-3">
-              <div className="flex flex-wrap gap-2">{['KYC chưa được xác minh', 'Thông tin ngân hàng không khớp hồ sơ KYC', 'Chưa khai báo mã số thuế', 'Ví cần đối soát bởi bộ phận vận hành', 'Thiếu bút toán giữ tiền; kế toán kiểm tra', 'Số tiền hoặc thuế cần đối soát'].map(reason => <button type="button" key={reason} disabled={submittingReject} aria-pressed={hasRejectionReason(rejectReason, reason)} className={`rounded-lg border px-2 py-1.5 text-xs transition-colors ${hasRejectionReason(rejectReason, reason) ? 'border-[#D7BD94] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`} onClick={() => setRejectReason(current => toggleRejectionReason(current, reason))}>{reason}</button>)}</div>
+              <div className="flex flex-wrap gap-2">{['KYC chưa được xác minh', 'Thông tin ngân hàng không khớp hồ sơ KYC', 'Ví cần đối soát bởi bộ phận vận hành', 'Thiếu bút toán giữ tiền; kế toán kiểm tra', 'Số tiền hoặc phí cần đối soát'].map(reason => <button type="button" key={reason} disabled={submittingReject} aria-pressed={hasRejectionReason(rejectReason, reason)} className={`rounded-lg border px-2 py-1.5 text-xs transition-colors ${hasRejectionReason(rejectReason, reason) ? 'border-[#D7BD94] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`} onClick={() => setRejectReason(current => toggleRejectionReason(current, reason))}>{reason}</button>)}</div>
               <div>
                 <label className="block text-[11px] font-bold text-[#7D715E] mb-1">
                   Lý do từ chối *
@@ -656,36 +643,37 @@ export default function AdminFinancePayoutsPage() {
             ['Đang xử lý', monthlyItem.monthlyWithdrawalSummary.processingGross],
             ['Đã hoàn tất', monthlyItem.monthlyWithdrawalSummary.approvedGross],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>)}</dl>
-          <p>{monthlyItem.monthlyWithdrawalSummary.count} yêu cầu · Tiền gốc trước thuế · Toàn bộ cửa hàng</p>
-          {monthlyItem.taxContext?.policy === 'MONTHLY_PROGRESSIVE_V1' && <div className="payout-month-tax"><span>Tổng trước lệnh này tại lúc tính thuế</span><strong>{formatMoney(monthlyItem.taxContext.monthlyGrossBefore)}</strong><span>{payoutTaxLabel(monthlyItem.amount, monthlyItem.taxContext)}</span><strong>{formatMoney(monthlyItem.taxAmount)}</strong></div>}
+          <p>{monthlyItem.monthlyWithdrawalSummary.count} yêu cầu · Tiền gốc trước phí · Toàn bộ cửa hàng</p>
+          {monthlyItem.taxContext?.policy === 'MONTHLY_PROGRESSIVE_V1' && <div className="payout-month-tax"><span>Tổng trước lệnh này tại lúc tính phí</span><strong>{formatMoney(monthlyItem.taxContext.monthlyGrossBefore)}</strong><span>{payoutTaxLabel(monthlyItem.amount, monthlyItem.taxContext)}</span><strong>{formatMoney(monthlyItem.taxAmount)}</strong></div>}
         </div>
       </Modal>}
       {detailItem && <Modal isOpen title="Chi tiết chi trả" subtitle={payoutDisplayCode(detailItem.id, detailItem.createdAt)} onClose={() => setDetailItem(null)} maxWidth="xl" stickyHeader>
         <div className="grid gap-4 text-sm">
-          <div className="flex items-start justify-between gap-4"><div><strong>{detailItem.collaboratorName}</strong><p className="mb-0 mt-1 text-xs text-[#7D715E]">{new Date(detailItem.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></div><span className="text-xs text-[#7D715E]">{detailItem.status === 'APPROVED' ? ((detailItem.transferProvider === 'BIDV_SANDBOX' || detailItem.bankRefCode?.startsWith('SBX-')) ? 'Hoàn tất thử nghiệm' : 'Hoàn tất') : STATUS_BADGES[detailItem.status]?.label}</span></div>
+          <div className="flex items-start justify-between gap-4"><div><strong>{detailItem.collaboratorName}</strong><p className="mb-0 mt-1 text-xs text-[#7D715E]">{new Date(detailItem.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p></div><span className="text-xs text-[#7D715E]">{detailItem.status === 'APPROVED' ? 'Hoàn tất' : STATUS_BADGES[detailItem.status]?.label}</span></div>
           <PayoutBankAccount bankName={detailItem.bankName} accountNumber={detailItem.bankAccountNumber} accountName={detailItem.bankAccountName}/>
-          <dl className="m-0 grid gap-3 rounded-xl border border-[#EAE4D7] bg-[#FDFCF9] p-4">{[['Yêu cầu', formatMoney(detailItem.amount)], [Number(detailItem.operatingFeeAmount) > 0 ? "Phí vận hành" : payoutTaxLabel(detailItem.amount, detailItem.taxContext), formatMoney(Number(detailItem.operatingFeeAmount) > 0 ? detailItem.operatingFeeAmount! : detailItem.taxAmount)], [detailItem.status === 'REJECTED' ? 'Đã hoàn về ví' : 'Thực nhận', detailItem.status === 'REJECTED' ? (Number(detailItem.refundedAmount) > 0 ? formatMoney(detailItem.refundedAmount!) : 'Chưa xác nhận bút toán hoàn') : formatMoney(detailItem.netAmount)]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-[#7D715E]">{label}</dt><dd className="m-0 font-semibold tabular-nums">{value}</dd></div>)}</dl>
+          <dl className="m-0 grid gap-3 rounded-xl border border-[#EAE4D7] bg-[#FDFCF9] p-4">{[['Yêu cầu', formatMoney(detailItem.amount)], [payoutTaxLabel(detailItem.amount, detailItem.taxContext), formatMoney(detailItem.taxAmount)], [detailItem.status === 'REJECTED' ? 'Đã hoàn về ví' : 'Thực nhận', detailItem.status === 'REJECTED' ? (Number(detailItem.refundedAmount) > 0 ? formatMoney(detailItem.refundedAmount!) : 'Chưa xác nhận bút toán hoàn') : formatMoney(detailItem.netAmount)]].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-[#7D715E]">{label}</dt><dd className="m-0 font-semibold tabular-nums">{value}</dd></div>)}</dl>
           {detailItem.status === 'REJECTED' && <div className="rounded-xl border border-red-100 p-3"><span className="text-xs text-red-600">Lý do từ chối</span><p className="mb-0 mt-1 whitespace-pre-line">{detailItem.rejectedReason || 'Lệnh cũ chưa lưu lý do chi tiết.'}</p></div>}
           {detailItem.bankRefCode && <p className="m-0 break-all text-xs text-[#7D715E]">Mã giao dịch: {detailItem.bankRefCode}</p>}
-          <div className="flex flex-wrap gap-2">{detailItem.monthlyWithdrawalSummary && <button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setMonthlyItem(detailItem); setDetailItem(null); }}>Tổng tháng / Cách tính thuế</button>}<button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setRiskItem(detailItem); setDetailItem(null); }}>Kiểm tra hồ sơ</button>{detailItem.hasBill && <button className="inline-flex items-center gap-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs" onClick={() => { void handleViewBill(detailItem); setDetailItem(null); }}><Eye size={13}/>Xem chứng từ</button>}</div>
+          <div className="flex flex-wrap gap-2">{detailItem.monthlyWithdrawalSummary && <button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setMonthlyItem(detailItem); setDetailItem(null); }}>Tổng tháng / Cách tính phí</button>}<button className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-xs" onClick={() => { setRiskItem(detailItem); setDetailItem(null); }}>Kiểm tra hồ sơ</button>{detailItem.hasBill && <button className="inline-flex items-center gap-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs" onClick={() => { void handleViewBill(detailItem); setDetailItem(null); }}><Eye size={13}/>Xem chứng từ</button>}</div>
         </div>
       </Modal>}
       {/* Modal: Xem ảnh UNC */}
       {viewingBillUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-2 border-b border-[#EAE4D7] mb-3">
-              <span className="text-xs font-bold text-[#1A1612]">Chứng từ Ủy nhiệm chi Sàn</span>
+          <div role="dialog" aria-modal="true" aria-labelledby="payout-bill-title" className="payout-bill-viewer bg-white rounded-2xl w-full p-4 shadow-2xl animate-in zoom-in-95">
+            <div className="flex min-h-10 shrink-0 items-center justify-between gap-3 pb-3 border-b border-[#EAE4D7]">
+              <span id="payout-bill-title" className="text-sm font-semibold text-[#1A1612]">Chứng từ ủy nhiệm chi</span>
               <button
                 type="button"
+                aria-label="Đóng chứng từ"
                 onClick={() => setViewingBillUrl(null)}
-                className="text-[#7D715E] hover:text-[#1A1612] text-sm cursor-pointer"
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#EAE4D7] text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#1A1612] text-sm cursor-pointer"
               >
                 ✕
               </button>
             </div>
-            <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-[#FAF8F5] rounded-xl p-2">
-              <img src={viewingBillUrl} alt="Ủy nhiệm chi" className="max-w-full h-auto rounded-lg" />
+            <div className="payout-bill-image flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#FAF8F5] rounded-xl p-3">
+              <img src={viewingBillUrl} alt="Ủy nhiệm chi" className="block h-full w-full object-contain" />
             </div>
           </div>
         </div>

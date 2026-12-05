@@ -20,7 +20,7 @@ const explanations = {
   available: "Thu nhập đã đủ điều kiện rút. Cần KYC đã xác minh, tài khoản nhận tiền và số dư tối thiểu theo quy định.",
   pending: "Thù lao tiêu chuẩn bằng 10% cộng bậc KOL. Mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.",
   deal: "Chênh lệch bằng Deal% − (10% + Bậc%). Chỉ mở khóa khi đủ KPI và các đơn đã qua 14 ngày đối soát; không cộng dồn Deal với bậc.",
-  locked: "Tiền đã giữ cho các yêu cầu rút đang chờ xử lý. Khoản này tách khỏi số dư khả dụng; thuế được tính theo chính sách API và thể hiện trước khi gửi lệnh.",
+  locked: "Tiền đã giữ cho các yêu cầu rút đang chờ xử lý. Khoản này tách khỏi số dư khả dụng; phí được tính theo chính sách API và thể hiện trước khi gửi lệnh.",
 };
 
 export function WalletPresentation({ wallet, editBank, disconnectBank, busy, mode = "summary", onHistory }: {

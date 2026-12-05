@@ -94,19 +94,19 @@ export function TaxCertificateUploadSheet({
       } finally {
         void refresh();
       }
-      success("Đã đính kèm chứng từ thuế");
+      success("Đã đính kèm chứng từ phí vận hành");
       close();
     });
   };
   return (
     <BottomSheet
-      title="Đính kèm chứng từ thuế"
+      title="Đính kèm chứng từ phí vận hành"
       close={() => {
         if (!busy) close();
       }}
     >
       <Caption>
-        {payout.fullName} · Thuế đã khấu trừ {money(payout.taxAmount)}
+        {payout.fullName} · Phí vận hành đã khấu trừ {money(payout.taxAmount)}
       </Caption>
       <Field
         label="Đơn vị phát hành"

@@ -134,7 +134,7 @@ export function ProposePromotionModal({
     null;
 
   const variants = activeProduct?.variants || [];
-  const selectedVariant = variants.find((v: any) => v.id === selectedVariantId);
+  const selectedVariant = variants.find((v: any) => v.id === selectedVariantId) || (variants.length === 1 ? variants[0] : undefined);
 
   const listPrice = Number(
     selectedVariant?.listPrice ??
@@ -280,7 +280,7 @@ export function ProposePromotionModal({
 
         await pricingApi.create({
           productId: activeProduct.id,
-          variantId: selectedVariantId || undefined,
+          variantId: selectedVariant?.id || undefined,
           proposedPrice: computedProposedPrice,
           startsAt: new Date(startTime).toISOString(),
           endsAt: new Date(endTime).toISOString(),
@@ -344,6 +344,12 @@ export function ProposePromotionModal({
     .filter(Boolean) : [];
   const inputClass = 'w-full min-w-0 border border-[#EAE4D7] bg-white px-3 text-sm text-[#1A1612] outline-none focus:border-[#C59B58]';
   const productContent = (item: any) => <span className="flex min-w-0 items-center gap-2"><img src={getSafeProductImageUrl(item.imageUrl, item.title, '')} onError={handleProductImageError} alt="" className="size-8! shrink-0 rounded-md border border-[#EAE4D7] bg-white object-contain"/><span className="min-w-0 text-left"><strong className="line-clamp-2 text-xs font-semibold">{item.title}</strong><span className="block text-[11px] text-[#7D715E] tabular-nums">{money(item.listPrice ?? item.price)}{item.sku ? ` · SKU ${item.sku}` : ''}</span></span></span>;
+  const variantContent = (item: any, variant?: any) => <span className="promotion-variant-option"><img src={getSafeProductImageUrl(variant?.imageUrl || item?.imageUrl, item?.title, '')} onError={handleProductImageError} alt=""/><span><strong>{item?.title}</strong><small>{variant ? `Phân loại: ${variant.name || 'Mặc định'}${variant.sku ? ` · SKU: ${variant.sku}` : ''}` : item?.variants?.length > 1 ? `Tất cả phân loại · ${item.variants.length} SKU` : `SKU: ${item?.sku || 'Chưa ghi nhận'}`}</small></span>{(variant || !item?.variants?.length) && <b>{money(variant?.listPrice ?? variant?.price ?? item?.listPrice ?? item?.price)}</b>}</span>;
+  const singleProductOptions = (initialProduct ? [initialProduct] : availableCatalog).flatMap(item => {
+    const itemVariants = item.variants || [];
+    const all = { value: `${item.id}:ALL`, label: `${item.title} ${item.sku || ''} Tất cả phân loại`, content: variantContent(item) };
+    return itemVariants.length ? [...(itemVariants.length > 1 ? [all] : []), ...itemVariants.map((variant: any) => ({ value: `${item.id}:${variant.id}`, label: `${item.title} ${variant.name || ''} ${variant.sku || ''}`, content: variantContent(item, variant) }))] : [all];
+  });
   return <div ref={schedulePopoverRoot} role="dialog" aria-modal="true" aria-labelledby="promo-modal-title" className="promotion-proposal-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/40 p-3 backdrop-blur-xs">
     <div className="promotion-light-dialog">
       <header className="promotion-light-header">
@@ -359,12 +365,9 @@ export function ProposePromotionModal({
           <section className="promotion-light-products space-y-3">
             <h3 className="text-sm font-semibold">Sản phẩm</h3>
             {mode === 'single' ? <>
-              <Select aria-label="Sản phẩm giảm giá" portal value={activeProduct?.id || ''} disabled={!!initialProduct || availableCatalog.length < 2}
-                triggerContent={activeProduct ? productContent(activeProduct) : undefined}
-                options={availableCatalog.map(item => ({ value: item.id, label: `${item.title} ${item.sku || ''}`, content: productContent(item) }))}
-                onChange={event => { setSelectedProductId(event.target.value); setSelectedVariantId(''); setIsManualPriceOverride(false); setErrorMessage(null); }} className="promotion-product-select w-full" />
-              {variants.length > 0 && <Select aria-label="Biến thể giảm giá" portal value={selectedVariantId} onChange={event => setSelectedVariantId(event.target.value)}
-                options={[{ value: '', label: `Tất cả biến thể (${variants.length} SKU)` }, ...variants.map((variant: any) => ({ value: variant.id, label: `${variant.name}${variant.sku ? ` · ${variant.sku}` : ''} · ${money(variant.listPrice ?? variant.price ?? listPrice)}` }))]} className="w-full" />}
+              <Select aria-label="Sản phẩm và phân loại giảm giá" portal value={activeProduct ? `${activeProduct.id}:${selectedVariant?.id || 'ALL'}` : ''} searchable={singleProductOptions.length > 8}
+                triggerContent={activeProduct ? variantContent(activeProduct, selectedVariant) : undefined} options={singleProductOptions}
+                onChange={event => { const [productId, variantId] = event.target.value.split(':'); setSelectedProductId(productId); setSelectedVariantId(variantId === 'ALL' ? '' : variantId); setIsManualPriceOverride(false); setErrorMessage(null); }} className="promotion-product-select promotion-variant-select w-full" />
             </> : <>
               <div className="promotion-batch-toolbar"><span className="text-[#7D715E]">Đã chọn {totalBatchSelected}/{availableCatalog.length}</span><div className="promotion-batch-selection"><button type="button" onClick={handleSelectAllBatch}>Chọn tất cả</button><button type="button" onClick={handleClearAllBatch} className="promotion-batch-clear">Bỏ chọn tất cả</button></div></div>
               <label className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]"/><input aria-label="Tìm sản phẩm giảm giá" value={batchSearchQuery} onChange={event => setBatchSearchQuery(event.target.value)} placeholder="Tìm tên, SKU…" className={`${inputClass} pl-9`}/></label>

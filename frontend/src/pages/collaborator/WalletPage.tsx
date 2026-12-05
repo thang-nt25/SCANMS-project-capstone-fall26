@@ -370,9 +370,8 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     !walletSyncError && wallet?.canWithdraw &&
       toMinorUnits(wallet.availableBalance) >= toMinorUnits(wallet.minimumWithdrawalAmount)
   );
-  const operatingFeeMinor = grossMinor % 100n === 0n
-    ? ((grossMinor / 100n + 5n) / 10n) * 100n
-    : (grossMinor + 5n) / 10n;
+  const taxVnd = grossMinor > 0n ? Math.round((Number(grossMinor) / 100) * 0.1) : 0;
+  const taxMinor = BigInt(taxVnd) * 100n;
   const previewMoney = (minorUnits: bigint) =>
     formatMoney(
       `${minorUnits / 100n}.${(minorUnits % 100n).toString().padStart(2, "0")}`,
@@ -544,7 +543,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
           { key: 'available', label: 'Có thể rút', icon: Wallet, value: wallet?.availableBalance, note: `Tối thiểu ${wallet ? formatMoney(wallet.minimumWithdrawalAmount) : '200.000 ₫'}` },
           { key: 'pending', label: 'Chờ đối soát', icon: ShieldCheck, value: wallet?.pendingBalance, note: '14 ngày sau khi giao thành công' },
           { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và qua 14 ngày đối soát' },
-          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Thuế 10%' : 'Không có yêu cầu đang chờ' },
+          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Phí vận hành 10%' : 'Không có yêu cầu đang chờ' },
         ] as const).map(({ key, label, icon: Icon, value, note }) => (
           <div key={key} className="wallet-balance-cell" data-active={activeInfoCard === key}>
             <div className="wallet-balance-label">
@@ -584,10 +583,10 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                   {activeInfoCard === 'locked' && 'Yêu cầu rút tiền đang xử lý'}
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
-                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Thuế dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
+                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
                   {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng 10% cộng mức theo bậc KOL. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
                   {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − (10% + Bậc%). Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
-                  {activeInfoCard === 'locked' && 'Hệ thống giữ số tiền yêu cầu trong lúc chờ chi trả. Lệnh rút mới chịu phí vận hành 10% trên toàn bộ số tiền rút.'}
+                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% phí vận hành hệ thống. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>
             </div>
@@ -854,7 +853,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
             </div>
 
             </div>
-            {/* Bảng tính thực nhận dự kiến & thuế khấu trừ TNCN */}
+            {/* Phí vận hành được khấu trừ khi chi trả, không phải thuế TNCN. */}
             {wallet && validPreviewAmount && grossMinor > 0n && (
               <div className="wallet-estimate rounded-xl border border-[#EEDFC6] bg-[#FAF8F5] p-3 text-xs space-y-1.5">
                 <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
@@ -863,16 +862,16 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </div>
                   <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
                     <span className="flex items-center gap-1">
-                      <span>Phí vận hành (10%)</span>
+                      <span>Phí vận hành hệ thống (10%)</span>
                     </span>
                     <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
-                      {operatingFeeMinor > 0n ? '−' : ''}{previewMoney(operatingFeeMinor)}
+                      {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}
                     </span>
                   </div>
                 <div className="flex justify-between items-center gap-3 text-xs sm:text-sm font-bold border-t border-[#EEDFC6] pt-1.5">
                   <span className="text-[#1A1612]">Thực nhận dự kiến</span>
                   <span className="font-mono text-sm sm:text-base font-extrabold text-[#B88E4F]" data-testid="withdrawal-net-preview">
-                    {previewMoney(grossMinor - operatingFeeMinor)}
+                    {previewMoney(grossMinor - taxMinor)}
                   </span>
                 </div>
               </div>

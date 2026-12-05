@@ -25,6 +25,7 @@ import {
   MessageSquare,
   Users,
   Plus,
+  Eye,
 } from 'lucide-react';
 import api from '../../services/api';
 import { storeService, type StoreSettings } from '../../services/store.service';
@@ -718,15 +719,15 @@ export default function ShopDashboardPage() {
             {([{id:'orders',label:'Đơn gần đây',icon:ShoppingCart},{id:'products',label:'Sản phẩm',icon:Box},{id:'kols',label:'KOL hợp tác',icon:Users}] as const).map(tab => <button type="button" role="tab" key={tab.id} id={`shop-detail-tab-${tab.id}`} aria-controls={`shop-detail-panel-${tab.id}`} aria-selected={detailTab===tab.id} onClick={()=>setDetailTab(tab.id)}><tab.icon size={16}/>{tab.label}</button>)}
           </div>
           {detailTab === 'orders' && <div role="tabpanel" id="shop-detail-panel-orders" aria-labelledby="shop-detail-tab-orders"><div className="shop-dashboard-detail-content border border-[#EAE4D7] bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+          <div className="dashboard-section-heading flex items-center justify-between mb-4">
             <div>
               <h3 className="text-base font-bold text-[#1A1612]">Đơn gần đây</h3>
             </div>
             <Link
               to="/merchant/orders"
-              className="text-xs font-bold text-[#B88E4F] hover:text-[#B88E4F] inline-flex items-center gap-1"
+              className="dashboard-action-link"
             >
-              <span>Xem tất cả đơn hàng</span>
+              <span>Xem đơn hàng</span>
               <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
@@ -791,9 +792,9 @@ export default function ShopDashboardPage() {
                       <td className="py-3 text-right">
                         <Link
                           to={`/merchant/orders?orderId=${encodeURIComponent(order.id)}`}
-                          className="text-xs font-bold text-[#8C6226] hover:underline"
+                          className="dashboard-order-detail-link" aria-label={`Chi tiết đơn ${order.externalOrderSn}`}
                         >
-                          Chi tiết
+                          <Eye size={14} aria-hidden="true" />Chi tiết
                         </Link>
                       </td>
                     </tr>
@@ -805,25 +806,25 @@ export default function ShopDashboardPage() {
         </div></div>}
           {detailTab === 'products' && <div role="tabpanel" id="shop-detail-panel-products" aria-labelledby="shop-detail-tab-products"><div className="shop-dashboard-detail-content rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-4">
+              <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-[#B88E4F]" />
                   <h3 className="text-base font-bold text-[#1A1612]">Sản phẩm gần đây</h3>
                 </div>
-                <div className="flex items-center justify-end gap-3 flex-wrap">
+                <div className="dashboard-section-actions">
                 <Link
                   to="/merchant/products"
-                  className="text-xs font-bold text-[#B88E4F] hover:text-[#B88E4F] inline-flex items-center gap-1"
+                  className="dashboard-action-link"
                 >
-                  <span>Xem tất cả sản phẩm</span>
+                  <span>Xem sản phẩm</span>
                   <ArrowRight className="w-3 h-3" />
                 </Link>
                 <Link
                   to="/merchant/products?create=1"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-bold text-[#8C6226] hover:bg-[#F3EFE6] transition-colors"
+                  className="dashboard-action-link dashboard-action-primary"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm sản phẩm mới</span>
+                  <span>Thêm sản phẩm</span>
                 </Link>
                 </div>
               </div>
@@ -904,24 +905,24 @@ export default function ShopDashboardPage() {
           </div></div>}
           {detailTab === 'kols' && <div role="tabpanel" id="shop-detail-panel-kols" aria-labelledby="shop-detail-tab-kols"><div className="shop-dashboard-detail-content rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-4">
+              <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#B88E4F]" />
                   <h3 className="text-base font-bold text-[#1A1612]">KOL hợp tác</h3>
                 </div>
-                <div className="flex items-center justify-end gap-3 flex-wrap">
+                <div className="dashboard-section-actions">
                 <Link
                   to="/merchant/kol-hub"
-                  className="text-xs font-bold text-[#B88E4F] hover:text-[#B88E4F] inline-flex items-center gap-1"
+                  className="dashboard-action-link"
                 >
                   <span>Xem mạng lưới</span>
                   <ArrowRight className="w-3 h-3" />
                 </Link>
                 <Link
-                  to="/merchant/kol-hub?mode=ai-matching"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-bold text-[#8C6226] hover:bg-[#F3EFE6] transition-colors"
+                  to="/merchant/kol-hub?tab=radar"
+                  className="dashboard-action-link dashboard-action-primary"
                 >
-                  <span>Gợi ý KOL</span>
+                  <span>Tìm KOL phù hợp</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 </div>
@@ -929,7 +930,7 @@ export default function ShopDashboardPage() {
 
               {storeKols.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#7D715E]">
-                  Chưa có đối tác KOC nào phát sinh doanh số cho nhãn hàng.
+                  Chưa có đối tác KOL nào phát sinh doanh số cho nhãn hàng.
                 </div>
               ) : (
                 <div className="space-y-3">

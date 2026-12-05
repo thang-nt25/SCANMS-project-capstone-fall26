@@ -34,6 +34,7 @@ import {
 } from "../../components/RecordList";
 import type { BusinessParams } from "../workspace/policy";
 import { ReturnTimeline } from "./ReturnTimeline";
+import { ExchangeBookingSheet } from "./ExchangeBookingSheet";
 import {
   mayAssessReturnLiability,
   mayBookReturnPickup,
@@ -86,6 +87,8 @@ const ReturnSchema = z.object({
   }),
   customerShipment: Shipment.nullish(),
   exchangeShipment: Shipment.nullish(),
+  exchangeRecipient: Address.nullish(),
+  exchangePackage: z.object({ weight: z.number(), length: z.number(), width: z.number(), height: z.number() }).nullish(),
   refund: z
     .object({
       amount,
@@ -314,6 +317,7 @@ export function ReturnsScreen({ params }: { params: BusinessParams }) {
   );
 }
 function ReturnDetail({ id }: { id: string }) {
+  const [exchangeOpen, setExchangeOpen] = useState(false);
   const { user, reviewer } = useActor(),
     command = useCommand(),
     [allEvents, setAllEvents] = useState(false),
@@ -464,7 +468,7 @@ function ReturnDetail({ id }: { id: string }) {
               method: "POST",
               fields: [
                 ...addressFields,
-                { key: "weight", label: "Khối lượng kiện trả (g)", numeric: true },
+                { key: "weight", label: "Khối lượng sau đóng gói (g)", numeric: true, initial: "500" },
               ],
               schema: AddressInput.safeExtend({
                 weight: z.coerce.number().int().min(1).max(19999),
@@ -623,6 +627,9 @@ function ReturnDetail({ id }: { id: string }) {
         />
       )}
       {shop && item.status === "EXCHANGE_PENDING" && (
+        <Button title="Tạo vận đơn hàng đổi GHN" soft onPress={() => setExchangeOpen(true)} />
+      )}
+      {shop && item.status === "EXCHANGE_PENDING" && (
         <Button
           title="Gửi sản phẩm đổi"
           onPress={() => shipmentForm("exchange-shipment")}
@@ -634,6 +641,8 @@ function ReturnDetail({ id }: { id: string }) {
           value={`${item.exchangeShipment.carrierName} · ${item.exchangeShipment.trackingNumber}`}
         />
       )}
+      {shop && item.exchangeShipment?.provider && action("exchange-booking/sync", "Cập nhật hành trình hàng đổi", "POST")}
+      {exchangeOpen && <ExchangeBookingSheet id={id} recipient={item.exchangeRecipient} parcel={item.exchangePackage} close={() => setExchangeOpen(false)} />}
       {item.refund && (
         <View style={r.panel}>
           <View style={r.row}>

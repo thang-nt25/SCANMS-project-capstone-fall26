@@ -19,7 +19,6 @@ interface Props {
     netAmount: string;
     amount?: string;
     taxAmount?: string;
-    operatingFeeAmount?: string;
     status: string;
     risk?: { status: string; checks: { code: string; label: string; passed: boolean; blocking: boolean }[] };
   };
@@ -39,8 +38,6 @@ export function PayoutApprovalDialog({ item, busy, uploadProgress = 0, onClose, 
   const reconciling = item.status === 'PROCESSING';
   const blocked = item.status === 'PENDING' && item.risk?.status === 'BLOCKED';
   const failedChecks = item.risk?.checks.filter(check => !check.passed) ?? [];
-  const hasOperatingFee = Number(item.operatingFeeAmount) > 0;
-  const deduction = hasOperatingFee ? item.operatingFeeAmount : item.taxAmount;
 
   return (
     <Modal isOpen onClose={() => { if (!busy) onClose(); }} title="Xác nhận chuyển khoản" className="payout-review-dialog finance-approval-modal" maxWidth="2xl" stickyHeader footer={
@@ -51,7 +48,7 @@ export function PayoutApprovalDialog({ item, busy, uploadProgress = 0, onClose, 
     }>
       <div className="payout-review-content">
       {busy && <p role="status" aria-live="polite" className="compact-payout-notice">{uploadProgress < 100 ? `Đang tải chứng từ · ${uploadProgress}%` : 'Đang lưu chứng từ và ghi nhận chi trả…'}</p>}
-      <PayoutCompactSummary name={item.collaboratorName} code="Thực nhận" amount={item.netAmount} bankName={item.bankName} accountNumber={item.bankAccountNumber} accountName={item.bankAccountName} detail={item.amount && deduction ? `Yêu cầu ${Number(item.amount).toLocaleString('vi-VN')} đ · ${hasOperatingFee ? 'Phí vận hành' : 'Thuế'} ${Number(deduction).toLocaleString('vi-VN')} đ` : undefined}/>
+      <PayoutCompactSummary name={item.collaboratorName} code="Thực nhận" amount={item.netAmount} bankName={item.bankName} accountNumber={item.bankAccountNumber} accountName={item.bankAccountName} detail={item.amount && item.taxAmount ? `Yêu cầu ${Number(item.amount).toLocaleString('vi-VN')} đ · Phí vận hành ${Number(item.taxAmount).toLocaleString('vi-VN')} đ` : undefined}/>
 
       {reconciling && <p className="compact-payout-notice">Đối soát lệnh đã gửi trước khi chuyển mới.</p>}
       {blocked && <div role="alert" className="compact-payout-issues">

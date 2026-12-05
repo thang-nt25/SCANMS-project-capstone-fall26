@@ -4,10 +4,13 @@ import { handleAvatarImageError, handleProductImageError } from '@/utils/image-f
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { CreateExclusiveDealModal } from '../../components/chat/CreateExclusiveDealModal';
 import { normalizePartnerTier, tierRemuneration } from '../../utils/partner-tier';
+import { isNewCreator, newestCreatorsFirst } from '../../utils/creator-directory';
+import { CreatorDirectoryProfileDialog, type DirectoryCreator } from '../../components/affiliate/CreatorDirectoryProfileDialog';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useId, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { StoreCooperationPanel } from '../../components/affiliate/StoreCooperationPanel';
+import { WithdrawCooperationButton } from '../../components/affiliate/WithdrawCooperationButton';
 import { TerminateCooperationModal } from '../../components/affiliate/TerminateCooperationModal';
 import { QuickKolCouponModal } from '../../components/promotions/QuickKolCouponModal';
 import { couponService, type CouponItem } from '../../services/coupon.service';
@@ -48,6 +51,7 @@ import {
   Send,
   Ticket,
   MoreHorizontal,
+  Eye,
 } from 'lucide-react';
 import api from '../../services/api';
 import { analyticsService, type ReferralOrderItem } from '../../services/analytics.service';
@@ -154,22 +158,24 @@ export interface PartnerKol {
   lastMessageTimestamp?: number;
   unreadCount?: number;
   cooperationId?: string;
-  cooperationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'TERMINATED' | 'BLOCKED';
+  cooperationStatus?: 'PENDING' | 'CANCELLED' | 'APPROVED' | 'REJECTED' | 'TERMINATED' | 'BLOCKED';
   requestedByKol?: boolean;
   cooperationNote?: string | null;
   cooperationUpdatedAt?: string;
   hasCooperationHistory?: boolean;
 }
 
-function KolCooperationDetails({ kol }: { kol: PartnerKol }) {
+function KolCooperationDetails({ kol, busy = false, onDecision, onChanged }: { kol: PartnerKol; busy?: boolean; onDecision?: (kol: PartnerKol, accept: boolean) => Promise<void>; onChanged?: () => Promise<void> }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const status = kol.cooperationStatus;
+  const needsDecision = status === 'PENDING' && kol.requestedByKol && Boolean(kol.cooperationId);
   const statusLabel = status === 'APPROVED' ? 'Đang hợp tác'
     : status === 'PENDING' ? (kol.requestedByKol ? 'KOL xin hợp tác' : 'Đã gửi lời mời · Chờ KOL')
     : status === 'REJECTED' ? 'KOL đã từ chối'
+    : status === 'CANCELLED' ? (kol.requestedByKol ? 'KOL đã rút yêu cầu' : 'Đã thu hồi lời mời')
     : status === 'TERMINATED' ? 'Đã chấm dứt hợp tác'
     : status === 'BLOCKED' ? 'Đã khóa hợp tác'
     : 'Chưa mời hợp tác';
@@ -201,7 +207,7 @@ function KolCooperationDetails({ kol }: { kol: PartnerKol }) {
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position, true);
     };
-  }, [open]);
+  }, [open, kol.cooperationStatus, busy]);
 
   return (
     <>
@@ -211,10 +217,12 @@ function KolCooperationDetails({ kol }: { kol: PartnerKol }) {
         popoverTarget={id}
         aria-expanded={open}
         aria-controls={id}
-        title={statusLabel}
+        title={needsDecision ? 'Có yêu cầu hợp tác cần phản hồi — bấm để xét duyệt' : statusLabel}
+        aria-label={needsDecision ? `${statusLabel}: có yêu cầu cần phản hồi, mở để xét duyệt` : statusLabel}
         className={`ml-auto inline-flex min-h-7 max-w-[55%] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[11px] font-semibold hover:brightness-95 ${statusColor}`}
       >
-        <span className="min-w-0 truncate">{statusLabel}</span>
+        {needsDecision && <span className="kol-cooperation-alert-count" aria-hidden="true">1</span>}
+        <span className="min-w-0 truncate">{status === 'PENDING' && !kol.requestedByKol ? 'Chờ KOL phản hồi' : statusLabel}</span>
         <ChevronDown size={13} aria-hidden="true" className={`shrink-0 ${open ? 'rotate-180' : ''}`} />
       </button>
       <div
@@ -224,13 +232,18 @@ function KolCooperationDetails({ kol }: { kol: PartnerKol }) {
         onToggle={event => setOpen(event.newState === 'open')}
         role="region"
         aria-label="Thông tin hợp tác"
-        className="fixed inset-auto m-0 w-[17rem] max-w-[calc(100vw-16px)] rounded-xl border border-[#EEDFC6] bg-white px-3.5 py-0.5 text-xs text-[#1A1612] shadow-xl shadow-[#231D15]/10"
+        className="kol-cooperation-status-popover fixed inset-auto m-0 w-[17rem] max-w-[calc(100vw-16px)] rounded-xl border border-[#EEDFC6] bg-white px-3.5 py-0.5 text-xs text-[#1A1612] shadow-xl shadow-[#231D15]/10"
       >
         <dl className="divide-y divide-[#EAE4D7] [&>div]:grid [&>div]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] [&>div]:items-baseline [&>div]:gap-2 [&>div]:py-2.5 [&_dt]:text-[#7D715E] [&_dd]:m-0 [&_dd]:text-right [&_dd]:font-semibold">
           <div><dt>Trạng thái</dt><dd>{statusLabel}</dd></div>
           <div><dt>Hạng đối tác</dt><dd>{tierLabel}</dd></div>
           <div><dt>Mức thù lao</dt><dd className="tabular-nums">{rate}%{kol.commissionRate ? ' · Deal' : ''}</dd></div>
+          {status === 'PENDING' && kol.cooperationUpdatedAt && <div><dt>Cập nhật</dt><dd>{new Date(kol.cooperationUpdatedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</dd></div>}
         </dl>
+        {needsDecision && <p className="kol-cooperation-request-hint"><Clock size={13} aria-hidden="true"/>Có yêu cầu hợp tác cần phản hồi</p>}
+        {status === 'PENDING' && kol.cooperationNote && <p className="kol-cooperation-request-note">{kol.cooperationNote}</p>}
+        {status === 'PENDING' && kol.requestedByKol && kol.cooperationId && onDecision && <div className="kol-cooperation-popover-actions"><button type="button" disabled={busy} onClick={() => void onDecision(kol,false)}><X size={14}/>Từ chối</button><button type="button" disabled={busy} onClick={() => void onDecision(kol,true)}><Check size={14}/>{busy ? 'Đang xử lý…' : 'Duyệt hợp tác'}</button></div>}
+        {status === 'PENDING' && !kol.requestedByKol && kol.cooperationId && <div className="kol-cooperation-withdraw"><p>Đang chờ KOL phản hồi lời mời của Shop.</p><WithdrawCooperationButton id={kol.cooperationId} mode="shop" onChanged={onChanged}/></div>}
       </div>
     </>
   );
@@ -450,8 +463,7 @@ export default function ShopKolHubPage() {
   const [processingSampleIds, setProcessingSampleIds] = useState<string[]>([]);
   const [trackingModalItem, setTrackingModalItem] = useState<SampleRequestItem | null>(null);
   const [sampleShippingError, setSampleShippingError] = useState('');
-  const [sampleGhnEnvironment, setSampleGhnEnvironment] = useState<'LIVE' | 'TEST'>('LIVE');
-  useEffect(() => { setSampleShippingError(''); setSampleGhnEnvironment(trackingModalItem && (trackingModalItem.status === 'SHIPPED' || isSandboxShipment(trackingModalItem)) ? 'TEST' : 'LIVE'); }, [trackingModalItem?.id]);
+  useEffect(() => { setSampleShippingError(''); }, [trackingModalItem?.id]);
   const [carrierInput] = useState('GHN');
   const [trackingCodeInput, setTrackingCodeInput] = useState('');
   const [updatingSample, setUpdatingSample] = useState(false);
@@ -473,6 +485,8 @@ export default function ShopKolHubPage() {
 
   // Creator Discovery Directory Modal (Khám phá & Thêm KOL mới)
   const [showDiscoveryModal, setShowDiscoveryModal] = useState(false);
+  const [directoryProfile, setDirectoryProfile] = useState<DirectoryCreator | null>(null);
+  useEffect(() => { if (!showDiscoveryModal) setDirectoryProfile(null); }, [showDiscoveryModal]);
   const [showKolActionsMenu, setShowKolActionsMenu] = useState(false);
   const [copiedPartnerId, setCopiedPartnerId] = useState<string | null>(null);
   const copyPartnerId = async (id: string) => {
@@ -485,6 +499,7 @@ export default function ShopKolHubPage() {
   const [discoverySearch, setDiscoverySearch] = useState('');
   const [discoveryFilter, setDiscoveryFilter] = useState('ALL');
   const [discoveryTier, setDiscoveryTier] = useState('ALL');
+  const [discoveryTab, setDiscoveryTab] = useState<'ALL' | 'NEW'>('ALL');
   const [directoryError, setDirectoryError] = useState('');
   const [directoryCreators, setDirectoryCreators] = useState<any[]>([]);
   const [loadingDirectory, setLoadingDirectory] = useState(false);
@@ -1083,6 +1098,52 @@ export default function ShopKolHubPage() {
     return () => window.removeEventListener('scanms_cooperation_changed', onCoopChanged);
   }, [loadBackendData]);
 
+  // A DOM event from another account/browser cannot reach this window.
+  // Refresh only cooperation state, keeping chat, selection and drafts intact.
+  const cooperationRefreshScope = `${localStorage.getItem('token') || ''}:${localStorage.getItem('current_store_id') || ''}`;
+  const hasPendingCooperation = kols.some((kol) => kol.cooperationStatus === 'PENDING');
+  useEffect(() => {
+    let active = true;
+    let busy = false;
+    const refresh = async () => {
+      if (!active || busy || document.hidden || loadingBackendData) return;
+      busy = true;
+      const dataVersion = sampleLoadSequence.current;
+      try {
+        const response: any = await api.get('/store-collaborators/shop', { headers: { 'x-skip-cache': 'true' } });
+        const body = response?.data ?? response;
+        if (!active || dataVersion !== sampleLoadSequence.current || cooperationRefreshScope !== `${localStorage.getItem('token') || ''}:${localStorage.getItem('current_store_id') || ''}`) return;
+        if (!Array.isArray(body?.members) || !Array.isArray(body?.pendingRequests)) return;
+        const relations = [...body.members, ...body.pendingRequests, ...(body.closedRelations || [])];
+        const byId = new Map(relations.map((relation: any) => [relation.collaboratorId || relation.collaborator?.id, relation]));
+        const update = (list: PartnerKol[]) => list.map((kol) => {
+          const relation: any = byId.get(kol.id);
+          if (!relation) return kol;
+          return { ...kol, cooperationId: relation.id, cooperationStatus: relation.status,
+            requestedByKol: relation.requestedByKol, cooperationNote: relation.note,
+            cooperationUpdatedAt: relation.updatedAt || relation.createdAt };
+        });
+        setKols(update);
+        setAllPlatformKols(update);
+        if (lastShopKolHubSnapshot) lastShopKolHubSnapshot.kols = update(lastShopKolHubSnapshot.kols);
+      } catch {
+        // Keep the last confirmed state while offline; retry on the next tick.
+      } finally { busy = false; }
+    };
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(() => void refresh(), hasPendingCooperation ? 3000 : 15000);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [cooperationRefreshScope, hasPendingCooperation, loadingBackendData]);
+
   useEffect(() => {
     setTrackingModalItem(current => current ? Object.values(samplesMap).flat().find(item => item.id === current.id) || null : null);
   }, [samplesMap]);
@@ -1092,11 +1153,25 @@ export default function ShopKolHubPage() {
     return kols.find((k) => k.id === selectedKolId) || kols[0] || null;
   }, [kols, selectedKolId]);
 
+  useLayoutEffect(() => {
+    const workspace = document.getElementById('shop-kol-hub-workspace');
+    const heading = workspace?.querySelector<HTMLElement>('.kol-chat-heading');
+    if (!workspace || !heading) return;
+    const alignHeadings = () => {
+      const height = heading.getBoundingClientRect().height;
+      if (height > 0) workspace.style.setProperty('--kol-heading-height', `${height}px`);
+    };
+    alignHeadings();
+    const observer = new ResizeObserver(alignHeadings);
+    observer.observe(heading);
+    return () => { observer.disconnect(); workspace.style.removeProperty('--kol-heading-height'); };
+  }, [selectedKol?.id, loadingBackendData, viewMode, isAiMatchingMode, isSidebarCollapsed]);
+
   useEffect(() => {
     const openDealParam = searchParams.get('openDeal');
     if (openDealParam !== '1' || !selectedKol) return;
     const isClosed =
-      selectedKol.cooperationStatus === 'REJECTED' ||
+      selectedKol.cooperationStatus === 'CANCELLED' || selectedKol.cooperationStatus === 'REJECTED' ||
       selectedKol.cooperationStatus === 'TERMINATED' ||
       selectedKol.cooperationStatus === 'BLOCKED';
     if (!isClosed) {
@@ -1180,6 +1255,20 @@ export default function ShopKolHubPage() {
     return list;
   }, [selectedKol]);
 
+  const sandboxStates = useSandboxSampleStates(Object.values(samplesMap).flat().flatMap(sample =>
+    isSandboxShipment(sample) ? [sample.shippingCharges!.find(charge => charge.environment === 'TEST')!.trackingNumber] : [],
+  ));
+  const displaySampleStatus = useCallback((sample: SampleRequestItem) => sampleDisplayStatus(sample,
+    sandboxStates[sample.shippingCharges?.find(charge => charge.environment === 'TEST')?.trackingNumber || '']?.state,
+  ), [sandboxStates]);
+  const pendingVideosByKol = useMemo(() => new Map(
+    kols.map(({ id }) => [id, (samplesMap[id] || []).filter(sample => displaySampleStatus(sample) === 'VIDEO_SUBMITTED').length]),
+  ), [kols, samplesMap, displaySampleStatus]);
+  const selectedPendingVideos = pendingVideosByKol.get(selectedKol?.id || '') || 0;
+  const selectedSampleActionCount = (samplesMap[selectedKol?.id] || []).filter(sample =>
+    ['PENDING', 'VIDEO_SUBMITTED', 'APPEALED'].includes(displaySampleStatus(sample)),
+  ).length;
+
   const pendingSamplesByKol = useMemo(() => new Map(
     kols.map(({ id }) => [id, (samplesMap[id] || []).filter(sample => sample.status === 'PENDING').length]),
   ), [kols, samplesMap]);
@@ -1221,10 +1310,11 @@ export default function ShopKolHubPage() {
     const row = activity.data?.get(kol.id);
     const unread = activity.data ? row?.unread || 0 : kol.unreadCount || 0;
     const pending = [
-      kol.cooperationStatus === 'PENDING' ? 'Chờ phản hồi hợp tác' : '',
+      pendingVideosByKol.get(kol.id) ? `${pendingVideosByKol.get(kol.id)} video mẫu chờ duyệt` : '',
+      kol.cooperationStatus === 'PENDING' ? (kol.requestedByKol ? 'KOL xin hợp tác' : 'Chờ KOL phản hồi') : '',
       unread ? `${unread} tin chưa đọc` : '',
       row?.deals ? `${row.deals} đề xuất VIP` : '',
-      samplesMap[kol.id]?.some(sample => ['PENDING', 'VIDEO_SUBMITTED', 'APPEALED'].includes(sample.status)) ? 'Hồ sơ mẫu cần xử lý' : '',
+      samplesMap[kol.id]?.some(sample => ['PENDING', 'APPEALED'].includes(displaySampleStatus(sample))) ? 'Hồ sơ mẫu cần xử lý' : '',
       couponsByKolId[kol.id]?.some(coupon => coupon.status === 'PENDING_APPROVAL') ? 'Đề xuất mã' : '',
     ];
     return pending.filter(Boolean);
@@ -1248,7 +1338,7 @@ export default function ShopKolHubPage() {
   const filteredKols = searchedKols.filter((kol) => {
 
       const isClosed =
-        kol.cooperationStatus === 'REJECTED' ||
+        kol.cooperationStatus === 'CANCELLED' || kol.cooperationStatus === 'REJECTED' ||
         kol.cooperationStatus === 'TERMINATED' ||
         kol.cooperationStatus === 'BLOCKED';
 
@@ -1275,7 +1365,7 @@ export default function ShopKolHubPage() {
     () =>
       kols.filter(
         (k) =>
-          k.cooperationStatus === 'REJECTED' ||
+          k.cooperationStatus === 'CANCELLED' || k.cooperationStatus === 'REJECTED' ||
           k.cooperationStatus === 'TERMINATED' ||
           k.cooperationStatus === 'BLOCKED',
       ).length,
@@ -1290,12 +1380,6 @@ export default function ShopKolHubPage() {
   useEffect(() => { setLeaderPage(page => Math.min(page, Math.max(1, Math.ceil(sortedLeaderboardKols.length / 10)))); }, [sortedLeaderboardKols.length]);
 
   // Selected KOL Samples
-  const sandboxStates = useSandboxSampleStates((samplesMap[selectedKol?.id] || []).flatMap(sample =>
-    isSandboxShipment(sample) ? [sample.shippingCharges!.find(charge => charge.environment === 'TEST')!.trackingNumber] : [],
-  ));
-  const displaySampleStatus = useCallback((sample: SampleRequestItem) => sampleDisplayStatus(sample,
-    sandboxStates[sample.shippingCharges?.find(charge => charge.environment === 'TEST')?.trackingNumber || '']?.state,
-  ), [sandboxStates]);
   const currentKolSamples = useMemo(() => {
     const list = samplesMap[selectedKol?.id] || [];
     if (sampleFilter === 'ALL') return list;
@@ -1455,15 +1539,13 @@ export default function ShopKolHubPage() {
     let savedTrackingCode = trackingCodeInput.trim();
     try {
       if (carrierInput === 'GHN') {
-        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { environment: sampleGhnEnvironment });
+        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { environment: 'TEST' });
         const result = response?.data?.data || response?.data || response;
         savedTrackingCode = result.trackingNumber;
-        if (sampleGhnEnvironment === 'TEST') {
-          toast.success(`${result.reused ? 'Dùng lại mã' : 'Đã tạo mã'} GHN sandbox: ${savedTrackingCode}.`);
-          setTrackingModalItem(null);
-          await loadBackendData();
-          return;
-        }
+        toast.success(`${result.reused ? 'Dùng lại mã' : 'Đã tạo mã'} GHN sandbox: ${savedTrackingCode}.`);
+        setTrackingModalItem(null);
+        await loadBackendData();
+        return;
       } else {
         await api.patch(`/sample-requests/${trackingModalItem.id}/ship`, {
           carrier: carrierInput,
@@ -1523,11 +1605,11 @@ export default function ShopKolHubPage() {
   };
 
   // Load full creators directory from DB
-  const loadDirectoryCreators = useCallback(async (q?: string) => {
+  const loadDirectoryCreators = useCallback(async (_q?: string) => {
     setLoadingDirectory(true);
     setDirectoryError('');
     try {
-      const res: any = await api.get('/chat/search-collaborators', { params: q ? { q } : {} });
+      const res: any = await api.get('/chat/search-collaborators', { headers: { 'x-skip-cache': 'true' } });
       const data = res?.data || res;
       if (Array.isArray(data)) {
         setDirectoryCreators(data);
@@ -1543,9 +1625,10 @@ export default function ShopKolHubPage() {
   // When opening discovery modal, load creators
   useEffect(() => {
     if (showDiscoveryModal) {
-      loadDirectoryCreators(discoverySearch);
+      setDiscoveryTab('ALL');
+      loadDirectoryCreators();
     }
-  }, [showDiscoveryModal, loadDirectoryCreators, discoverySearch]);
+  }, [showDiscoveryModal, loadDirectoryCreators]);
 
   // Connect creator from directory
   const handleConnectCreator = async (creator: any) => {
@@ -1612,7 +1695,7 @@ export default function ShopKolHubPage() {
   };
 
   // Filtered creators in discovery directory
-  const filteredDirectoryCreators = useMemo(() => {
+  const matchingDirectoryCreators = useMemo(() => {
     return directoryCreators.filter((creator) => {
       const q = discoverySearch.toLowerCase().trim();
       const matchSearch =
@@ -1633,8 +1716,12 @@ export default function ShopKolHubPage() {
       return matchTier && matchPlatform;
     });
   }, [directoryCreators, discoverySearch, discoveryFilter, discoveryTier]);
+  const newDirectoryCreators = newestCreatorsFirst(matchingDirectoryCreators.filter((creator) => isNewCreator(creator)));
+  const directoryJoinDatesAvailable = directoryCreators.every((creator) => Object.hasOwn(creator, 'collaboratorJoinedAt'));
+  const filteredDirectoryCreators = discoveryTab === 'NEW' ? newDirectoryCreators : matchingDirectoryCreators;
 
   const discoveryModal = showDiscoveryModal && createPortal(
+        <>
         <div
           className="creator-directory-overlay fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-[100] animate-in fade-in-50 duration-200"
           onClick={() => setShowDiscoveryModal(false)}
@@ -1671,34 +1758,46 @@ export default function ShopKolHubPage() {
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="creator-directory-filters px-4 py-3 sm:px-5 border-b border-[#EAE4D7] bg-white grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_155px_145px] sm:items-end">
-              <div className="relative flex-1 w-full">
+            <div className="creator-directory-controls">
+              <div className="creator-directory-search relative">
                 <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7D715E]" />
-                <input
-                  type="text"
-                  placeholder="Tìm tên, email, số điện thoại hoặc tên kênh…"
-                  aria-label="Tìm nhà sáng tạo"
-                  value={discoverySearch}
-                  onChange={(e) => setDiscoverySearch(e.target.value)}
-                  className="h-10 w-full pl-10 pr-4 text-xs bg-white border border-[#EAE4D7] rounded-xl text-[#1A1612] placeholder:text-[#9A8E7C] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#C59B58]/10 transition"
-                />
+                <input type="text" placeholder="Tìm tên, email, số điện thoại hoặc tên kênh…" aria-label="Tìm nhà sáng tạo" value={discoverySearch}
+                  onChange={(event) => setDiscoverySearch(event.target.value)}
+                  className="h-10 w-full pl-10 pr-4 text-xs bg-white border border-[#EAE4D7] rounded-xl text-[#1A1612] placeholder:text-[#9A8E7C] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#C59B58]/10" />
               </div>
-
-              <label className="grid gap-1 text-[11px] font-medium text-[#7D715E]">Nền tảng
-                <Select value={discoveryFilter} onChange={(event) => setDiscoveryFilter(event.target.value)} className="h-10 w-full text-xs">
+              <div className="creator-directory-control-row">
+            <div className="creator-directory-tabs" role="tablist" aria-label="Nhóm nhà sáng tạo">
+              {([
+                { key: 'ALL', label: 'Tất cả KOL', count: matchingDirectoryCreators.length },
+                { key: 'NEW', label: 'Mới tham gia', count: directoryJoinDatesAvailable ? newDirectoryCreators.length : '—' },
+              ] as const).map((tab) => <button key={tab.key} type="button" role="tab" id={`creator-directory-tab-${tab.key}`} aria-controls="creator-directory-panel" aria-selected={discoveryTab === tab.key}
+                onClick={() => setDiscoveryTab(tab.key)}
+                onKeyDown={(event) => {
+                  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+                    event.preventDefault();
+                    const next = event.key === 'Home' ? 'ALL' : event.key === 'End' ? 'NEW' : discoveryTab === 'ALL' ? 'NEW' : 'ALL';
+                    setDiscoveryTab(next);
+                    document.getElementById(`creator-directory-tab-${next}`)?.focus();
+                  }
+                }} tabIndex={discoveryTab === tab.key ? 0 : -1} title={tab.key === 'NEW' ? 'KOL được duyệt trong 30 ngày gần nhất' : 'Toàn bộ nhà sáng tạo'}>
+                <span>{tab.label}</span><span className="creator-directory-tab-count">{loadingDirectory ? '…' : tab.count}</span>
+              </button>)}
+            </div>
+              <label className="creator-directory-filter"><span className="sr-only">Nền tảng</span>
+                <Select value={discoveryFilter} onChange={(event) => setDiscoveryFilter(event.target.value)} className="h-11 w-full text-xs">
                   <option value="ALL">Tất cả nền tảng</option><option value="TIKTOK">TikTok</option><option value="YOUTUBE">YouTube</option><option value="INSTAGRAM">Instagram</option><option value="FACEBOOK">Facebook</option>
                 </Select>
               </label>
-              <label className="grid gap-1 text-[11px] font-medium text-[#7D715E]">Hạng
-                <Select value={discoveryTier} onChange={(event) => setDiscoveryTier(event.target.value)} className="h-10 w-full text-xs">
+              <label className="creator-directory-filter"><span className="sr-only">Hạng</span>
+                <Select value={discoveryTier} onChange={(event) => setDiscoveryTier(event.target.value)} className="h-11 w-full text-xs">
                   <option value="ALL">Tất cả hạng</option><option value="DIAMOND">Kim cương</option><option value="GOLD">Vàng</option><option value="SILVER">Bạc</option><option value="BRONZE">Đồng</option>
                 </Select>
               </label>
+              </div>
             </div>
 
             {/* Creators Grid */}
-            <div className="creator-directory-results min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 bg-[#FAF8F5]/50">
-              <p className="mb-3 text-xs text-[#7D715E]">{loadingDirectory ? 'Đang tìm kiếm…' : `${filteredDirectoryCreators.length} nhà sáng tạo phù hợp`}</p>
+            <div id="creator-directory-panel" role="tabpanel" aria-labelledby={`creator-directory-tab-${discoveryTab}`} className="creator-directory-results min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 bg-[#FAF8F5]/50">
               {loadingDirectory ? (
                 <div className="py-16 text-center text-xs text-[#7D715E]">
                   <div className="w-6 h-6 border-2 border-[#C59B58] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
@@ -1711,35 +1810,15 @@ export default function ShopKolHubPage() {
                 </div>
               ) : filteredDirectoryCreators.length === 0 ? (
                 <div className="py-16 text-center text-xs text-[#7D715E]">
-                  Không tìm thấy nhà sáng tạo nào phù hợp với bộ lọc.
+                  {discoveryTab === 'NEW' ? !directoryJoinDatesAvailable ? 'Máy chủ chưa cung cấp ngày duyệt KOL. Chưa thể xác định danh sách mới tham gia.' : 'Chưa có KOL mới được duyệt trong 30 ngày gần nhất phù hợp với bộ lọc.' : 'Không tìm thấy nhà sáng tạo nào phù hợp với bộ lọc.'}
                 </div>
               ) : (
                 <div className="creator-directory-grid grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
                   {filteredDirectoryCreators.map((creator) => {
                     const profile = creator.collaboratorProfile || {};
-                    const channels = (creator.socialChannels || []).filter((channel: any, index: number, list: any[]) =>
-                      list.findIndex((item: any) => item.platformName?.toUpperCase() === channel.platformName?.toUpperCase() &&
-                        (item.channelUrl?.trim().replace(/\/$/, '') || item.channelName?.trim().toLowerCase()) ===
-                        (channel.channelUrl?.trim().replace(/\/$/, '') || channel.channelName?.trim().toLowerCase())) === index
-                    );
                     const isConnecting = connectingKolId === creator.id;
                     const tier = normalizePartnerTier(profile.tier);
                     const creatorCoop = kols.find((k) => k.id === creator.id)?.cooperationStatus;
-                    const renderChannel = (ch: any, idx: number) => {
-                      const content = (
-                        <>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-semibold text-[#7D715E]">{ch.platformName}</span>
-                            <p className="truncate text-xs text-[#1A1612]" title={ch.channelName}>{ch.channelName || 'Chưa cập nhật tên kênh'}</p>
-                          </div>
-                          <span className="shrink-0 text-xs tabular-nums text-[#7D715E]" title="Người theo dõi">{Number(ch.followerCount || 0).toLocaleString('vi-VN')}</span>
-                          {ch.channelUrl && <ExternalLink className="h-3 w-3 shrink-0 text-[#B88E4F]" />}
-                        </>
-                      );
-                      const className = 'flex min-w-0 items-center gap-2 rounded-lg border border-[#EAE4D7]/70 bg-white px-2.5 py-1.5';
-                      return ch.channelUrl ? <a key={idx} href={ch.channelUrl} target="_blank" rel="noopener noreferrer" className={`${className} hover:border-[#C59B58]`} aria-label={`Xem kênh ${ch.platformName} của ${creator.fullName}`}>{content}</a> : <div key={idx} className={className}>{content}</div>;
-                    };
-
                     return (
                       <div
                         key={creator.id}
@@ -1768,6 +1847,7 @@ export default function ShopKolHubPage() {
                                 <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-[#FBF5EB] text-[#B88E4F] border border-[#EAE4D7]">
                                   {tier === 'DIAMOND' ? 'Kim cương' : tier === 'GOLD' ? 'Vàng' : tier === 'SILVER' ? 'Bạc' : tier === 'BRONZE' ? 'Đồng' : 'Chưa xếp hạng'}
                                 </span>
+                                {isNewCreator(creator) && <span className="creator-directory-new-badge">Mới</span>}
                                 {creatorCoop && (
                                   <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                                     creatorCoop === 'APPROVED'
@@ -1784,51 +1864,12 @@ export default function ShopKolHubPage() {
                             </div>
                           </div>
 
-                          <details className="group mt-2">
-                            <summary className="inline-flex items-center gap-1.5 list-none text-xs text-[#7D715E] cursor-pointer py-0.5 [&::-webkit-details-marker]:hidden hover:text-[#1A1612]">Chi tiết <span className="text-[#B88E4F] text-xs group-open:rotate-45 transition-transform" aria-hidden="true">+</span></summary>
-                            <div className="mt-1.5 p-3 rounded-xl border border-[#EAE4D7] bg-white space-y-2">
-<p className="text-[11px] text-[#7D715E] truncate mt-0.5">
-                                {creator.email} {creator.phoneNumber ? `· ${creator.phoneNumber}` : ''}
-                              </p>
-                              {profile.kycStatus === 'VERIFIED' && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-[#7D715E] mt-1">
-                                  <CheckCircle2 className="w-3 h-3 text-[#059669]" />
-                                  Đã xác minh danh tính
-                                </span>
-                              )}
-                          {/* Quick Stats */}
-                          <div className="creator-directory-stats grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-[#EAE4D7]/70">
-                            <div>
-                              <div className="text-[11px] text-[#7D715E]">Người theo dõi</div>
-                              <div className="text-xs font-extrabold text-[#1A1612]">
-                                {Number(profile.totalFollowers || 0).toLocaleString('vi-VN')}
-                              </div>
-                            </div>
-                            <div>
-                              <div className="text-[11px] text-[#7D715E]">Đơn giới thiệu</div>
-                              <div className="text-xs font-extrabold text-[#1A1612]">
-                                {profile.totalOrdersReferred ?? profile.totalOrders ?? 0} đơn
-                              </div>
-                            </div>
-
-                          </div>
-<details className="creator-directory-channels mt-3 space-y-2">
-                            <summary className="cursor-pointer text-xs font-medium text-[#8C6226]">{channels.length} kênh mạng xã hội · Xem chi tiết</summary>
-                            {channels.length > 0 ? (
-                              <div className="space-y-1.5">
-                                {channels.slice(0, 2).map(renderChannel)}
-                                {channels.length > 2 && <details className="text-xs text-[#7D715E]"><summary className="cursor-pointer py-1 hover:text-[#B88E4F]">Xem thêm {channels.length - 2} kênh</summary><div className="mt-1 space-y-1.5">{channels.slice(2).map(renderChannel)}</div></details>}
-                              </div>
-                            ) : <p className="text-xs text-[#7D715E]">Chưa liên kết kênh mạng xã hội</p>}
-                          </details>
-
-
-                            </div>
-                          </details>
+                          {creator.collaboratorJoinedAt && <p className="mt-2 text-[11px] text-[#7D715E]">Tham gia {new Date(creator.collaboratorJoinedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
                         </div>
 
                         {/* CTA button */}
-                        <div className="creator-directory-action pt-3 border-t border-[#EAE4D7]/70 flex justify-end">
+                        <div className="creator-directory-action pt-3 border-t border-[#EAE4D7]/70 flex items-center justify-between gap-3">
+                          <button type="button" className="creator-directory-detail-button" aria-label={`Xem chi tiết ${creator.fullName}`} aria-haspopup="dialog" onClick={() => setDirectoryProfile(creator)}><Eye size={14} /> Chi tiết</button>
                           <button
                             type="button"
                             onClick={() => handleConnectCreator(creator)}
@@ -1860,7 +1901,9 @@ export default function ShopKolHubPage() {
               </button>
             </div>
           </div>
-        </div>,
+        </div>
+        {directoryProfile && <CreatorDirectoryProfileDialog creator={directoryProfile} onClose={() => setDirectoryProfile(null)} />}
+        </>,
         document.body
       );
 
@@ -1891,7 +1934,7 @@ export default function ShopKolHubPage() {
   }
 
   return (
-    <div className="w-full h-[calc(100dvh-74px)] min-h-[520px] flex flex-col overflow-hidden pb-1" id="shop-kol-hub-workspace">
+    <div className="kol-separated-workspace w-full h-[calc(100dvh-74px)] min-h-[520px] flex flex-col overflow-hidden lg:flex-1 lg:h-auto lg:min-h-0" id="shop-kol-hub-workspace">
       {/* Top Sub-Navigation Tabs */}
       <div className="w-full min-w-0 overflow-x-auto mb-2.5 shrink-0">
         <div className="kol-primary-tabs grid w-full min-w-0 grid-cols-2 sm:grid-cols-4" role="group" aria-label="Mục quản lý KOL">
@@ -1943,7 +1986,7 @@ export default function ShopKolHubPage() {
             aria-pressed={isAiMatchingMode}
           >
             <Radar size={16} aria-hidden="true" />
-            <span>Gợi ý KOL</span>
+            <span>Tìm KOL phù hợp</span>
           </button>
         </div>
 
@@ -2212,20 +2255,30 @@ export default function ShopKolHubPage() {
                 {/* Header left */}
                 <div className="kol-list-heading flex items-center justify-between gap-2 border-b border-[#EAE4D7] bg-white px-4 py-3 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shadow-2xs shrink-0">
+                    <div className="kol-directory-heading-icon w-7 h-7 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                       <Users className="w-3.5 h-3.5" />
                     </div>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <h1 className="truncate text-sm font-extrabold tracking-tight text-[#1A1612] uppercase">
                         Nhà sáng tạo
                       </h1>
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FBF5EB] text-[#B88E4F] border border-[#EEDFC6]">
+                      <span className="kol-directory-heading-count px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FBF5EB] text-[#B88E4F] border border-[#EEDFC6]">
                         {filteredKols.length}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      id="btn-ai-discover-creators"
+                      onClick={() => setAiMatchingMode(true)}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F] transition hover:border-[#B88E4F] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
+                      title="Tìm KOL bằng AI"
+                      aria-label="Tìm KOL bằng AI"
+                    >
+                      <Radar size={16} aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       id="btn-discover-creators"
@@ -2256,6 +2309,7 @@ export default function ShopKolHubPage() {
                     <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                     <input
                       id="input-search-kol-list"
+                      aria-label="Tìm nhà sáng tạo theo tên hoặc kênh"
                       type="text"
                       className="w-full rounded-xl border border-[#EAE4D7] bg-white py-2 pl-9 pr-8 text-xs font-medium text-[#1A1612] shadow-2xs transition placeholder:text-[#7D715E]/60 focus:border-[#C59B58] focus:outline-none focus:ring-2 focus:ring-[#C59B58]/15"
                       placeholder="Tìm theo tên, TikTok..."
@@ -2266,6 +2320,7 @@ export default function ShopKolHubPage() {
                       <button
                         type="button"
                         onClick={() => setSearchQuery('')}
+                        aria-label="Xóa tìm kiếm nhà sáng tạo"
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7D715E] hover:text-[#1A1612] text-xs font-bold cursor-pointer"
                       >
                         ✕
@@ -2273,10 +2328,6 @@ export default function ShopKolHubPage() {
                     )}
                   </div>
 
-                  <button type="button" onClick={() => setAiMatchingMode(true)}
-                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612]">
-                    <Radar size={15} aria-hidden="true" /> Tìm KOL bằng AI
-                  </button>
                   {/* Filter Tabs Under Search */}
                   <div className="kol-list-filters">
                     <div role="group" aria-label="Lọc nhà sáng tạo">
@@ -2293,7 +2344,7 @@ export default function ShopKolHubPage() {
                         aria-pressed={filterTag === 'PENDING'}
                       >
                         <span>Cần xử lý</span>
-                        <span className="kol-pending-count">{kols.filter(kol => badges(kol).length > 0).length}</span>
+                        {kols.some(kol => badges(kol).length > 0) && <span className="kol-pending-count">{kols.filter(kol => badges(kol).length > 0).length}</span>}
                       </button>
                       <button
                         type="button"
@@ -2301,19 +2352,15 @@ export default function ShopKolHubPage() {
                         aria-pressed={filterTag === 'PENDING_SAMPLE'}
                         title="Yêu cầu hàng mẫu đang chờ shop duyệt"
                       >
-                        <span>Có mẫu mới</span>
-                        {!loadingBackendData && !sampleRequestsUnavailable && <span className="kol-pending-count">{pendingSampleCount}</span>}
-                      </button>
-                      <button type="button" aria-pressed={filterTag === 'HANDLED'}
-                        onClick={() => setFilterTag('HANDLED')}
-                        className={`pb-1 text-xs font-bold ${filterTag === 'HANDLED' ? 'border-b-2 border-[#C59B58] text-[#1A1612]' : 'text-[#7D715E]'}`}>
-                        Đã xử lý
+                        <span>Mẫu mới</span>
+                        {!loadingBackendData && !sampleRequestsUnavailable && pendingSampleCount > 0 && <span className="kol-pending-count">{pendingSampleCount}</span>}
                       </button>
                       {(closedCoopCount > 0 || filterTag === 'CLOSED') && (
                         <button
                           type="button"
                           onClick={() => { setViewMode('CRM'); setFilterTag('CLOSED'); }}
                           aria-pressed={filterTag === 'CLOSED'}
+                          data-filter="CLOSED"
                         >
                           <span>Đã kết thúc</span>
                           {closedCoopCount > 0 && (
@@ -2382,6 +2429,8 @@ export default function ShopKolHubPage() {
                           : 'Đã gửi lời mời · Chờ KOL';
                       } else if (kol.cooperationStatus === 'APPROVED') {
                         subText = 'Đã liên kết hợp tác';
+                      } else if (kol.cooperationStatus === 'CANCELLED') {
+                        subText = kol.requestedByKol ? 'KOL đã rút yêu cầu hợp tác' : 'Đã thu hồi lời mời hợp tác';
                       } else if (kol.cooperationStatus === 'REJECTED') {
                         subText = 'KOL đã từ chối hợp tác';
                       } else if (kol.cooperationStatus === 'TERMINATED') {
@@ -2461,52 +2510,39 @@ export default function ShopKolHubPage() {
                           </div>
 
                           {/* Info Column */}
-                          <div className="flex-1 min-w-0">
+                          <div className="shop-kol-contact-info flex-1 min-w-0">
                             {/* Row 1: Name + Tier Badge */}
                             <div className="flex items-center justify-between gap-1 mb-0.5">
                               <span
                                 className={`truncate text-[13px] font-bold transition-colors ${
-                                  isSelected ? 'text-[#B88E4F]' : 'text-[#1A1612] group-hover:text-[#B88E4F]'
+                                  'text-[#1A1612]'
                                 }`}
                                 title={kol.fullName}
                               >
                                 {displayName}
                               </span>
 
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md text-[8.5px] font-extrabold uppercase tracking-wide shrink-0 border shadow-2xs ${
-                                  kol.tier === 'DIAMOND'
-                                    ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                                    : kol.tier === 'GOLD'
-                                    ? 'bg-[#FAF0DD] text-[#9E7332] border-[#E8D4B0]'
-                                    : kol.tier === 'SILVER'
-                                    ? 'bg-[#F1F3F5] text-[#5C6470] border-[#DCE0E5]'
-                                    : kol.tier === 'BRONZE'
-                                    ? 'bg-[#FDF2E9] text-[#A05E23] border-[#F0D5C0]'
-                                    : 'bg-[#F3EFE6] text-[#7D715E] border-[#EAE4D7]'
-                                }`}
-                              >
-                                {kol.tier === 'DIAMOND' ? 'KC' : kol.tier === 'GOLD' ? 'VÀNG' : kol.tier === 'SILVER' ? 'BẠC' : kol.tier === 'BRONZE' ? 'ĐỒNG' : 'MỚI'}
+                              <span className="shop-kol-contact-meta">
+                                <span className="shop-kol-contact-time">{kol.lastMessageTime || (kol.cooperationUpdatedAt ? formatConvTime(kol.cooperationUpdatedAt) : '')}</span>
+                                <span className="shop-kol-contact-tier" data-tier={kol.tier || 'UNKNOWN'}>{kol.tier === 'DIAMOND' ? 'Kim cương' : kol.tier === 'GOLD' ? 'Vàng' : kol.tier === 'SILVER' ? 'Bạc' : kol.tier === 'BRONZE' ? 'Đồng' : 'Chưa xếp hạng'}</span>
                               </span>
                             </div>
 
-                            {kol.cooperationStatus && (
-                              <div className="mb-1 flex flex-wrap items-center gap-1">
+                            {kol.cooperationStatus && kol.cooperationStatus !== 'APPROVED' && (
+                              <div className="kol-contact-cooperation-status mb-1 flex flex-wrap items-center gap-1">
                                 <span
                                   className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.2 text-[9.5px] font-bold ${
-                                    kol.cooperationStatus === 'APPROVED'
-                                      ? 'border-[#C59B58]/50 bg-[#FBF5EB] text-[#8C6226]'
-                                      : kol.cooperationStatus === 'PENDING'
+                                    kol.cooperationStatus === 'PENDING'
                                         ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#B45309]'
-                                        : kol.cooperationStatus === 'REJECTED' || kol.cooperationStatus === 'BLOCKED'
+                                        : kol.cooperationStatus === 'CANCELLED' || kol.cooperationStatus === 'REJECTED' || kol.cooperationStatus === 'BLOCKED'
                                           ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
                                           : 'border-[#EAE4D7] bg-[#F3EFE6] text-[#7D715E]'
                                   }`}
                                 >
-                                  {kol.cooperationStatus === 'APPROVED'
-                                    ? 'Đang hợp tác'
-                                    : kol.cooperationStatus === 'PENDING'
+                                  {kol.cooperationStatus === 'PENDING'
                                       ? (kol.requestedByKol ? 'KOL xin hợp tác' : 'Chờ KOL duyệt')
+                                      : kol.cooperationStatus === 'CANCELLED'
+                                        ? (kol.requestedByKol ? 'KOL đã rút yêu cầu' : 'Đã thu hồi lời mời')
                                       : kol.cooperationStatus === 'REJECTED'
                                         ? 'Đã từ chối'
                                         : kol.cooperationStatus === 'BLOCKED'
@@ -2514,26 +2550,9 @@ export default function ShopKolHubPage() {
                                           : 'Đã chấm dứt'}
                                 </span>
                                 {kol.cooperationStatus === 'PENDING' && kol.requestedByKol && kol.cooperationId && (
-                                  <span className="inline-flex items-center gap-1 ml-auto" onClick={(e) => e.stopPropagation()}>
-                                    <button
-                                      type="button"
-                                      disabled={actingCoopKolId === kol.id}
-                                      onClick={() => void handleDecisionCooperation(kol, true)}
-                                      className="rounded border border-[#B88E4F] bg-[#C59B58] px-1.5 py-0.5 text-[9.5px] font-bold text-[#1A1612] hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50"
-                                    >
-                                      Duyệt
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={actingCoopKolId === kol.id}
-                                      onClick={() => void handleDecisionCooperation(kol, false)}
-                                      className="rounded border border-[#EAE4D7] bg-white px-1.5 py-0.5 text-[9.5px] font-semibold text-[#7D715E] hover:text-[#DC2626] cursor-pointer disabled:opacity-50"
-                                    >
-                                      Từ chối
-                                    </button>
-                                  </span>
+                                  <span className="kol-cooperation-pending-dot" role="img" aria-label="Có yêu cầu hợp tác cần phản hồi" title="Chọn KOL, mở trạng thái bên phải để duyệt hợp tác"/>
                                 )}
-                                {(kol.cooperationStatus === 'REJECTED' || kol.cooperationStatus === 'TERMINATED') && filterTag === 'CLOSED' && kol.email && (
+                                {(kol.cooperationStatus === 'CANCELLED' || kol.cooperationStatus === 'REJECTED' || kol.cooperationStatus === 'TERMINATED') && filterTag === 'CLOSED' && kol.email && (
                                   <button
                                     type="button"
                                     disabled={actingCoopKolId === kol.id}
@@ -2550,11 +2569,11 @@ export default function ShopKolHubPage() {
                             )}
 
                             {/* Row 2: Subtitle (Handle or Gmail) + Revenue / Samples / Commission */}
-                            <div className="flex items-center justify-between gap-1">
+                            <div className={`flex items-center justify-between gap-1 ${kol.cooperationStatus === 'PENDING' && kol.requestedByKol && !kol.lastMessage && pendingSamples === 0 ? 'kol-contact-redundant-preview' : ''}`}>
                               <div className="flex items-center gap-1 min-w-0 flex-1">
                                 {isEmail ? (
                                   <Mail className="w-3 h-3 text-[#B88E4F] shrink-0" />
-                                ) : !kol.lastMessage && pendingSamples === 0 && Boolean(kol.handle) ? (
+                                ) : !kol.cooperationStatus && !kol.lastMessage && pendingSamples === 0 && Boolean(kol.handle) ? (
                                   <span className="text-[11px] font-bold text-[#B88E4F] leading-none shrink-0">@</span>
                                 ) : null}
                                 <span
@@ -2579,9 +2598,7 @@ export default function ShopKolHubPage() {
                                   {(kol.stats.totalRevenue / 1000000).toFixed(1)}M ₫
                                 </span>
                               ) : (
-                                <span className="text-[9.5px] text-[#7D715E]/70 shrink-0 font-medium">
-                                  {kol.lastMessageTime || ''}
-                                </span>
+                                null
                               )}
                             </div>
                           </div>
@@ -2642,7 +2659,7 @@ export default function ShopKolHubPage() {
                     title={`Xem hồ sơ ${selectedKol.fullName}`} aria-label={`Xem hồ sơ ${selectedKol.fullName}`}
                     className="kol-chat-avatar">
                     <KolAvatar src={selectedKol.avatarUrl} name={selectedKol.fullName} id={selectedKol.id}
-                      className="h-10 w-10 rounded-lg object-cover text-xs font-bold text-[#B88E4F]" />
+                      className="h-9 w-9 rounded-lg object-cover text-xs font-bold text-[#B88E4F]" />
                   </button>
                   <div className="kol-chat-identity">
                     <div className="kol-chat-name-row">
@@ -2654,7 +2671,6 @@ export default function ShopKolHubPage() {
                       {selectedKol.kycStatus === 'VERIFIED' && (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-label="Đã xác thực" />
                       )}
-                      <KolCooperationDetails key={selectedKol.id} kol={selectedKol} />
                     </div>
                     <div className="kol-chat-channels">
                       {allChannels.length ? allChannels.map((channel, index) => (
@@ -2669,7 +2685,8 @@ export default function ShopKolHubPage() {
                     </div>
                   </div>
                   <div className="kol-chat-actions min-w-0">
-                    {(!selectedKol.cooperationStatus || selectedKol.cooperationStatus === 'REJECTED' || selectedKol.cooperationStatus === 'TERMINATED') && selectedKol.email && (
+                    <KolCooperationDetails key={selectedKol.id} kol={selectedKol} busy={Boolean(actingCoopKolId)} onDecision={handleDecisionCooperation} onChanged={loadBackendData} />
+                    {(!selectedKol.cooperationStatus || selectedKol.cooperationStatus === 'CANCELLED' || selectedKol.cooperationStatus === 'REJECTED' || selectedKol.cooperationStatus === 'TERMINATED') && selectedKol.email && (
                       <button
                         type="button"
                         disabled={actingCoopKolId === selectedKol.id}
@@ -2691,17 +2708,17 @@ export default function ShopKolHubPage() {
                           id="btn-header-kol-coupon"
                           onClick={() => setShowQuickCouponModal(true)}
                           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 text-xs font-semibold text-[#8C6226] hover:bg-[#F3EFE6] cursor-pointer whitespace-nowrap"
-                          title={`Quản lý mã ưu đãi KOC${pendingKolCoupon || activeKolCoupon ? ` · ${(pendingKolCoupon || activeKolCoupon)?.displayCode}` : ''}`}
+                          title={`Quản lý mã ưu đãi KOL${pendingKolCoupon || activeKolCoupon ? ` · ${(pendingKolCoupon || activeKolCoupon)?.displayCode}` : ''}`}
                         >
                           <Ticket className="h-3.5 w-3.5 text-[#B88E4F]" />
                           <span className="hidden md:inline">
                             {pendingKolCoupon
-                              ? `Duyệt mã (${pendingKolCoupon.displayCode})`
+                              ? 'Duyệt mã'
                               : activeKolCoupon
-                                ? `Mã: ${activeKolCoupon.displayCode}`
-                                : 'Mã ưu đãi KOC'}
+                                ? 'Mã ưu đãi'
+                                : 'Mã ưu đãi KOL'}
                           </span>
-                          <span className="md:hidden">Mã KOC</span>
+                          <span className="md:hidden">Mã KOL</span>
                           {pendingKolCoupon && <span className="h-2 w-2 shrink-0 rounded-full bg-[#D97706]" />}
                         </button>
                       );
@@ -2767,6 +2784,7 @@ export default function ShopKolHubPage() {
                   aria-pressed={activeTab === 'samples'}
                   onClick={() => {
                     setViewMode('CRM');
+                    setSampleFilter(selectedPendingVideos > 0 && selectedPendingVideos === selectedSampleActionCount ? 'VIDEO_SUBMITTED' : 'ALL');
                     handleTabChange('samples');
                   }}
                   className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-t-lg border-b-2 px-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C59B58] ${
@@ -2777,9 +2795,9 @@ export default function ShopKolHubPage() {
                 >
                   <Package className={`w-3.5 h-3.5 ${activeTab === 'samples' && viewMode === 'CRM' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
                   <span>Hàng mẫu</span>
-                  {(samplesMap[selectedKol.id] || []).length > 0 && (
-                    <span className="min-w-4 h-4 px-1 rounded-full text-[10px] font-black bg-[#C59B58] text-white inline-flex items-center justify-center shadow-2xs">
-                      {(samplesMap[selectedKol.id] || []).length}
+                  {selectedSampleActionCount > 0 && (
+                    <span data-sample-action-count={selectedSampleActionCount} title={`${selectedSampleActionCount} việc hàng mẫu cần xử lý`} className="min-w-4 h-4 px-1 rounded-full text-[10px] font-black bg-[#C59B58] text-white inline-flex items-center justify-center">
+                      {selectedSampleActionCount}
                     </span>
                   )}
                 </button>
@@ -2887,13 +2905,6 @@ export default function ShopKolHubPage() {
                     </div>
                   </div>
 
-                  <div className="flex justify-end">
-                    <button type="button" title="Làm mới thông tin nhận hàng" aria-label="Làm mới thông tin nhận hàng"
-                      disabled={loadingBackendData} onClick={() => void loadBackendData()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-xs font-semibold text-[#795A2D] hover:bg-[#FBF5EB] disabled:opacity-50">
-                      <RefreshCw size={14} className={loadingBackendData ? 'animate-spin' : ''} />Làm mới
-                    </button>
-                  </div>
                   {/* Samples list */}
                   {currentKolSamples.length === 0 ? (
                     <div className="kol-samples-empty bg-white border border-[#EAE4D7] rounded-xl py-8 px-4 text-center">
@@ -3063,7 +3074,6 @@ export default function ShopKolHubPage() {
                 const displayRevenue = kolPerformance?.totalRevenue || 0;
                 const displayOrders = kolPerformance?.totalOrders || 0;
                 const displayCommission = kolPerformance?.accruedCommission || 0;
-                const displayAov = displayOrders > 0 ? Math.round(displayRevenue / displayOrders) : 0;
 
                 const ordersList = kolOrders.map((ord: any) => ({
                   id: ord.id,
@@ -3098,13 +3108,12 @@ export default function ShopKolHubPage() {
                           <option value="all">Toàn thời gian</option>
                         </select>
                       </label>
-                    <div className="kol-performance-metrics grid min-w-0 grid-cols-2 @[720px]:grid-cols-4" aria-label="Tổng số liệu trong kỳ báo cáo">
+                    <div className="kol-performance-metrics grid min-w-0 grid-cols-3" aria-label="Tổng số liệu trong kỳ báo cáo">
                       {[
                         {label:'Doanh số đã giao',value:kolPerformance?`${displayRevenue.toLocaleString('vi-VN')} ₫`:'—',help:'Giá trị đơn đã giao hoặc hoàn tất trong kỳ, trừ số tiền đã hoàn.'},
                         {label:'Thù lao ghi nhận',value:kolPerformance?`${displayCommission.toLocaleString('vi-VN')} ₫`:'—',help:'Gồm thù lao đang chờ, được duyệt và đã thanh toán; không đồng nghĩa đã rút tiền.'},
                         {label:'Đơn đã giao',value:kolPerformance?displayOrders.toLocaleString('vi-VN'):'—',help:'Đơn đã giao hoặc hoàn tất trên toàn bộ các trang trong kỳ.'},
-                        {label:'TB/đơn',value:kolPerformance&&displayOrders>0?`${displayAov.toLocaleString('vi-VN')} ₫`:'—',help:'Doanh số đã giao chia cho số đơn đã giao trong kỳ.'},
-                      ].map(metric => <div key={metric.label} className="flex min-h-[66px] min-w-0 flex-col justify-center px-3 py-2 even:border-l [&:nth-child(n+3)]:border-t @[720px]:[&:nth-child(n+3)]:border-t-0 @[720px]:[&:not(:first-child)]:border-l border-[#EAE4D7]">
+                      ].map(metric => <div key={metric.label} className="flex min-h-[66px] min-w-0 flex-col justify-center px-3 py-2 [&:not(:first-child)]:border-l border-[#EAE4D7]">
                         <div className="flex items-center gap-1.5 text-xs text-[#7D715E]"><span>{metric.label}</span><span title={metric.help} aria-label={metric.help} tabIndex={0} className="shrink-0"><HelpCircle size={12}/></span></div>
                         <strong title={metric.value} className={`mt-0.5 block overflow-x-auto text-[clamp(13px,2cqw,20px)] leading-6 font-bold whitespace-nowrap tabular-nums [scrollbar-width:thin] ${metric.label === 'Thù lao ghi nhận' ? 'text-[#90682F]' : 'text-[#1A1612]'}`}>{metric.value}</strong>
                       </div>)}
@@ -3112,8 +3121,11 @@ export default function ShopKolHubPage() {
                     </div>
                     {performanceError && <div role="alert" className="flex items-center justify-between gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs text-[#DC2626]"><span>{performanceError}</span><button type="button" onClick={()=>setPerformanceRefresh(value=>value+1)} className="shrink-0 rounded-lg border border-[#EAE4D7] px-3 py-2 text-[#79592C]">Thử lại</button></div>}
                     <div className="kol-performance-orders border-t border-[#EAE4D7]">
-                      <div className="kol-order-filters grid grid-cols-6 gap-1 p-3" role="group" aria-label="Lọc đơn hàng theo trạng thái">
-                        {[{value:'ALL',label:'Tất cả'},{value:'PENDING',label:'Đang xử lý'},{value:'SHIPPING',label:'Đang giao'},{value:'DELIVERED_GROUP',label:'Đã giao'},{value:'CANCELLED',label:'Đã hủy'},{value:'RETURNS_GROUP',label:'Đổi trả',title:'Đổi trả / Khiếu nại'}].map(filter=><button type="button" key={filter.value} title={filter.title||filter.label} aria-label={filter.title||filter.label} aria-pressed={performanceStatus===filter.value} onClick={()=>{setPerformancePage(1);setPerformanceStatus(filter.value);}} className={`relative flex h-[38px] min-w-0 items-center justify-center rounded-lg px-1 text-xs font-medium ${performanceStatus===filter.value?'text-[#79592C]':'text-[#7D715E] hover:bg-[#FAF8F5]'}`}><span className="min-w-0 truncate">{filter.label}</span></button>)}
+                      <div className="kol-order-filter-toolbar">
+                        <span>Đơn hàng qua tiếp thị</span>
+                        <Select aria-label="Lọc đơn hàng theo trạng thái" value={performanceStatus} searchable={false} portal className="kol-order-status-select" onChange={event=>{setPerformancePage(1);setPerformanceStatus(event.target.value);}} options={[
+                          {value:'ALL',label:'Tất cả trạng thái'}, {value:'PENDING',label:'Đang xử lý'}, {value:'SHIPPING',label:'Đang giao'}, {value:'DELIVERED_GROUP',label:'Đã giao'}, {value:'CANCELLED',label:'Đã hủy'}, {value:'RETURNS_GROUP',label:'Đổi trả / Khiếu nại'},
+                        ]}/>
                       </div>
                       {loadingKolOrders ? (
                         <p role="status" className="flex items-center justify-center gap-2 border-t border-[#EAE4D7] py-10 text-xs text-[#7D715E]">
@@ -3185,12 +3197,9 @@ export default function ShopKolHubPage() {
               {/* TAB 4: PROFILE & SOCIAL CHANNELS */}
               {activeTab === 'profile' && (() => {
                 const canTerminate = selectedKol.cooperationStatus === 'APPROVED';
-                const canQuickInvite = (!selectedKol.cooperationStatus || selectedKol.cooperationStatus === 'REJECTED' || selectedKol.cooperationStatus === 'TERMINATED') && Boolean(selectedKol.email);
+                const canQuickInvite = (!selectedKol.cooperationStatus || selectedKol.cooperationStatus === 'CANCELLED' || selectedKol.cooperationStatus === 'REJECTED' || selectedKol.cooperationStatus === 'TERMINATED') && Boolean(selectedKol.email);
                 return (
                 <div className="kol-channel-profile">
-                  {selectedKol.cooperationStatus === 'PENDING' && selectedKol.requestedByKol && (
-                    <StoreCooperationPanel mode="shop" storeId={ownedStore?.id} collaboratorId={selectedKol.id} />
-                  )}
                   <div className="kol-channel-panel rounded-xl border border-[#EAE4D7] bg-white p-4 text-[#1A1612] sm:p-5">
                     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] pb-3">
                       <h3 className="text-sm font-semibold">Thông tin đối tác</h3>
@@ -3247,11 +3256,6 @@ export default function ShopKolHubPage() {
       {trackingModalItem && (
         <SampleWaybillDialog
           sample={trackingModalItem}
-          environment={sampleGhnEnvironment}
-          onEnvironmentChange={value => {
-            setSampleGhnEnvironment(value);
-            setSampleShippingError('');
-          }}
           manualTracking={carrierInput === 'GHN' ? undefined : { value: trackingCodeInput, onChange: setTrackingCodeInput }}
           busy={updatingSample}
           error={sampleShippingError}

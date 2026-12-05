@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const base = process.env.GHN_UI_TEST_URL;
-test('pickup uses account default, edits only this pickup, keeps three parcel dimensions and prevents duplicate booking', { skip: !base, timeout: 30000 }, async () => {
+test('pickup uses account default, accepts only measured weight and prevents duplicate booking', { skip: !base, timeout: 30000 }, async () => {
   const origin = new URL(base).origin;
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
   const browser = await puppeteer.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true, timeout: 10000, args: ['--no-sandbox'] });
@@ -58,8 +58,9 @@ test('pickup uses account default, edits only this pickup, keeps three parcel di
     assert.match(await page.$eval('.pickup-address-text', el => el.textContent), /25 Lê Duẩn/);
     await page.screenshot({ path: join(tmpdir(), 'scanms-pickup-desktop.png') });
     await page.setViewport({ width: 390, height: 844 });
-    const tops = await page.$$eval('.pickup-dimensions input', els => els.map(el => el.getBoundingClientRect().top));
-    assert.equal(new Set(tops).size, 1);
+    assert.equal(await page.$('.pickup-dimensions'), null);
+    assert.equal(await page.$$eval('.pickup-parcel input', els => els.length), 1);
+    assert.match(await page.$eval('.pickup-note', el => el.textContent), /Cân sau khi đóng gói/);
     assert.equal(await page.$eval('.pickup-card', el => el.scrollWidth <= el.clientWidth), true);
     await page.screenshot({ path: join(tmpdir(), 'scanms-pickup-mobile.png') });
     const fields = await page.$$('.pickup-parcel input');
@@ -70,6 +71,7 @@ test('pickup uses account default, edits only this pickup, keeps three parcel di
     assert.equal(writes.length, 1);
     assert.equal(writes[0].body.name, 'Trần An');
     assert.equal(writes[0].body.weight, 500);
+    for (const key of ['length', 'width', 'height']) assert.equal(key in writes[0].body, false);
     assert.match(writes[0].body.address, /25 Lê Duẩn/);
     assert.match(await page.$eval('.pickup-success', el => el.textContent), /QA-RETURN-01/);
     assert.match(await page.$eval('.pickup-waybill', el => el.textContent), /Vận chuyển SCANMS/);
@@ -77,7 +79,7 @@ test('pickup uses account default, edits only this pickup, keeps three parcel di
     assert.ok(!(await page.$eval('.pickup-success', el => el.textContent)).includes('Shipper đang đến'));
     assert.equal(await page.$eval('.pickup-state', el => el.textContent), 'Chờ lấy hàng');
     assert.match(await page.$eval('.pickup-heading', el => el.textContent), /Vận đơn mô phỏng/);
-    assert.match(await page.$eval('.pickup-success-footer', el => el.textContent), /500 g.*20 × 20 × 20 cm/);
+    assert.match(await page.$eval('.pickup-success-footer', el => el.textContent), /500 g/);
     assert.equal(await page.$$eval('.pickup-success-addresses > section', els => els.length), 2);
     await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { window.copiedTrackingCode = value; } } }); });
     await page.click('.pickup-copy');

@@ -4,6 +4,8 @@ import {
   pricingApi,
   requestError,
 } from "../../services/enterprise-pricing.service";
+import { CustomSelect } from "../../components/ui/CustomSelect";
+import { Select } from "../../components/ui/Select";
 import { Modal } from "../../components/ui/Modal";
 import { getSafeProductImageUrl } from "@/utils/marketplace.utils";
 import { authService } from "../../services/auth.service";
@@ -20,9 +22,9 @@ import {
   SlidersHorizontal,
   Store,
   Info,
-  CheckCircle2,
-  Clock3,
-  History,
+  Search,
+  Eye,
+  XCircle,
 } from "lucide-react";
 
 const money = (value: unknown) =>
@@ -83,10 +85,12 @@ export default function ProductPricingPage({
   reviewer = false,
   pricingSection = 'floor',
   onPendingCountChange,
+  onQueueChange,
 }: {
   reviewer?: boolean;
   pricingSection?: 'floor' | 'promotions';
   onPendingCountChange?: (count: number) => void;
+  onQueueChange?: () => void;
 }) {
   const [catalog, setCatalog] = useState<any[]>([]);
   const [promotions, setPromotions] = useState<any[]>([]);
@@ -111,6 +115,8 @@ export default function ProductPricingPage({
   const [note, setNote] = useState("");
   const [approve, setApprove] = useState(true);
   const [promoFilter, setPromoFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'ACTIVE' | 'HISTORY'>('ALL');
+  const [promoSearch, setPromoSearch] = useState('');
+  const [viewingPromotionId, setViewingPromotionId] = useState<string | null>(null);
   const [storeFilter, setStoreFilter] = useState<string>('ALL');
   const [showMapInfoModal, setShowMapInfoModal] = useState<boolean>(false);
 
@@ -135,24 +141,25 @@ export default function ProductPricingPage({
   }, [onPendingCountChange, pendingCount]);
 
   const filteredPromotions = useMemo(() => {
-    if (promoFilter === "PENDING") return promotions.filter((p) => p.status === "PENDING");
-    if (promoFilter === "APPROVED") return promotions.filter((p) => p.status === 'APPROVED');
-    if (promoFilter === "ACTIVE") return promotions.filter((p) => p.status === 'ACTIVE');
-    if (promoFilter === "HISTORY") return promotions.filter((p) => ["REJECTED", "CANCELLED", "EXPIRED"].includes(p.status));
-    return promotions;
-  }, [promotions, promoFilter]);
+    const query = promoSearch.trim().toLocaleLowerCase('vi-VN');
+    return promotions.filter(p => {
+      const matchesStatus = promoFilter === 'ALL' || (promoFilter === 'HISTORY' ? ['REJECTED', 'CANCELLED', 'EXPIRED'].includes(p.status) : p.status === promoFilter);
+      return matchesStatus && (!query || [p.product?.title, p.product?.sku, p.variant?.name, p.variant?.sku, p.store?.name, p.reason].filter(Boolean).join(' ').toLocaleLowerCase('vi-VN').includes(query));
+    });
+  }, [promotions, promoFilter, promoSearch]);
 
   const availableStores = useMemo(() => {
-    const set = new Set<string>();
+    const stores = new Map<string, string>();
     catalog.forEach((item) => {
-      if (item.store?.name) set.add(item.store.name);
+      if (item.store?.name) stores.set(item.store.id || item.store.name, item.store.name);
     });
-    return Array.from(set);
+    return Array.from(stores, ([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
   }, [catalog]);
 
   const filteredCatalog = useMemo(() => {
     return catalog.filter((item) => {
-      const matchStore = storeFilter === "ALL" || item.store?.name === storeFilter;
+      const matchStore = storeFilter === "ALL" || (item.store?.id || item.store?.name) === storeFilter;
       const matchSearch = !catalogSearch.trim() || item.title.toLowerCase().includes(catalogSearch.toLowerCase().trim());
       return matchStore && matchSearch;
     });
@@ -238,6 +245,7 @@ export default function ProductPricingPage({
         await pricingApi.cancel(selected.id);
       }
       setModal(null);
+      onQueueChange?.();
       await load();
     } catch (caught) {
       setError(requestError(caught));
@@ -312,62 +320,15 @@ export default function ProductPricingPage({
         <>
           {/* Section 1: Promotion requests */}
           <section id={reviewer ? 'pricing-promotions-panel' : undefined} role={reviewer ? 'tabpanel' : undefined} aria-labelledby={reviewer ? 'hub-tab-promotions' : undefined} hidden={reviewer && pricingSection !== 'promotions'} className="pricing-promotions-panel space-y-3.5">
-            <div className="rounded-2xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5">
-              {/* Status Tabs */}
-              <div className="pricing-promotion-filters grid grid-cols-2 gap-2 sm:grid-cols-5 [&>button]:flex [&>button]:min-h-11 [&>button]:w-full [&>button]:items-center [&>button]:justify-center [&>button]:border [&>button]:border-[#EAE4D7] [&>button]:bg-white [&>button[aria-pressed=true]]:bg-[#FBF5EB]">
-                <button
-                  type="button"
-                  onClick={() => setPromoFilter("ALL")}
-                  aria-pressed={promoFilter === 'ALL'}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                    promoFilter === "ALL"
-                      ? "bg-white text-[#1A1612] shadow-2xs"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  Tất cả ({promotions.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPromoFilter("PENDING")}
-                  aria-pressed={promoFilter === 'PENDING'}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
-                    promoFilter === "PENDING"
-                      ? "bg-white text-[#92400E] shadow-2xs font-bold"
-                      : "text-[#7D715E] hover:text-[#92400E]"
-                  }`}
-                >
-                  <Clock3 className="w-3 h-3 text-[#D97706]" />
-                  <span>Chờ duyệt ({pendingCount})</span>
-                </button>
-                <button type="button" aria-pressed={promoFilter === 'APPROVED'} onClick={() => setPromoFilter('APPROVED')} className="flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold text-[#805B27]"><Clock3 className="h-3 w-3"/>Đã duyệt ({approvedCount})</button>
-                <button
-                  type="button"
-                  onClick={() => setPromoFilter("ACTIVE")}
-                  aria-pressed={promoFilter === 'ACTIVE'}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
-                    promoFilter === "ACTIVE"
-                      ? "bg-white text-[#8F682E] shadow-2xs font-bold"
-                      : "text-[#7D715E] hover:text-[#8F682E]"
-                  }`}
-                >
-                  <CheckCircle2 className="w-3 h-3 text-[#059669]" />
-                  <span>Đang áp dụng ({activeCount})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPromoFilter("HISTORY")}
-                  aria-pressed={promoFilter === 'HISTORY'}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
-                    promoFilter === "HISTORY"
-                      ? "bg-white text-[#7D715E] shadow-2xs font-bold"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  <History className="w-3 h-3 text-[#7D715E]" />
-                  <span>Lịch sử ({historyCount})</span>
-                </button>
-              </div>
+            <div className="admin-price-promotion-toolbar">
+              <label className="admin-price-promotion-search"><Search size={17} aria-hidden="true"/><input aria-label="Tìm đề xuất giảm giá" placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={promoSearch} onChange={event => setPromoSearch(event.target.value)}/></label>
+              <Select aria-label="Lọc trạng thái đề xuất" value={promoFilter} onChange={event => setPromoFilter(event.target.value as typeof promoFilter)} searchable={false} portal options={[
+                {value:'ALL', label:`Tất cả trạng thái (${promotions.length})`},
+                {value:'PENDING', label:`Chờ duyệt (${pendingCount})`},
+                {value:'APPROVED', label:`Đã duyệt (${approvedCount})`},
+                {value:'ACTIVE', label:`Đang áp dụng (${activeCount})`},
+                {value:'HISTORY', label:`Lịch sử (${historyCount})`},
+              ]}/>
             </div>
 
             {!filteredPromotions.length ? (
@@ -379,19 +340,19 @@ export default function ProductPricingPage({
                     : promoFilter === "APPROVED"
                       ? "Chưa có đề xuất đã duyệt chờ áp dụng"
                     : promoFilter === "ACTIVE"
-                      ? "Không có chiến dịch đang áp dụng"
+                      ? "Chưa có đề xuất giảm giá bán đang áp dụng"
                       : promoFilter === "HISTORY"
                         ? "Chưa có chiến dịch trong lịch sử"
-                        : "Không có dữ liệu khuyến mãi"}
+                        : "Chưa có đề xuất giảm giá bán"}
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="admin-price-proposal-grid">
                 {filteredPromotions.map((item) => {
                   const badge =
                     statusBadges[item.status] || statusBadges.PENDING;
                   const prodImg = getSafeProductImageUrl(
-                    item.product?.imageUrl,
+                    item.variant?.imageUrl || item.product?.imageUrl,
                     item.product?.title,
                     "",
                   );
@@ -409,11 +370,11 @@ export default function ProductPricingPage({
                   return (
                     <article
                       key={item.id}
-                      className="rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5 shadow-2xs hover:shadow-xs transition space-y-3.5 flex flex-col justify-between"
+                      className="admin-price-proposal-card admin-price-proposal-compact"
                     >
                       <div>
                         {/* Header card */}
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="admin-price-proposal-header">
                           <div className="flex items-start gap-3 min-w-0">
                             {prodImg ? (
                               <img
@@ -428,11 +389,12 @@ export default function ProductPricingPage({
                             )}
                             <div className="min-w-0">
                               <h3
-                                className="text-sm font-bold text-[#1A1612] truncate"
+                                className="text-sm font-bold text-[#1A1612] break-words"
                                 title={item.product?.title}
                               >
                                 {item.product?.title}
                               </h3>
+                              {(item.variant?.sku || item.product?.sku) && <p className="admin-price-proposal-sku">SKU: {item.variant?.sku || item.product?.sku}</p>}
                               <div className="flex items-center gap-1.5 text-xs text-[#7D715E] mt-0.5">
                                 <Store className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                 <span className="truncate">
@@ -458,7 +420,7 @@ export default function ProductPricingPage({
                         </div>
 
                         {/* Price breakdown */}
-                        <div className="grid grid-cols-3 gap-2 p-2.5 mt-3 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] text-xs">
+                        <div className="admin-price-proposal-prices">
                           <div>
                             <span className="text-[11px] text-[#7D715E] block">
                               Giá niêm yết:
@@ -479,53 +441,42 @@ export default function ProductPricingPage({
                             <span className="text-[11px] text-[#7D715E] block">
                               Mức giảm:
                             </span>
-                            <span className="font-bold text-[#DC2626] tabular-nums">
+                            <span className="font-bold text-[#93672D] tabular-nums">
                               -{discountPercent}%
                             </span>
                           </div>
                         </div>
 
+                        <Modal isOpen={viewingPromotionId === item.id} onClose={() => setViewingPromotionId(null)} title="Hồ sơ đề xuất giảm giá" subtitle="Thông tin sản phẩm và điều kiện áp dụng" icon={<Tag size={22}/>} maxWidth="3xl" className="price-details-dialog" bodyClassName="price-details-body" stickyHeader footer={<div className="price-details-footer"><span>Giờ Việt Nam · GMT+7</span><div><button type="button" className="price-details-close" onClick={() => setViewingPromotionId(null)}>Đóng</button>{['PENDING','APPROVED','ACTIVE'].includes(item.status) && <button type="button" className="price-details-cancel" onClick={() => {setViewingPromotionId(null); open('cancel',item);}}>Hủy đề xuất</button>}</div></div>}>
+                        <div className="price-details-product"><img src={prodImg} onError={handleProductImageError} alt={item.product?.title}/><div><h4>{item.product?.title}</h4><p><Store size={14}/>{item.store?.name}</p><span>{item.variant?.name ? `${item.variant.name} · ` : ''}SKU: {item.variant?.sku || item.product?.sku || 'Chưa ghi nhận'}</span></div><span className={`price-details-status ${badge.bg} ${badge.text} ${badge.border}`}>{badge.label}</span></div>
+                        <div className="price-details-grid">
+                        <section className="price-details-price"><h4><Tag size={16}/>Đối chiếu giá</h4><div className="price-details-offer"><strong>{money(proposedPrice)}</strong><span>−{discountPercent}%</span></div><dl><div><dt>Giá niêm yết</dt><dd>{money(listPrice)}</dd></div><div><dt>Giá sàn MAP</dt><dd>{money(item.variant?.floorPrice ?? item.product?.floorPrice)}</dd></div><div><dt>Khách tiết kiệm</dt><dd>{money(Math.max(0,listPrice-proposedPrice))}/sản phẩm</dd></div></dl></section>
                         {/* Budget & Timeline */}
-                        <div className="mt-3 space-y-1.5 text-xs text-[#7D715E]">
+                        <section className="admin-price-proposal-details price-details-period"><h4><Calendar size={16}/>Thời gian áp dụng</h4>
+                          <dl className="price-details-dates"><div><dt>Bắt đầu</dt><dd>{new Date(item.startsAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</dd></div><div><dt>Kết thúc</dt><dd>{new Date(item.endsAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</dd></div></dl>
                           <div className="flex items-center justify-between">
                             <span className="flex items-center gap-1">
                               <Coins className="w-3.5 h-3.5 text-[#B88E4F]" />
-                              Ngân sách chiến dịch:
+                              Chi phí giảm giá
                             </span>
                             <span className="font-semibold text-[#1A1612] tabular-nums">
-                              {money(item.budgetUsed)} /{" "}
-                              {money(item.budgetTotal)}
+                              {money(item.budgetUsed)}
+                              {Number(item.budgetTotal) > 0 && Number(item.budgetTotal) < 1_000_000_000_000 && <span className="font-normal text-[#7D715E]"> / {money(item.budgetTotal)}</span>}
                             </span>
                           </div>
 
-                          <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1">
-                              <Calendar className="w-3.5 h-3.5 text-[#7D715E]" />
-                              Hiệu lực:
-                            </span>
-                            <span className="tabular-nums text-[11px]">
-                              {new Date(item.startsAt).toLocaleDateString(
-                                "vi-VN",
-                              )}{" "}
-                              →{" "}
-                              {new Date(item.endsAt).toLocaleDateString(
-                                "vi-VN",
-                              )}
-                            </span>
-                          </div>
+                        </section>
                         </div>
 
                         {/* Reason / Review notes */}
-                        {item.reason && (
-                          <div className="mt-2.5 p-2 rounded-lg bg-white border border-[#EAE4D7] text-xs">
+                          <div className="admin-price-proposal-reason price-details-reason">
                             <span className="text-[10px] text-[#7D715E] font-medium block">
-                              Mục đích chiến dịch:
+                              Lý do đề xuất
                             </span>
-                            <p className="text-[#1A1612] mt-0.5 line-clamp-2">
-                              {item.reason}
+                            <p className="text-[#1A1612] mt-0.5 whitespace-pre-wrap break-words">
+                              {item.reason || 'Chưa có lý do đề xuất.'}
                             </p>
                           </div>
-                        )}
 
                         {item.reviewNote && (
                           <div className="mt-2 p-2 rounded-lg bg-[#FAF8F5] border border-[#EEDFC6] text-xs">
@@ -537,6 +488,8 @@ export default function ProductPricingPage({
                             </p>
                           </div>
                         )}
+                        {Number(item.proposedPrice) < Number(item.minSafePrice || calculateMinSafePrice(Number(item.variant?.floorPrice ?? item.product?.floorPrice ?? 0))) && <div className="admin-price-proposal-warning"><span><ShieldCheck size={15}/>Cần Quản trị hệ thống duyệt ngoại lệ</span><span>Giá đề xuất thấp hơn ngưỡng an toàn. Thiếu hụt tối đa dự kiến {money(item.maxLossPerUnit ?? estimateMaxLossPerUnit(proposedPrice, Number(item.variant?.floorPrice ?? item.product?.floorPrice ?? 0)))}/sản phẩm.</span></div>}
+                        </Modal>
                       </div>
 
                       {/* Action buttons */}
@@ -552,21 +505,19 @@ export default function ProductPricingPage({
                         const isAdmin = authService.getCurrentUser()?.role === "SYSTEM_ADMIN";
 
                         return (
-                          <div className="pt-3 border-t border-[#EAE4D7] flex flex-wrap items-center justify-between gap-2">
+                          <div className="admin-price-proposal-footer">
                             {isClearance ? (
                               <span
                                 title={`Giá đề xuất thấp hơn ngưỡng an toàn (${money(safePrice)}). Lỗ tối đa ước tính ${money(maxLoss)}/sp.`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFFBEB] border border-[#D97706] text-[11px] font-bold text-[#92400E]"
+                                className="admin-price-proposal-warning"
                               >
-                                <span>Xả hàng dưới sàn</span>
-                                <span className="font-mono text-[#DC2626]">
-                                  · Lỗ tối đa {money(maxLoss)} / sản phẩm
-                                </span>
+                                <span><ShieldCheck size={14}/>Cần duyệt ngoại lệ · Xem căn cứ trong hồ sơ</span>
                               </span>
                             ) : (
                               <span />
                             )}
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="admin-price-proposal-actions">
+                              <button type="button" className="admin-price-proposal-view" onClick={() => setViewingPromotionId(item.id)}><Eye size={16}/>Xem hồ sơ</button>
                               {reviewer && item.status === "PENDING" && (
                                 <>
                                   <button
@@ -574,14 +525,14 @@ export default function ProductPricingPage({
                                     className="px-3.5 py-1.5 rounded-lg border border-[#DC2626] text-[#DC2626] hover:bg-[#FEF2F2] text-xs font-semibold transition cursor-pointer"
                                     onClick={() => open("review", item, false)}
                                   >
-                                    Từ chối
+                                    <XCircle size={16}/>Từ chối
                                   </button>
                                   {isClearance && !isAdmin ? (
                                     <span
                                       title="Khuyến mãi xả hàng dưới ngưỡng an toàn bắt buộc SYSTEM_ADMIN phê duyệt."
                                       className="px-3 py-1.5 rounded-lg bg-[#F3EFE6] border border-[#EEDFC6] text-[#7D715E] text-xs font-bold cursor-not-allowed"
                                     >
-                                      Chỉ SYSTEM_ADMIN duyệt
+                                      Chờ Admin duyệt
                                     </span>
                                   ) : (
                                     <button
@@ -589,21 +540,10 @@ export default function ProductPricingPage({
                                       className="px-4 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold shadow-2xs transition cursor-pointer"
                                       onClick={() => open("review", item, true)}
                                     >
-                                      Phê duyệt
+                                      <ShieldCheck size={16}/>Phê duyệt
                                     </button>
                                   )}
                                 </>
-                              )}
-                              {["PENDING", "APPROVED", "ACTIVE"].includes(
-                                item.status,
-                              ) && (
-                                <button
-                                  type="button"
-                                  className="px-3 py-1.5 rounded-lg border border-[#EAE4D7] text-[#7D715E] hover:text-[#DC2626] hover:bg-[#FEF2F2] text-xs font-medium transition cursor-pointer"
-                                  onClick={() => open("cancel", item)}
-                                >
-                                  Hủy khuyến mãi
-                                </button>
                               )}
                             </div>
                           </div>
@@ -632,19 +572,14 @@ export default function ProductPricingPage({
                   />
                 </div>
                 {availableStores.length > 1 && (
-                  <select
-                    aria-label="Lọc nhãn hàng"
-                    value={storeFilter}
-                    onChange={(e) => setStoreFilter(e.target.value)}
-                    className="relative flex h-11 w-full items-center justify-center rounded-xl border border-[#EAE4D7] bg-white px-8 text-center text-sm font-semibold leading-normal text-[#1A1612] [text-align-last:center] [&::picker-icon]:absolute [&::picker-icon]:right-3 [&::picker-icon]:top-1/2 [&::picker-icon]:-translate-y-1/2 sm:w-64 focus:border-[#C59B58] focus:outline-none"
-                  >
-                    <option value="ALL">Tất cả nhãn hàng ({catalog.length})</option>
-                    {availableStores.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="pricing-store-filter w-full sm:w-[220px] sm:shrink-0">
+                    <label htmlFor="pricing-store-filter" className="sr-only">Lọc nhãn hàng</label>
+                    <CustomSelect id="pricing-store-filter" compact searchable placement="bottom"
+                      value={storeFilter === 'ALL' ? '' : storeFilter}
+                      onChange={value => setStoreFilter(value || 'ALL')}
+                      placeholder={`Tất cả nhãn hàng (${availableStores.length})`}
+                      options={availableStores} />
+                  </div>
                 )}
               </div>
             </div>
@@ -772,13 +707,13 @@ export default function ProductPricingPage({
                     : "Từ chối chiến dịch khuyến mãi"
           }
           maxWidth="lg"
-          className={modal === "floor" ? "max-w-[600px] [&>.modal-header]:px-5 [&>.modal-header]:py-2.5 [&>.modal-header_h3]:text-base" : undefined}
+          className={modal === "floor" ? "map-floor-dialog max-w-[800px]" : undefined}
           stickyHeader={modal === "floor"}
-          bodyClassName={modal === "floor" ? "p-5 sm:p-5" : undefined}
+          bodyClassName={modal === "floor" ? "p-4 sm:p-6" : undefined}
         >
           <form className="space-y-4" onSubmit={submit} aria-busy={busy}>
             {floorProduct && (
-              <div className="flex items-center gap-3 border-b border-[#EAE4D7] pb-3">
+              <div className={modal === "floor" ? "map-floor-product flex items-center gap-3" : "flex items-center gap-3 border-b border-[#EAE4D7] pb-3"}>
                 <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#B88E4F]">
                   {floorImage
                     ? <img src={floorImage} alt="" onError={handleProductImageError} className="size-full object-contain" />
@@ -885,7 +820,7 @@ export default function ProductPricingPage({
             )}
 
             {modal === "floor" && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,45%)] items-center gap-x-3 gap-y-1.5">
+              <div className="map-floor-common grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_240px]">
                 <label htmlFor="map-common-floor" className="text-sm font-semibold">Giá sàn chung <span className="text-[#DC2626]">*</span></label>
                 <div className="relative">
                   <input id="map-common-floor" type="number" inputMode="numeric" min="1" step="1" max="1000000000000"
@@ -920,7 +855,7 @@ export default function ProductPricingPage({
             )}
 
             {floorProduct?.variants?.length > 0 && (
-              <div className="overflow-hidden rounded-lg border border-[#EAE4D7]">
+              <div className={`overflow-hidden rounded-lg border border-[#EAE4D7] ${modal === "floor" ? "map-floor-variants" : ""}`}>
                 <table aria-label="Giá sàn theo phân loại" className="w-full table-fixed text-xs">
                   <thead className="bg-[#FAF8F5] text-[#655A49]">
                     <tr>

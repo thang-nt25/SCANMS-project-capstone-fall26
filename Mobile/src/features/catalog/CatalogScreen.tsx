@@ -71,6 +71,7 @@ export function CatalogScreen({ onScrollOffset, storeSelection }: { onScrollOffs
         sortBy,
       }),
     enabled: !shop || Boolean(store),
+    refetchInterval: shop ? 5000 : false,
   });
   const submit = () => {
     setKeyword(search.trim());

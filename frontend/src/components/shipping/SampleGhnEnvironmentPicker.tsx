@@ -15,6 +15,7 @@ function SandboxShippingPayment({ code, amount, role }: { code: string; amount?:
   const paid = payment?.status === 'PAID_SIMULATED';
   const fee = paid ? payment.amount : (typeof amount === 'number' || typeof amount === 'string' && amount.trim() !== '') ? Number(amount) : NaN;
   const knownFee = Number.isFinite(fee) && fee >= 0;
+  const ReceiptContainer = role === 'kol' ? 'section' : 'details';
   async function pay() {
     if (busy || paid) return;
     setBusy(true); setError('');
@@ -27,18 +28,20 @@ function SandboxShippingPayment({ code, amount, role }: { code: string; amount?:
     } finally { setBusy(false); }
   }
   return <div aria-label="Phí vận chuyển hàng mẫu" className="sample-freight mt-3 border-t border-[#EAE4D7] pt-3 text-[#7D715E] [&_dl]:m-0">
-    <div className="sample-freight__row flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[10px] bg-[#FAF8F5] px-3.5 py-3 [@media(max-width:480px)]:gap-2.5 [@media(max-width:480px)]:p-[11px]">
+    {role === 'kol' ? <div className="sample-freight-kol-summary"><Truck size={16} aria-hidden="true"/><strong>Shop chịu phí · KOL trả 0đ</strong><span>GHN thử nghiệm</span></div> : <div className="sample-freight__row flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[10px] bg-[#FAF8F5] px-3.5 py-3 [@media(max-width:480px)]:gap-2.5 [@media(max-width:480px)]:p-[11px]">
       <dl className="sample-freight__amounts grid min-w-[230px] flex-1 grid-cols-2 gap-3 [&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-[#EAE4D7] [&>div+div]:pl-4 [&_dt]:text-[10px] [&_dt]:leading-[1.5] [&_dd]:mx-0 [&_dd]:mb-0 [&_dd]:mt-[3px] [&_dd]:text-[15px] [&_dd]:font-bold [&_dd]:leading-[1.4] [&_dd]:text-[#231D15] [&_dd]:tabular-nums [&_dd>span]:text-[11px] [&_dd>span]:font-medium [@media(max-width:480px)]:basis-full [@media(max-width:480px)]:min-w-0 [@media(max-width:480px)]:[&_dt]:text-[9px] [@media(max-width:480px)]:[&_dd]:text-[14px] [&_dd[class*='unknown']]:text-[11px] [&_dd[class*='unknown']]:font-medium">
         <div><dt>Shop chịu 100% phí ship</dt><dd className={!knownFee ? 'sample-freight__unknown' : undefined}>{role === 'shop' ? knownFee ? <>{fee.toLocaleString('vi-VN')} <span>đ</span></> : 'Chờ GHN xác nhận cước' : 'Shop thanh toán'}</dd></div>
         <div><dt>Thu hộ COD từ KOL</dt><dd>0 <span>đ</span></dd></div>
       </dl>
       {role === 'shop' && !paid && <button type="button" onClick={() => void pay()} disabled={busy || !state || Boolean(trackingError) || !knownFee} className="sample-freight__pay inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-[9px] border border-[#EEDFC6] bg-[#FBF5EB] px-[13px] py-[9px] text-[11px] font-semibold leading-[1.4] text-[#231D15] transition-[background,border-color] duration-150 ease-[ease] hover:border-[#C59B58] hover:bg-[#F3EFE6] [&>svg]:text-[#8C6B32] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#B88E4F] disabled:cursor-default disabled:opacity-50 [@media(max-width:480px)]:w-full">{busy ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />}{busy ? 'Đang lưu…' : 'Thanh toán cước thử'}</button>}
       {paid && <p role="status" className="sample-freight__paid m-0 flex max-w-[170px] items-center gap-1.5 text-[10px] font-semibold leading-[1.5] text-[#795A2D] [&>svg]:shrink-0 [@media(max-width:480px)]:max-w-none"><CheckCircle2 size={15} />Shop đã thanh toán cước mô phỏng</p>}
-    </div>
-    {(paid || role !== 'shop') && <div className="sample-freight__receipt mt-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5">
+    </div>}
+    {(paid || role !== 'shop') && <ReceiptContainer className={`sample-freight__receipt sample-freight-details ${role === 'kol' ? 'sample-freight-always-visible' : ''} mt-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5`}>
+      {role === 'kol' ? <h5>Chi tiết cước thử nghiệm</h5> : <summary>Chi tiết cước thử nghiệm<ChevronDown size={14} aria-hidden="true"/></summary>}
+      <div className="sample-freight-details-content">
       {paid && <div className="sample-freight__reference flex flex-wrap items-start justify-between gap-3 text-[10px] leading-relaxed">
         <div className="sample-freight__confirmation min-w-0 flex-1">
-          <span className="block text-[9px] text-[#7D715E]">Mã xác nhận</span>
+          <span className="block text-[9px] text-[#7D715E]">Mã xác nhận cước mô phỏng</span>
           <code className="block mt-0.5 text-[#1A1612] [overflow-wrap:anywhere]">{payment.reference}</code>
         </div>
         <div className="sample-freight__timestamp">
@@ -46,8 +49,9 @@ function SandboxShippingPayment({ code, amount, role }: { code: string; amount?:
           <time className="block mt-0.5 tabular-nums text-[#7D715E]" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>
         </div>
       </div>}
-      {role !== 'shop' && <p className="sample-freight__note mt-2 mb-0 mx-0 flex items-start gap-1.5 text-[10px] leading-relaxed [&>svg]:mt-px [&>svg]:shrink-0 [&>svg]:text-[#8C6B32]"><FlaskConical size={13} aria-hidden="true" /><span>Bạn nhận mẫu miễn phí, không phải trả tiền hàng hoặc phí ship.</span></p>}
-    </div>}
+      <p className="sample-freight__note mt-2 mb-0 mx-0 flex items-start gap-1.5 text-[10px] leading-relaxed [&>svg]:mt-px [&>svg]:shrink-0 [&>svg]:text-[#8C6B32]"><FlaskConical size={13} aria-hidden="true" /><span>{paid ? 'Shop đã xác nhận thanh toán mô phỏng. Không phát sinh thanh toán thật.' : 'Chưa có xác nhận thanh toán mô phỏng. KOL không phải trả tiền hàng hoặc phí ship.'}</span></p>
+      </div>
+    </ReceiptContainer>}
     {error && <p role="alert" className="sample-freight__error mt-2 mb-0 mx-0 text-[11px] leading-[1.5] text-[#DC2626]">{error}</p>}
   </div>;
 }
@@ -94,7 +98,7 @@ export function SampleSandboxWaybills({ charges, role = 'kol', productId, produc
   if (!tests.length) return null;
   const code = tests[0].trackingNumber;
 
-  return <section className={`sample-waybill mt-3 min-w-0 rounded-xl border border-[#EAE4D7] bg-white ${compact ? 'sample-waybill-compact' : ''}`} aria-label="Vận đơn mẫu GHN sandbox">
+  return <section className={`sample-waybill mt-3 min-w-0 rounded-xl border border-[#EAE4D7] bg-white ${role === 'kol' ? 'sample-waybill-kol-full' : ''} ${compact ? 'sample-waybill-compact' : ''}`} aria-label="Vận đơn mẫu GHN sandbox">
     <div className="sample-waybill-heading flex items-center justify-between gap-3 px-3.5 pb-1.5 pt-3">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]"><Truck size={18} aria-hidden="true" /></span>
@@ -103,14 +107,17 @@ export function SampleSandboxWaybills({ charges, role = 'kol', productId, produc
           <code className="mt-0.5 block text-[11px] font-semibold tracking-wide text-[#7D715E]">{code}</code>
         </div>
       </div>
-      {!compact && <button type="button" aria-label={open ? 'Thu gọn' : role === 'kol' ? 'Theo dõi hành trình bưu kiện' : 'Xem hành trình'} title={open ? 'Thu gọn hành trình' : 'Xem hành trình giao hàng'} aria-expanded={open} onClick={() => setOpen(!open)} className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 border border-[#EAE4D7] bg-[#FAF8F5] text-[11px] font-semibold text-[#795A2D] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] ${role === 'kol' ? 'rounded-lg px-2.5 py-2' : 'h-9 w-9 rounded-full'}`}>
-        {role === 'kol' && <span>{open ? 'Thu gọn' : 'Theo dõi hành trình bưu kiện'}</span>}
+      {!compact && role === 'shop' && <button type="button" aria-label={open ? 'Thu gọn' : 'Xem hành trình'} title={open ? 'Thu gọn hành trình' : 'Xem hành trình giao hàng'} aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 border border-[#EAE4D7] bg-[#FAF8F5] text-[11px] font-semibold text-[#795A2D] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] h-9 w-9 rounded-full">
         <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>}
     </div>
-    <div className="sample-waybill-body px-3.5 pb-3">
-      <SandboxSampleReceipt key={code} code={code} role={role} productId={productId} productTitle={productTitle} sampleRequestId={sampleRequestId} expanded={compact || open} hideStatusSummary={compact} hideTestingControls={compact} />
-      <SandboxShippingPayment key={code} code={code} amount={tests[0].amount} role={role} />
+    <div key={`waybill-content-v2-${code}`} className="sample-waybill-body px-3.5 pb-3">
+      <div className="sample-waybill-journey-slot">
+        <SandboxSampleReceipt code={code} role={role} productId={productId} productTitle={productTitle} sampleRequestId={sampleRequestId} expanded={role === 'kol' || compact || open} hideStatusSummary={compact} hideTestingControls={compact} />
+      </div>
+      <div className="sample-waybill-payment-slot">
+        <SandboxShippingPayment code={code} amount={tests[0].amount} role={role} />
+      </div>
     </div>
   </section>;
 }

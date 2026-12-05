@@ -52,6 +52,7 @@ export function useResource<T>(
   path: string,
   schema: z.ZodType<T>,
   enabled = true,
+  refetchInterval = 10000,
 ) {
   const { user, store } = useActor();
   return useQuery({
@@ -65,7 +66,7 @@ export function useResource<T>(
       return result.data;
     },
     enabled,
-    refetchInterval: 30000,
+    refetchInterval,
   });
 }
 export function useCommand() {

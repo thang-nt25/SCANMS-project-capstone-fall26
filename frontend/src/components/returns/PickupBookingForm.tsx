@@ -20,7 +20,7 @@ export function PickupBookingForm({ request }: { request: ReturnDetail }) {
   const initial = request.pickupContact || { name: request.order.customerName || '', phone: request.order.customerPhone || '', address: request.order.shippingAddress || '', wardName: '', provinceName: '', districtName: '' };
   const [address, setAddress] = useState<ReturnAddress>(initial);
   const [draft, setDraft] = useState<ReturnAddress>(initial);
-  const [weight, setWeight] = useState(0);
+  const [parcel, setParcel] = useState({ weight: 0 });
   const [editing, setEditing] = useState(false);
   const [draftValid, setDraftValid] = useState(false);
   const [editorVersion, setEditorVersion] = useState(0);
@@ -48,7 +48,7 @@ export function PickupBookingForm({ request }: { request: ReturnDetail }) {
     if (saving.current || confirmed || !complete(address) || overdue || unavailable || waiting || addresses.isPending) return;
     saving.current = true;
     try {
-      const value: ReturnAddress & { weight: number } = { weight, name: address.name.trim(), phone: address.phone.trim(), address: fullAddress(address), provinceName: address.provinceName.trim(), wardName: address.wardName.trim(), districtName: address.districtName?.trim() || undefined };
+      const value = { ...parcel, name: address.name.trim(), phone: address.phone.trim(), address: fullAddress(address), provinceName: address.provinceName.trim(), wardName: address.wardName.trim(), districtName: address.districtName?.trim() || undefined };
       const result = await booking.mutateAsync(value) as ReturnDetail;
       if (result?.customerShipment) setBooked(result);
     } catch { /* Preserve the address and parcel for retry. */ }
@@ -72,8 +72,8 @@ export function PickupBookingForm({ request }: { request: ReturnDetail }) {
           {addresses.isError && <p className="pickup-note">Chưa tải được sổ địa chỉ. <button type="button" onClick={() => void addresses.refetch()}>Thử lại</button></p>}
         </section>
         <fieldset className="pickup-parcel" disabled={booking.isPending}><legend>Kiện hàng</legend>
-          <label>Khối lượng (g)<input required type="number" min={1} max={19999} step={1} value={weight || ''} onChange={event => setWeight(Number(event.target.value))} className="pickup-input" /></label>
-          <p className="pickup-note">Nhập khối lượng sau khi đóng gói. Kích thước được lấy từ thông tin đơn mua.</p>
+          <label>Khối lượng (g)<input required type="number" min={1} max={19999} step={1} value={parcel.weight || ''} onChange={event => setParcel(current => ({ ...current, weight: Number(event.target.value) }))} className="pickup-input" /></label>
+          <p className="pickup-note">Cân sau khi đóng gói.</p>
         </fieldset>
       </div>
       {(unavailable || waiting || overdue) && <p role="status" className="pickup-notice"><Info size={16} />{overdue ? 'Đã quá hạn đặt lấy hàng.' : waiting ? 'Chờ Shop bổ sung kho nhận hàng và hạn đặt.' : 'Chưa thể đặt lấy hàng lúc này.'} <Link to="/chat">Liên hệ hỗ trợ</Link></p>}

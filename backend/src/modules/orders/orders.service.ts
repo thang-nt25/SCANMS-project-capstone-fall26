@@ -1,3 +1,4 @@
+import { reversePendingIncome } from '../commissions/reverse-pending-income';
 import { storeOrderSearch } from './store-order-search';
 import {
   lockPricingProducts,
@@ -1905,9 +1906,9 @@ export class OrdersService {
         dealBonus >= campaignBonus
       )
         commissionDealIds[lineIndex] = approvedExclusiveDeal.id;
-      const remunerationBase = Number(
-        linePricing[lineIndex]?.netGoods ?? unitPrice * quantity,
-      );
+      // Shop-funded checkout vouchers reduce the shop's proceeds, not KOL pay.
+      // Use the agreed goods price; shipping and voucher funding stay separate.
+      const remunerationBase = Number(unitPrice) * quantity;
       if (fundedCampaignBonus && campaign) {
         campaignBonusReservations.set(
           campaign.id,
@@ -2045,6 +2046,7 @@ export class OrdersService {
             ...campaignLineBonuses[index],
             commissionDealId: commissionDealIds[index],
           })),
+          commissionBasisPolicy: 'GOODS_BEFORE_SHOP_VOUCHER_V1',
           orderNotes: orderNotes || null,
           paymentMethod,
           paymentStatus: isWallet
@@ -3340,6 +3342,8 @@ export class OrdersService {
         return {
           message: 'Đơn hàng đã được hủy trước đó (Idempotent)',
           order,
+          _storeId: order.storeId,
+          _customerId: order.customerId,
         };
       }
 
@@ -3385,6 +3389,8 @@ export class OrdersService {
             message: 'Đơn hàng đã được hủy trước đó (Idempotent replay)',
             publicOrderCode: currentOrder.externalOrderSn,
             status: OrderStatus.CANCELLED,
+            _storeId: currentOrder.storeId,
+            _customerId: currentOrder.customerId,
           };
         }
         throw new BadRequestException(
@@ -3505,15 +3511,7 @@ export class OrdersService {
               data: { status: CommissionStatus.REVERSED },
             });
 
-            if (comm.commissionAmount.greaterThan(0)) {
-              await this.walletsService.reversePendingBalance(
-                tx,
-                comm.collaboratorId,
-                comm.commissionAmount,
-                { id: comm.id, type: 'COMMISSION' },
-                comm.storeWalletTracked ? order.storeId : undefined,
-              );
-            }
+            await reversePendingIncome(this.walletsService, tx, comm, order.storeId);
           }
         }
 
@@ -3551,16 +3549,22 @@ export class OrdersService {
         publicOrderCode: order.externalOrderSn,
         status: OrderStatus.CANCELLED,
         _storeId: order.storeId,
+        _customerId: order.customerId,
       };
     });
     try {
-      await this.cacheService?.delPrefix(
-        result._storeId ? `orders:store:${result._storeId}:` : 'orders:store:',
-      );
+      await Promise.all([
+        this.cacheService?.delPrefix(
+          result._storeId ? `orders:store:${result._storeId}:` : 'orders:store:',
+        ),
+        result._customerId
+          ? this.cacheService?.delPrefix(`customer:orders:${result._customerId}:`)
+          : undefined,
+      ]);
     } catch {
       this.logger.warn('Đã hủy đơn; cache danh sách sẽ cập nhật khi hết hạn.');
     }
-    const { _storeId: _, ...publicResult } = result;
+    const { _storeId: _, _customerId: __, ...publicResult } = result;
     return publicResult;
   }
 
@@ -4402,6 +4406,7 @@ export class OrdersService {
               ? raw.customer.email
               : null),
           note: typeof raw.note === 'string' ? raw.note : null,
+          referenceCode: typeof raw.referenceCode === 'string' ? raw.referenceCode : null,
           isManualOrder: Boolean(raw.requestFingerprint),
           deliveryLocation:
             typeof raw.customer?.latitude === 'number' &&
@@ -5182,13 +5187,11 @@ export class OrdersService {
           if (comm.status === CommissionStatus.PENDING) {
             try {
               await this.prisma.$transaction(async (tx) => {
-                await this.walletsService.reversePendingBalance(
-                  tx,
-                  comm.collaboratorId,
-                  comm.commissionAmount,
-                  { id: comm.id, type: 'ORDER_REFUND' },
-                  comm.storeWalletTracked ? order.storeId : undefined,
-                );
+                await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+                await tx.$queryRaw`SELECT id FROM commissions WHERE id = ${comm.id}::uuid FOR UPDATE`;
+                const current = await tx.commission.findUniqueOrThrow({ where: { id: comm.id } });
+                if (current.status !== CommissionStatus.PENDING) return;
+                await reversePendingIncome(this.walletsService, tx, current, order.storeId);
                 await tx.commission.update({
                   where: { id: comm.id },
                   data: {

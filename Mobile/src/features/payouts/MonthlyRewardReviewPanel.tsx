@@ -80,7 +80,7 @@ export function MonthlyRewardReviewPanel({ month }: { month: string }) {
       {policy.status === "PENDING" && (
         <Button title="Xét duyệt chính sách" onPress={() => review("policies", policy.id, policy.name)} />
       )}
-      {policy.members.map(member => {
+      {[...policy.members].sort((a, b) => Number(b.grant?.status === "PAID" || b.grant?.status === "APPROVED") - Number(a.grant?.status === "PAID" || a.grant?.status === "APPROVED") || Number(b.eligible) - Number(a.eligible) || Number(b.validRevenue || 0) - Number(a.validRevenue || 0)).map(member => {
         const grant = member.grant;
         if (!grant || (queue === "pending" && grant.status !== "PENDING")) return null;
         return <ExpandableRecord key={grant.id} title={member.name} subtitle={money(grant.amount)} badge={statusText(grant.status)} icon="user">

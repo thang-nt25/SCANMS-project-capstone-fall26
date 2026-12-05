@@ -76,6 +76,7 @@ export function AddToCart({
       <View style={styles.productRow}>
         <ProductPhoto
           uri={chosen?.imageUrl || product.imageUrl}
+          previewGroup={product.id}
           style={styles.image}
         />
         <View style={{ flex: 1, gap: 6 }}>

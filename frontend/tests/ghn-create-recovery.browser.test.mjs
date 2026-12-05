@@ -5,12 +5,12 @@ import puppeteer from 'puppeteer-core';
 
 const base = process.env.GHN_UI_TEST_URL;
 const executablePath = process.env.GHN_UI_BROWSER_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-for (const savedEnvironment of ['TEST', 'LIVE', null, 'REJECTED', 'SUCCESS']) test(savedEnvironment === 'SUCCESS' ? 'successful GHN creation replaces cached shipping action with tracking immediately' : savedEnvironment === 'REJECTED' ? 'LIVE GHN rejection stays visible and never becomes a successful manual shipment' : `merchant recovers saved GHN ${savedEnvironment || 'unknown'} environment without submitting twice`, {
+for (const savedEnvironment of ['TEST', 'LIVE', null, 'REJECTED', 'SUCCESS']) test(savedEnvironment === 'SUCCESS' ? 'successful GHN creation replaces cached shipping action with tracking immediately' : savedEnvironment === 'REJECTED' ? 'TEST GHN rejection stays visible and never becomes a successful manual shipment' : `merchant recovers saved GHN ${savedEnvironment || 'unknown'} environment without submitting twice`, {
   skip: !base || !existsSync(executablePath), timeout: 30000,
 }, async () => {
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
   const browser = await puppeteer.launch({ executablePath, headless: true });
-  let creates = 0, verified = 0;
+  let creates = 0, verified = 0, releaseCreation;
   const order = { id: '00000000-0000-4000-8000-000000000001', externalOrderSn: 'DH-QA-RECOVER',
     shopConfirmedAt: new Date().toISOString(),
     status: 'PENDING', customerName: 'Test Customer', customerPhone: '0900000000', shippingAddress: 'Test Address',
@@ -36,11 +36,11 @@ for (const savedEnvironment of ['TEST', 'LIVE', null, 'REJECTED', 'SUCCESS']) te
         let data = [];
         if (url.pathname.startsWith('/api/shipping/ghn/create-order/')) {
           creates++;
-          assert.equal(JSON.parse(request.postData()).environment, savedEnvironment === 'REJECTED' ? 'LIVE' : 'TEST');
+          assert.equal(JSON.parse(request.postData()).environment, 'TEST');
           if (savedEnvironment === 'REJECTED') return request.respond({ status: 400, headers, body: JSON.stringify({ message: 'GHN từ chối tạo vận đơn kiểm thử' }) });
           order.ghnEnvironment = savedEnvironment === 'SUCCESS' ? 'TEST' : savedEnvironment;
           order.status = 'SHIPPING'; order.trackingNumber = 'QA-SAVED'; order.carrierName = 'GHN';
-          if (savedEnvironment === 'SUCCESS') return request.respond({ status: 200, headers, body: JSON.stringify({ success: true, data: { trackingNumber: 'QA-SAVED', environment: 'TEST' } }) });
+          if (savedEnvironment === 'SUCCESS') { releaseCreation = () => request.respond({ status: 200, headers, body: JSON.stringify({ success: true, data: { trackingNumber: 'QA-SAVED', environment: 'TEST' } }) }); return; }
           return request.respond({ status: 504, headers, body: JSON.stringify({ message: 'Response interrupted' }) });
         }
         if (url.pathname === '/api/orders/my-store') {
@@ -64,11 +64,21 @@ for (const savedEnvironment of ['TEST', 'LIVE', null, 'REJECTED', 'SUCCESS']) te
     await page.waitForSelector('button[title="Nhập mã vận đơn & giao hàng"]');
     await page.click('button[title="Nhập mã vận đơn & giao hàng"]');
     await page.waitForSelector('.shipping-dispatch-choice-test');
-    await page.click(savedEnvironment === 'REJECTED' ? '.shipping-dispatch-choice-live' : '.shipping-dispatch-choice-test');
+    assert.equal(await page.$('.shipping-dispatch-choice-live'), null);
+    assert.equal(await page.$$eval('.shipping-dispatch-choices button', buttons => buttons.length), 1);
+    await page.click('.shipping-dispatch-choice-test');
+    if (savedEnvironment === 'SUCCESS') {
+      await page.waitForSelector('.shipping-dispatch-choice-test [role="status"]');
+      assert.equal(await page.$eval('.shipping-dispatch-choice-test', el => el.hasAttribute('title')), false);
+      assert.equal(await page.$eval('.shipping-dispatch-choice-test', el => getComputedStyle(el).opacity), '1');
+      assert.equal(await page.$$('.shipping-dispatch-note').then(items => items.length), 0);
+      await page.screenshot({ path: '../.dev-runtime/ghn-dispatch-loading.png' });
+      await releaseCreation();
+    }
     if (savedEnvironment === 'REJECTED') {
       await page.waitForSelector('.shipping-dispatch-api [role="alert"]');
       const alert = await page.$eval('.shipping-dispatch-api [role="alert"]', el => el.innerText);
-      assert.match(alert, /GHN thật: GHN từ chối tạo vận đơn kiểm thử/);
+      assert.match(alert, /GHN thử nghiệm: GHN từ chối tạo vận đơn kiểm thử/);
       assert.equal(await page.$eval('#dispatch-tracking', el => el.value), '');
       assert.equal(order.status, 'PENDING');
       assert.equal(creates, 1);

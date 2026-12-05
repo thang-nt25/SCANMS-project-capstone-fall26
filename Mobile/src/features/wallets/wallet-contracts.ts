@@ -12,7 +12,7 @@ const decimal = z.union([
 const nonnegative = decimal.refine((value) => Number(value) >= 0);
 export const WithdrawalRecordSchema = z.object({
   id: z.string(), status: z.string(), amount: nonnegative, netAmount: nonnegative, taxAmount: nonnegative,
-  operatingFeeAmount: nonnegative.nullish(),
+  operatingFeeAmount: nonnegative.optional(),
   taxCalculated: z.boolean().optional(), refundedAmount: nonnegative.nullish(), rejectedReason: z.string().nullish(),
   createdAt: z.string(), processedAt: z.string().nullish(), transferProvider: z.string().nullish(), bankRefCode: z.string().nullish(),
   store: z.object({ name: z.string() }).nullish(),
@@ -30,6 +30,7 @@ export const WalletDealProgressSchema = z.object({
   endsAt: z.string().datetime({ offset: true }).nullish(),
   settlementEndsAt: z.string().datetime({ offset: true }).nullish(),
   vipRebateEscrow: z.number().finite().nonnegative().optional(),
+  baseCommissionEarned: z.number().finite().nonnegative().optional(),
 });
 export const WalletSummarySchema = z.object({
   availableBalance: decimal,

@@ -1,13 +1,15 @@
 import { z } from "zod";
 import { api } from "../../services/api";
 import { partnerWorkActivity } from "./partner-work-items";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createSandboxService } from "../samples/sandbox-service";
 import { useAuth } from "../auth/AuthProvider";
 import { useStoreScope } from "../auth/StoreScope";
 import { cooperations, conversations, deals } from "../../services/scanms";
 import { merchantPartnerAlerts } from "./merchant-partner-alerts";
 
 export function usePartnerActivity(merchantOnly = false) {
+  const client = useQueryClient();
   const { session } = useAuth();
   const { store } = useStoreScope();
   const id = session?.user.id;
@@ -17,26 +19,35 @@ export function usePartnerActivity(merchantOnly = false) {
   const result = useQuery({
     queryKey: [id, "cooperation", store?.id],
     queryFn: ({ signal }) => cooperations(role!, store?.id, signal),
-    enabled, refetchInterval: 15000,
+    enabled, refetchInterval: 5000,
   });
   const inbox = useQuery({
     queryKey: [id, "conversations"],
     queryFn: ({ signal }) => conversations(signal),
-    enabled, refetchInterval: 15000,
+    enabled, refetchInterval: 5000,
   });
   const proposals = useQuery({
     queryKey: [id, "deals"],
     queryFn: ({ signal }) => deals(role!, signal),
-    enabled, refetchInterval: 15000,
+    enabled, refetchInterval: 5000,
   });
   const samples = useQuery({
     queryKey: [id, "cooperation-samples", store?.id],
-    queryFn: async ({ signal }) => z.array(z.object({
+    queryFn: async ({ signal }) => {
+      const rows = z.array(z.object({
       collaboratorId: z.string(), status: z.string(), updatedAt: z.string().nullish(),
       createdAt: z.string().nullish(), product: z.object({ storeId: z.string() }),
-    })).parse(await api.request(shop ? `/sample-requests/shop?storeId=${encodeURIComponent(store!.id)}` : "/sample-requests/my", { signal }))
-      .map(row => ({ ...row, storeId: row.product.storeId })),
-    enabled, refetchInterval: 15000,
+      shippingCharges: z.array(z.object({ environment: z.string(), trackingNumber: z.string() })).optional(),
+    })).parse(await api.request(shop ? `/sample-requests/shop?storeId=${encodeURIComponent(store!.id)}` : "/sample-requests/my", { signal }));
+      return Promise.all(rows.map(async row => {
+        const charge = row.shippingCharges?.find(charge => charge.environment === "TEST");
+        if (!charge) return { ...row, storeId: row.product.storeId };
+        const state = await client.fetchQuery({ queryKey: [id, "sample-sandbox", charge.trackingNumber],
+          queryFn: ({ signal }) => createSandboxService(api, charge.trackingNumber).read(signal), staleTime: 5000 });
+        return { ...row, status: state.status, storeId: row.product.storeId };
+      }));
+    },
+    enabled, refetchInterval: 5000,
   });
   const coupons = useQuery({
     queryKey: [id, "cooperation-coupons", store?.id],
@@ -52,7 +63,7 @@ export function usePartnerActivity(merchantOnly = false) {
         rows.push(...next.data);
       }
       return rows;
-    }, enabled, refetchInterval: 15000,
+    }, enabled, refetchInterval: 5000,
   });
   const workActivity = (storeId: string, collaboratorId: string) =>
     partnerWorkActivity(storeId, collaboratorId, role!, samples.data || [], coupons.data || []);

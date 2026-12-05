@@ -117,7 +117,7 @@ export function KycScreen({
     queryKey: [user.id, "business", "kol-onboarding"],
     queryFn: ({ signal }) => createKycService(api).status(signal),
     enabled: !reviewer && ["CUSTOMER", "COLLABORATOR"].includes(user.role),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const current = own.data?.kolApplication,
     status = reviewStatus(current);

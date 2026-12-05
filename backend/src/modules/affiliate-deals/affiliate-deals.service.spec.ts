@@ -16,6 +16,44 @@ describe('AffiliateDealsService', () => {
   let referralLinksService: any;
   let tx: any;
 
+  it('counts legacy store-wide deals without a persisted settlement end and includes the purchased product', async () => {
+    const now = Date.now();
+    prisma.exclusiveDealProposal.findUnique.mockResolvedValue({
+      id: proposalId, collaboratorId, storeId, productId, status: 'APPROVED', scopeType: 'STORE_WIDE', targetOrders: 51,
+      commitmentStartedAt: new Date(now - 86400000), commitmentEndsAt: new Date(now + 86400000), settlementEndsAt: null, approvedCommissionRate: 16,
+    });
+    prisma.order = {
+      count: jest.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+      findMany: jest.fn().mockResolvedValue([{ attributedCollaboratorId: collaboratorId, orderItems: [
+        { productId: 'another-product', unitPrice: 250000, quantity: 1, referralLinkId: null },
+        { productId, unitPrice: 999000, quantity: 1, referralLinkId: 'another-kol-link', referralLink: { collaboratorId: 'another-kol' } },
+      ] }]),
+    };
+    const result = await service.getProgress(proposalId, collaboratorId, 'COLLABORATOR');
+    expect(result).toMatchObject({ completedOrders: 1, validSales: 250000, baseCommissionEarned: 25000, vipRebateEscrow: 15000 });
+    expect(result.settlementEndsAt).toEqual(new Date(now + 15 * 86400000));
+    expect(prisma.order.count).toHaveBeenCalledWith(expect.objectContaining({where: expect.objectContaining({ refundedAmount: 0, status: { in: ['COMPLETED', 'DELIVERED'] } })}));
+  });
+
+  it('sums recorded commission snapshots after tier changes and partial refunds, scoped to the actual deal', async () => {
+    prisma.exclusiveDealProposal.findUnique.mockResolvedValue({
+      id: proposalId, collaboratorId, storeId, productId, status: 'APPROVED', scopeType: 'STORE_WIDE', targetOrders: 51,
+      commitmentStartedAt: new Date(Date.now() - 86400000), commitmentEndsAt: new Date(Date.now() + 86400000), settlementEndsAt: null, approvedCommissionRate: 16,
+    });
+    prisma.order = { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([]) };
+    prisma.commission = { findMany: jest.fn().mockResolvedValue([
+      { baseCommissionAmount: 30800, commissionAmount: 44800, dealBonusAmount: 14000 },
+      { baseCommissionAmount: 25000, commissionAmount: 40000, dealBonusAmount: 15000 },
+    ]) };
+    expect(await service.getProgress(proposalId, collaboratorId, 'COLLABORATOR')).toMatchObject({ baseCommissionEarned: 55800, vipRebateEscrow: 29000 });
+    expect(prisma.commission.findMany).toHaveBeenCalledWith({
+      where: { dealProposalId: proposalId, collaboratorId, status: { not: 'REVERSED' } },
+      select: { baseCommissionAmount: true, commissionAmount: true, dealBonusAmount: true },
+    });
+    prisma.commission.findMany.mockResolvedValue([]);
+    expect(await service.getProgress(proposalId, collaboratorId, 'COLLABORATOR')).toMatchObject({ baseCommissionEarned: 0, vipRebateEscrow: 0 });
+  });
+
   beforeEach(() => {
     tx = {
       coupon: {

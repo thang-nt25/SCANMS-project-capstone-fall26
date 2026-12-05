@@ -49,7 +49,6 @@ export class PayoutEmailScheduler {
               id: payout.id,
               gross: payout.amount.toFixed(2),
               tax: payout.taxAmount.toFixed(2),
-              operatingFee: payout.operatingFeeAmount?.toFixed(2),
               net: payout.netAmount.toFixed(2),
               bankRef: payout.bankRefCode,
               ...(payout.transferProvider === 'BIDV_SANDBOX' ? { sandbox: true } : {}),

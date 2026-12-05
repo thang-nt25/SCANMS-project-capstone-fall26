@@ -76,7 +76,7 @@ describe('ChatService (FR-25)', () => {
         count: jest.fn(),
       },
       coupon: { findFirst: jest.fn() },
-      notification: { create: jest.fn() },
+      notification: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(),
     };
 
@@ -581,6 +581,25 @@ describe('ChatService (FR-25)', () => {
   });
 
   describe('searchCollaborators & searchStores', () => {
+    it('uses first KOL approval rather than account creation and keeps private metadata off the directory', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'old-account', createdAt: new Date('2020-01-01'), collaboratorProfile: { tier: { name: 'Bạc' }, socialLinksJson: { verifiedAt: '2026-12-01T00:00:00Z', idCardFrontUrl: 'private' } } },
+        { id: 'legacy', collaboratorProfile: { socialLinksJson: { verifiedAt: '2026-11-15T00:00:00Z' } } },
+        { id: 'unknown', collaboratorProfile: null },
+      ]);
+      prisma.notification.findMany.mockResolvedValue([
+        { userId: 'old-account', createdAt: new Date('2026-10-01T00:00:00Z') },
+      ]);
+      const rows = await service.searchCollaborators();
+      expect(rows.map(row => row.collaboratorJoinedAt)).toEqual([
+        '2026-10-01T00:00:00.000Z', '2026-11-15T00:00:00.000Z', null,
+      ]);
+      expect(rows[0].collaboratorProfile).toEqual({ tier: { name: 'Bạc' } });
+      expect(prisma.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId: { in: ['old-account', 'legacy', 'unknown'] }, type: 'KOL_APPROVED' },
+        orderBy: { createdAt: 'asc' }, distinct: ['userId'],
+      }));
+    });
     it('returns profile avatars with account avatar fallback for chat contacts', async () => {
       prisma.user.findMany.mockResolvedValue([
         {

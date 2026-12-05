@@ -1,3 +1,4 @@
+import { kolUpgradeDraftKey } from '../../utils/kol-upgrade-draft';
 import {
   useState,
   useEffect,
@@ -12,7 +13,6 @@ import {
   Send,
   Plus,
   Globe,
-  Building,
   X,
   CheckCircle2,
   Clock,
@@ -27,7 +27,6 @@ import {
   Link as LinkIcon,
   Lock,
 } from 'lucide-react';
-import { CustomSelect } from '../../components/ui/CustomSelect';
 import { ImageUploadDropzone } from '../../components/ui/ImageUploadDropzone';
 import { BankSelectTrigger } from '../../components/bank/BankSelectTrigger';
 import { authService } from '../../services/auth.service';
@@ -204,6 +203,8 @@ export function KolUpgradeForm({
     ? requestedItems.filter((item): item is string => typeof item === 'string')
     : [];
   const showReviewField = ({ step, fieldId }: (typeof kycReviewItems)[number]) => {
+    if (step === 1) setCreatorTab(0);
+    if (step === 2) setIdentityTab(fieldId.startsWith('kol-bank') ? 1 : 0);
     setCurrentStep(step);
     requestAnimationFrame(() => {
       const field = document.getElementById(fieldId);
@@ -230,7 +231,7 @@ export function KolUpgradeForm({
   };
 
   const secondaryChannels = rawChannels.slice(1);
-  const primaryFields = socialChannelFields(primaryChannel.platform);
+  const primaryFields = socialChannelFields(primaryChannel.platform, currentUser?.fullName);
   const primaryUrlError = primaryChannel.channelUrl?.trim() ? socialChannelUrlError(primaryChannel.platform, primaryChannel.channelUrl) : null;
   const primaryDrafts = useRef<Record<string, SocialChannelFormItem>>({});
 
@@ -303,6 +304,19 @@ export function KolUpgradeForm({
     setForm((prev) => ({ ...prev, channels: updated }));
   };
 
+  const [creatorTab, setCreatorTab] = useState(0);
+  const [identityTab, setIdentityTab] = useState(0);
+  const [identityError, setIdentityError] = useState('');
+  const validateIdentity = () => {
+    const missing = !/^\d{12}$/.test(form.idCardNumber || '') ? ['Nhập đủ 12 chữ số CCCD.', 'kol-id']
+      : !form.frontCardUrl ? ['Tải ảnh CCCD mặt trước.', 'kol-front-card']
+      : !form.backCardUrl ? ['Tải ảnh CCCD mặt sau.', 'kol-back-card'] : null;
+    if (!missing) { setIdentityError(''); return true; }
+    setCurrentStep(2); setIdentityTab(0); setIdentityError(missing[0]);
+    requestAnimationFrame(() => document.getElementById(missing[1])?.focus());
+    return false;
+  };
+
   // Ngành hàng thế mạnh
   const [selectedCategory, setSelectedCategory] = useState<string>(() => {
     if (form.specialtyCategories?.[0]) return form.specialtyCategories[0];
@@ -337,7 +351,9 @@ export function KolUpgradeForm({
   // Lưu nháp
   const handleSaveDraft = () => {
     try {
-      localStorage.setItem('scanms_kol_upgrade_draft', JSON.stringify(form));
+      const key = kolUpgradeDraftKey(currentUser?.id);
+      if (!key || readOnly) return;
+      localStorage.setItem(key, JSON.stringify(form));
       toast.success('Đã lưu nháp hồ sơ');
     } catch {
       toast.error('Không thể lưu nháp hồ sơ');
@@ -347,8 +363,10 @@ export function KolUpgradeForm({
   // Tải nháp tự động nếu form đang rỗng
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('scanms_kol_upgrade_draft');
-      if (saved && !form.channelUrl && !form.idCardNumber) {
+      const key = kolUpgradeDraftKey(currentUser?.id);
+      if (!key || readOnly) return;
+      const saved = localStorage.getItem(key);
+      if (saved && !form.channelUrl && !form.channels?.some(channel => channel.channelUrl || channel.channelName) && !form.idCardNumber) {
         const parsed = JSON.parse(saved);
         setForm((prev) => ({ ...prev, ...parsed }));
       }
@@ -359,6 +377,7 @@ export function KolUpgradeForm({
 
   // Chuyển bước kèm kiểm tra hợp lệ
   const showStepError = (message: string, id: string) => {
+    setCreatorTab(id === 'primary-channel-category' ? 1 : id === 'kol-bio' ? 1 : 0);
     setStepError({ message, id });
     setCurrentStep(1);
     window.requestAnimationFrame(() => {
@@ -367,7 +386,7 @@ export function KolUpgradeForm({
       element?.focus({ preventScroll: true });
     });
   };
-  const handleNextStep = () => {
+  const handleNextStep = (advanceTab = false) => {
     if (!primaryChannel.channelName?.trim()) {
       showStepError('Vui lòng nhập tên kênh hoặc tài khoản.', 'primary-channel-name');
       return;
@@ -386,6 +405,7 @@ export function KolUpgradeForm({
       showStepError('Vui lòng tải ảnh quản trị kênh.', 'primary-channel-proof');
       return;
     }
+    if (advanceTab && creatorTab === 0) { setStepError(null); setCreatorTab(1); return; }
     if (!selectedCategory) {
       showStepError('Vui lòng chọn lĩnh vực hợp tác.', 'primary-channel-category');
       return;
@@ -433,6 +453,7 @@ export function KolUpgradeForm({
       id="partner-upgrade-form"
       className="w-full text-[#1A1612] space-y-4"
       autoComplete="off"
+      noValidate
       onSubmit={(e) => {
         if (readOnly) {
           e.preventDefault();
@@ -440,20 +461,20 @@ export function KolUpgradeForm({
         }
         const invalid = [primaryChannel, ...secondaryChannels].map(channel => socialChannelUrlError(channel.platform, channel.channelUrl)).find(Boolean);
         if (invalid) { e.preventDefault(); toast.error(invalid); setCurrentStep(1); return; }
+        if (!validateIdentity()) { e.preventDefault(); return; }
         onSubmit(e);
 
       }}
     >
       {readOnly && (
-        <div className="flex items-start gap-2.5 border border-[#EEDFC6] rounded-xl p-3.5 bg-[#FBF5EB] text-xs text-[#7D715E] leading-relaxed">
-          <Lock size={16} className="text-[#B88E4F] shrink-0 mt-0.5" />
-          <div>
-            <strong className="block text-[#1A1612] font-semibold">
-              Hồ sơ đang trong quá trình thẩm định — Đã khóa chỉnh sửa
-            </strong>
-            Thông tin của bạn đã được gửi lên Ban Quản Trị SCANMS (thời gian duyệt tiêu chuẩn trong 24 giờ làm việc). Bạn có thể xem lại các trường đã nộp ở Bước 1 &amp; Bước 2 nhưng không thể thay đổi cho đến khi Quản lý phản hồi hoặc yêu cầu bổ sung.
+        <section className="partner-review-status" aria-label="Trạng thái xét duyệt hồ sơ">
+          <span className="partner-review-status__icon"><Clock size={21} aria-hidden="true" /></span>
+          <div className="partner-review-status__content">
+            <div className="partner-review-status__title"><strong>Hồ sơ đang chờ xét duyệt</strong><span><Lock size={12} />Tạm khóa chỉnh sửa</span></div>
+            <p>Bạn vẫn có thể xem hồ sơ. Chỉnh sửa được mở khi có phản hồi hoặc yêu cầu bổ sung.</p>
           </div>
-        </div>
+          <div className="partner-review-status__time"><span>Thời gian dự kiến</span><strong>24 giờ làm việc</strong></div>
+        </section>
       )}
 
       {(rejectionReason || reviewItems.length > 0) && (
@@ -577,8 +598,16 @@ export function KolUpgradeForm({
           {/* -------------------------------------------------------- */}
           {currentStep === 1 && (
             <div className="partner-creator-form flex flex-1 flex-col p-4 sm:p-5 rounded-2xl border border-[#EAE4D7] bg-white">
-              <fieldset disabled={readOnly} className={`space-y-3.5 ${readOnly ? 'opacity-85 pointer-events-none select-text' : ''}`}>
-              <div className="partner-form-section-title"><span>01</span><h3>Kênh chính</h3></div>
+              <div className="partner-creator-tabs" role="tablist" aria-label="Thông tin hồ sơ sáng tạo">
+                {['Kênh chính', 'Lĩnh vực & Giới thiệu'].map((label, index) => (
+                  <button key={label} type="button" role="tab" id={`creator-tab-${index}`} aria-selected={creatorTab === index}
+                    aria-controls={`creator-panel-${index}`} onClick={() => { setCreatorTab(index); setStepError(null); }}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>{label}
+                  </button>
+                ))}
+              </div>
+              <fieldset disabled={readOnly} className={readOnly ? 'opacity-85 pointer-events-none select-text' : ''}>
+              <div id="creator-panel-0" role="tabpanel" aria-labelledby="creator-tab-0" hidden={creatorTab !== 0} className="partner-creator-panel space-y-3.5">
               {/* 1. Nền tảng chính đại diện */}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#1A1612]">
@@ -638,7 +667,7 @@ export function KolUpgradeForm({
                         e.target.value === '' ? ('' as unknown as number) : Number(e.target.value),
                     })
                   }
-                  placeholder="50000"
+                  placeholder="Nhập số người theo dõi"
                   aria-invalid={stepError?.id === 'primary-channel-followers' && !hasAudience}
                 />
               </div>
@@ -723,18 +752,23 @@ export function KolUpgradeForm({
                 </div>}
               </div>
 
+              </div>
               {/* 4. Ngành hàng thế mạnh */}
-              <div id="primary-channel-category" tabIndex={-1} className="partner-form-section space-y-1.5">
-                <div className="partner-form-section-title"><span>02</span><h3>Lĩnh vực hợp tác</h3></div>
+              <div id="creator-panel-1" role="tabpanel" aria-labelledby="creator-tab-1" hidden={creatorTab !== 1} className="partner-creator-panel space-y-3">
+                <div id="primary-channel-category" tabIndex={-1}>
                 <Field label="Ngành hàng thế mạnh" required>
-                  <CustomSelect
-                    value={selectedCategory}
-                    onChange={handleCategoryChange}
-                    options={PRIMARY_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
-                    placeholder="-- Chọn ngành hàng thế mạnh --"
-                    required
-                  />
+                  <div className="partner-category-cards" role="radiogroup" aria-label="Ngành hàng thế mạnh">
+                    {PRIMARY_CATEGORIES.map((category, index) => (
+                      <button key={category} type="button" role="radio" aria-checked={selectedCategory === category}
+                        onClick={() => { handleCategoryChange(category); setStepError(null); }}>
+                        <span className="partner-category-symbol">{['✧', '◇', '❋', '⌂'][index]}</span>
+                        <span>{category}</span>
+                        <span className="partner-category-check">{selectedCategory === category ? <Check size={12} /> : null}</span>
+                      </button>
+                    ))}
+                  </div>
                 </Field>
+                </div>
 
                 {/* Từ khóa gợi ý (chỉ hiển thị khi đã chọn ngành hàng) */}
                 {selectedCategory && (CATEGORY_KEYWORDS[selectedCategory] || []).length > 0 && (
@@ -752,11 +786,8 @@ export function KolUpgradeForm({
                     ))}
                   </div>
                 )}
-              </div>
-
-              {/* 5. Giới thiệu phong cách sáng tạo & Tệp khán giả */}
-              <div className="partner-form-section space-y-1">
-                <div className="partner-form-section-title"><span>03</span><h3>Giới thiệu</h3></div>
+              <div className="space-y-2 border-t border-[#EAE4D7] pt-4">
+              {/* Giới thiệu cùng ngành hàng để hoàn thiện hồ sơ trong một tab. */}
                 <div className="flex items-center justify-between">
                   <label htmlFor="kol-bio" className="text-xs font-semibold text-[#1A1612]">
                     Giới thiệu phong cách sáng tạo & Tệp khán giả <span className="text-[#B88E4F]">*</span>
@@ -772,6 +803,7 @@ export function KolUpgradeForm({
                   placeholder="Mô tả phong cách sáng tạo, thế mạnh nội dung và tệp khán giả mục tiêu..."
                 />
                 <p className="m-0 text-right text-[11px] text-[#7D715E]">{(form.bio || '').length}/500</p>
+              </div>
               </div>
               </fieldset>
 
@@ -791,14 +823,17 @@ export function KolUpgradeForm({
                     Chế độ chỉ xem (Đang chờ duyệt)
                   </span>
                 )}
+                <div className="ml-auto flex items-center gap-2">
+                  {creatorTab > 0 && <button type="button" onClick={() => { setCreatorTab(creatorTab - 1); setStepError(null); }} className="h-10 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs text-[#7D715E]">Quay lại</button>}
                 <button
                   type="button"
-                  onClick={() => (readOnly ? setCurrentStep(2) : handleNextStep())}
+                  onClick={() => readOnly ? (creatorTab < 1 ? setCreatorTab(creatorTab + 1) : setCurrentStep(2)) : handleNextStep(true)}
                   className="h-11 px-5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#79592C] text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span>{readOnly ? 'Xem bước 2' : 'Tiếp tục'}</span>
+                  <span>{creatorTab < 1 ? 'Tiếp theo' : readOnly ? 'Xem bước 2' : 'Tiếp tục'}</span>
                   <ArrowRight size={14} />
                 </button>
+                </div>
               </div>
             </div>
           )}
@@ -808,22 +843,18 @@ export function KolUpgradeForm({
           {/* -------------------------------------------------------- */}
           {currentStep === 2 && (
             <div className="flex flex-1 flex-col p-4 sm:p-5 rounded-2xl border border-[#EAE4D7] bg-white">
-              <fieldset disabled={readOnly} className={`space-y-4 ${readOnly ? 'opacity-85 pointer-events-none select-text' : ''}`}>
-                {/* Header Card Bước 2 */}
-                <div className="flex items-center justify-between pb-3 border-b border-[#EAE4D7]">
-                  <div className="flex items-center gap-2.5">
-                    <ShieldCheck size={18} className="text-[#B88E4F]" />
-                    <h2 className="text-sm sm:text-base font-bold text-[#1A1612] m-0">
-                      Định danh eKYC & Tài khoản nhận tiền
-                    </h2>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#7D715E] bg-[#FAF8F5] px-2.5 py-0.5 rounded-full border border-[#EAE4D7]">
-                    Bước 2/2
-                  </span>
-                </div>
-
+              <div className="partner-creator-tabs partner-identity-tabs" role="tablist" aria-label="Định danh và nhận tiền">
+                {['Định danh eKYC', 'Tài khoản nhận tiền'].map((label, index) => (
+                  <button key={label} type="button" role="tab" id={`identity-tab-${index}`} aria-selected={identityTab === index}
+                    title={index === 1 ? 'Có thể bổ sung thông tin ngân hàng khi rút tiền' : undefined}
+                    aria-controls={`identity-panel-${index}`} onClick={() => setIdentityTab(index)}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>{label}
+                  </button>
+                ))}
+              </div>
+              <fieldset disabled={readOnly} className={readOnly ? 'opacity-85 pointer-events-none select-text' : ''}>
               {/* 1. Định danh CCCD */}
-              <div className="space-y-3">
+              <div id="identity-panel-0" role="tabpanel" aria-labelledby="identity-tab-0" hidden={identityTab !== 0} className="partner-identity-panel space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <TextField
                     id="kol-id"
@@ -869,19 +900,7 @@ export function KolUpgradeForm({
               </div>
 
               {/* 2. Tài khoản ngân hàng nhận thù lao (Tùy chọn) */}
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Building size={14} className="text-[#B88E4F]" />
-                    <span className="text-xs font-bold text-[#1A1612]">
-                      Tài khoản ngân hàng thụ hưởng
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-[#B88E4F] font-semibold bg-[#FBF5EB] px-2 py-0.5 rounded border border-[#EEDFC6]">
-                    Tùy chọn · Bổ sung khi rút tiền
-                  </span>
-                </div>
-
+              <div id="identity-panel-1" role="tabpanel" aria-labelledby="identity-tab-1" hidden={identityTab !== 1} className="partner-identity-panel space-y-3">
                 <div className="space-y-3">
                   <div id="kol-bank-name" tabIndex={-1} className="flex flex-col gap-1.5">
                     <label className="text-xs font-semibold text-[#1A1612]">
@@ -913,89 +932,24 @@ export function KolUpgradeForm({
                   </div>
                 </div>
 
-                {/* Thẻ xem trước tài khoản thụ hưởng Napas 24/7 (Warm Sand Gold VIP Card) */}
-                <div className="relative overflow-hidden rounded-2xl border-2 border-[#EEDFC6] bg-gradient-to-br from-[#FAF8F5] via-[#F3EFE6] to-[#E9DEC9] p-5 sm:p-6 shadow-sm mt-3 space-y-4">
-                  {/* Luxury watermarked background elements */}
-                  <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-gradient-to-br from-[#C59B58]/15 to-transparent blur-xl pointer-events-none" />
-                  <div className="absolute -left-8 -bottom-8 w-36 h-36 rounded-full bg-[#B88E4F]/10 blur-xl pointer-events-none" />
-
-                  {/* Top Row: EMV Chip & Bank Name / Napas 24/7 */}
-                  <div className="relative z-10 flex items-center justify-between pb-1">
-                    <div className="flex items-center gap-3">
-                      {/* Golden Metallic EMV Chip */}
-                      <div className="w-11 h-8 rounded-lg bg-gradient-to-br from-[#F5E6CC] via-[#C59B58] to-[#8E6A2F] p-1 border border-[#B88E4F] shadow-xs flex flex-col justify-between">
-                        <div className="flex justify-between h-1.5 border-b border-[#7A5820]/40">
-                          <span className="w-2 border-r border-[#7A5820]/40" />
-                          <span className="w-2 border-l border-[#7A5820]/40" />
-                        </div>
-                        <div className="flex justify-between h-1.5">
-                          <span className="w-2 border-r border-[#7A5820]/40" />
-                          <span className="w-2 border-l border-[#7A5820]/40" />
-                        </div>
-                      </div>
-                      <div>
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-[#7D715E] block">
-                          Tài khoản thụ hưởng
-                        </span>
-                        <span className="text-xs sm:text-sm font-black text-[#1A1612] tracking-wide uppercase">
-                          {form.bankName ? form.bankName : 'Chọn ngân hàng thụ hưởng'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Brand Gold Napas 24/7 Badge */}
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-[#C59B58] to-[#B88E4F] text-white text-[11px] font-black shadow-xs">
-                      <CreditCard size={13} className="text-white" />
-                      <span>NAPAS 24/7</span>
-                    </span>
-                  </div>
-
-                  {/* Middle Row: Formatted Account Number */}
-                  <div className="relative z-10 py-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-[#7D715E] block mb-0.5">
-                      Số tài khoản nhận tiền
-                    </span>
-                    <div className="text-base sm:text-lg font-mono font-bold tracking-[0.2em] text-[#1A1612]">
-                      {form.bankAccountNumber
-                        ? form.bankAccountNumber.replace(/(\d{4})/g, '$1 ').trim()
-                        : '•••• •••• •••• ••••'}
-                    </div>
-                  </div>
-
-                  {/* Bottom Row: Account Holder & Escrow Term */}
-                  <div className="relative z-10 flex items-end justify-between pt-2 border-t border-[#EAE4D7]">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-[#7D715E] block">
-                        Chủ tài khoản
-                      </span>
-                      <span className="text-xs sm:text-sm font-black text-[#1A1612] uppercase tracking-wide">
-                        {form.bankAccountName || (currentUser?.fullName?.toUpperCase() ?? 'NGUYEN VAN A')}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-[#7D715E] block">
-                        Bảo chứng đối soát
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8F682E] bg-white/80 px-2.5 py-0.5 rounded-lg border border-[#EEDFC6]">
-                        14 ngày bảo chứng
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                {form.bankName && form.bankAccountNumber && form.bankAccountName && (
+                  <div className="partner-bank-summary"><CreditCard size={17} aria-hidden="true" /><span>{form.bankName} · ••••{form.bankAccountNumber.slice(-4)} · {form.bankAccountName}</span></div>
+                )}
               </div>
             </fieldset>
 
+            {identityError && <p role="alert" className="partner-step-error">{identityError}</p>}
             {/* Cụm nút hành động chính ngay dưới chân form Bước 2 */}
             <div className="flex items-center justify-between gap-3 pt-4 mt-auto border-t border-[#EAE4D7]">
               <button
                 type="button"
-                onClick={() => setCurrentStep(1)}
+                onClick={() => identityTab === 1 ? setIdentityTab(0) : setCurrentStep(1)}
                 className="h-11 px-4 rounded-xl border border-[#EAE4D7] bg-white hover:bg-[#FAF8F5] text-xs font-bold text-[#7D715E] hover:text-[#1A1612] transition flex items-center gap-1.5 cursor-pointer"
               >
                 <ChevronLeft size={14} />
                 <span>Quay lại</span>
               </button>
-              {!readOnly ? (
+              {identityTab === 0 ? <button type="button" className="partner-identity-next" onClick={() => { if (readOnly || validateIdentity()) setIdentityTab(1); }}>Tiếp theo <ArrowRight size={14} /></button> : !readOnly ? (
                 <button
                   type="submit"
                   disabled={submitting}
@@ -1168,7 +1122,7 @@ export function KolUpgradeForm({
                     </span>
                     <input
                       type="text"
-                      placeholder="thaonhi.vlog"
+                      placeholder={socialChannelFields(newPlatform, currentUser?.fullName).namePlaceholder}
                       value={newHandle.startsWith('@') ? newHandle.slice(1) : newHandle}
                       onChange={(e) => {
                         const val = e.target.value.replace(/^@+/, '');
@@ -1210,17 +1164,7 @@ export function KolUpgradeForm({
                   />
                   <input
                     type="url"
-                    placeholder={
-                      newPlatform === 'YOUTUBE'
-                        ? 'https://youtube.com/@thaonhivlog'
-                        : newPlatform === 'FACEBOOK'
-                          ? 'https://facebook.com/thaonhi.official'
-                          : newPlatform === 'INSTAGRAM'
-                            ? 'https://instagram.com/thaonhi'
-                            : newPlatform === 'TIKTOK'
-                              ? 'https://tiktok.com/@thaonhi'
-                              : 'https://...'
-                    }
+                    placeholder={socialChannelFields(newPlatform, currentUser?.fullName).urlPlaceholder}
                     value={newUrl}
                     onChange={(e) => setNewUrl(e.target.value)}
                     className="w-full h-10 pl-8 pr-3 text-xs border border-[#EAE4D7] rounded-xl bg-white text-[#1A1612] placeholder-[#A39783] outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/15 transition"

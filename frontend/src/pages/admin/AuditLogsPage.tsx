@@ -274,6 +274,16 @@ export const AuditLogsPage: React.FC = () => {
 
   const ACTION_NAME_VI_FALLBACK: Record<string, string> = {
     HTTP_POST_AuthController_login: "Yêu cầu đăng nhập",
+    HTTP_POST_CollaboratorReferralLinksController_syncCooperationLinks: "Đồng bộ link tiếp thị cửa hàng",
+    HTTP_POST_ChatController_getOrCreate: "Mở cuộc trò chuyện",
+    HTTP_POST_StoreCollaboratorsController_request: "Gửi yêu cầu hợp tác cửa hàng",
+    HTTP_PATCH_AdminCouponsController_blockCoupon: "Gửi yêu cầu khóa mã ưu đãi",
+    HTTP_PATCH_AdminCouponsController_reviewBlockRequest: "Gửi xét duyệt ngừng mã ưu đãi",
+    ADMIN_COUPON_BLOCKED: "Admin khóa mã ưu đãi",
+    COUPON_BLOCKED: "Khóa mã ưu đãi",
+    COUPON_BLOCK_REQUESTED: "Yêu cầu ngừng mã ưu đãi",
+    COUPON_BLOCK_APPROVED: "Duyệt ngừng mã ưu đãi",
+    COUPON_BLOCK_REJECTED: "Từ chối ngừng mã ưu đãi",
     AI_FRAUD_FLAG: "Ghi nhận dấu hiệu bất thường",
     CUSTOMER_WITHDRAWAL_APPROVED: "Xác nhận rút tiền Customer",
     ADMIN_APPROVE_PAYOUT: "Xác nhận chi trả KOL",
@@ -335,6 +345,14 @@ export const AuditLogsPage: React.FC = () => {
     }
 
     const fieldLabels: Record<string, string> = {
+      input: "Thông tin gửi lên",
+      identifier: "Tài khoản đăng nhập",
+      route: "Đường dẫn API",
+      method: "Phương thức",
+      params: "Tham số đường dẫn",
+      outcome: "Kết quả xử lý",
+      durationMs: "Thời gian xử lý",
+      statusCode: "Mã phản hồi HTTP",
       amount: "Số tiền giao dịch",
       payoutAmount: "Số tiền chi trả",
       finalAmount: "Tổng giá trị đơn hàng",
@@ -366,7 +384,8 @@ export const AuditLogsPage: React.FC = () => {
       actorName: "Người xử lý",
     };
 
-    const entries = Object.entries(details).filter(([key]) => {
+    const entries = Object.entries(details).filter(([key, value]) => {
+      if (value && typeof value === 'object' && Object.keys(value).length === 0) return false;
       return ![
         "userAgent",
         "stack",
@@ -390,6 +409,11 @@ export const AuditLogsPage: React.FC = () => {
     }
 
     const formatValue = (key: string, val: any): React.ReactNode => {
+      if (key === 'outcome') return val === 'SUCCESS' ? 'Thành công' : val === 'FAILED' ? 'Thất bại' : String(val);
+      if (key === 'durationMs' && typeof val === 'number') return `${val.toLocaleString('vi-VN')} ms`;
+      if (key === 'input' && val && typeof val === 'object' && typeof val.identifier === 'string') {
+        return <span className="break-all">{val.identifier}{val.password === '[REDACTED]' && <span className="ml-2 text-xs font-normal text-[#7D715E]">· Mật khẩu đã ẩn</span>}</span>;
+      }
       if (val === null || val === undefined)
         return <span className="text-[#7D715E]">—</span>;
       if (key === "anomalies" && Array.isArray(val)) {
@@ -481,14 +505,14 @@ export const AuditLogsPage: React.FC = () => {
     switch (severity) {
       case "CRITICAL":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C]">
+          <span className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold leading-none text-[#B91C1C]">
             <AlertTriangle className="w-3 h-3" />
             Khẩn cấp
           </span>
         );
       case "WARN":
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1 text-[11px] font-semibold text-[#8A642C]">
+          <span className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 text-[11px] font-semibold leading-none text-[#8A642C]">
             <Clock className="w-3 h-3" />
             Cần lưu ý
           </span>
@@ -496,7 +520,7 @@ export const AuditLogsPage: React.FC = () => {
       case "INFO":
       default:
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE4D7] bg-[#F3EFE6] px-2.5 py-1 text-[11px] font-semibold text-[#5F5547]">
+          <span className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 text-[11px] font-medium leading-none text-[#655A49]">
             <Info className="w-3 h-3" />
             Thông thường
           </span>
@@ -620,90 +644,16 @@ export const AuditLogsPage: React.FC = () => {
               )}
             </div>
 
-            {/* Filter Controls */}
-            <div className="audit-secondary-filters">
-              {/* Timeframe Selector */}
-              <div className="audit-timeframes">
-                <button
-                  aria-pressed={selectedTimeframe === "24h"}
-                  onClick={() => {
-                    setSelectedTimeframe("24h");
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-2 text-xs font-semibold transition-all ${
-                    selectedTimeframe === "24h"
-                      ? "bg-[#C59B58] text-white shadow-sm"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  24 giờ
-                </button>
-                <button
-                  aria-pressed={selectedTimeframe === "7d"}
-                  onClick={() => {
-                    setSelectedTimeframe("7d");
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-2 text-xs font-semibold transition-all ${
-                    selectedTimeframe === "7d"
-                      ? "bg-[#C59B58] text-white shadow-sm"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  7 ngày
-                </button>
-                <button
-                  aria-pressed={selectedTimeframe === "30d"}
-                  onClick={() => {
-                    setSelectedTimeframe("30d");
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-2 text-xs font-semibold transition-all ${
-                    selectedTimeframe === "30d"
-                      ? "bg-[#C59B58] text-white shadow-sm"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  30 ngày
-                </button>
-                <button
-                  aria-pressed={selectedTimeframe === "all"}
-                  onClick={() => {
-                    setSelectedTimeframe("all");
-                    setCurrentPage(1);
-                  }}
-                  className={`h-full rounded-lg px-2 text-xs font-semibold transition-all ${
-                    selectedTimeframe === "all"
-                      ? "bg-[#C59B58] text-white shadow-sm"
-                      : "text-[#7D715E] hover:text-[#1A1612]"
-                  }`}
-                >
-                  Toàn thời gian
-                </button>
-              </div>
-
-              {/* Severity Filter */}
-              <Select
-                aria-label="Mức độ nhật ký"
-                value={selectedSeverity}
-                onChange={(e) => {
-                  setSelectedSeverity(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="h-11 w-full text-sm font-medium"
-              >
-                <option value="ALL">Mức độ: Tất cả</option>
-                <option value="CRITICAL">Khẩn cấp (Quan trọng)</option>
-                <option value="WARN">Cần lưu ý</option>
-                <option value="INFO">Thông thường</option>
-              </Select>
-            </div>
-          </div>
-
-          {/* Category Tabs & Actions */}
-          <div className="audit-category-toolbar">
-            <div className="audit-category-filters">
-              {[
+            <Select
+              aria-label="Nhóm hoạt động"
+              value={selectedCategory}
+              searchable={false}
+              onChange={(event) => {
+                setSelectedCategory(event.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-11 w-full text-sm font-medium"
+              options={[
                 { id: "ALL", label: "Tất cả" },
                 { id: "AUTH", label: "Tài khoản" },
                 { id: "FINANCIAL", label: "Tài chính" },
@@ -711,24 +661,42 @@ export const AuditLogsPage: React.FC = () => {
                 { id: "PRODUCT", label: "Sản phẩm" },
                 { id: "SAMPLE_CAMPAIGN", label: "Hàng mẫu & Chiến dịch" },
                 { id: "SYSTEM", label: "Hệ thống" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  aria-pressed={selectedCategory === tab.id}
-                  onClick={() => {
-                    setSelectedCategory(tab.id);
-                    setCurrentPage(1);
-                  }}
-                  className={`min-h-9 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
-                    selectedCategory === tab.id
-                      ? "border-[#C59B58] bg-[#FBF5EB] text-[#8A642C] shadow-sm"
-                      : "border-[#EAE4D7] bg-white text-[#5F5547] hover:border-[#C59B58] hover:text-[#1A1612]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+              ].map((item) => ({
+                value: item.id,
+                label: item.id === "ALL" ? "Tất cả hoạt động" : item.label,
+              }))}
+            />
+              <Select
+                aria-label="Mức độ nhật ký"
+                value={selectedSeverity}
+                onChange={(e) => {
+                  setSelectedSeverity(e.target.value);
+                  setCurrentPage(1);
+                }}
+                searchable={false}
+                className="h-11 w-full text-sm font-medium"
+              >
+                <option value="ALL">Mức độ: Tất cả</option>
+                <option value="CRITICAL">Khẩn cấp</option>
+                <option value="WARN">Cần lưu ý</option>
+                <option value="INFO">Thông thường</option>
+              </Select>
+            <Select
+              aria-label="Khoảng thời gian"
+              value={selectedTimeframe}
+              searchable={false}
+              onChange={(event) => {
+                setSelectedTimeframe(event.target.value as typeof selectedTimeframe);
+                setCurrentPage(1);
+              }}
+              className="h-11 w-full text-sm font-medium"
+              options={[
+                { value: "24h", label: "24 giờ qua" },
+                { value: "7d", label: "7 ngày gần nhất" },
+                { value: "30d", label: "30 ngày qua" },
+                { value: "all", label: "Toàn thời gian" },
+              ]}
+            />
           </div>
         </div>
 
@@ -763,17 +731,17 @@ export const AuditLogsPage: React.FC = () => {
             </div>
           </div>
           <div
-            className="w-full overflow-x-auto"
+            className="audit-table-region w-full overflow-x-auto"
             role="region"
             aria-label="Audit log table"
           >
-            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[13px]">
+            <table className="audit-activity-table w-full table-fixed border-collapse text-left text-[13px]">
               <colgroup>
                 <col style={{ width: "16%" }} />
                 <col style={{ width: "28%" }} />
-                <col style={{ width: "34%" }} />
+                <col style={{ width: "30%" }} />
+                <col style={{ width: "14%" }} />
                 <col style={{ width: "12%" }} />
-                <col style={{ width: "10%" }} />
               </colgroup>
               <thead className="h-11 border-b border-[#EAE4D7] bg-[#FAF8F5] text-xs font-medium text-[#7D715E]">
                 <tr>
@@ -806,7 +774,7 @@ export const AuditLogsPage: React.FC = () => {
                       className="h-[72px] cursor-pointer hover:bg-[#FBF5EB]/50"
                       onClick={() => setSelectedLog(log)}
                     >
-                      <td className="px-4 py-3 tabular-nums">
+                      <td data-label="Thời điểm" className="px-4 py-3 tabular-nums">
                         <strong className="block text-xs font-semibold">
                           {new Date(log.createdAt).toLocaleTimeString("vi-VN", {
                             timeZone: "Asia/Ho_Chi_Minh",
@@ -818,7 +786,7 @@ export const AuditLogsPage: React.FC = () => {
                           })}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Người thực hiện" className="px-4 py-3">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#FBF5EB] text-xs text-[#8A642C]">
                             {log.actor.avatarUrl ? (
@@ -849,22 +817,22 @@ export const AuditLogsPage: React.FC = () => {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <strong className="block text-[13px] font-medium leading-5">
+                      <td data-label="Hành động" className="px-4 py-3">
+                        <strong className="audit-action-name" title={log.action}>
                           {getActionNameVi(log.action, log.actionNameVi)}
                         </strong>
                         <span className="mt-1 block text-[11px] text-[#7D715E]">
                           {getCategoryInfo(log.category).label}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Mức độ" className="px-4 py-3">
                         {renderSeverityBadge(log.severity)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td data-label="Thao tác" className="px-4 py-3 text-right">
                         <button
                           type="button"
                           aria-label="Xem chi tiết nhật ký"
-                          className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#EAE4D7] px-2 text-xs text-[#655A49] hover:border-[#C59B58]"
+                          className="inline-flex h-8 min-w-[88px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-white px-2.5 text-xs font-semibold leading-none text-[#8A642C] transition-colors hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
                           onClick={(event) => {
                             event.stopPropagation();
                             setSelectedLog(log);
@@ -883,17 +851,7 @@ export const AuditLogsPage: React.FC = () => {
 
           {/* Pagination Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 border-t border-[#EAE4D7] bg-white text-xs text-[#7D715E]">
-            <div>
-              Hiển thị{" "}
-              <span className="font-bold text-[#1A1612]">{logs.length}</span>{" "}
-              trên tổng số{" "}
-              <span className="font-bold text-[#1A1612]">
-                {totalCount.toLocaleString("vi-VN")}
-              </span>{" "}
-              sự kiện
-            </div>
-
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               <button
                 aria-label="Trang trước"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}

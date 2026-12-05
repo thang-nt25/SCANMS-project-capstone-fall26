@@ -108,6 +108,17 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   const invitationLock = useRef(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as HTMLElement;
+      if (filterRoot.current?.contains(target) || target.closest('[role="listbox"], [role="option"]')) return;
+      setFiltersOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [filtersOpen]);
 
   // Comparison State
   const [compareKolIds, setCompareKolIds] = useState<string[]>([]);
@@ -238,16 +249,16 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
       let res;
       if (selectedProductId) {
-        res = await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params);
+        res = await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params, isManualRefresh);
       } else {
-        res = await aiRecommendationService.getGeneralRecommendations(params);
+        res = await aiRecommendationService.getGeneralRecommendations(params, isManualRefresh);
       }
 
       if (version !== scanVersion.current) return;
       if (selectedProductId && res.targetProduct?.productId !== selectedProductId) {
         throw new Error('Kết quả chưa đúng sản phẩm đang chọn. Vui lòng quét lại.');
       }
-      setCalculatedAt(isManualRefresh ? new Date().toISOString() : (res.calculatedAt || new Date().toISOString()));
+      setCalculatedAt(res.calculatedAt || new Date().toISOString());
       setTotalScanned(res.totalKolsScanned || 0);
       setKols(res.recommendedKols || []);
       if (res.summaryCounts) {
@@ -255,6 +266,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
       }
       setTargetProduct(res.targetProduct || null);
       lastSuccessfulScan.current = scanKey;
+      if (isManualRefresh) toast.success('Đã quét lại gợi ý KOL.');
     } catch (err: any) {
       if (version !== scanVersion.current) return;
       if (lastSuccessfulScan.current !== scanKey) {
@@ -262,6 +274,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         setTargetProduct(null);
       }
       setScanError(err.message || 'Không kết nối được máy chủ để quét KOL.');
+      if (isManualRefresh) toast.error('Chưa quét lại được. Vui lòng thử lại.');
     } finally {
       if (version === scanVersion.current) {
         scanBusy.current = false;
@@ -325,7 +338,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         return prev.filter((id) => id !== kolId);
       }
       if (prev.length >= 3) {
-        toast.info('Bạn chỉ có thể so sánh tối đa 3 KOC cùng lúc.');
+        toast.info('Bạn chỉ có thể so sánh tối đa 3 KOL cùng lúc.');
         return prev;
       }
       return [...prev, kolId];
@@ -463,29 +476,24 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
               <img src={selectedProduct.imageUrl || selectedProduct.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" />
               <span className="min-w-0"><span className="block truncate text-xs font-medium" title={selectedProduct.title || selectedProduct.name}>{selectedProduct.title || selectedProduct.name}</span><span className="block text-[10px] leading-3 text-[#7D715E] tabular-nums">{Number(selectedProduct.price || 0).toLocaleString('vi-VN')} ₫</span></span>
             </span> : undefined}
-            options={[{ value: '', label: productsReady ? 'Tất cả hồ sơ KOC' : 'Đang tải sản phẩm…' }, ...products.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
+            options={[{ value: '', label: productsReady ? 'Tất cả hồ sơ KOL' : 'Đang tải sản phẩm…' }, ...products.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
           <div className="radar-command-heading"><button type="button" aria-label="Cơ chế đối sánh" title="Cơ chế đối sánh" onClick={() => setShowInfoModal(true)}><Info size={15} /><span>Cách tính điểm</span></button>
-            <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý KOC"
+            <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý KOL"
               title={`Quét lại${calculatedAt ? ` · Cập nhật ${new Date(calculatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
-              onClick={() => { if (!scanBusy.current) void fetchRecommendations(); }} disabled={loading}>
+              onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }} disabled={loading} aria-busy={loading}>
               <RotateCcw size={16} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
             </button>          </div>
         </div>
         <div className="radar-results-toolbar">
-          <div className="radar-mode-tabs" role="group" aria-label="Nhóm KOC"><div>
-            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có hiệu suất</span><span className="tabular-nums">{summaryCounts.performanceCount}</span></button>
-            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>KOC mới</span><span className="tabular-nums">{summaryCounts.coldStartCount}</span></button>
+          <div className="radar-mode-tabs" role="group" aria-label="Nhóm KOL"><div>
+            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có hiệu suất</span><span className="radar-mode-count tabular-nums">{summaryCounts.performanceCount}</span></button>
+            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>KOL mới</span><span className="radar-mode-count tabular-nums">{summaryCounts.coldStartCount}</span></button>
           </div></div>
-          <label className="radar-search"><Search size={15} /><input aria-label="Tìm KOC" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tìm KOC…" /></label>
-          <div className="relative"><button className="radar-advanced" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Filter size={14} />Bộ lọc{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}</button>
+          <label className="radar-search"><Search size={15} /><input aria-label="Tìm KOL" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tìm KOL…" /></label>
+          <div ref={filterRoot} className="relative"><button className="radar-advanced" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Filter size={14} />Bộ lọc{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}</button>
             {filtersOpen && (
               <>
-                <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setFiltersOpen(false)}
-                  aria-hidden="true"
-                />
-                <div role="dialog" aria-label="Bộ lọc KOC" className="radar-filter-popover absolute right-0 top-full mt-2 z-30 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-[#EAE4D7] bg-white p-4 shadow-xl space-y-3 animate-in fade-in duration-150">
+                <div role="dialog" aria-label="Bộ lọc KOL" className="radar-filter-popover absolute right-0 top-full mt-2 z-30 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-[#EAE4D7] bg-white p-4 shadow-xl space-y-3 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between border-b border-[#EAE4D7] pb-2">
                     <span className="text-xs font-bold text-[#1A1612]">Bộ lọc</span>
                     {hasActiveFilters && (
@@ -497,16 +505,16 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                           setMinConversionRate(0);
                           setLimit(6);
                         }}
-                        className="text-[11px] font-semibold text-[#B88E4F] hover:text-[#8C6226] cursor-pointer"
+                        className="radar-filter-reset"
                       >
-                        Đặt lại
+                        <RotateCcw size={12} aria-hidden="true"/>Đặt lại
                       </button>
 
                     )}
                   </div>
 
                   <div><span className="mb-1 block text-[11px] font-semibold text-[#7D715E]">Cấp bậc</span>
-                    <Select aria-label="Cấp bậc KOC" portal value={selectedMinTier} onChange={event => setSelectedMinTier(event.target.value)} options={TIERS.map(tier => ({ value: tier.value, label: tier.label, content: <span className="flex items-center gap-2 whitespace-nowrap text-xs">{tier.value && (tier.value === 'DIAMOND' ? <Gem size={14} aria-hidden="true" /> : <Medal size={14} aria-hidden="true" />)}{tier.label}</span> }))} />
+                    <Select aria-label="Cấp bậc KOL" portal value={selectedMinTier} onChange={event => setSelectedMinTier(event.target.value)} options={TIERS.map(tier => ({ value: tier.value, label: tier.label, content: <span className="flex items-center gap-2 whitespace-nowrap text-xs">{tier.value && (tier.value === 'DIAMOND' ? <Gem size={14} aria-hidden="true" /> : <Medal size={14} aria-hidden="true" />)}{tier.label}</span> }))} />
                   </div>
                   <div className={activeMode === 'COLD_START' ? 'hidden' : ''}>
                     <label className="block text-[11px] font-semibold text-[#7D715E] mb-1">
@@ -533,10 +541,10 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                       onChange={(e) => setLimit(Number(e.target.value))}
                       className="w-full text-xs"
                     >
-                      <option value="3">3 KOC</option>
-                      <option value="6">6 KOC</option>
-                      <option value="12">12 KOC</option>
-                      <option value="24">24 KOC</option>
+                      <option value="3">3 KOL</option>
+                      <option value="6">6 KOL</option>
+                      <option value="12">12 KOL</option>
+                      <option value="24">24 KOL</option>
                     </Select>
                   </div>
 
@@ -616,7 +624,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
             <h3 className="text-base font-bold text-[#1A1612]">
               {activeMode === 'COLD_START'
                 ? 'Chưa có KOL mới tiềm năng phù hợp tiêu chí'
-                : 'Không tìm thấy KOC phù hợp tiêu chí'}
+                : 'Không tìm thấy KOL phù hợp tiêu chí'}
             </h3>
 
             <button
@@ -776,7 +784,8 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                   </div>
 
                   {/* Primary & Secondary Action CTAs */}
-                  <div className="radar-card-actions space-y-2 pt-0.5">
+                  <div className="radar-card-actions">
+                    <div className="radar-card-action-row">
                     {coopStatus === 'APPROVED' ? (
                       <button
                         type="button"
@@ -806,7 +815,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                         title="Shop đã gửi lời mời hợp tác, đang chờ KOL chấp nhận"
                       >
                         <Clock size={14} strokeWidth={2} />
-                        <span>Đã gửi lời mời · Chờ KOL</span>
+                        <span>Đã gửi lời mời</span>
                       </button>
                     ) : coopStatus === 'BLOCKED' ? (
                       <button
@@ -844,7 +853,6 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                       </button>
                     )}
 
-                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         disabled={coopStatus === 'BLOCKED'}
@@ -867,7 +875,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
                     {/* Compact On-Card Radar Breakdown (At-a-glance without opening overlay) */}
                     {isColdStart ? (
-                      <div className="grid grid-cols-2 gap-2 pt-1 text-[10px]">
+                      <div className="radar-score-breakdown radar-score-breakdown-cold">
                         <div className="rounded-lg bg-[#FAF8F5] border border-[#EAE4D7] px-2 py-1 flex items-center justify-between">
                           <span className="text-[#7D715E]">Ngành &amp; Hồ sơ</span>
                           <strong className="text-[#1A1612] tabular-nums">{kol.scoreBreakdown?.categoryScore || 0}</strong>
@@ -878,7 +886,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                         </div>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-4 gap-1.5 pt-1 text-[10px]">
+                      <div className="radar-score-breakdown">
                         {[
                           { label: 'Ngành', val: kol.scoreBreakdown?.categoryScore || 0 },
                           { label: 'CR%', val: kol.scoreBreakdown?.conversionRateScore || 0 },
@@ -902,7 +910,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         )}
       </div>
 
-      {/* 5. Floating Bottom Dock for KOC Comparison */}
+      {/* 5. Floating Bottom Dock for KOL Comparison */}
       <KolComparisonDock
         selectedKols={selectedCompareKols}
         onOpenCompare={() => setIsCompareModalOpen(true)}
@@ -922,12 +930,12 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
       {/* 7. AI Mechanism Info Modal */}
       <Modal isOpen={showInfoModal} onClose={() => setShowInfoModal(false)} title="Cách tính điểm phù hợp" maxWidth="xl" stickyHeader className="radar-score-info max-w-[560px]!">
         <div className="space-y-4 text-xs text-[#655A49]">
-          <div><h4 className="mb-2 font-semibold text-[#1A1612]">KOC đã có hiệu suất · Từ 5 đơn</h4>
+          <div><h4 className="mb-2 font-semibold text-[#1A1612]">KOL đã có hiệu suất · Từ 5 đơn</h4>
             <dl className="divide-y divide-[#EAE4D7]">{[
               ['Ngành hàng', '35%', 'Độ liên quan với sản phẩm'], ['Chuyển đổi', '25%', 'Đơn / lượt nhấp hợp lệ'], ['Phân khúc giá', '20%', 'So với giá trị đơn trung bình'], ['Cấp bậc & mạng xã hội', '20%', 'Hạng và dữ liệu kênh liên kết'],
             ].map(([label, weight, description]) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_40px] gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_40px_minmax(0,1.1fr)]"><dt className="font-medium text-[#1A1612]">{label}</dt><dd className="text-right font-semibold tabular-nums text-[#90682F]">{weight}</dd><dd className="col-span-2 text-[#7D715E] sm:col-span-1">{description}</dd></div>)}</dl>
           </div>
-          <div className="border-t border-[#EAE4D7] pt-3"><h4 className="font-semibold text-[#1A1612]">KOC mới · Dưới 5 đơn</h4><p className="mt-1 leading-relaxed">Ngành hàng 70% · Người theo dõi kênh liên kết 30%.</p></div>
+          <div className="border-t border-[#EAE4D7] pt-3"><h4 className="font-semibold text-[#1A1612]">KOL mới · Dưới 5 đơn</h4><p className="mt-1 leading-relaxed">Ngành hàng 70% · Người theo dõi kênh liên kết 30%.</p></div>
           <p className="border-t border-[#EAE4D7] pt-3 text-[11px] text-[#7D715E]">Điểm dùng để tham khảo, không bảo đảm doanh số.{totalScanned > 0 && <> Đã quét {totalScanned} hồ sơ.</>}</p>
         </div>
       </Modal>
@@ -942,8 +950,8 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                   <Award className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[#1A1612]">Gửi lời mời hợp tác KOC</h3>
-                  <p className="text-xs text-[#7D715E]">Lời mời sẽ được gửi đến hòm thư thông báo của KOC</p>
+                  <h3 className="text-base font-bold text-[#1A1612]">Gửi lời mời hợp tác KOL</h3>
+                  <p className="text-xs text-[#7D715E]">Lời mời sẽ được gửi đến hòm thư thông báo của KOL</p>
                 </div>
               </div>
               <button
@@ -1003,13 +1011,13 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
               <div className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-[11px] leading-relaxed text-[#7D715E]">
                 <strong className="text-[#8C6226] block mb-0.5">Quy trình hợp tác chính thức:</strong>
-                Sau khi KOC bấm <strong>Chấp nhận lời mời</strong>, Shop có thể tạo <strong>Đề xuất Deal độc quyền (10% - 25%)</strong> hoặc duyệt cấp hàng mẫu miễn phí.
+                Sau khi KOL bấm <strong>Chấp nhận lời mời</strong>, Shop có thể tạo <strong>Đề xuất Deal độc quyền (10% - 25%)</strong> hoặc duyệt cấp hàng mẫu miễn phí.
               </div>
 
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label htmlFor="kol-radar-invite-note" className="font-semibold text-[#1A1612]">
-                    Lời nhắn mời hợp tác gửi KOC:
+                    Lời nhắn mời hợp tác gửi KOL:
                   </label>
                   <span className="text-[11px] tabular-nums text-[#7D715E]">
                     {buildSafeInviteNote(selectedProduct?.title, inviteMessage).length}/255 ký tự

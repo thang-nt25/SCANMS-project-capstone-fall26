@@ -1,15 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { PartnerSubmitConfirmation } from './PartnerSubmitConfirmation';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Clock3,
   CheckCircle2,
   CircleAlert,
-  Lock,
-  ShieldAlert,
-  Send,
-  X,
-  Loader2,
 } from 'lucide-react';
 import {
   kycService,
@@ -17,6 +13,7 @@ import {
   type ApplyKolData,
 } from '../../services/kyc.service';
 import { authService } from '../../services/auth.service';
+import { kolUpgradeDraftKey } from '../../utils/kol-upgrade-draft';
 import { toast } from '../../utils/toast';
 import { KolUpgradeForm } from './PartnerUpgradeForms';
 
@@ -92,13 +89,25 @@ export const PartnerUpgradeTab: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [kolForm, setKolForm] = useState(createEmptyKolForm);
+  const mounted = useRef(false);
+  const statusRequest = useRef(false);
+  const previousStatus = useRef<string | null>(null);
 
-  const loadStatus = async () => {
-    setLoading(true);
-    setLoadError(false);
+  const loadStatus = useCallback(async (background = false) => {
+    if (statusRequest.current) return;
+    statusRequest.current = true;
+    if (!background) { setLoading(true); setLoadError(false); }
     try {
-      const data = await kycService.getMyUpgradeStatus();
+      const data = await kycService.getMyUpgradeStatus(true);
+      if (!mounted.current) return;
+      const nextStatus = data?.kolApplication?.status === 'VERIFIED'
+        ? 'VERIFIED' : data?.kolApplication?.reviewStatus || data?.kolApplication?.status || '';
+      if (background && previousStatus.current === nextStatus) return;
+      previousStatus.current = nextStatus;
       setStatusData(data);
+      if (nextStatus === 'VERIFIED') {
+        void authService.getMe().catch(() => undefined);
+      }
       const app = data?.kolApplication;
       if (app) {
         const meta =
@@ -144,15 +153,38 @@ export const PartnerUpgradeTab: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Failed to load upgrade status:', err);
-      setLoadError(true);
+      if (mounted.current && !background) setLoadError(true);
     } finally {
-      setLoading(false);
+      statusRequest.current = false;
+      if (mounted.current && !background) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadStatus();
-  }, []);
+    mounted.current = true;
+    void loadStatus();
+    return () => { mounted.current = false; };
+  }, [loadStatus]);
+
+  const application = statusData?.kolApplication;
+  const awaitingReview = Boolean(application && application.status !== 'VERIFIED');
+  useEffect(() => {
+    if (!awaitingReview) return;
+    const refresh = () => { if (document.visibilityState !== 'hidden') void loadStatus(true); };
+    const timer = window.setInterval(refresh, 3000);
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('scanms_notification_received', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('scanms_notification_received', refresh);
+    };
+  }, [awaitingReview, loadStatus]);
 
   const handleKolSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,7 +274,8 @@ export const PartnerUpgradeTab: React.FC = () => {
       };
 
       const res = await kycService.applyKolUpgrade(payload);
-      localStorage.removeItem('scanms_kol_upgrade_draft');
+      const draftKey = kolUpgradeDraftKey(authService.getCurrentUser()?.id);
+      if (draftKey) localStorage.removeItem(draftKey);
       setShowConfirmModal(false);
       toast.success(res.message || 'Đã nộp hồ sơ đăng ký thành công! Vui lòng chờ xét duyệt.');
       await loadStatus();
@@ -276,7 +309,7 @@ export const PartnerUpgradeTab: React.FC = () => {
 
   const kolApp = statusData?.kolApplication;
   const reviewStatus =
-    kolApp?.reviewStatus ||
+    (kolApp?.status === 'VERIFIED' ? 'VERIFIED' : kolApp?.reviewStatus) ||
     (kolApp?.status === 'VERIFIED'
       ? 'VERIFIED'
       : kolApp?.status === 'REJECTED'
@@ -297,44 +330,44 @@ export const PartnerUpgradeTab: React.FC = () => {
   return (
     <div className="w-full max-w-[1200px] space-y-5 pb-12 text-[#1A1612]">
       {/* Header hiển thị trạng thái hồ sơ khi đã nộp */}
-      {(isVerified || isPendingLocked || isNeedsInfo || isRejected) && (
+      {!isPendingLocked && (isNeedsInfo || isRejected) && (
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
           <div className="flex items-center gap-2.5">
             <ApplicationBadge status={reviewStatus} />
-            {isPendingLocked && (
-              <span className="text-xs text-[#7D715E]">
-                Bạn có thể xem lại thông tin đã nộp bên dưới trong lúc chờ Ban Quản Trị thẩm định.
-              </span>
-            )}
+
           </div>
         </header>
       )}
 
       {/* Trạng thái tài khoản đã duyệt */}
       {isVerified ? (
-        <div className="p-6 border border-[#EEDFC6] rounded-2xl bg-[#FBF5EB] space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white border border-[#EEDFC6] flex items-center justify-center text-[#059669]">
-              <CheckCircle2 className="w-5 h-5" />
+        <section className="partner-activated" aria-labelledby="partner-activated-title">
+          <div className="partner-activated-main">
+            <div className="partner-activated-icon">
+              <CheckCircle2 size={24} />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-[#1A1612] m-0">
-                Tài khoản đã kích hoạt (Hạng khởi điểm: Đồng)
+            <div className="partner-activated-content">
+              <h3 id="partner-activated-title">
+                Tài khoản đã kích hoạt
               </h3>
-              <p className="text-xs text-[#7D715E] mt-1 m-0">
-                Hưởng thù lao cơ sở 10% chuẩn hệ thống và toàn quyền sử dụng bộ công cụ tiếp thị liên kết.
+              <p>
+                Hồ sơ đã được xác minh. Bạn có thể bắt đầu tiếp thị liên kết.
               </p>
+              <div className="partner-activated-details">
+                <span>Hạng khởi điểm <strong>Đồng</strong></span>
+                <span>Thù lao tiêu chuẩn <strong>10%</strong></span>
+              </div>
             </div>
           </div>
           <button
             type="button"
             onClick={() => authService.switchWorkspace('kol', navigate)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-white font-semibold text-xs shadow-xs transition active:scale-[0.98] cursor-pointer"
+            className="partner-activated-action"
           >
             Vào Không gian Tiếp thị
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
-        </div>
+        </section>
       ) : (
         /* Form nộp hồ sơ 2 cột đối xứng (tự động khóa readOnly khi đang PENDING_APPROVAL) */
         <KolUpgradeForm
@@ -354,98 +387,10 @@ export const PartnerUpgradeTab: React.FC = () => {
       )}
 
       {/* Pop-up Xác nhận trước khi gửi duyệt (Cảnh báo khóa hồ sơ) */}
-      {showConfirmModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1A1612]/50 backdrop-blur-[2px]"
-          onClick={() => !submitting && setShowConfirmModal(false)}
-        >
-          <div
-            className="w-full max-w-[480px] rounded-2xl bg-white border border-[#EAE4D7] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 bg-[#FBF5EB] border-b border-[#EEDFC6] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#C59B58]/15 text-[#B88E4F] flex items-center justify-center">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#1A1612] m-0">
-                    Xác nhận gửi hồ sơ xét duyệt?
-                  </h3>
-                  <p className="text-[11px] text-[#7D715E] m-0">
-                    Kiểm tra kỹ thông tin trước khi nộp lên Ban Quản Trị
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setShowConfirmModal(false)}
-                className="p-1.5 rounded-lg text-[#7D715E] hover:bg-[#F3EFE6] hover:text-[#1A1612] transition cursor-pointer disabled:opacity-50"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-xs text-[#7D715E] leading-relaxed">
-                <ShieldAlert className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                <div>
-                  <strong className="text-[#1A1612] block mb-0.5">Lưu ý quan trọng về khóa chỉnh sửa</strong>
-                  Một khi đã gửi duyệt, hồ sơ sẽ bị <strong className="text-[#1A1612]">khóa tạm thời</strong> để Ban Quản Trị đối soát. Bạn chỉ có thể chỉnh sửa lại sau khi Quản lý phản hồi hoặc gửi yêu cầu bổ sung.
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#7D715E]">Kênh chính</span>
-                  <span className="font-semibold text-[#1A1612] text-right">
-                    {summaryPlatform} • {summaryChannelName}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#7D715E]">Lượng theo dõi</span>
-                  <span className="font-semibold text-[#1A1612] tabular-nums">
-                    {summaryFollowers.toLocaleString('vi-VN')} followers
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#7D715E]">Số CCCD / CMND</span>
-                  <span className="font-semibold text-[#1A1612] tabular-nums">
-                    {kolForm.idCardNumber}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#7D715E]">Ngân hàng thụ hưởng</span>
-                  <span className="font-semibold text-[#1A1612] text-right">
-                    {kolForm.bankName ? `${kolForm.bankName} • ${kolForm.bankAccountNumber}` : 'Bổ sung sau'}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-6 py-4 bg-[#FAF8F5] border-t border-[#EAE4D7] flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setShowConfirmModal(false)}
-                className="px-4 py-2 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#F3EFE6] text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] transition cursor-pointer disabled:opacity-50"
-              >
-                Kiểm tra lại
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={executeKolSubmit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-semibold shadow-xs transition active:scale-[0.98] cursor-pointer disabled:opacity-60"
-              >
-                {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                {submitting ? 'Đang gửi...' : 'Xác nhận gửi duyệt'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PartnerSubmitConfirmation isOpen={showConfirmModal} busy={submitting}
+        onClose={() => { if (!submitting) setShowConfirmModal(false); }} onConfirm={executeKolSubmit}
+        platform={summaryPlatform} channelName={summaryChannelName} followers={summaryFollowers}
+        form={kolForm} />
     </div>
   );
 };

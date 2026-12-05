@@ -1,4 +1,3 @@
-import { payoutAmountsBalance } from './payout-operating-fee';
 import {
   BadRequestException,
   ConflictException,
@@ -184,12 +183,11 @@ export class PayoutBatchesService {
       { header: 'Số tài khoản', key: 'accountNumber', width: 25 },
       { header: 'Tên người thụ hưởng', key: 'accountName', width: 30 },
       { header: 'Số tiền yêu cầu', key: 'grossAmount', width: 22 },
-      { header: 'Thuế TNCN', key: 'taxAmount', width: 20 },
+      { header: 'Phí vận hành hệ thống', key: 'taxAmount', width: 20 },
       { header: 'Số tiền chuyển khoản', key: 'netAmount', width: 25 },
       { header: 'Loại tiền', key: 'currency', width: 12 },
       { header: 'Nội dung chuyển khoản', key: 'description', width: 45 },
       { header: 'VietQR URL', key: 'qrUrl', width: 70 },
-      { header: 'Phí vận hành', key: 'operatingFeeAmount', width: 20 },
     ];
     requests.forEach((request, index) => {
       if (
@@ -205,7 +203,7 @@ export class PayoutBatchesService {
         !request.netAmount.isInteger() ||
         request.netAmount.lessThanOrEqualTo(0) ||
         request.netAmount.greaterThan('9999999999999') ||
-        !payoutAmountsBalance(request)
+        !request.netAmount.plus(request.taxAmount).equals(request.amount)
       )
         throw new BadRequestException(
           `Payout ${request.id}: tiền thực nhận VietQR phải là số VNĐ nguyên, không tự làm tròn`,
@@ -236,7 +234,6 @@ export class PayoutBatchesService {
         accountName: request.bankAccountName.trim(),
         grossAmount: request.amount.toFixed(2),
         taxAmount: request.taxAmount.toFixed(2),
-        operatingFeeAmount: request.operatingFeeAmount?.toFixed(2) ?? '0.00',
         netAmount: request.netAmount.toFixed(2),
         currency: 'VND',
         description,

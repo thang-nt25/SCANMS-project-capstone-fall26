@@ -62,8 +62,7 @@ const AdminOversightHubPage = lazy(() => import('../pages/admin/AdminOversightHu
 const AdminAnalyticsHubPage = lazy(() => import('../pages/admin/AdminAnalyticsHubPage'));
 const AdminProfilePage = lazyRetry(() => import('../pages/admin/AdminProfilePage'));
 const CustomerReviewModerationPage = lazy(() => import('../pages/admin/CustomerReviewModerationPage'));
-const AdminPersonnelPage = lazyRetry(() => import('../pages/admin/AdminPersonnelPage'));
-const AdminAccountsPage = lazyRetry(() => import('../pages/admin/AdminAccountsPage'));
+const AdminDirectoryPage = lazyRetry(() => import('../pages/admin/AdminDirectoryPage'));
 const AdminFinancePayoutsPage = lazy(() => import('../pages/admin/AdminFinancePayoutsPage'));
 const AdminProductPricingHubPage = lazy(() => import('../pages/admin/AdminProductPricingHubPage'));
 const AdminArbitrationHubPage = lazy(() => import('../pages/admin/AdminArbitrationHubPage'));
@@ -277,9 +276,9 @@ function AppRoutes() {
               <Route path="admin/finance" element={<AdminFinancePayoutsPage />} />
               <Route path="admin/finance/payouts" element={<AdminFinancePayoutsPage />} />
               <Route element={<RoleGuard requiredWorkspace="admin" adminOnly />}>
-                <Route path="admin/personnel" element={<AdminPersonnelPage />} />
-                <Route path="admin/accounts" element={<AdminAccountsPage />} />
-                <Route path="admin/internal-staff" element={<AdminPersonnelPage />} />
+                <Route path="admin/personnel" element={<AdminDirectoryPage />} />
+                <Route path="admin/accounts" element={<AdminDirectoryPage />} />
+                <Route path="admin/internal-staff" element={<AdminDirectoryPage />} />
                 <Route path="admin/vip-exceptions" element={<VipExceptionsPage />} />
               </Route>
               <Route path="admin/users" element={<KycApprovalPage />} />

@@ -35,6 +35,8 @@ export const ProductInputSchema = z
     subImages: z.array(z.string().url()).max(4),
     originProofLinks: z.array(z.string().url()),
     labelProofLinks: z.array(z.string().url()),
+    originProofImages: z.array(z.string().url()).max(10).optional(),
+    labelProofImages: z.array(z.string().url()).max(10).optional(),
     barcode: z
       .string()
       .refine(validEan13, "Barcode EAN-13 sai định dạng hoặc số kiểm tra."),
@@ -70,10 +72,10 @@ export const ProductInputSchema = z
       if (variant.floorPrice > variant.price)
         context.addIssue({ code: z.ZodIssueCode.custom, message: `Giá sàn SKU ${variant.sku} không được cao hơn giá bán.`, path: ["variants", index, "floorPrice"] });
     });
-    if (input.originProofLinks.length + input.labelProofLinks.length === 0)
+    if (input.originProofLinks.length + input.labelProofLinks.length + (input.originProofImages?.length || 0) + (input.labelProofImages?.length || 0) === 0)
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác.",
+        message: "Thêm ít nhất một link hoặc ảnh minh chứng nguồn gốc / nhãn mác.",
         path: ["originProofLinks"],
       });
     if (input.sampleEnabled && input.sampleQuota < 1)

@@ -20,7 +20,7 @@ function find(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(file) === 'returnActionLabel') returnLabel = node.initializer;
   if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'button' && node.openingElement.attributes.properties.some(attribute =>
     ts.isJsxAttribute(attribute) && attribute.name.getText(file) === 'title' && attribute.initializer &&
-    ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === 'Mở hồ sơ và bước xử lý đổi trả tiếp theo')) button = node;
+    ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression?.getText(file) === 'returnActionLabel')) button = node;
   ts.forEachChild(node, find);
 }
 find(file);
@@ -64,7 +64,7 @@ test('merchant return CTA opens the actionable return case instead of the read-o
     action.props.onClick();
     assert.deepEqual(visited, [['/merchant/returns/return-case-1', '?status=RETURNS']]);
     assert.equal(modals.length, 0);
-    assert.match(renderToStaticMarkup(tree), /Xử lý đổi trả/);
+    assert.match(renderToStaticMarkup(tree), /aria-label="Xử lý đổi trả/);
   }
 });
 

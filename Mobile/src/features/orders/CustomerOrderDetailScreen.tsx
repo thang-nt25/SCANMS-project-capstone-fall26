@@ -95,7 +95,7 @@ export function CustomerOrderDetailScreen({
       initial?.id || route.params.publicOrderCode,
     ],
     queryFn: ({ signal }) => loadCustomerOrder(api, route.params, signal),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const refreshAfterPayment = useCallback(() => {
     void detail.refetch();

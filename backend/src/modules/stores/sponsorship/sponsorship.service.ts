@@ -76,6 +76,11 @@ export class SponsorshipService {
     const where: Prisma.SponsoredPlacementWhereInput = {
       ...(admin(role) ? {} : { store: { ownerId: userId } }),
       ...lifecycle,
+      ...(query.keyword?.trim() ? { AND: [{ OR: [
+        { headline: { contains: query.keyword.trim(), mode: 'insensitive' as const } },
+        { store: { name: { contains: query.keyword.trim(), mode: 'insensitive' as const } } },
+        { product: { title: { contains: query.keyword.trim(), mode: 'insensitive' as const } } },
+      ] }] } : {}),
     };
     const [total, items] = await this.prisma.$transaction([
       this.prisma.sponsoredPlacement.count({ where }),

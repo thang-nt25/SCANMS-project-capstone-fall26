@@ -57,8 +57,11 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
       <button
         type="button"
         disabled={disabled}
+        aria-label={currentBank ? `Đổi ngân hàng: ${currentBank.shortName}` : 'Chọn ngân hàng thụ hưởng'}
+        aria-haspopup="dialog"
+        aria-expanded={isModalOpen}
         onClick={() => !disabled && setIsModalOpen(true)}
-        className={`w-full h-11 px-3.5 border transition-all flex items-center justify-between gap-2.5 text-left cursor-pointer shadow-2xs ${compact ? 'rounded-lg!' : 'rounded-xl'} ${
+        className={`bank-select-trigger w-full h-11 px-3.5 border transition-all flex items-center justify-between gap-2.5 text-left cursor-pointer shadow-2xs ${compact ? 'rounded-lg!' : 'rounded-xl'} ${
           disabled
             ? 'opacity-50 cursor-not-allowed bg-[#FAF8F5] border-[#EAE4D7]'
             : currentBank && !compact
@@ -69,7 +72,7 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           {currentBank ? (
             <>
-              <div className="w-8 h-7 rounded-lg bg-white border border-[#EAE4D7] p-0.5 flex items-center justify-center shrink-0 shadow-2xs">
+              <div className="bank-select-logo w-8 h-7 rounded-lg bg-white border border-[#EAE4D7] p-0.5 flex items-center justify-center shrink-0 shadow-2xs">
                 {failedLogo === currentBank.logo ? <Landmark className="w-4 h-4 text-[#B88E4F]" aria-hidden="true"/> : <img
                   src={currentBank.logo}
                   alt={currentBank.shortName}
@@ -82,7 +85,7 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
                   <strong className="text-xs font-black text-[#1A1612] truncate">
                     {currentBank.shortName}
                   </strong>
-                  {!compact && <span className="text-[9.5px] font-mono font-bold bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] px-1 py-0.2 rounded">
+                  {!compact && <span className="bank-select-bin text-[9.5px] font-mono font-bold bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] px-1 py-0.2 rounded">
                     BIN {currentBank.bin}
                   </span>}
                 </div>
@@ -103,7 +106,7 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0 text-[#B88E4F]">
+        <div className="bank-select-action flex items-center gap-1 shrink-0 text-[#B88E4F]">
           <span className="text-[11px] font-bold hidden sm:inline">
             {currentBank ? 'Đổi' : 'Chọn'}
           </span>

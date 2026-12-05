@@ -31,7 +31,6 @@ import {
 } from "../common/shared";
 import { validateInput } from "../../utils/validate-input";
 import { isSandboxPayout } from "../payouts/gateway-contract";
-import { payoutDeduction } from "../payouts/payout-deduction";
 import { WithdrawalHistoryCard } from "./WithdrawalHistoryCard";
 import { withdrawalStatusLabels, payoutDisplayCode } from "./withdrawal-presentation";
 import { PayoutDocuments } from "./PayoutDocuments";
@@ -40,6 +39,11 @@ import { CustomerWithdrawalsPanel } from "./CustomerWithdrawalsPanel";
 import { SelectField } from "../common/SelectField";
 import { WalletSummarySchema, WithdrawalRecordSchema, ledgerLabels } from "./wallet-contracts";
 import { useSuccessToast } from "../../components/SuccessToast";
+const Wallet = WalletSummarySchema.extend({
+  withdrawalTaxPolicy: WalletSummarySchema.shape.withdrawalTaxPolicy.extend({
+    threshold: amount.transform(Number), rate: amount.transform(Number).refine(value => value >= 0 && value <= 1),
+  }),
+});
 const Ledger = z.object({
   entries: z.array(
     z.object({
@@ -93,8 +97,7 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
   const [searchDraft, setSearchDraft] = useState("");
   const [ledgerFilters, setLedgerFilters] = useState({ search: "", transactionType: "", balanceBucket: "", days: "" });
   const [requestDetail, setRequestDetail] = useState<z.infer<typeof Withdrawal>["requests"][number] | null>(null);
-  const requestDeduction = requestDetail && payoutDeduction(requestDetail, isSandboxPayout(requestDetail));
-  const wallet = useResource("wallet", "/wallets/me", WalletSummarySchema);
+  const wallet = useResource("wallet", "/wallets/me", Wallet);
   const filterQuery = new URLSearchParams({ page: String(page), limit: "10" });
   for (const [key, value] of Object.entries(ledgerFilters)) {
     if (value) filterQuery.set(key, value);
@@ -208,12 +211,12 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
         </>
       )}
       </>}
-      {requestDetail && requestDeduction && (
+      {requestDetail && (
         <BottomSheet title="Chi tiết yêu cầu rút" close={() => setRequestDetail(null)}>
           <Badge>{requestDetail.status === "APPROVED" && isSandboxPayout(requestDetail) ? "Hoàn tất · Sandbox" : statusText(requestDetail.status)}</Badge>
           <DetailLine label="Yêu cầu" value={money(requestDetail.amount)} />
-          <DetailLine label={requestDeduction.label} value={requestDetail.taxCalculated ? money(requestDeduction.amount) : "Chưa tính"} />
-          <DetailLine label="Thực nhận" value={requestDetail.taxCalculated ? money(requestDetail.netAmount) : "Chưa xác định"} />
+          <DetailLine label="Phí vận hành" value={requestDetail.taxCalculated ? money(requestDetail.taxAmount) : "Chưa tính"} />
+          <DetailLine label="Sau phí" value={requestDetail.taxCalculated ? money(requestDetail.netAmount) : "Chưa xác định"} />
           <DetailLine label="Nguồn thù lao" value={requestDetail.store?.name || "Toàn bộ ví khả dụng"} />
           <Caption>{payoutDisplayCode(requestDetail.id, requestDetail.createdAt)}</Caption>
           <Caption>Mã yêu cầu</Caption>
@@ -238,12 +241,13 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
           stores={wallet.data?.stores || []}
           storeId={storeId} setStoreId={setStoreId} value={value} setValue={setValue}
           minimum={wallet.data?.minimumWithdrawalAmount || 0}
+          policy={wallet.data?.withdrawalTaxPolicy || { threshold: 0, rate: 0 }}
           canWithdraw={wallet.data?.canWithdraw || false}
           busy={command.busy} error={command.error} close={() => setWithdraw(false)}
           submit={() =>
               confirmAction(
                 "Xác nhận rút hoa hồng?",
-                `Số tiền yêu cầu: ${money(value)}. Phí vận hành là 10% số tiền yêu cầu.`,
+                `Số tiền yêu cầu: ${money(value)}. Số tiền và phí chính thức được hệ thống xác nhận.`,
                 () =>
                   void command.execute(
                     "/wallets/withdrawals",

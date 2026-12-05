@@ -77,6 +77,17 @@ describe('return pickup booking', () => {
   };
   let gateway: { mode: jest.Mock; book: jest.Mock };
 
+  it('uses product packaging dimensions when the customer only supplies measured weight', async () => {
+    const detail = fixture();
+    Object.assign(detail.items[0].orderItem.product, { packageWeight: 250, packageLength: 15, packageWidth: 10, packageHeight: 5 });
+    prisma.returnRequest.findFirst.mockResolvedValue(detail);
+    const { length, width, height, ...weightOnly } = pickup;
+    await service.bookPickup(customerId, UserRole.CUSTOMER, id, weightOnly);
+    expect(gateway.book).toHaveBeenCalledWith(expect.objectContaining({
+      pickup: expect.objectContaining({ weight: 500, length: 15, width: 10, height: 5 }),
+    }));
+  });
+
   beforeEach(() => {
     const detail = fixture();
     tx = {

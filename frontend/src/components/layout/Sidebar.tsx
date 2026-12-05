@@ -11,6 +11,9 @@ import { notificationsService } from '../../services/notifications.service';
 import { toast } from '../../utils/toast';
 import { handleRouteHover, cancelRouteHover, prewarmCoreRoutes } from '../../utils/route-preloader.utils';
 import { useCustomerWishlist } from '../../hooks/useCustomerWishlist';
+import { useQuery } from '@tanstack/react-query';
+import api from '../../services/api';
+import { getChatSocket } from '../../services/chat-socket.service';
 
 export interface SidebarProps {
   currentUser: UserProfile | null;
@@ -68,6 +71,32 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
 
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number | null>(null);
   const [unreadNotifs, setUnreadNotifs] = useState<{ ORDER?: number; PROMOTION?: number; SYSTEM?: number }>({});
+  const { data: unreadCustomerMessages, refetch: refreshCustomerMessages } = useQuery({
+    queryKey: ['customer-chat-unread', currentUser?.id, role],
+    enabled: role === 'SHOP_MANAGER' && Boolean(currentUser?.id),
+    queryFn: async () => {
+      const response = await api.get('/chat/unread-count', { params: { scope: 'customer' }, headers: { 'x-skip-cache': '1' } });
+      const count = response?.data?.data ?? response?.data ?? response;
+      if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) throw new Error('Invalid unread chat count');
+      return count;
+    },
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+  });
+  useEffect(() => {
+    if (role !== 'SHOP_MANAGER' || !currentUser?.id) return;
+    const socket = getChatSocket();
+    const refresh = () => { void refreshCustomerMessages(); };
+    socket.on('new_message', refresh);
+    socket.on('messages_read', refresh);
+    window.addEventListener('scanms_chat_read', refresh);
+    return () => {
+      socket.off('new_message', refresh);
+      socket.off('messages_read', refresh);
+      window.removeEventListener('scanms_chat_read', refresh);
+    };
+  }, [role, currentUser?.id, refreshCustomerMessages]);
 
   useEffect(() => {
     let mounted = true;
@@ -149,8 +178,8 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
       }
     }
     if (path === '/merchant/customer-messages') {
-      if (unreadNotifs.PROMOTION && unreadNotifs.PROMOTION > 0) {
-        return { text: String(unreadNotifs.PROMOTION), isHighlight: false };
+      if (unreadCustomerMessages && unreadCustomerMessages > 0) {
+        return { text: String(unreadCustomerMessages), isHighlight: false };
       }
     }
     if (path === '/customer/orders') {

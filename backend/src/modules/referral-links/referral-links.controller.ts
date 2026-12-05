@@ -53,7 +53,7 @@ export class CollaboratorReferralLinksController {
 
   @Post('sync-cooperation')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Cấp các link còn thiếu cho cửa hàng đã duyệt hợp tác' })
+  @ApiOperation({ summary: 'Cấp link sản phẩm tiêu chuẩn cho cửa hàng đang chờ hoặc đã duyệt hợp tác' })
   syncCooperationLinks(
     @CurrentUser('id') collaboratorId: string,
     @Query('storeId', new ParseUUIDPipe({ optional: true })) storeId?: string,

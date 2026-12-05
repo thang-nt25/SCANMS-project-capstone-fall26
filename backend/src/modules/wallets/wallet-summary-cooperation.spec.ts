@@ -100,7 +100,7 @@ describe('wallet cooperation visibility', () => {
     expect(result.withdrawalTaxPolicy).toMatchObject({
       threshold: '0.00',
       rate: '0.10',
-      policy: 'FLAT_10_PERCENT_V1',
+      policy: 'SYSTEM_OPERATING_FEE_10_PERCENT_V1',
       monthlyGross: '0.00',
     });
     expect(prisma.storeCollaborator.findMany).toHaveBeenCalledWith(

@@ -1,5 +1,5 @@
-import { escrowAmounts, escrowMoney, escrowNumber, escrowTotal } from '../../utils/escrow-amounts';
-import { handleProductImageError } from '@/utils/image-fallback.utils';
+import { escrowDealStatus, escrowSettlementStatus, escrowStandardStatus } from '../../utils/escrow-status';
+import { escrowAmounts, escrowMoney, escrowNumber, escrowTotal, escrowStandardDisplayAmount } from '../../utils/escrow-amounts';
 import { useEffect, useRef, useState } from "react";
 import api from "../../services/api";
 import { Modal } from "../ui/Modal";
@@ -8,6 +8,7 @@ import { ArrowRight, History, Copy, Info, Check, MoreHorizontal } from "lucide-r
 import { returnStatusLabel } from '../../utils/return-status.utils';
 import { DealKpiProgress } from '../affiliate/DealKpiProgress';
 import { EscrowMovements } from './EscrowMovements';
+import { EscrowProductRow } from './EscrowProductRow';
 import type { ReturnStatus } from '../../services/return.service';
 
 function unwrap<T>(response: unknown): T {
@@ -114,13 +115,9 @@ interface Executive {
   netPaid: string;
   taxWithheld: string;
   operatingFeeRevenue?: string;
-  sandboxOperatingFeeRevenue?: string;
   holdDays: number;
 }
 const executiveSummaryCache = new Map<string, Executive>();
-const financeGroupRow = "grid @min-[800px]/executive-finance:grid-cols-[140px_minmax(0,1fr)]";
-const financeGroupHeading = "m-0 flex items-center border-b border-line bg-canvas px-4 py-2.5 text-sm font-semibold text-ink @min-[800px]/executive-finance:border-r @min-[800px]/executive-finance:border-b-0";
-const financeMetricGrid = "m-0 grid min-w-0 divide-y divide-line @min-[560px]/executive-finance:grid-cols-3 @min-[560px]/executive-finance:divide-x @min-[560px]/executive-finance:divide-y-0";
 const financeFooterButton = "min-h-9 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#715126] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]";
 
 interface MetricDefinition {
@@ -177,23 +174,16 @@ const METRIC_DEFINITIONS = {
   netPaid: {
     title: "Tổng chi trả trong tháng",
     badge: "Thực chi chuyển khoản",
-    meaning: "Tổng tiền thực nhận trên các lệnh chi trả đã hoàn tất trong kỳ, lấy từ dữ liệu từng lệnh.",
-    formula: "Thực chuyển = Tổng tiền gốc − Các khoản khấu trừ đã ghi nhận",
+    meaning: "Tổng tiền sau phí trên các lệnh chi trả đã hoàn tất trong kỳ, lấy từ dữ liệu từng lệnh.",
+    formula: "Thực chuyển = Tổng tiền gốc − Tổng phí vận hành đã thu",
     impact: "Dòng tiền mặt thực tế đã xuất khỏi tài khoản ngân quỹ của công ty.",
   },
-  operatingFeeRevenue: {
-    title: "Doanh thu phí vận hành",
-    badge: "Lệnh rút đã chi trả",
-    meaning: "Tổng phí vận hành của các lệnh rút đã chi trả thành công trong kỳ.",
-    formula: "Cộng phí lưu trên từng lệnh đã chi trả, loại trừ lệnh thử nghiệm.",
-    impact: "Doanh thu từ phí vận hành, theo dõi riêng với doanh thu bán hàng.",
-  },
   taxWithheld: {
-    title: "Thuế TNCN đã khấu trừ trong tháng",
-    badge: "Thuế TNCN",
-    meaning: "Tổng thuế đã khấu trừ trên các lệnh rút tiền hoàn tất trong kỳ.",
-    formula: "Thuế TNCN = Tổng thuế lưu trên từng lệnh đã hoàn tất",
-    impact: "Nghĩa vụ thuế vãng lai của doanh nghiệp nộp cho cơ quan thuế thay cho đối tác.",
+    title: "Doanh thu phí vận hành trong tháng",
+    badge: "Phí vận hành hệ thống",
+    meaning: "Tổng phí vận hành đã thu trên các lệnh rút tiền hoàn tất trong kỳ.",
+    formula: "Doanh thu phí = Tổng phí lưu trên các lệnh chi trả thực tế đã hoàn tất",
+    impact: "Doanh thu phí vận hành hệ thống từ các khoản chi trả đã hoàn tất.",
   },
   sandboxNetPaid: {
     title: "Chi trả thử nghiệm trong tháng",
@@ -202,9 +192,9 @@ const METRIC_DEFINITIONS = {
     impact: "Phục vụ công tác kiểm thử tính năng và đối soát nghiệp vụ.",
   },
   sandboxTaxWithheld: {
-    title: "Thuế đối soát thử nghiệm",
+    title: "Phí đối soát thử nghiệm",
     badge: "Đối soát thử nghiệm",
-    meaning: "Số tiền thuế mô phỏng trong môi trường thử nghiệm kiểm thử.",
+    meaning: "Số tiền phí mô phỏng trong môi trường thử nghiệm kiểm thử.",
     impact: "Dữ liệu mô phỏng đối soát kế toán.",
   },
   affiliateExpenseRatio: {
@@ -265,8 +255,8 @@ export function ExecutiveFinanceReport() {
   ) {
     return (
       <div key={key} className="flex min-h-[88px] min-w-0 flex-col justify-center gap-2 px-4 py-3 @min-[1000px]/executive-finance:px-5">
-        <dt className="flex items-center gap-1.5 text-[13px] font-medium leading-5 text-muted">
-          <span>{label}</span>
+        <dt className="flex items-start justify-between gap-2 text-[13px] font-medium leading-5 text-muted">
+          <span className="min-w-0">{label}</span>
           <button
             type="button"
             onClick={() => setSelectedMetric(METRIC_DEFINITIONS[key])}
@@ -291,8 +281,8 @@ export function ExecutiveFinanceReport() {
 
   return (
     <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612]" aria-label="Báo cáo tài chính" aria-busy={loading}>
-      <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5">
-        <span className="text-[13px] font-medium text-[#7D715E]">Kỳ báo cáo</span>
+      <div className="flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <span className="text-sm font-semibold text-ink">Báo cáo tài chính</span>
         <VietnamMonthPicker
           value={month}
           min={`${currentYear - 5}-01`}
@@ -308,32 +298,31 @@ export function ExecutiveFinanceReport() {
 
       {data && (
         <>
-          <div className="@container/executive-finance divide-y divide-line border-t border-line bg-white">
-            <section aria-labelledby="finance-metric-revenue" className={financeGroupRow}>
-              <h3 id="finance-metric-revenue" className={financeGroupHeading}>Doanh thu</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
-                {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
-                {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
-              </dl>
-            </section>
-            <section aria-labelledby="finance-metric-commission" className={financeGroupRow}>
-              <h3 id="finance-metric-commission" className={financeGroupHeading}>Thù lao</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
-                {renderMetric("escrowPending", `Thù lao đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
-                {renderMetric("unrecognizedCommissions", "Thù lao chưa ghi nhận", formatAmount(data.unrecognizedCommissions))}
-              </dl>
-            </section>
-            <section aria-labelledby="finance-metric-payouts" className={financeGroupRow}>
-              <h3 id="finance-metric-payouts" className={financeGroupHeading}>Ví &amp; chi trả</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("availableEarnings", "Số dư khả dụng hiện tại", money(data.availableEarnings))}
-                {renderMetric("netPaid", "Thực chi trong kỳ", money(data.netPaid))}
-                {renderMetric("operatingFeeRevenue", "Doanh thu phí vận hành", formatAmount(data.operatingFeeRevenue))}
-                {renderMetric("taxWithheld", "Thuế TNCN của các lệnh cũ", money(data.taxWithheld))}
-              </dl>
-            </section>
+          <div className="finance-overview @container/executive-finance grid gap-5 bg-white p-4 sm:p-5">
+            <dl className="finance-report-highlights">
+              {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
+              {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
+              {renderMetric("taxWithheld", "Doanh thu phí vận hành", money(data.operatingFeeRevenue ?? data.taxWithheld))}
+            </dl>
+            <div className="finance-report-details">
+              <section aria-labelledby="finance-period-detail">
+                <header><h3 id="finance-period-detail">Đối soát trong kỳ</h3><span>{period}</span></header>
+                <dl className="finance-report-ledger">
+                  {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
+                  {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
+                  {renderMetric("unrecognizedCommissions", "Thù lao chưa ghi nhận", formatAmount(data.unrecognizedCommissions))}
+                  {renderMetric("netPaid", "Chi trả sau phí", money(data.netPaid))}
+                </dl>
+              </section>
+              <section aria-labelledby="finance-current-balances">
+                <header><h3 id="finance-current-balances">Số dư ví hiện tại</h3><span>Tại lần cập nhật</span></header>
+                <dl className="finance-report-ledger">
+                  {renderMetric("availableEarnings", "Khả dụng của KOL", money(data.availableEarnings))}
+                  {renderMetric("escrowPending", `Thù lao đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
+                </dl>
+                <p className="finance-report-scope">Số dư toàn bộ ví KOL, không giới hạn theo kỳ báo cáo.</p>
+              </section>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 bg-canvas px-4 py-2.5 @min-[1000px]/executive-finance:px-5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="m-0 text-xs font-medium text-muted">
@@ -362,8 +351,7 @@ export function ExecutiveFinanceReport() {
             <Modal isOpen title="Đối soát thử nghiệm" subtitle={period} maxWidth="lg" onClose={() => setOpenSection(null)}>
               <dl className="m-0 grid grid-cols-1 divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {renderMetric("sandboxNetPaid", "Chi trả thử nghiệm", formatAmount(data.sandboxNetPaid))}
-                {renderMetric("sandboxTaxWithheld", "Thuế thử nghiệm", formatAmount(data.sandboxTaxWithheld))}
-                {renderMetric("operatingFeeRevenue", "Phí vận hành thử nghiệm", formatAmount(data.sandboxOperatingFeeRevenue))}
+                {renderMetric("sandboxTaxWithheld", "Phí thử nghiệm", formatAmount(data.sandboxTaxWithheld))}
               </dl>
             </Modal>
           )}
@@ -376,7 +364,7 @@ export function ExecutiveFinanceReport() {
                   ['Doanh thu', 'Đơn hoàn tất trong kỳ. Trừ giảm giá và tiền hàng đã hoàn; không gồm phí giao hàng.'],
                   ['Chi phí tiếp thị', 'Thù lao và thưởng đã ghi nhận, sau điều chỉnh thu hồi. Tỷ lệ = Chi phí ÷ Doanh thu sau hoàn trả × 100%.'],
                   ['Số dư ví', `Số dư khả dụng và tiền đang giữ tại lần cập nhật, không giới hạn theo kỳ. Hết ${data.holdDays} ngày trả hàng mới xét đối soát; phần chênh lệch Deal còn phụ thuộc KPI và điều kiện giải ngân.`],
-                  ['Chi trả & thuế', 'Tiền thực nhận sau thuế và thuế khấu trừ trên các lệnh chi trả hoàn tất trong kỳ. Khoản thử nghiệm được theo dõi riêng.'],
+                  ['Chi trả & phí vận hành', 'Tiền thực nhận và phí vận hành từ các lệnh chi trả hoàn tất. Giao dịch thử nghiệm được theo dõi riêng.'],
                 ].map(([label, description], index) => (
                   <div key={label} className={`min-w-0 p-5 ${index > 0 ? 'border-t border-[#EAE4D7]' : ''} ${index === 1 ? 'sm:border-t-0 sm:border-l' : index === 3 ? 'sm:border-l' : ''}`}>
                     <dt className="text-sm font-semibold text-[#1A1612]">{label}</dt>
@@ -483,7 +471,8 @@ interface Escrow {
       handedToShippingAt?: string | null;
       referralLink?: { createdAt: string; shortCode: string } | null;
       attributedCollaborator?: { fullName: string } | null;
-      orderItems?: { quantity: number; unitPrice: string; appliedCommissionRate: string | null; product: { title: string; imageUrl?: string | null }; variant?: { name: string } | null }[];
+      hasReturnHistory?: boolean;
+      orderItems?: { quantity: number; unitPrice: string; appliedCommissionRate: string | null; incomeState?: string; refundedQuantity?: number; remainingQuantity?: number; returnId?: string | null; product: { title: string; imageUrl?: string | null }; variant?: { name: string } | null }[];
       store: { name: string };
       returnRequest: { status: string } | null;
       holdReasons: string[];
@@ -520,13 +509,19 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const refreshedOldSnapshot = useRef(false);
+  const loadedScope = useRef<string | null>(null);
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
     const reload = () => {
-      if (document.visibilityState === 'visible') setRefresh(value => value + 1);
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer);
+        timer = setTimeout(() => setRefresh(value => value + 1), 150);
+      }
     };
     window.addEventListener('focus', reload);
     document.addEventListener('visibilitychange', reload);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener('focus', reload);
       document.removeEventListener('visibilitychange', reload);
     };
@@ -539,20 +534,28 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
   }, [data]);
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const scope = `${page}:${reviewOnly}`;
+    const background = loadedScope.current === scope;
+    if (!background) setData(null);
     setLoading(true);
     setError("");
     api
       .get("/admin/payouts/escrow", {
         params: { page, reviewOnly: reviewOnly || undefined },
         headers: { "x-skip-cache": "true" },
+        signal: controller.signal,
       })
       .then((response) => {
-        if (active) setData(unwrap<Escrow>(response));
+        if (active) {
+          loadedScope.current = scope;
+          setData(unwrap<Escrow>(response));
+        }
       })
       .catch(() => {
         if (active) {
-          setData(null);
-          setError("Không tải được dữ liệu Escrow.");
+          if (!background) setData(null);
+          setError(background ? "Chưa cập nhật được dữ liệu mới. Bảng đang hiển thị lần tải thành công gần nhất." : "Không tải được dữ liệu Escrow.");
         }
       })
       .finally(() => {
@@ -560,6 +563,7 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [page, refresh, reviewOnly]);
   useEffect(() => {
@@ -605,7 +609,7 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
           <button type="button" className={button} onClick={() => setRefresh(value => value + 1)}>Thử lại</button>
         </div>
       )}
-      {loading && <p role="status">Đang tải…</p>}
+      {loading && !data && <p role="status">Đang tải…</p>}
       {data && (
         <>
           {data.items.some(item => escrowAmounts(item).standard === null) && <p role="alert" className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#805b27]">Chưa có dữ liệu tiền chờ đối soát. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại dữ liệu</button></p>}
@@ -626,12 +630,12 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
                     "Đơn hàng",
                     "Sản phẩm / Gian hàng",
                     "Đơn giá",
-                    "Chờ đối soát",
+                    "Thù lao tiêu chuẩn",
                     "Deal đang giữ",
                     "Mốc đủ 14 ngày",
                     "Đổi trả",
                   ].map((label, index) => (
-                    <th className={`px-3 py-4 font-medium text-[#7D715E] ${[2,3,4].includes(index) ? 'text-right' : index === 6 ? 'text-center' : ''}`} key={label}>
+                    <th className={`px-3 py-4 font-medium text-[#7D715E] ${index === 3 ? 'whitespace-nowrap min-w-[160px]' : ''} ${[2,3,4].includes(index) ? 'text-right' : index === 6 ? 'text-center' : ''}`} key={label}>
                       {label}
                     </th>
                   ))}
@@ -649,33 +653,21 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
                         <History size={14} /> Lịch sử
                       </button>
                     </td>
-                    <td className="p-3">{item.order.orderItems?.map((line,index) => <div key={index} className="escrow-product">
-                      {line.product.imageUrl && <img src={line.product.imageUrl} onError={handleProductImageError} alt="" />}
-                      <div className="min-w-0"><strong className="block leading-6">{line.product.title}</strong><small>{line.variant?.name || 'Không có biến thể'} · SL: {line.quantity}</small></div>
-                    </div>)}<small className="escrow-store-name">{item.order.store.name}</small></td>
-                    <td className="p-3 text-right tabular-nums"><span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Đơn giá</span>{item.order.orderItems?.map((line,index) => <div key={index} className="escrow-unit-price leading-6">{money(line.unitPrice)}</div>)}</td>
+                    <td colSpan={2} className="col-span-2 p-3"><div className="grid gap-1">{item.order.orderItems?.map((line,index) => <EscrowProductRow key={index} line={line} showIncome={item.order.hasReturnHistory} />)}</div><small className="escrow-store-name">{item.order.store.name}</small></td>
                     <td className="p-3 text-right tabular-nums">
-                      <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Chờ đối soát</span>
-                      <strong className="block leading-6">{escrowMoney(escrowAmounts(item).standard)}</strong>
-                      {item.status && item.status !== 'PENDING' && <small className="text-[#7D715E]">Đã giải tỏa</small>}
+                      <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Thù lao tiêu chuẩn</span>
+                      <strong className="block leading-6">{escrowMoney(escrowStandardDisplayAmount(item))}</strong>
+                      {escrowStandardStatus(item) && <small className="text-[#7D715E]">{escrowStandardStatus(item)}</small>}
                     </td>
                     <td className="p-3 text-right tabular-nums">
                       <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Chênh lệch Deal đang giữ</span>
-                      {item.dealProposalId && (escrowAmounts(item).deal ?? 0) > 0 ? <DealKpiProgress id={item.dealProposalId} product={item.order.orderItems?.[0]?.product} storeName={item.order.store.name} triggerLabel={`${escrowMoney(escrowAmounts(item).deal)} ↗`} readOnly heldAmount={escrowAmounts(item).deal ?? undefined} standardRate={escrowNumber(item.baseCommissionRate) ?? undefined} bonusRate={escrowNumber(item.dealBonusRate) ?? undefined} /> : <strong>{escrowMoney(escrowAmounts(item).deal)}</strong>}
-                      {(escrowAmounts(item).deal ?? 0) > 0 && <small className="mt-1 block text-[#7D715E]">{item.dealBonusStatus === 'QUALIFIED' ? 'Đủ KPI · chờ đối soát' : 'Chờ KPI & đối soát'}</small>}
+                      {item.dealProposalId && (escrowAmounts(item).deal ?? 0) > 0 ? <DealKpiProgress id={item.dealProposalId} product={item.order.orderItems?.[0]?.product} storeName={item.order.store.name} triggerLabel={`${escrowMoney(escrowAmounts(item).deal)} ↗`} readOnly collaboratorName={item.order.attributedCollaborator?.fullName} heldAmount={escrowAmounts(item).deal ?? undefined} standardRate={escrowNumber(item.baseCommissionRate) ?? undefined} bonusRate={escrowNumber(item.dealBonusRate) ?? undefined} /> : <strong>{escrowMoney(escrowAmounts(item).deal)}</strong>}
+                      {(escrowAmounts(item).deal ?? 0) > 0 && <small className="mt-1 block text-[#7D715E]">{escrowDealStatus(item, now)}</small>}
                     </td>
                     <td className="p-3"><span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Mốc đủ 14 ngày</span>
                       <strong className="block font-semibold leading-6 tabular-nums" title="Mốc thời gian; chỉ giải tỏa khi không còn điều kiện chặn">{timestamp(item.availableAt)}</strong>
                       <span className="mt-1 block text-xs text-[#7D715E]">Giao: {item.order.deliveredAt ? timestamp(item.order.deliveredAt) : 'Chưa có ngày giao'}</span>
-                      <small className="mt-2 block font-medium text-[#8F682E]">{(() => {
-                        const remaining = Date.parse(item.availableAt) - now;
-                        if (!Number.isFinite(remaining)) return 'Chưa xác định thời hạn';
-                        if (remaining <= 0) return 'Đến hạn · chờ đối soát';
-                        const minutes = Math.ceil(remaining / 60_000);
-                        const days = Math.floor(minutes / 1440);
-                        const hours = Math.floor(minutes % 1440 / 60);
-                        return days > 0 ? `Còn ${days} ngày ${hours} giờ` : hours > 0 ? `Còn ${hours} giờ ${minutes % 60} phút` : `Còn ${minutes} phút`;
-                      })()}</small>
+                      <small className="mt-2 block font-medium text-[#8F682E]">{escrowSettlementStatus(item, now)}</small>
                       {item.order.holdReasons?.filter(reason => !['Cần kiểm tra ghi nhận tiếp thị', 'Chờ thẩm định tiếp thị'].includes(reason)).map(reason => <small key={reason} className="mt-1 block text-[#8F682E]">{item.order.reviewReturnId && ['Chờ giao hàng đổi', 'Chờ khách xác nhận hàng đổi', 'Đang xử lý đổi trả', 'Đổi trả chưa hoàn tất', 'Tranh chấp chưa giải quyết'].includes(reason) ? <a className="underline underline-offset-2" href={`/admin/returns/${encodeURIComponent(item.order.reviewReturnId)}`} target="_blank" rel="noopener noreferrer">{reason === 'Đổi trả chưa hoàn tất' ? 'Đang xử lý đổi trả' : reason} · Xem hồ sơ ↗</a> : reason}</small>)}
                       {item.order.referralReviewRequired && <ReferralReview compact orderId={item.order.id} signals={item.order.referralRiskSignals ?? []} onReviewed={() => { setRefresh(value => value + 1); onChanged?.(); }} />}
                     </td>
@@ -687,7 +679,7 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
 
                 ))}
               </tbody>
-              <tfoot className="block bg-[#FAF8F5] xl:table-footer-group"><tr className="grid grid-cols-2 xl:table-row"><td colSpan={3} className="p-3 font-medium">Tổng trang · {data.items.length} khoản</td><td className="p-3 text-right font-semibold tabular-nums">{escrowMoney(escrowTotal(data.items, 'standard'))}</td><td className="p-3 text-right font-semibold tabular-nums text-[#8F682E]">{escrowMoney(escrowTotal(data.items, 'deal'))}</td><td colSpan={2} className="p-3 text-xs text-[#7D715E]">Chênh lệch Deal chỉ mở khóa khi đủ KPI và hoàn tất đối soát.</td></tr></tfoot>
+              <tfoot className="block bg-[#FAF8F5] xl:table-footer-group"><tr className="grid grid-cols-2 xl:table-row"><td colSpan={3} className="p-3 font-medium">Tổng còn chờ · {data.items.length} khoản</td><td className="p-3 text-right font-semibold tabular-nums">{escrowMoney(escrowTotal(data.items, 'standard'))}</td><td className="p-3 text-right font-semibold tabular-nums text-[#8F682E]">{escrowMoney(escrowTotal(data.items, 'deal'))}</td><td colSpan={2} /></tr></tfoot>
             </table>
           </div>
           {!data.items.length && (
@@ -722,11 +714,11 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
         footer={<div className="flex justify-end"><button type="button" onClick={() => setHistoryItem(null)} className="min-h-10 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-6 text-sm font-medium text-[#795A2D]">Đóng</button></div>}
         belowHeader={historyItem && <div className="shrink-0 px-4 pt-4 sm:px-7 sm:pt-5">
           <div className="grid grid-cols-3 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] py-4 text-center">
-            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Chờ đối soát</span><strong className="mt-2 block text-base font-semibold tabular-nums sm:text-xl">{escrowMoney(escrowAmounts(historyItem).standard)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">Thù lao tiêu chuẩn</span></div>
-            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Deal đang giữ</span><strong className="mt-2 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">Chờ KPI & đối soát</span></div>
+            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Thù lao tiêu chuẩn</span><strong className="mt-2 block text-base font-semibold tabular-nums sm:text-xl">{escrowMoney(escrowStandardDisplayAmount(historyItem))}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowStandardStatus(historyItem) || (historyItem.status === 'PENDING' ? 'Thù lao tiêu chuẩn chưa giải tỏa' : 'Chưa có trạng thái giải tỏa')}</span></div>
+            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Deal đang giữ</span><strong className="mt-2 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowDealStatus(historyItem, now)}</span></div>
             <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Mốc đủ 14 ngày</span><strong className="mt-2 block text-base font-semibold tabular-nums sm:text-xl">{Number.isFinite(Date.parse(historyItem.availableAt)) ? new Date(historyItem.availableAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa ghi nhận'}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{Number.isFinite(Date.parse(historyItem.availableAt)) ? `${new Date(historyItem.availableAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Giờ Việt Nam` : 'Giờ Việt Nam'}</span></div>
           </div>
-          <div className="my-3 flex items-center gap-2 text-xs text-[#7D715E]"><span className="min-w-0 flex-1">{historyItem.order.holdReasons?.length ? historyItem.order.holdReasons.join(' · ') : Date.parse(historyItem.availableAt) > Date.now() ? 'Đang chờ đủ 14 ngày' : 'Đã đến mốc đối soát'}</span><span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch Deal cần đạt thêm KPI."><Info size={15} /></span></div>
+          <div className="my-3 flex items-center gap-2 text-xs text-[#7D715E]"><span className="min-w-0 flex-1">{[escrowSettlementStatus(historyItem, now), ...(historyItem.order.holdReasons || [])].join(' · ')}</span><span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch Deal cần đạt thêm KPI."><Info size={15} /></span></div>
           <div role="tablist" aria-label="Chi tiết đối soát" className="grid grid-cols-2 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] p-1">
             {([{ id: 'money', label: 'Biến động tiền' }, { id: 'order', label: 'Tiến trình đơn' }] as const).map(tab => <button key={tab.id} id={`escrow-tab-${tab.id}`} aria-controls={`escrow-panel-${tab.id}`} role="tab" type="button" aria-selected={historyTab === tab.id} onClick={() => setHistoryTab(tab.id)} className={`h-[42px] rounded-lg text-sm font-medium ${historyTab === tab.id ? 'bg-[#FBF5EB] text-[#795A2D]' : 'text-[#7D715E]'}`}>{tab.label}</button>)}
           </div>
@@ -813,7 +805,6 @@ interface Statement {
   id: string;
   amount: string;
   taxAmount: string;
-  operatingFeeAmount?: string;
   netAmount: string;
   bankRefCode: string | null;
   processedAt: string | null;
@@ -825,7 +816,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
   async function downloadCertificate(id: string) {
     try {
       const response = await api.get(
-        `/wallets/tax-invoices/${id}/certificate`,
+        `/wallets/payout-statements/${id}/certificate`,
         { responseType: "blob" },
       );
       const content = response instanceof Blob ? response : response.data;
@@ -834,12 +825,12 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
       );
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `SCANMS-tax-${id}.pdf`;
+      anchor.download = `SCANMS-operating-fee-${id}.pdf`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       setError(
-        "Chứng từ thuế chưa được cung cấp hoặc không tải được. Vui lòng liên hệ kế toán.",
+        "Chứng từ phí vận hành chưa được cung cấp hoặc không tải được. Vui lòng liên hệ kế toán.",
       );
     }
   }
@@ -847,7 +838,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
     if (payoutId) return;
     let active = true;
     api
-      .get("/wallets/tax-invoices")
+      .get("/wallets/payout-statements")
       .then((response) => {
         if (active) setItems(unwrap<{ items: Statement[] }>(response).items);
       })
@@ -876,7 +867,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
           };
           bankAccountNumber: string;
         }
-      >(await api.get(`/wallets/tax-invoices/${id}`));
+      >(await api.get(`/wallets/payout-statements/${id}`));
       const doc = popup.document;
       const sandbox = data.transferProvider === 'BIDV_SANDBOX';
       doc.title = sandbox ? 'SCANMS - Bảng kê Sandbox' : 'SCANMS - Bảng kê chi trả';
@@ -902,8 +893,8 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
             ? new Date(data.processedAt).toLocaleString("vi-VN")
             : "—",
         ],
-        ["Thu nhập trước thuế", money(data.amount)],
-        [Number(data.operatingFeeAmount) > 0 ? "Phí vận hành" : "Thuế khấu trừ", money(Number(data.operatingFeeAmount) > 0 ? data.operatingFeeAmount! : data.taxAmount)],
+        ["Thu nhập trước phí", money(data.amount)],
+        ["Phí vận hành", money(data.taxAmount)],
         ["Thực nhận", money(data.netAmount)],
         [sandbox ? 'Mã Sandbox SCANMS' : 'Mã ngân hàng', data.bankRefCode ?? '—'],
       ]) {
@@ -918,8 +909,8 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
       doc.body.append(table);
       const note = doc.createElement("p");
       note.textContent = sandbox
-        ? 'BIDV Sandbox: hoàn tất yêu cầu rút tiền thử nghiệm trong SCANMS. Không chuyển tiền ngoài đời. Đây không phải chứng từ ngân hàng hoặc chứng từ thuế.'
-        : 'Bảng kê đối soát nội bộ SCANMS. Chứng từ khấu trừ thuế được tải riêng khi kế toán cung cấp bản đã phát hành.';
+        ? 'BIDV Sandbox: hoàn tất yêu cầu rút tiền thử nghiệm trong SCANMS. Không chuyển tiền ngoài đời. Đây không phải chứng từ ngân hàng hoặc chứng từ phí vận hành.'
+        : 'Bảng kê nội bộ SCANMS: số tiền yêu cầu, phí vận hành và thực nhận.';
       doc.body.append(note);
       const print = doc.createElement("button");
       print.textContent = "In / Lưu PDF";
@@ -934,14 +925,14 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-2">
         <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs font-semibold text-[#795A2D] hover:border-[#C59B58] cursor-pointer" onClick={() => void printReceipt(payoutId)}>Xem bảng kê</button>
-        {!sandbox && Number(taxAmount) > 0 && <button type="button" className={button} onClick={() => void downloadCertificate(payoutId)}>Chứng từ thuế</button>}
+        {!sandbox && Number(taxAmount) > 0 && <button type="button" className={button} onClick={() => void downloadCertificate(payoutId)}>Chứng từ phí vận hành</button>}
       </div>
       {error && <p role="alert" className="max-w-64 whitespace-normal text-xs text-[#DC2626]">{error}</p>}
     </div>
   );
   return (
     <section className={panel} aria-busy={loading}>
-      <h2 className="font-semibold">Bảng kê chi trả và thuế khấu trừ</h2>
+      <h2 className="font-semibold">Bảng kê chi trả và phí vận hành</h2>
       {error && (
         <p role="alert" className="text-[#DC2626]">
           {error}
@@ -952,7 +943,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
       ) : (
         <>
           {items.length > 0 && <p className="text-sm text-[#7D715E] my-2">
-            Các khoản đã giải ngân được đối soát theo số thuế đã lưu tại thời
+            Các khoản đã giải ngân được đối soát theo số phí đã lưu tại thời
             điểm yêu cầu.
           </p>}
           {items.length > 0 && <div className="overflow-x-auto">
@@ -961,8 +952,8 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
                 <tr>
                   {[
                     "Ngày chi trả",
-                    "Trước thuế",
-                    "Thuế",
+                    "Trước phí",
+                    "Phí vận hành",
                     "Thực nhận",
                     "Bảng kê",
                   ].map((label) => (
@@ -997,7 +988,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
                             className={button}
                             onClick={() => void downloadCertificate(item.id)}
                           >
-                            Tải chứng từ thuế
+                            Tải chứng từ phí vận hành
                           </button>
                         )}
                       </div>

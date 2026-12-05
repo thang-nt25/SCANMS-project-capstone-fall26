@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   Package,
   Info,
-  ChevronDown,
   FileCheck2,
 } from "lucide-react";
 import api from "../../services/api";
@@ -16,6 +15,7 @@ import {
   requestError,
   unwrap,
 } from "../../services/enterprise-pricing.service";
+import { CustomSelect } from "../../components/ui/CustomSelect";
 import { Modal } from "../../components/ui/Modal";
 import { toast } from "../../utils/toast";
 import {
@@ -40,7 +40,6 @@ const exceptionTabs = [
   { key: "rejected", label: "Đã từ chối", count: "rejectedCount", empty: "Chưa có đề xuất bị từ chối" },
 ] as const;
 const filterControl = "h-[42px] w-full min-w-0 rounded-lg border border-line bg-white px-3 py-0! text-sm leading-normal text-ink focus:border-brand-strong focus:outline-none";
-const filterSelect = `${filterControl} block! appearance-none! bg-none! pl-8 pr-8 text-center [text-align-last:center] [&::picker-icon]:hidden!`;
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
@@ -147,7 +146,7 @@ export default function VipExceptionsPage() {
         selectedStore === "ALL" ||
         item.store?.id === selectedStore;
 
-      const rate = Number(item.proposedCommissionRate || 0);
+      const rate = Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0);
       let matchRate = true;
       if (selectedRateRange === "16-18") {
         matchRate = rate > 16 && rate <= 18;
@@ -209,63 +208,76 @@ export default function VipExceptionsPage() {
   const resultCount = filtersActive ? filteredItems.length : total;
   const displayPage = filtersActive ? Math.min(page, Math.max(1, Math.ceil(resultCount / 50))) : page;
   const visibleItems = filtersActive ? filteredItems.slice((displayPage - 1) * 50, displayPage * 50) : filteredItems;
-  const commitment = formatCommitment(Number(stats?.totalTargetOrders ?? 0), Number(stats?.totalTargetRevenue ?? 0));
-  const hasProposals = Boolean(commitment) || exceptionTabs.some(({ count }) => (stats?.[count] ?? 0) > 0);
-  const averageRate = hasProposals && stats && Number.isFinite(stats.avgRate) ? `${numberFormat.format(stats.avgRate)}%` : "—";
+  const summaryOrders = filtersActive ? filteredItems.reduce((sum, item) => sum + Number(item.targetOrders || 0), 0) : Number(stats?.totalTargetOrders ?? 0);
+  const summaryRevenue = filtersActive ? filteredItems.reduce((sum, item) => sum + Number(item.targetRevenue || 0), 0) : Number(stats?.totalTargetRevenue ?? 0);
+  const summaryCount = filtersActive ? filteredItems.length : total;
+  const summaryRate = filtersActive ? (filteredItems.length ? filteredItems.reduce((sum, item) => sum + Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0), 0) / filteredItems.length : 0) : stats?.avgRate;
+  const commitment = formatCommitment(summaryOrders, summaryRevenue);
+  const averageRate = summaryCount > 0 && summaryRate !== undefined && Number.isFinite(summaryRate) ? `${numberFormat.format(summaryRate)}%` : "—";
   const emptyMessage = exceptionTabs.find(({ key }) => key === activeTab)?.empty;
   const rowColumns = "@min-[850px]/exceptions:grid-cols-[minmax(115px,1fr)_minmax(170px,1.6fr)_80px_minmax(110px,1fr)_94px_104px]";
 
   return (
-    <section aria-label="Phê duyệt Thỏa thuận Đặc cách" className="@container/exceptions w-full min-w-0 shrink-0 overflow-hidden rounded-xl border border-line bg-white text-ink">
-      <dl className="m-0 grid grid-cols-2 gap-3 border-b border-line bg-white p-3 @min-[560px]/exceptions:p-4">
-        <div className="flex min-h-24 min-w-0 flex-col justify-between gap-2 rounded-2xl border border-line bg-white p-3 @min-[560px]/exceptions:p-4">
-          <dt className="text-xs font-semibold leading-snug text-[#655A49]">Cam kết KPI</dt>
-          <dd className="m-0 text-2xl leading-tight font-bold tabular-nums [overflow-wrap:anywhere]">{commitment || (stats ? "Chưa có cam kết" : "—")}</dd>
+    <section aria-label="Phê duyệt Thỏa thuận Đặc cách" className="@container/exceptions w-full min-w-0 shrink-0 text-ink">
+      <div className="exception-toolbar rounded-xl border border-line">
+      <div className="exception-toolbar-top">
+        <div role="tablist" aria-label="Trạng thái thỏa thuận" className="exception-status-tabs">
+          {exceptionTabs.map(({ key, label, count }) => (
+            <div key={key}>
+              <button type="button" role="tab" aria-selected={activeTab === key}
+                onClick={() => handleTabChange(key)}
+                className="flex w-full min-w-0 cursor-pointer items-center justify-center gap-2 text-center focus-visible:outline-2 focus-visible:outline-brand-strong">
+                <span>{label}</span>
+                <span className="exception-status-count tabular-nums">{stats?.[count] ?? "—"}</span>
+              </button>
+            </div>
+          ))}
         </div>
-        <div className="flex min-h-24 min-w-0 flex-col justify-between gap-2 rounded-2xl border border-line bg-white p-3 @min-[560px]/exceptions:p-4">
-          <dt className="text-xs font-semibold leading-snug text-[#655A49]">Thù lao trung bình</dt>
-          <dd className="m-0 text-2xl leading-tight font-bold tabular-nums text-[#805B27]">{averageRate}</dd>
+      <dl className="exception-toolbar-metrics">
+        <div>
+          <dt title="Tổng KPI của các thỏa thuận trong tab và bộ lọc đang xem">KPI cam kết</dt>
+          <dd className="tabular-nums" title={commitment || (stats ? "Không có KPI cam kết trong danh sách đang xem" : "Đang tải thống kê")}>{loading ? "—" : commitment || "0 đơn"}</dd>
+        </div>
+        <div>
+          <dt title="Trung bình mức thù lao của các thỏa thuận đang xem; ưu tiên mức đã phê duyệt">Thù lao TB</dt>
+          <dd className="tabular-nums text-[#805B27]">{loading ? "—" : averageRate}</dd>
         </div>
       </dl>
-
-      <div role="group" aria-label="Trạng thái thỏa thuận" className="grid grid-cols-3 gap-2 border-b border-line p-2 @min-[560px]/exceptions:gap-3 @min-[560px]/exceptions:px-3 @min-[560px]/exceptions:py-2.5">
-        {exceptionTabs.map(({ key, label, count }, index) => (
-            <button type="button" aria-pressed={activeTab === key} onClick={() => handleTabChange(key)}
-              key={key} className="group flex min-h-[44px] min-w-0 w-full cursor-pointer flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-line bg-white px-2 py-1.5 text-center text-xs leading-5 font-semibold text-muted transition-colors hover:bg-canvas aria-pressed:border-brand-border aria-pressed:bg-brand-soft aria-pressed:text-[#805B27] focus-visible:outline-2 focus-visible:outline-brand-strong @min-[560px]/exceptions:flex-nowrap @min-[560px]/exceptions:text-[13px]">
-              <span aria-hidden="true" className="hidden size-6 shrink-0 items-center justify-center rounded-full border border-line bg-white text-xs font-normal text-muted group-aria-pressed:border-brand group-aria-pressed:text-[#805B27] @min-[560px]/exceptions:inline-flex">{index + 1}</span>
-              <span>{label}</span><span className="inline-flex min-w-6 shrink-0 items-center justify-center rounded-md border border-line bg-canvas px-1.5 py-0.5 text-xs font-medium tabular-nums group-aria-pressed:border-brand-border group-aria-pressed:text-[#805B27]">{stats?.[count] ?? "—"}</span>
-            </button>
-        ))}
+      </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-2 border-b border-line px-3 py-[11px] @min-[560px]/exceptions:grid-cols-[minmax(0,1fr)_160px_150px_36px] @min-[560px]/exceptions:px-4">
+      <div className="exception-toolbar-filters grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_42px] items-center gap-3 rounded-xl border border-line bg-white p-3 @min-[560px]/exceptions:grid-cols-[minmax(0,1fr)_180px_170px_42px]">
         <div className="relative col-span-full min-w-0 @min-[560px]/exceptions:col-span-1">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
           <input type="search" aria-label="Tìm KOL, nhãn hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
             placeholder="Tìm KOL, nhãn hàng, sản phẩm…" className={`${filterControl} pl-9`} />
         </div>
-        <div className="relative min-w-0">
-        <select aria-label="Nhãn hàng" value={selectedStore} onChange={(event) => { setSelectedStore(event.target.value); setPage(1); }} className={filterSelect}>
-          <option value="ALL">Nhãn hàng</option>
-          {storeOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
-        <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+        <div className="exception-select min-w-0">
+          <label htmlFor="exception-store-filter" className="sr-only">Nhãn hàng</label>
+          <CustomSelect id="exception-store-filter" compact searchable placement="bottom"
+            value={selectedStore === "ALL" ? "" : selectedStore}
+            onChange={(value) => { setSelectedStore(value || "ALL"); setPage(1); }}
+            placeholder="Nhãn hàng"
+            options={storeOptions.map(([value, label]) => ({ value, label }))} />
         </div>
-        <div className="relative min-w-0">
-        <select aria-label="Mức thù lao" value={selectedRateRange} onChange={(event) => { setSelectedRateRange(event.target.value); setPage(1); }} className={filterSelect}>
-          <option value="ALL">Mức thù lao</option>
-          <option value="16-18">Trên 16% đến 18%</option>
-          <option value="18-21">Trên 18% đến 21%</option>
-          <option value="21-25">Trên 21% đến 25%</option>
-        </select>
-        <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+        <div className="exception-select min-w-0">
+          <label htmlFor="exception-rate-filter" className="sr-only">Mức thù lao</label>
+          <CustomSelect id="exception-rate-filter" compact placement="bottom"
+            value={selectedRateRange === "ALL" ? "" : selectedRateRange}
+            onChange={(value) => { setSelectedRateRange(value || "ALL"); setPage(1); }}
+            placeholder="Mức thù lao" options={[
+              { value: "16-18", label: "Trên 16% đến 18%" },
+              { value: "18-21", label: "Trên 18% đến 21%" },
+              { value: "21-25", label: "Trên 21% đến 25%" },
+            ]} />
         </div>
         <button type="button" title="Quy chuẩn thù lao" aria-label="Quy chuẩn thù lao" aria-haspopup="dialog" onClick={() => setShowPolicyModal(true)}
-          className="grid size-9 cursor-pointer place-items-center rounded-lg border border-line text-[#805B27] hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand-strong">
+          className="grid size-[42px] cursor-pointer place-items-center rounded-lg border border-line text-[#805B27] hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand-strong">
           <Info size={17} aria-hidden="true" />
         </button>
       </div>
 
+      <div className="mt-3 overflow-hidden rounded-xl border border-line bg-white">
       {!loading && error && !selected ? (
         <div role="alert" className="flex items-center gap-2 px-4 py-3 text-sm text-danger">
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
@@ -345,6 +357,7 @@ export default function VipExceptionsPage() {
         <button type="button" disabled={loading || busy || displayPage <= 1} onClick={() => setPage(displayPage - 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang trước</button>
         <button type="button" disabled={loading || busy || displayPage * 50 >= resultCount} onClick={() => setPage(displayPage + 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang sau</button>
       </nav>}
+      </div>
 
       {detailItem && !selected && !previewProduct && (() => {
         const item = detailItem;

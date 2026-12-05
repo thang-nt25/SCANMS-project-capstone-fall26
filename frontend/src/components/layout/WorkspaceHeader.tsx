@@ -160,7 +160,7 @@ export function WorkspaceHeader({
 
   return (
     <header className="scanms-site-header workspace-topbar sticky top-0 z-40 bg-gradient-to-r from-[#2A1E11] via-[#4A3418] to-[#2A1E11] border-b border-[#D4AF70]/30 shadow-sm text-[#FFF8ED]">
-      <div className={`${/^\/admin(\/|$)/.test(location.pathname) ? 'max-w-none' : 'max-w-[1520px]'} mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4`}>
+      <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* LEFT: BRAND LOGO + DYNAMIC ROLE/STORE BADGE */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Link

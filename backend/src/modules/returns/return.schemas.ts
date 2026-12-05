@@ -39,12 +39,8 @@ export const bookPickupSchema = pickupAddressSchema
   })
   .strict();
 
-export const customerPickupSchema = bookPickupSchema
-  .partial({ length: true, width: true, height: true })
-  .refine(({ length, width, height }) => {
-    const supplied = [length, width, height].filter(value => value !== undefined).length;
-    return supplied === 0 || supplied === 3;
-  }, 'Vui lòng gửi đủ ba kích thước kiện hàng hoặc dùng thông tin của đơn mua.');
+export const customerPickupSchema = bookPickupSchema.partial({ length: true, width: true, height: true });
+export type CustomerPickupInput = z.infer<typeof customerPickupSchema>;
 
 export const simulatePickupSchema = z
   .object({
@@ -123,7 +119,6 @@ export type ShipmentInput = z.infer<typeof shipmentSchema>;
 export type LiabilityAssessmentInput = z.infer<typeof liabilityAssessmentSchema>;
 export type WarehouseInput = z.infer<typeof warehouseSchema>;
 export type BookPickupInput = z.infer<typeof bookPickupSchema>;
-export type CustomerPickupInput = z.infer<typeof customerPickupSchema>;
 export type InspectionInput = z.infer<typeof inspectionSchema>;
 export type DisputeInput = z.infer<typeof disputeSchema>;
 

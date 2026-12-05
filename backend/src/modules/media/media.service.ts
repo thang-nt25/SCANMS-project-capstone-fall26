@@ -91,7 +91,7 @@ export class MediaService {
     });
     const storeIds = stores.map((store) => store.id);
     where.storeId = { in: storeIds };
-    const cacheKey = `media:list:v2:${JSON.stringify([viewer.role, viewer.id, storeIds, query.productId || null, query.assetType || null, page, limit])}`;
+    const cacheKey = `media:list:v3:${JSON.stringify([viewer.role, viewer.id, storeIds, query.scope || null, query.productId || null, query.assetType || null, page, limit])}`;
     const cached = this.cacheService?.get
       ? await this.cacheService.get<any>(cacheKey)
       : null;

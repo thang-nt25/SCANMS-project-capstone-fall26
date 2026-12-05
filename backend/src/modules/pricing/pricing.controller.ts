@@ -27,6 +27,11 @@ import {
 @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
 export class PricingController {
   constructor(private readonly service: PricingService) {}
+  @Get('review-counts')
+  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  reviewCounts(@CurrentUser('role') role: UserRole) {
+    return this.service.reviewCounts(role);
+  }
   @Get('catalog') catalog(
     @CurrentUser('id') id: string,
     @CurrentUser('role') role: UserRole,

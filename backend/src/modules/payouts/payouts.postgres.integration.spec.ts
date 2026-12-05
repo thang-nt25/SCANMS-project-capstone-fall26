@@ -354,8 +354,8 @@ describePostgres('FR-22/FR-23 real PostgreSQL financial transactions', () => {
     ['2000000.00', '200000.00', '1800000.00'],
     ['2000000.05', '200000.01', '1800000.04'],
   ])(
-    'persists operating fee/net and one gross ledger debit for withdrawal %s',
-    async (amount, fee, net) => {
+    'persists tax/net and one gross ledger debit for withdrawal %s',
+    async (amount, tax, net) => {
       await prisma.$transaction((tx) =>
         new WalletsService(new FinancialLedgerService()).creditAvailableBalance(
           tx,
@@ -369,8 +369,7 @@ describePostgres('FR-22/FR-23 real PostgreSQL financial transactions', () => {
         storeId,
         amount,
       });
-      expect(result.request.taxAmount).toBe('0.00');
-      expect(result.request.operatingFeeAmount).toBe(fee);
+      expect(result.request.taxAmount).toBe(tax);
       expect(result.request.netAmount).toBe(net);
       expect(result.availableBalance).toBe(
         new Prisma.Decimal('3000000.31').minus(amount).toFixed(2),

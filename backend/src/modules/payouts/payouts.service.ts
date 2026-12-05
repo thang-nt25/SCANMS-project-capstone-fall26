@@ -16,7 +16,7 @@ import { QueryWithdrawalsDto } from './dto/query-withdrawals.dto';
 import { randomUUID } from 'crypto';
 import { PayoutTaxService } from './payout-tax.service';
 import { postFinance } from './finance-posting';
-import { calculatePayoutOperatingFee, payoutAmountsBalance } from './payout-operating-fee';
+import { lockPayoutTax, monthlyPayoutTax } from './payout-monthly-tax';
 
 // FR-24 owns processing and approval.
 const PAYOUT_SUMMARY_SELECT = {
@@ -28,7 +28,6 @@ const PAYOUT_SUMMARY_SELECT = {
   store: { select: { name: true } },
   amount: true,
   taxAmount: true,
-  operatingFeeAmount: true,
   taxContext: true,
   netAmount: true,
   status: true,
@@ -45,7 +44,7 @@ export class PayoutsService {
     private readonly prisma: PrismaService,
     private readonly walletsService: WalletsService,
     private readonly policy: WithdrawalPolicyService,
-    _legacyTaxService?: PayoutTaxService,
+    private readonly taxService: PayoutTaxService,
   ) {}
 
   async createWithdrawal(collaboratorId: string, dto: CreateWithdrawalDto) {
@@ -61,6 +60,7 @@ export class PayoutsService {
     if (storeId !== null && !isUUID(storeId, 'all')) {
       throw new BadRequestException('Mã shop không hợp lệ');
     }
+    this.taxService.calculateTax(amount);
     if (amount.lessThan(this.policy.minimumAmount)) {
       throw new BadRequestException(
         `Số tiền rút tối thiểu là ${this.policy.minimumAmount.toFixed(2)} VNĐ`,
@@ -127,9 +127,9 @@ export class PayoutsService {
           );
         }
 
+        await lockPayoutTax(tx, collaboratorId);
         const createdAt = new Date();
-        const operatingFeeAmount = calculatePayoutOperatingFee(amount);
-        const netAmount = amount.minus(operatingFeeAmount);
+        const taxCalculation = await monthlyPayoutTax(tx, collaboratorId, amount, createdAt);
         const requestId = randomUUID();
         const wallet =
           await this.walletsService.debitAvailableBalanceForWithdrawal(
@@ -145,15 +145,16 @@ export class PayoutsService {
             collaboratorId,
             storeId: validatedStoreId,
             amount,
-            operatingFeeAmount,
+            taxAmount: taxCalculation.taxAmount,
+            taxContext: taxCalculation.taxContext,
             createdAt,
-            netAmount,
+            netAmount: taxCalculation.netAmount,
             status: PayoutStatus.PENDING,
             bankName: profile.bankName.trim(),
             bankAccountNumber: profile.bankAccountNumber.trim(),
             bankAccountName: profile.bankAccountName.trim(),
             // Only funds attributed to this validated store can be withdrawn.
-            // Reserve the gross amount once, including the operating fee.
+            // Gross is debited once. Tax is withheld from it, not debited again.
             // Bank transfers and approval remain outside FR-23.
           },
           select: PAYOUT_SUMMARY_SELECT,
@@ -173,8 +174,8 @@ export class PayoutsService {
             details: {
               payoutId: requestId,
               grossAmount: amount.toFixed(2),
-              operatingFeeAmount: operatingFeeAmount.toFixed(2),
-              netAmount: netAmount.toFixed(2),
+              taxAmount: taxCalculation.taxAmount.toFixed(2),
+              netAmount: taxCalculation.netAmount.toFixed(2),
             },
           },
         });
@@ -239,11 +240,12 @@ export class PayoutsService {
       ...request,
       amount: request.amount.toFixed(2),
       taxAmount: request.taxAmount.toFixed(2),
-      operatingFeeAmount: request.operatingFeeAmount?.toFixed(2) ?? '0.00',
       netAmount: request.netAmount.toFixed(2),
       // FR-22 requests may still have default zero tax/net snapshots. Never
       // silently recalculate historical requests using today's policy.
-      taxCalculated: payoutAmountsBalance(request),
+      taxCalculated:
+        request.netAmount.greaterThan(0) &&
+        request.netAmount.plus(request.taxAmount).equals(request.amount),
     };
   }
 }

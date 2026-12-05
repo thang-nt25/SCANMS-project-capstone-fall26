@@ -534,7 +534,7 @@ export default function ReferralLinksPage({
     const refreshVisibleLinks = () => {
       if (document.visibilityState === 'visible') void fetchLinks(true);
     };
-    const timer = window.setInterval(refreshVisibleLinks, 10000);
+    const timer = window.setInterval(refreshVisibleLinks, 5000);
     document.addEventListener('visibilitychange', refreshVisibleLinks);
     window.addEventListener('focus', refreshVisibleLinks);
     return () => {
@@ -2026,7 +2026,11 @@ export default function ReferralLinksPage({
       )}
 
 
-      {dealProposalProduct && <ExclusiveOfferModal mode="proposal" productId={dealProposalProduct.id} storeId={dealProposalProduct.store.id} onClose={() => setDealProposalProduct(null)} onSuccess={conversationId => { setDealProposalProduct(null); navigate('/chat?conversationId=' + conversationId); }} />}
+      {dealProposalProduct && <ExclusiveOfferModal mode="proposal" productId={dealProposalProduct.id} storeId={dealProposalProduct.store.id} onClose={() => setDealProposalProduct(null)} onSuccess={conversationId => {
+        const storeId = dealProposalProduct.store.id;
+        setDealProposalProduct(null);
+        navigate('/collaborator/collaboration?' + new URLSearchParams({ shop: storeId, tab: 'messages', conversationId }));
+      }} />}
 
       <SubmitKolVideoModal
         isOpen={isSubmitVideoModalOpen}

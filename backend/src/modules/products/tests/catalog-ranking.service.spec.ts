@@ -32,6 +32,7 @@ describe('public catalogue real metrics', () => {
     expect(query.select.createdAt).toBe(true);
     expect(query.select.listPrice).toBe(true);
     expect(query.select.variants.select.listPrice).toBe(true);
+    expect(query.select.variants.select.imageUrl).toBe(true);
     expect(query.select).not.toHaveProperty('customCommissionRate');
     expect(query.select.store.select).not.toHaveProperty('defaultCommissionRate');
     expect(result.pagination).toMatchObject({ total: 2, totalPages: 1 });

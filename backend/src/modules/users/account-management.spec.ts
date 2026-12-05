@@ -54,4 +54,19 @@ describe('Admin account management', () => {
     expect(tx.user.updateMany).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
+
+  it('does not report success or write audit if another request changed the account first', async () => {
+    const tx = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'customer', role: UserRole.CUSTOMER, isActive: true }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUniqueOrThrow: jest.fn(),
+      },
+      auditLog: { create: jest.fn() },
+    };
+    const service = new UsersService({ $transaction: async callback => callback(tx) } as any);
+    await expect(service.changeAccountStatus('customer', { isActive: false, reason: 'Kiểm tra trạng thái' }, 'admin')).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+    expect(tx.user.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
 });

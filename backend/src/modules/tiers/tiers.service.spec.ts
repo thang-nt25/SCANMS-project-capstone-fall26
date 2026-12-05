@@ -44,7 +44,8 @@ describe('TiersService applied tier and previous-month progression', () => {
         ]),
       },
     };
-    prisma.notification = { create: jest.fn() };
+    prisma.notification = { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) };
+    prisma.$queryRaw = jest.fn().mockResolvedValue([]);
     prisma.$transaction = jest.fn((callback) => callback(prisma));
     service = new TiersService(prisma);
   });
@@ -340,6 +341,46 @@ describe('TiersService applied tier and previous-month progression', () => {
     }
   });
 
+  it('does not demote a second time in the same assessment period after a restart', async () => {
+    prisma.collaboratorProfile.findMany.mockResolvedValue([
+      { id: 'profile', userId: 'creator', tier: gold },
+    ]);
+    prisma.order.findMany.mockResolvedValue([]);
+    prisma.notification.findMany.mockResolvedValue([
+      { data: { previousBonus: 3, newBonus: 2 } },
+    ]);
+    const result = await service.evaluateAllCollaborators();
+    expect(result.updatedCount).toBe(0);
+    expect(prisma.collaboratorProfile.updateMany).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        userId: 'creator',
+        type: 'TIER_UPDATED',
+        AND: [
+          { data: { path: ['periodStart'], equals: expect.any(String) } },
+          { data: { path: ['periodEnd'], equals: expect.any(String) } },
+        ],
+      }),
+    }));
+  });
+
+  it('still allows a monthly demotion when the period only contains a promotion', async () => {
+    prisma.collaboratorProfile.findMany.mockResolvedValue([
+      { id: 'profile', userId: 'creator', tier: gold },
+    ]);
+    prisma.order.findMany.mockResolvedValue([]);
+    prisma.notification.findMany.mockResolvedValue([
+      { data: { previousBonus: 1, newBonus: 2 } },
+    ]);
+    const result = await service.evaluateAllCollaborators();
+    expect(result.updatedCount).toBe(1);
+    expect(prisma.collaboratorProfile.updateMany).toHaveBeenCalledWith({
+      where: { id: 'profile', tierId: 'gold' }, data: { tierId: 'silver' },
+    });
+  });
+
   it('does not notify twice if another evaluation already changed the assigned tier', async () => {
     prisma.collaboratorProfile.findMany.mockResolvedValue([
       { id: 'profile', userId: 'up', tier: diamond },
@@ -361,6 +402,21 @@ describe('TiersService applied tier and previous-month progression', () => {
       .mockResolvedValue({ message: 'done', updatedCount: 0, details: [] });
     await service.onApplicationBootstrap();
     expect(evaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['SKIP_STARTUP_TIER_EVALUATION', 'DISABLE_SCHEDULED_JOBS'])('does not update ranks at startup when %s is enabled', async (key) => {
+    const previous = process.env[key];
+    process.env[key] = 'true';
+    try {
+      const evaluation = jest.spyOn(service, 'evaluateAllCollaborators');
+      await service.onApplicationBootstrap();
+      expect(evaluation).not.toHaveBeenCalled();
+      expect(prisma.collaboratorProfile.updateMany).not.toHaveBeenCalled();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
   });
 
   it('does not rewrite the profile or notify again when the saved rank already matches GMV', async () => {

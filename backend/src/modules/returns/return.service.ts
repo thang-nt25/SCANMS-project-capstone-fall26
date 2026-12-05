@@ -578,7 +578,7 @@ export class ReturnService {
       throw new ForbiddenException(
         'Chỉ vận hành hệ thống được xem hàng đợi đổi trả',
       );
-    const pageSize = 20;
+    const pageSize = 10;
     const skip = (page - 1) * pageSize;
     if (kind === 'disputes') {
       const where: Prisma.DisputeWhereInput = { status: 'OPEN', ...(query.trim() || storeId ? { returnRequest: this.oversightSearch(query, storeId) } : {}) };
@@ -689,7 +689,7 @@ export class ReturnService {
         'Chỉ vận hành hệ thống được xem lịch sử đổi trả',
       );
 
-    const pageSize = 20;
+    const pageSize = 10;
     const search = query.trim().slice(0, 80);
     const where: Prisma.ReturnRequestWhereInput = {
       status: {

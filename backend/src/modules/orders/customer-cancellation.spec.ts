@@ -5,6 +5,7 @@ describe('Customer cancellation settlement', () => {
   function fixture(paid = true) {
     const order = {
       id: 'order',
+      storeId: 'shop',
       customerId: 'buyer',
       status: 'PENDING',
       externalOrderSn: 'TEST',
@@ -41,12 +42,14 @@ describe('Customer cancellation settlement', () => {
       notification: { create: jest.fn() },
     };
     const walletsService = { refundToWallet: jest.fn() };
+    const cacheService = { delPrefix: jest.fn().mockResolvedValue(undefined) };
     const service = Object.assign(Object.create(OrdersService.prototype), {
       prisma: { $transaction: async (callback) => callback(tx) },
       walletsService,
+      cacheService,
       checkoutMetrics: { recordCancellation: jest.fn() },
     }) as OrdersService;
-    return { service, tx, order, walletsService };
+    return { service, tx, order, walletsService, cacheService };
   }
   it('refunds a paid cancellation and restores stock only once on replay', async () => {
     const f = fixture();
@@ -72,6 +75,27 @@ describe('Customer cancellation settlement', () => {
     const f = fixture(false);
     await f.service.cancelCustomerOrder('order', 'buyer');
     expect(f.walletsService.refundToWallet).not.toHaveBeenCalled();
+  });
+  it('invalidates customer and shop list snapshots after commit, including a replay', async () => {
+    const f = fixture(false);
+    const cachedLists = new Map([
+      ['customer:orders:buyer:PENDING:', { orders: [{ ...f.order }] }],
+      ['customer:orders:buyer:ALL:', { orders: [{ ...f.order }] }],
+      ['customer:orders:other:ALL:', { orders: [] }],
+    ]);
+    f.cacheService.delPrefix.mockImplementation(async (prefix: string) => {
+      expect(f.order.status).toBe('CANCELLED');
+      for (const key of cachedLists.keys()) if (key.startsWith(prefix)) cachedLists.delete(key);
+    });
+    const result = await f.service.cancelCustomerOrder('order', 'buyer');
+    expect(result).toMatchObject({ status: 'CANCELLED' });
+    expect(result).not.toHaveProperty('_customerId');
+    expect([...cachedLists.keys()]).toEqual(['customer:orders:other:ALL:']);
+    await f.service.cancelCustomerOrder('order', 'buyer');
+    expect(f.cacheService.delPrefix.mock.calls).toEqual([
+      ['orders:store:shop:'], ['customer:orders:buyer:'],
+      ['orders:store:shop:'], ['customer:orders:buyer:'],
+    ]);
   });
   it('locks products in checkout order before locking the wallet for a refund', async () => {
     const f = fixture();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, Flag, History, Image, ListFilter, Paperclip, Save, Video } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Eye, History, Image, Search, Paperclip, Save, Video } from 'lucide-react';
+import { CustomSelect } from '../../components/ui/CustomSelect';
 import { Modal } from '../../components/ui/Modal';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 import { handleProductImageError } from '../../utils/image-fallback.utils';
@@ -99,8 +100,14 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
   }
 
   const detail = (
-    <Modal isOpen title="Chi tiết báo cáo sản phẩm" subtitle={report.product.title} maxWidth="xl" stickyHeader onClose={() => { if (!busy) onClose(); }}>
-      <div className="space-y-3 text-sm text-[#1A1612]">
+    <Modal isOpen title="Chi tiết báo cáo sản phẩm" maxWidth="3xl" className="product-report-dialog max-w-[800px]" bodyClassName="p-4 sm:p-6" stickyHeader onClose={() => { if (!busy) onClose(); }}>
+      <div className="space-y-4 text-sm text-[#1A1612]">
+        <div className="flex items-center gap-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3">
+          <img src={getSafeProductImageUrl(report.product.imageUrl, report.product.title)} onError={handleProductImageError} alt="" className="size-14 shrink-0 rounded-lg border border-[#EAE4D7] bg-white object-contain" />
+          <div className="min-w-0"><p className="m-0 font-semibold wrap-anywhere">{report.product.title}</p><p className="m-0 mt-1 text-xs text-[#7D715E]">{report.product.store.name}</p></div>
+        </div>
+        <div className={`product-report-columns grid gap-4 ${canReview ? 'md:grid-cols-2' : ''}`}>
+        <div className="min-w-0 space-y-3">
         <dl className="divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] [&>div]:grid [&>div]:grid-cols-[minmax(85px,1fr)_2fr] [&>div]:gap-2 [&>div]:px-3 [&>div]:py-2 [&_dt]:text-[#7D715E] [&_dd]:min-w-0 [&_dd]:wrap-anywhere">
           <div><dt>Gian hàng</dt><dd>{report.product.store.name}</dd></div>
           <div><dt>SKU sản phẩm</dt><dd className="font-mono text-xs">{report.product.sku}</dd></div>
@@ -124,8 +131,9 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
           <p className="text-xs font-semibold text-[#715126]">{report.reviewedAt ? dateTime.format(new Date(report.reviewedAt)) : 'Ghi chú xử lý'}</p>
           <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{report.decisionNote}</p>
         </div>}
+        </div>
         {canReview && (
-          <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-[#EAE4D7] bg-[#FAF8F5] p-3.5 sm:p-4">
+          <form onSubmit={submit} className="grid content-start gap-4 rounded-xl border border-[#EAE4D7] bg-white p-4">
             <label className="grid gap-2 text-sm font-semibold">Quyết định
               <span className="relative block">
                 <select name="decision" required defaultValue="" className={select}>
@@ -150,6 +158,7 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
             </button>
           </form>
         )}
+        </div>
       </div>
     </Modal>
   );
@@ -175,11 +184,13 @@ function ProductReportDetail({ report, admin, onClose, onChanged, onHistory }: {
   </>;
 }
 
-export default function ProductReportsPanel({ admin }: { admin: boolean }) {
+export default function ProductReportsPanel({ admin, onQueueChange }: { admin: boolean; onQueueChange?: () => void }) {
   const [params, setParams] = useSearchParams();
   const target = params.get('report');
   const product = params.get('product');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState('PENDING');
+  const [search, setSearch] = useState('');
+  const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ items: ProductReportItem[]; total: number; pageSize: number }>();
@@ -188,15 +199,20 @@ export default function ProductReportsPanel({ admin }: { admin: boolean }) {
   const selected = target ? result?.items.find(item => item.id === target) : openedReport;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => { setKeyword(search.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     const abort = new AbortController();
     setResult(undefined);
     setError('');
-    productReportsService.list(status, page, target, product, abort.signal).then(data => {
+    productReportsService.list(status, page, target, product, abort.signal, keyword).then(data => {
       if (abort.signal.aborted) return;
       setResult(data);
     }).catch(() => { if (!abort.signal.aborted) setError('Chưa tải được báo cáo sản phẩm.'); });
     return () => abort.abort();
-  }, [page, product, revision, status, target]);
+  }, [page, product, revision, status, target, keyword]);
 
   function clearTarget() {
     setOpenedReport(null);
@@ -224,30 +240,14 @@ export default function ProductReportsPanel({ admin }: { admin: boolean }) {
 
   return (
     <section aria-label="Báo cáo sản phẩm" className="min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white">
-      <header className="flex flex-col gap-3 border-b border-[#EAE4D7] px-4 py-3.5 sm:px-5 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]">
-            <Flag size={17} aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base leading-tight font-semibold text-[#1A1612]">Báo cáo sản phẩm</h2>
-            {result && <p className="mt-1 text-xs tabular-nums text-[#7D715E]">{result.total} báo cáo</p>}
-          </div>
-        </div>
-        <div className="grid auto-cols-fr grid-flow-col gap-2 md:auto-cols-[12.5rem]">
+      <header className="product-reports-toolbar">
+        <label className="product-reports-search"><Search size={18} aria-hidden="true"/><input aria-label="Tìm báo cáo sản phẩm" type="search" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} placeholder="Tìm sản phẩm, SKU, cửa hàng, nội dung báo cáo…"/></label>
+        <div className="product-reports-filter-actions">
           {target
             ? <button type="button" className={button} onClick={clearTarget}>Xem danh sách</button>
-            : <div className="relative min-w-0">
-              <ListFilter size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#79592C]" aria-hidden="true" />
-              <select aria-label="Trạng thái báo cáo" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }} className={`${select} bg-[#FBF5EB]!`}>
-                <option value="">Đang xử lý</option>
-                {Object.entries(productReportStatuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                <option value="ALL">Tất cả trạng thái</option>
-              </select>
-              <ChevronDown className={arrow} aria-hidden="true" />
-            </div>}
+            : <CustomSelect id="product-report-status-filter" value={status} onChange={value => { setStatus(value); setPage(1); }} options={[{ value: 'ALL', label: 'Tất cả trạng thái' }, { value: 'PENDING', label: 'Chờ xử lý' }, { value: 'ESCALATED', label: 'Chờ Admin' }, { value: 'RESOLVED', label: 'Đã xử lý' }]} placeholder="Tất cả trạng thái" allowClear={false} searchable={false} compact placement="bottom" className="product-reports-status-select"/>}
           {product && <button type="button" className={button} onClick={() => {
-            setStatus('');
+            setStatus('PENDING');
             setPage(1);
             setParams(previous => {
               const next = new URLSearchParams(previous);
@@ -298,7 +298,7 @@ export default function ProductReportsPanel({ admin }: { admin: boolean }) {
           </div>
         </footer>
       )}
-      {selected && <ProductReportDetail key={selected.id} report={selected} admin={admin} onClose={clearTarget} onChanged={() => { clearTarget(); setRevision(n => n + 1); }} onHistory={() => showHistory(selected.product.id)} />}
+      {selected && <ProductReportDetail key={selected.id} report={selected} admin={admin} onClose={clearTarget} onChanged={() => { clearTarget(); setRevision(n => n + 1); onQueueChange?.(); }} onHistory={() => showHistory(selected.product.id)} />}
     </section>
   );
 }

@@ -30,6 +30,7 @@ import { statusText, type Cooperation } from "../../types/contracts";
 import { TerminateCooperationSheet } from "./TerminateCooperationSheet";
 import { KolCouponTermsSheet } from "../coupons/KolCouponTermsSheet";
 import { AiPartnerPicker } from "./AiPartnerPicker";
+import { CreatorDirectorySheet } from "./CreatorDirectorySheet";
 import { partnerActivity, partnerMessagePreview, recentCollaboratorShops, recentPartners } from "./partner-activity";
 import { DiscoverPartnerStores } from "./DiscoverPartnerStores";
 import { usePartnerActivity } from "./use-partner-activity";
@@ -134,6 +135,7 @@ export function CooperationScreen() {
     [note, setNote] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false), [search, setSearch] = useState("");
   const [aiOpen, setAiOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const [dismissedAiEntry, setDismissedAiEntry] = useState<string>();
   const [discover, setDiscover] = useState(false);
   const [activePartner, setActivePartner] = useState<{ storeId: string; name?: string } | null>(null);
@@ -252,6 +254,7 @@ export function CooperationScreen() {
           </>
         )}
         {shop && <>
+          <Button title="Khám phá nhà sáng tạo" secondary disabled={!store} onPress={() => setDirectoryOpen(true)} />
           {merchantAlerts.length > 0 && <Pressable accessibilityRole="button" onPress={() => setAlertsOpen(true)} style={merchantStyles.alerts}>
             <Icon name="bell" size={18} color={colors.strong} />
             <View style={partnerStyles.heading}>
@@ -386,6 +389,7 @@ export function CooperationScreen() {
           }}
         />
       )}
+      {directoryOpen && store && <CreatorDirectorySheet storeId={store.id} close={() => setDirectoryOpen(false)} />}
       {shop && alertsOpen && store && <BottomSheet title="Thông báo KOL" close={() => setAlertsOpen(false)}>
         {merchantAlerts.length === 0 && <Empty text="Không còn thông báo KOL cần xử lý." />}
         {merchantAlerts.map(alert => <Card key={alert.id}>

@@ -231,7 +231,7 @@ export const moderation = async (status: string, signal?: AbortSignal) =>
     .object({ items: z.array(ProductSchema) })
     .parse(
       await api.request("/products/moderation" + query({ status }), { signal }),
-    ).items;
+    ).items.sort((a, b) => (Date.parse(b.submittedAt || b.createdAt || "") || 0) - (Date.parse(a.submittedAt || a.createdAt || "") || 0) || b.id.localeCompare(a.id));
 export const users = async (signal?: AbortSignal) =>
   z.array(UserSchema).parse(await api.request("/users", { signal }));
 export type KocRecommendationFilters = {

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Navigate } from 'react-router-dom';
 import { Flag, Package, ShieldCheck, Tag } from 'lucide-react';
 import { HubTabs, type HubTabItem } from '../../components/common/HubTabs';
 import { authService } from '../../services/auth.service';
@@ -7,6 +8,7 @@ import { useControlledTab } from '../../hooks/useControlledTab';
 import ProductModerationPage from './ProductModerationPage';
 import ProductPricingPage from '../shared/ProductPricingPage';
 import ProductReportsPanel from './ProductReportsPanel';
+import { pricingApi } from '../../services/enterprise-pricing.service';
 
 const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions', 'reports'] as const;
 type ProductPricingTab = (typeof PRODUCT_PRICING_TABS)[number];
@@ -16,9 +18,20 @@ export default function AdminProductPricingHubPage() {
     defaultTab: 'moderation',
     validTabs: PRODUCT_PRICING_TABS,
   });
-  const [pendingCount, setPendingCount] = useState(0);
-
   const user = authService.getCurrentUser();
+  const queryClient = useQueryClient();
+  const queueKey = ['product-pricing-review-counts', user?.id, user?.role];
+  const { data: counts } = useQuery({
+    queryKey: queueKey,
+    queryFn: pricingApi.reviewCounts,
+    enabled: user?.role === 'SYSTEM_ADMIN' || user?.role === 'SYSTEM_MANAGER',
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+  });
+  const refreshCounts = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['product-pricing-review-counts', user?.id, user?.role] });
+  }, [queryClient, user?.id, user?.role]);
   if (user && user.role === 'SHOP_MANAGER') {
     return <Navigate to="/merchant/pricing" replace />;
   }
@@ -37,6 +50,7 @@ export default function AdminProductPricingHubPage() {
       id: 'moderation',
       label: 'Kiểm duyệt sản phẩm',
       icon: Package,
+      badge: counts?.moderation || undefined,
     },
     {
       id: 'pricing',
@@ -47,9 +61,9 @@ export default function AdminProductPricingHubPage() {
       id: 'promotions',
       label: 'Đề xuất giảm giá',
       icon: Tag,
-      badge: pendingCount > 0 ? pendingCount : undefined,
+      badge: counts?.promotions || undefined,
     },
-    { id: 'reports', label: 'Báo cáo sản phẩm', icon: Flag },
+    { id: 'reports', label: 'Báo cáo sản phẩm', icon: Flag, badge: counts?.reports || undefined },
   ];
 
   return (
@@ -65,31 +79,22 @@ export default function AdminProductPricingHubPage() {
         onChange={(tabId) => setActiveTab(tabId as ProductPricingTab)}
       />
 
-      {activeTab === 'promotions' && user.role === 'SYSTEM_MANAGER' && (
-        <Link
-          to="/admin/affiliate-oversight?tab=coupons"
-          className="self-start rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-2 text-sm font-semibold text-[#8C6226] hover:bg-[#F3EFE6]"
-        >
-          Duyệt mã ưu đãi KOC trong Giám sát tiếp thị →
-        </Link>
-      )}
-
       <div className="w-full min-w-0">
         <div role="tabpanel" aria-labelledby="hub-tab-moderation" hidden={activeTab !== 'moderation'}>
-          {visitedTabs['moderation'] && <ProductModerationPage />}
+          {visitedTabs['moderation'] && <ProductModerationPage onQueueChange={refreshCounts} />}
         </div>
         <div hidden={activeTab !== 'pricing' && activeTab !== 'promotions'}>
           {(visitedTabs.pricing || visitedTabs.promotions) && (
             <ProductPricingPage
               reviewer
               pricingSection={activeTab === 'promotions' ? 'promotions' : 'floor'}
-              onPendingCountChange={setPendingCount}
+              onQueueChange={refreshCounts}
             />
           )}
         </div>
         {activeTab === 'reports' && (
           <div role="tabpanel" aria-labelledby="hub-tab-reports">
-            <ProductReportsPanel admin={user.role === 'SYSTEM_ADMIN'} />
+            <ProductReportsPanel admin={user.role === 'SYSTEM_ADMIN'} onQueueChange={refreshCounts} />
           </div>
         )}
       </div>

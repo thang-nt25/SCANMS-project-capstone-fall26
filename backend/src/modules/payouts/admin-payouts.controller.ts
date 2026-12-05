@@ -1,4 +1,3 @@
-import { payoutDeductionText } from './payout-operating-fee';
 import {
   BadRequestException,
   Body,
@@ -230,12 +229,12 @@ export class AdminPayoutsController {
         this.prisma.payoutRequest.aggregate({
           where: { status: PayoutStatus.PENDING, ...actualPayoutWhere },
           _count: { id: true },
-          _sum: { amount: true, netAmount: true, taxAmount: true, operatingFeeAmount: true },
+          _sum: { amount: true, netAmount: true, taxAmount: true },
         }),
         this.prisma.payoutRequest.aggregate({
           where: { status: PayoutStatus.APPROVED, ...actualPayoutWhere },
           _count: { id: true },
-          _sum: { amount: true, netAmount: true, taxAmount: true, operatingFeeAmount: true },
+          _sum: { amount: true, netAmount: true, taxAmount: true },
         }),
         this.prisma.payoutRequest.count({
           where: { status: PayoutStatus.PROCESSING, ...actualPayoutWhere },
@@ -255,7 +254,6 @@ export class AdminPayoutsController {
         grossAmount: approvedAgg._sum.amount?.toFixed(2) || '0.00',
         netAmount: approvedAgg._sum.netAmount?.toFixed(2) || '0.00',
         taxAmount: approvedAgg._sum.taxAmount?.toFixed(2) || '0.00',
-        operatingFeeAmount: approvedAgg._sum.operatingFeeAmount?.toFixed(2) || '0.00',
       },
       processingCount,
       totalRequests,
@@ -291,13 +289,13 @@ export class AdminPayoutsController {
       BENEFICIARY_MATCH: [`Lệnh rút: ${request.bankName ?? 'Chưa có ngân hàng'} · ${request.bankAccountNumber ?? 'Chưa có STK'} · ${request.bankAccountName ?? 'Chưa có chủ tài khoản'}`, `Hồ sơ KYC: ${profile?.bankName || 'Chưa bổ sung'} · ${profile?.bankAccountNumber || 'Chưa bổ sung'} · ${profile?.bankAccountName || 'Chưa bổ sung'}`],
       WALLET_CONSISTENCY: [`Khả dụng: ${wallet?.availableBalance.toFixed(2) ?? '0'} đ`, `Chờ giải tỏa: ${wallet?.pendingBalance.toFixed(2) ?? '0'} đ`, `Cần đối soát: ${wallet?.earningsReviewRequired ? 'Có' : 'Không'}`],
       FUNDED_PAYOUT: [`Tiền giữ cho lệnh: ${fundedAmount.abs().toFixed(2)} đ`, ...ledger.map(row => `${row.id} · ${row.amount.toFixed(2)} đ`)],
-      TAX_SNAPSHOT: [`Yêu cầu: ${request.amount.toFixed(2)} đ`, `Thuế: ${request.taxAmount.toFixed(2)} đ · Thực nhận: ${request.netAmount.toFixed(2)} đ`],
+      TAX_SNAPSHOT: [`Yêu cầu: ${request.amount.toFixed(2)} đ`, `Phí vận hành: ${request.taxAmount.toFixed(2)} đ · Thực nhận: ${request.netAmount.toFixed(2)} đ`],
       TAX_ID: [`Mã số thuế: ${profile?.taxCode || 'Chưa bổ sung'}`, 'Chỉ kiểm tra đã khai báo; chưa xác minh với cơ quan thuế.'],
     };
     const missing: Record<string, string> = {
       ACTIVE_COLLABORATOR: 'Tài khoản KOL không hoạt động.', VERIFIED_KYC: 'KYC chưa được xác minh; cần bổ sung hoặc chờ duyệt hồ sơ định danh.',
       BENEFICIARY_MATCH: 'Thông tin ngân hàng không khớp hồ sơ KYC.', WALLET_CONSISTENCY: 'Ví cần đối soát; bộ phận vận hành xử lý.',
-      FUNDED_PAYOUT: 'Thiếu bút toán giữ tiền; bộ phận kế toán kiểm tra.', TAX_SNAPSHOT: 'Số tiền hoặc thuế cần đối soát; bộ phận kế toán kiểm tra.',
+      FUNDED_PAYOUT: 'Thiếu bút toán giữ tiền; bộ phận kế toán kiểm tra.', TAX_SNAPSHOT: 'Số tiền hoặc phí cần đối soát; bộ phận kế toán kiểm tra.',
       TAX_ID: 'Chưa khai báo mã số thuế.',
     };
     const context = request.taxContext;
@@ -311,7 +309,7 @@ export class AdminPayoutsController {
       contact: { email: request.collaborator.email ?? null, phone: request.collaborator.phoneNumber ?? null, avatarUrl: profile?.avatarUrl ?? request.collaborator.avatarUrl ?? null },
       payout: {
         createdAt: request.createdAt?.toISOString() ?? null, processedAt: request.processedAt?.toISOString() ?? null,
-        amount: request.amount.toFixed(2), taxAmount: request.taxAmount.toFixed(2), operatingFeeAmount: request.operatingFeeAmount?.toFixed(2) ?? '0.00', netAmount: request.netAmount.toFixed(2),
+        amount: request.amount.toFixed(2), taxAmount: request.taxAmount.toFixed(2), netAmount: request.netAmount.toFixed(2),
         bankName: request.bankName, accountNumber: request.bankAccountNumber, accountName: request.bankAccountName,
         bankRefCode: request.bankRefCode, approvedBy: request.approvedBy?.fullName ?? null,
         hasBill: Boolean(request.proofImagePublicId), isTest: isTestPayout(request),
@@ -362,7 +360,7 @@ export class AdminPayoutsController {
       if (recent) return { sentAt: recent.createdAt.toISOString(), alreadySent: true };
       const notification = await tx.notification.create({ data: {
         userId: evidence.collaboratorId, type: 'PAYOUT_INFORMATION_REQUESTED', title: request.status === 'APPROVED' ? 'Cần kiểm tra hồ sơ chi trả' : 'Cần bổ sung hồ sơ rút tiền',
-        message: checks.map(check => request.status === 'APPROVED' && check!.code === 'BENEFICIARY_MATCH' ? 'Vui lòng kiểm tra tài khoản ngân hàng hiện tại khác thông tin trên lệnh rút đã chi. Nếu đã đổi tài khoản, liên hệ bộ phận vận hành để đối chiếu; không đổi lại theo lệnh cũ.' : check!.missing).join('\n') + (request.status === 'APPROVED' ? '\nBổ sung hồ sơ phục vụ đối soát thuế. Khoản chi đã hoàn tất được giữ nguyên.' : '\nCập nhật hồ sơ để bộ phận vận hành kiểm tra lại yêu cầu.'),
+        message: checks.map(check => request.status === 'APPROVED' && check!.code === 'BENEFICIARY_MATCH' ? 'Vui lòng kiểm tra tài khoản ngân hàng hiện tại khác thông tin trên lệnh rút đã chi. Nếu đã đổi tài khoản, liên hệ bộ phận vận hành để đối chiếu; không đổi lại theo lệnh cũ.' : check!.missing).join('\n') + (request.status === 'APPROVED' ? '\nBổ sung hồ sơ phục vụ đối soát phí. Khoản chi đã hoàn tất được giữ nguyên.' : '\nCập nhật hồ sơ để bộ phận vận hành kiểm tra lại yêu cầu.'),
         data: { payoutId, codes, requestKey: `${payoutId}:${codes.join(',')}`, actionUrl: `/collaborator/profile?tab=kyc&section=${section}&required=${codes.join(',')}`, items: codes.map(code => ({ code, actionUrl: `/collaborator/profile?tab=kyc&section=${code === 'BENEFICIARY_MATCH' ? 'bank' : 'identity'}` })) },
       } });
       await tx.auditLog.create({ data: { userId: user.id, action: 'PAYOUT_INFORMATION_REQUESTED', details: { payoutId, collaboratorId: evidence.collaboratorId, codes, notificationId: notification.id } } });
@@ -483,7 +481,7 @@ export class AdminPayoutsController {
             userId: locked.collaboratorId,
             type: 'PAYOUT_COMPLETED',
             title: 'Đã chi trả thu nhập đối tác',
-            message: `Đã xác nhận chuyển ${locked.netAmount.toFixed(2)} VND. ${payoutDeductionText(locked)}`,
+            message: `Đã xác nhận chuyển ${locked.netAmount.toFixed(2)} VND. Phí vận hành ${locked.taxAmount.toFixed(2)} VND.`,
             data: { payoutId, actionUrl: '/collaborator/wallet' },
           },
         });

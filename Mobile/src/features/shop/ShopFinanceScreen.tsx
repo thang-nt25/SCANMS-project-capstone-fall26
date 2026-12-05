@@ -81,17 +81,17 @@ export function ShopFinanceScreen() {
       {tab === "payouts" && finance.data && (
         <View style={f.card}>
           <View style={f.sectionHead}><Text style={f.heading}>Đối soát đối tác</Text><Text style={f.period}>Chỉ xem</Text></View>
-          <View style={f.hero}><View style={f.sectionHead}><Icon name="clock" size={20} color={colors.strong} /><Text style={f.label}>Chờ Manager sàn duyệt</Text></View><Text style={f.heroValue}>{money(finance.data.summary.pending.netAmount)}</Text><Text style={f.hint}>{finance.data.summary.pending.count} yêu cầu · số tiền sau thuế</Text></View>
+          <View style={f.hero}><View style={f.sectionHead}><Icon name="clock" size={20} color={colors.strong} /><Text style={f.label}>Chờ Manager sàn duyệt</Text></View><Text style={f.heroValue}>{money(finance.data.summary.pending.netAmount)}</Text><Text style={f.hint}>{finance.data.summary.pending.count} yêu cầu · số tiền sau phí</Text></View>
           <View style={f.gridRow}><FinanceMetric icon="check-circle"
             label="Hoàn tất ngoài Sandbox" hint="Hôm nay"
             value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.approvedOutsideSandboxToday) : "Chưa tải được phân loại"}
           />
           <FinanceMetric icon="file-text"
-            label="Thuế ngoài Sandbox" hint="Lũy kế"
+            label="Phí vận hành ngoài Sandbox" hint="Lũy kế"
             value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxOutsideSandbox) : "Chưa tải được phân loại"}
           /></View>
           <View style={f.gridRow}><FinanceMetric icon="monitor" label="Hoàn tất Sandbox" hint="Hôm nay · thử nghiệm" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.approvedSandboxToday) : "Chưa tải được phân loại"} />
-          <FinanceMetric icon="file-text" label="Thuế Sandbox" hint="Lũy kế · mô phỏng" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxSandbox) : "Chưa tải được phân loại"} /></View>
+          <FinanceMetric icon="file-text" label="Phí vận hành Sandbox" hint="Lũy kế · mô phỏng" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxSandbox) : "Chưa tải được phân loại"} /></View>
           <Button title="Xem đối soát chi trả" soft onPress={() => navigation.navigate("Business", { feature: "payouts" })} />
         </View>
       )}
