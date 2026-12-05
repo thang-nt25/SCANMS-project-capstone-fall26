@@ -94,31 +94,72 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
         ? 'Đã liên kết hợp tác'
         : current?.status === 'PENDING'
           ? current.requestedByKol
-            ? 'Đang chờ Shop duyệt yêu cầu'
+            ? 'Chờ Shop duyệt'
             : 'Lời mời hợp tác từ Shop'
           : current?.status === 'CANCELLED'
             ? current.requestedByKol ? 'Đã rút yêu cầu hợp tác' : 'Shop đã thu hồi lời mời'
-          : current?.status === 'REJECTED'
-            ? 'Hợp tác đã bị từ chối'
-            : current?.status === 'TERMINATED'
-              ? 'Hợp tác đã chấm dứt'
-              : current?.status === 'BLOCKED'
-                ? 'Cửa hàng đã khóa hợp tác'
-                : 'Chưa liên kết hợp tác';
-  return <><div data-incoming-invitation={loaded && current?.status === 'PENDING' && !current.requestedByKol} className="cooperation-status-panel flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
-    <div className="min-w-0 flex-1">
-      <span className={`font-semibold ${current?.status === 'REJECTED' || current?.status === 'BLOCKED' ? 'text-[#DC2626]' : current?.status === 'TERMINATED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}>{statusLabel}</span>
-      {loaded && current?.status === 'PENDING' && !current.requestedByKol && current.note && (
-        <p className="mt-0.5 text-[11px] text-[#7D715E] truncate" title={current.note}>Lời nhắn từ Shop: {current.note}</p>
+            : current?.status === 'REJECTED'
+              ? 'Hợp tác đã bị từ chối'
+              : current?.status === 'TERMINATED'
+                ? 'Hợp tác đã chấm dứt'
+                : current?.status === 'BLOCKED'
+                  ? 'Cửa hàng đã khóa hợp tác'
+                  : 'Chưa liên kết hợp tác';
+  const needsResponse = loaded && current?.status === 'PENDING' && !current.requestedByKol;
+  const canWithdraw = !error && loaded && current?.status === 'PENDING' && current.requestedByKol;
+  const canRequest = loaded && current?.status !== 'APPROVED' && current?.status !== 'PENDING' && current?.status !== 'BLOCKED';
+  const statusTone = error || current?.status === 'REJECTED' || current?.status === 'BLOCKED'
+    ? 'text-[#B91C1C]'
+    : current?.status === 'PENDING' ? 'text-[#855F2D]' : 'text-[#7D715E]';
+  const compactButton = 'inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 enabled:cursor-pointer';
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#EAE4D7] bg-[#FAF8F5] px-3 py-1.5 text-xs @2xl:px-4">
+        <div className="min-w-0 flex-1 basis-36">
+          <span role="status" className={`inline-flex items-center gap-1.5 font-semibold leading-5 ${statusTone}`}>
+            {!error && current?.status === 'PENDING' && <span className="size-1.5 shrink-0 rounded-full bg-[#C59B58]" aria-hidden="true" />}
+            {statusLabel}
+          </span>
+          {needsResponse && current.note && (
+            <p className="truncate text-[11px] text-[#7D715E]" title={current.note}>Lời nhắn từ Shop: {current.note}</p>
+          )}
+        </div>
+        {error ? (
+          <button type="button" className={`${compactButton} border-[#EEDFC6] bg-white text-[#855F2D] hover:bg-[#FBF5EB]`} onClick={() => void refresh()}>
+            Thử lại
+          </button>
+        ) : needsResponse ? (
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" className={`${compactButton} border-[#EAE4D7] bg-white text-[#7D715E] enabled:hover:bg-[#F3EFE6]`} disabled={busy !== null} onClick={() => void act(current.id, false)}>
+              Từ chối lời mời
+            </button>
+            <button type="button" className={`${compactButton} border-[#B88E4F] bg-[#C59B58] text-[#231D15] enabled:hover:bg-[#B88E4F]`} disabled={busy !== null} onClick={() => void act(current.id, true)}>
+              Chấp nhận lời mời
+            </button>
+          </div>
+        ) : canRequest && (
+          <button type="button" className={`${compactButton} border-[#EEDFC6] bg-[#FBF5EB] text-[#1A1612] enabled:hover:bg-[#F3EFE6]`} disabled={busy !== null} onClick={() => setRequestOpen(true)}>
+            {current?.status === 'REJECTED' || current?.status === 'TERMINATED' ? 'Gửi yêu cầu hợp tác lại' : 'Gửi yêu cầu hợp tác'}
+          </button>
+        )}
+        {canWithdraw && (
+          <WithdrawCooperationButton
+            id={current.id}
+            mode="kol"
+            className="shrink-0 whitespace-nowrap"
+            onChanged={async () => { await refresh(); onChanged?.(); }}
+          />
+        )}
+      </div>
+      {requestOpen && (
+        <CooperationRequestModal key={storeId} storeId={storeId} onClose={() => setRequestOpen(false)} onSuccess={() => {
+          setRequestOpen(false);
+          toast.success('Đã gửi yêu cầu, chờ Shop duyệt.');
+          void refresh();
+          onChanged?.();
+          window.dispatchEvent(new Event('scanms_cooperation_changed'));
+        }} />
       )}
-    </div>
-    {error ? <button type="button" className={buttonClass} onClick={() => void refresh()}>Thử lại</button> : loaded && current?.status === 'PENDING' && !current.requestedByKol ? <div className="flex gap-2 shrink-0"><button type="button" className="rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#DC2626] disabled:opacity-50 cursor-pointer" disabled={busy !== null} onClick={() => void act(current.id, false)}>Từ chối lời mời</button><button type="button" className="rounded-lg border border-[#B88E4F] bg-[#C59B58] px-3 py-1.5 text-xs font-bold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50 cursor-pointer" disabled={busy !== null} onClick={() => void act(current.id, true)}>Chấp nhận lời mời</button></div> : loaded && current?.status !== 'APPROVED' && current?.status !== 'PENDING' && current?.status !== 'BLOCKED' && <button type="button" className={buttonClass} disabled={busy !== null} onClick={() => setRequestOpen(true)}>{current?.status === 'REJECTED' || current?.status === 'TERMINATED' ? 'Gửi yêu cầu hợp tác lại' : 'Gửi yêu cầu hợp tác'}</button>}
-    {!error && loaded && current?.status === 'PENDING' && current.requestedByKol && <WithdrawCooperationButton id={current.id} mode="kol" onChanged={async () => { await refresh(); onChanged?.(); }}/>}
-  </div>{requestOpen && <CooperationRequestModal key={storeId} storeId={storeId} onClose={() => setRequestOpen(false)} onSuccess={() => {
-    setRequestOpen(false);
-    toast.success('Đã gửi yêu cầu, chờ Shop duyệt.');
-    void refresh();
-    onChanged?.();
-    window.dispatchEvent(new Event('scanms_cooperation_changed'));
-  }} />}</>;
+    </>
+  );
 }

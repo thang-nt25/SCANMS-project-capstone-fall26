@@ -18,7 +18,7 @@ test('collaboration deep link renders the selected shop and chat without crashin
     chatMessages: [{ messageText: 'Chào bạn', createdAt: '2026-10-26T00:00:00Z', senderId: 'shop-owner', isRead: false }] };
   try {
     const page = await browser.newPage();
-    await page.setViewport({ width: 1440, height: 1000 });
+    await page.setViewport({ width: 1440, height: 720 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.evaluateOnNewDocument(user => {
@@ -70,9 +70,9 @@ test('collaboration deep link renders the selected shop and chat without crashin
     assert.ok(loaded.includes('Shop chưa có tin nhắn'), 'existing empty conversations remain in the shop list');
     for (let index = 1; index <= 10; index++) assert.ok(loaded.includes(`Tin nhắn lịch sử ${index}`));
     await page.waitForSelector('#subtab-messages [aria-label="10 tin nhắn"]');
-    assert.ok(loaded.includes('Đã tải 10 tin nhắn'));
     await page.waitForFunction(() => document.querySelector('.chat-message-list')?.scrollTop > 0);
-    await page.click('button[title="Cuộn lên đầu lịch sử đã tải"]');
+    await page.hover('.chat-message-list');
+    await page.mouse.wheel({ deltaY: -2000 });
     await page.waitForFunction(() => document.querySelector('.chat-message-list')?.scrollTop === 0);
     assert.ok(await page.$eval('.chat-message-list', element => {
       const firstMessage = [...element.querySelectorAll('p')].find(p => p.textContent === 'Tin nhắn lịch sử 1');

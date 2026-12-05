@@ -83,8 +83,12 @@ test('chat pins unique Deals in one compact bar and jumps to the original messag
     await page.waitForSelector('.chat-pinned-deals-list',{hidden:true});
     await page.setViewport({width:390,height:844});
     await page.click('#chat-pinned-deal-banner');
-    await page.waitForSelector('.chat-pinned-deals-list');
-    assert.equal(await page.$eval('.chat-pinned-deals-list',el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=window.innerWidth;}),true);
+    await page.waitForFunction(() => {
+      const menu = document.querySelector('.chat-pinned-deals-list');
+      if (!menu) return false;
+      const { left, right } = menu.getBoundingClientRect();
+      return left >= 0 && right <= window.innerWidth;
+    });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

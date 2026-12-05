@@ -1605,116 +1605,132 @@ setActiveTab('samples');
             </div>
           ) : (
             <>
-              {/* Shop Context Header Bar - Cố định ổn định, không co rút giật layout */}
-              <div className="shrink-0 bg-white border-b border-[#EAE4D7] z-20">
-                <div className="collaboration-shop-heading px-4 py-3 border-b border-[#EAE4D7] bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+              <div data-collaboration-header className="@container z-20 shrink-0 border-b border-[#EAE4D7] bg-white">
+                <div className="grid min-w-0 items-center gap-2.5 px-3 py-2.5 @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:px-4">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => openStorefront(selectedStore)}
                       title={`Mở gian hàng ${selectedStore.name}`}
                       aria-label={`Mở gian hàng ${selectedStore.name}`}
-                      className="rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] shrink-0"
+                      className="flex shrink-0 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]"
                     >
                       <StoreAvatar
                         name={selectedStore.name || selectedStore.ownerName || 'Gian hàng'}
                         logoUrl={selectedStore.logoUrl || selectedStore.ownerAvatarUrl}
-                        className="w-10 h-10 rounded-xl border border-[#EAE4D7] shadow-2xs text-sm"
+                        className="size-9 rounded-lg border border-[#EAE4D7] text-xs"
                       />
                     </button>
 
-                    <div className="min-w-0">
-                      <div className="collaboration-shop-title-row flex min-w-0 items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openStorefront(selectedStore)}
-                          className="text-base font-semibold text-[#1A1612] truncate m-0 p-0 bg-transparent border-0 hover:text-[#B88E4F] cursor-pointer"
+                          className="min-w-0 cursor-pointer truncate bg-transparent text-left text-sm font-semibold leading-5 text-[#1A1612] hover:text-[#855F2D]"
                           title={`Mở gian hàng ${selectedStore.name}`}
                         >
                           {selectedStore.name}
                         </button>
-                        {selectedStore.cooperationStatus === 'APPROVED' && (
+                        <span role="img" aria-label="Đã xác minh" title="Đã xác minh" className="shrink-0 text-[#B88E4F]">
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                        </span>
+                      </div>
+                      {selectedStore.cooperationStatus === 'APPROVED' && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
+                          <span className="whitespace-nowrap text-[#795A2D]">Đang hợp tác</span>
                           <button
                             type="button"
                             id="btn-kol-terminate-collab"
                             onClick={() => setTerminateOpen(true)}
-                            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-0 text-[10px] font-semibold text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] transition-colors cursor-pointer"
+                            className="min-h-6 cursor-pointer whitespace-nowrap rounded px-1 font-medium text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] focus-visible:ring-2 focus-visible:ring-[#DC2626]"
                             title="Kiểm tra điều kiện & yêu cầu chấm dứt hợp tác với cửa hàng"
                           >
                             Chấm dứt hợp tác
                           </button>
-                        )}
-                      </div>
-                      <div className="collaboration-shop-status">
-                      {!(selectedStore.cooperationStatus === 'PENDING' && !selectedStore.requestedByKol) && <div className="collaboration-cooperation-inline">
-                        <StoreCooperationPanel
-                          mode="kol"
-                          storeId={selectedStoreId || undefined}
-                          onChanged={() => {
-                            void reloadCooperations();
-                            void loadConversationsAndStores();
-                          }}
-                        />
-                      </div>}
-                        <span className="collaboration-shop-verified"><CheckCircle2 size={13} aria-hidden="true" />Đã xác minh</span>
-
-                      </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   {/* Nút Đề xuất Deal & Xin mã ưu đãi */}
                   {(() => {
-                    if (selectedStore.cooperationStatus === 'PENDING' && !selectedStore.requestedByKol) return <div className="collaboration-heading-invitation">
-                      <StoreCooperationPanel mode="kol" storeId={selectedStore.id} onChanged={() => {
-                        setShopFilter('ALL');
-                        void reloadCooperations();
-                        void loadConversationsAndStores();
-                      }} />
-                    </div>;
+                    if (selectedStore.cooperationStatus === 'PENDING' && !selectedStore.requestedByKol) return null;
                     const isCoopLocked = selectedStore.cooperationStatus !== 'APPROVED';
                     const coopLockTitle = selectedStore.cooperationStatus === 'BLOCKED'
                       ? 'Cửa hàng đã khóa hợp tác'
                       : selectedStore.cooperationStatus === 'PENDING'
-                        ? 'Cần xác nhận lời mời hợp tác trước khi tạo Deal / Mã ưu đãi'
+                        ? selectedStore.requestedByKol
+                          ? 'Chờ Shop duyệt yêu cầu hợp tác'
+                          : 'Cần chấp nhận lời mời hợp tác trước khi tiếp tục'
                         : isClosedRelation(selectedStore.cooperationStatus)
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
                           : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
+                    const actionClass = 'inline-flex h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-medium text-[#855F2D] transition-colors enabled:cursor-pointer enabled:hover:border-[#C59B58] enabled:hover:bg-[#FBF5EB] focus-visible:ring-2 focus-visible:ring-[#C59B58] disabled:cursor-not-allowed disabled:bg-[#FAF8F5] disabled:text-[#7D715E] disabled:opacity-65 [&>span]:truncate [&>svg]:shrink-0';
+                    const actionColumns = isCoopLocked
+                      ? 'grid-cols-[repeat(2,minmax(0,1fr))_2.25rem] @sm:grid-cols-[repeat(2,max-content)_2.25rem]'
+                      : 'grid-cols-2 @min-[26rem]:grid-cols-[repeat(3,max-content)_2.25rem]';
                     return (
-                      <div className="collaboration-heading-actions" data-cooperation-locked={isCoopLocked}>
-                        {!isCoopLocked && <button type="button"
-                          onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FBF5EB]">
-                          <Link2 size={14} aria-hidden="true" /> Link tiếp thị
-                        </button>}
+                      <div data-collaboration-heading-actions className={`grid min-w-0 justify-start gap-1.5 ${actionColumns}`}>
+                        {!isCoopLocked && (
+                          <button
+                            type="button"
+                            title="Link tiếp thị của cửa hàng"
+                            onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
+                            className={`${actionClass} bg-[#FBF5EB]`}
+                          >
+                            <Link2 size={14} aria-hidden="true" /> <span>Link tiếp thị</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setDealPickerStoreId(selectedStore.id)}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất Deal độc quyền với ${selectedStore.name}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E] text-xs font-semibold cursor-pointer hover:bg-[#F3EFE6] disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                         >
-                          <Plus size={13} aria-hidden="true" /> Đề xuất Deal
+                          <Plus size={13} aria-hidden="true" /> <span>Đề xuất Deal</span>
                         </button>
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setCouponProposalStore({ id: selectedStore.id, name: selectedStore.name })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer shrink-0 select-none disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                           aria-label={`Xin mã ưu đãi từ ${selectedStore.name}`}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOC toàn shop ${selectedStore.name}`}
                         >
-                          <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
+                          <Ticket size={14} aria-hidden="true" />
                           <span>Xin mã ưu đãi</span>
                         </button>
-                        <button type="button" className="collaboration-search-messages" aria-label="Tìm tin nhắn và tệp trong hội thoại" title="Tìm tin nhắn và tệp" onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}><Search size={17} /></button>
+                        <button
+                          type="button"
+                          className={`${actionClass} w-9 justify-self-end bg-white`}
+                          aria-label="Tìm tin nhắn và tệp trong hội thoại"
+                          title="Tìm tin nhắn và tệp"
+                          onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}
+                        >
+                          <Search size={16} aria-hidden="true" />
+                        </button>
                       </div>
                     );
                   })()}
                 </div>
 
-{/* Sub-Tabs Bar: Cố định 3 Tab (Tin nhắn, Sản phẩm, Hàng mẫu) */}
+                {selectedStore.cooperationStatus !== 'APPROVED' && (
+                  <StoreCooperationPanel
+                    key={selectedStore.id}
+                    mode="kol"
+                    storeId={selectedStore.id}
+                    onChanged={() => {
+                      if (selectedStore.cooperationStatus === 'PENDING' && !selectedStore.requestedByKol) setShopFilter('ALL');
+                      void reloadCooperations();
+                      void loadConversationsAndStores();
+                    }}
+                  />
+                )}
+
                 <div
-                  className="collaboration-compact-tabs px-3 sm:px-4 py-2 bg-white grid grid-cols-3 items-stretch gap-2 border-t border-[#EAE4D7]"
+                  className="grid grid-cols-3 gap-1.5 border-t border-[#EAE4D7] px-3 py-1.5 @2xl:px-4"
                   role="tablist"
                   aria-label="Nội dung hợp tác với cửa hàng"
                 >
@@ -1739,20 +1755,22 @@ setActiveTab('samples');
                           setActiveTab(tab.id as any);
                           updateUrl(selectedStoreId || selectedStore?.id, tab.id);
                         }}
-                        className={`flex min-w-0 min-h-[40px] items-center justify-center gap-2 px-2 sm:px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none border ${
+                        className={`flex min-h-9 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-lg border px-1 text-[11px] font-semibold transition-colors @sm:gap-1.5 @sm:px-1.5 @sm:text-xs ${
                           isActive
-                            ? 'bg-[#FBF5EB] text-[#1A1612] shadow-2xs border-[#C59B58]'
-                            : 'bg-white text-[#7D715E] border-[#EAE4D7] hover:text-[#1A1612] hover:bg-[#FAF8F5] hover:border-[#EEDFC6]'
+                            ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#1A1612]'
+                            : 'border-transparent text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#1A1612]'
                         }`}
                       >
-                        <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
-                        <span>{tab.label}</span>
-                        <span
-                          className="inline-flex min-w-[22px] h-5.5 shrink-0 items-center justify-center rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 text-[11px] font-bold tabular-nums text-[#795A2D]"
-                          aria-label={count === null ? 'Chưa có số liệu' : `${count} ${tab.id === 'messages' ? 'tin nhắn' : tab.id === 'products' ? 'sản phẩm' : 'yêu cầu mẫu'}`}
-                        >
-                          {count === null ? '—' : count}
-                        </span>
+                        <Icon aria-hidden="true" className={`hidden size-3.5 shrink-0 @sm:block ${isActive ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
+                        <span className="truncate">{tab.label}</span>
+                        {count !== null && (
+                          <span
+                            className="inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded bg-[#F3EFE6] px-1 text-[10px] font-semibold tabular-nums text-[#795A2D]"
+                            aria-label={`${count} ${tab.id === 'messages' ? 'tin nhắn' : tab.id === 'products' ? 'sản phẩm' : 'yêu cầu mẫu'}`}
+                          >
+                            {count}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
