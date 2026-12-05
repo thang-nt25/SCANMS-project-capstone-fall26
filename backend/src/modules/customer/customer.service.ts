@@ -366,10 +366,6 @@ export class CustomerService {
    * 4. Lấy danh sách đơn mua của khách hàng (lọc theo trạng thái & tìm kiếm)
    */
   async getOrders(userId: string, query: CustomerOrdersQueryDto) {
-    const cacheKey = `customer:orders:${userId}:${query.status || 'ALL'}:${query.search?.trim() || ''}`;
-    const cached = await this.cacheService?.get<any>(cacheKey);
-    if (cached) return cached;
-
     const orderFilterOr = [{ customerId: userId }];
 
     const where: any = {
@@ -422,7 +418,7 @@ export class CustomerService {
 
     const orders = await this.prisma.order.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         store: {
           select: { id: true, name: true, slug: true, logoUrl: true },
@@ -463,7 +459,6 @@ export class CustomerService {
         returnRequest: order.returnRequests?.[0] ?? null,
       })),
     };
-    await this.cacheService?.set(cacheKey, result, 30);
     return result;
   }
 
@@ -860,7 +855,11 @@ export class CustomerService {
           originalPrice: product.originalPrice
             ? Number(product.originalPrice)
             : undefined,
-          imageUrl: product.imageUrl || '/assets/product-placeholder.svg',
+          imageUrl:
+            variant?.imageUrl?.trim() ||
+            product.imageUrl ||
+            '/assets/product-placeholder.svg',
+          productImageUrl: product.imageUrl,
           quantity: Math.min(row.quantity, Math.max(stockQuantity, 1)),
           stockQuantity,
           isActive:
@@ -881,6 +880,7 @@ export class CustomerService {
             id: item.id,
             name: item.name,
             sku: item.sku,
+            imageUrl: item.imageUrl,
             price: item.price ? Number(item.price) : null,
             stockQuantity: item.stockQuantity,
             isActive: item.isActive,

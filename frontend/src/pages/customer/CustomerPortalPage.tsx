@@ -56,7 +56,7 @@ import { Sidebar } from '../../components/layout/Sidebar';
 import { PartnerUpgradeTab } from './PartnerUpgradeTab';
 import { CustomerWishlistTab } from './CustomerWishlistTab';
 import { CustomerAddressCard } from './CustomerAddressCard';
-import { CustomerSecurityMethod } from './CustomerSecurityMethod';
+import { CustomerDirectPasswordForm, CustomerSecurityMethod } from './CustomerSecurityMethod';
 import { CustomerOrderSummary } from './CustomerOrderSummary';
 import { CustomerOrderReviewsModal } from './CustomerOrderReviewsModal';
 import { CustomerOrderTotals } from './CustomerOrderTotals';
@@ -196,6 +196,7 @@ export default function CustomerPortalPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState(false);
   const ordersRequestSequence = useRef(0);
+  const ordersRequestsInFlight = useRef(0);
   const orderListsCache = useRef(new Map<string, CustomerOrder[]>());
   const refreshOrdersRef = useRef<() => void>(() => {});
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilterStatus>(() => placedOrderCodes.length ? 'PENDING' : 'ALL');
@@ -407,7 +408,7 @@ export default function CustomerPortalPage() {
   useEffect(() => {
     if (currentTab !== 'orders') return;
     const refresh = () => { if (!document.hidden) refreshOrdersRef.current(); };
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, 3000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -449,12 +450,14 @@ export default function CustomerPortalPage() {
     const refresh = async () => {
       if (document.hidden) return;
       try {
-        const order = await customerService.getOrderDetails(id);
+        const order = await customerService.getOrderDetails(id, true);
         if (active) setSelectedOrderDetails(current => current?.id === id ? order : current);
       } catch { /* Keep the open order visible during a temporary connection failure. */ }
     };
-    const timer = window.setInterval(() => void refresh(), 25000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(() => void refresh(), 3000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [selectedOrderDetails?.id, selectedOrderDetails?.status]);
 
   useEffect(() => {
@@ -692,7 +695,9 @@ export default function CustomerPortalPage() {
   };
 
   
-  const fetchOrders = async (searchOverride?: string, silent = false) => {
+  const fetchOrders = async (searchOverride?: string, silent = false, fresh = false) => {
+    if (silent && ordersRequestsInFlight.current > 0) return;
+    ordersRequestsInFlight.current++;
     const search = (searchOverride ?? orderSearch).trim();
     const sequence = ++ordersRequestSequence.current;
     const cacheKey = JSON.stringify([orderStatusFilter, search]);
@@ -714,7 +719,7 @@ export default function CustomerPortalPage() {
       const res = await customerService.getOrders({
         status: statusParam,
         search: search || undefined,
-      });
+      }, fresh);
       const loadedOrders = (res.orders || []).flatMap(order => {
         const receipt = receivedOrders.current.get(order.id);
         if (!receipt || order.status !== 'DELIVERED') return [order];
@@ -741,26 +746,43 @@ export default function CustomerPortalPage() {
       setOrdersError(true);
       toast.error('Không thể tải danh sách đơn hàng');
     } finally {
+      ordersRequestsInFlight.current--;
       if (sequence === ordersRequestSequence.current) setOrdersLoading(false);
     }
   };
-  refreshOrdersRef.current = () => { void fetchOrders(appliedOrderSearch, true); };
+  refreshOrdersRef.current = () => { void fetchOrders(appliedOrderSearch, true, true); };
 
   const handleCancelOrder = async (cancelReason: string) => {
     if (!cancellingOrderId || isCancelling || !cancelReason.trim()) return;
     setIsCancelling(true);
     try {
-      await customerService.cancelOrder(cancellingOrderId, cancelReason);
-      toast.success('Hủy đơn hàng thành công');
+      const cancelledId = cancellingOrderId;
+      const cancelledCode = orders.find(order => order.id === cancelledId)?.externalOrderSn;
+      const result = await customerService.cancelOrder(cancelledId, cancelReason);
+      if ((result?.status ?? result?.order?.status) !== 'CANCELLED') {
+        throw new Error('Chưa xác nhận được trạng thái hủy đơn. Vui lòng tải lại để kiểm tra.');
+      }
+      // Discard reads started before cancellation and all cached filter snapshots.
+      ++ordersRequestSequence.current;
+      orderListsCache.current.clear();
+      const updateList = (list: CustomerOrder[]) => list.flatMap(order => {
+        if (order.id !== cancelledId) return [order];
+        return orderStatusFilter === 'ALL' || orderStatusFilter === 'CANCELLED'
+          ? [{ ...order, status: 'CANCELLED' as const }] : [];
+      });
+      cachedCustomerOrders = updateList(cachedCustomerOrders);
+      setOrders(updateList);
+      const publicCode = result?.publicOrderCode ?? result?.order?.externalOrderSn ?? cancelledCode;
+      toast.success(publicCode ? `Hủy đơn ${publicCode} thành công` : 'Hủy đơn hàng thành công');
       setDetailRefreshVersion(value => value + 1);
       setCancellingOrderId(null);
-      fetchOrders();
+      void fetchOrders(appliedOrderSearch, true, true);
       fetchProfile();
       if (selectedOrderDetails?.id === cancellingOrderId) {
         setSelectedOrderDetails(null);
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Không thể hủy đơn hàng');
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể hủy đơn hàng');
     } finally {
       setIsCancelling(false);
     }
@@ -1869,27 +1891,38 @@ export default function CustomerPortalPage() {
                       </section>
                     )}
 
-                    {(securityMode === 'SET_NEW_PASSWORD' || securityMode === 'DIRECT_CHANGE') && (
+                    {securityMode === 'DIRECT_CHANGE' && (
+                      <CustomerDirectPasswordForm
+                        email={currentUser?.email || ''}
+                        currentPassword={currentPass}
+                        newPassword={newPass}
+                        confirmation={confirmNewPass}
+                        saving={updatingPassword}
+                        onCurrentPassword={setCurrentPass}
+                        onNewPassword={setNewPass}
+                        onConfirmation={setConfirmNewPass}
+                        onBack={() => setSecurityMode('VERIFY_METHOD')}
+                        onSubmit={handleChangePassword}
+                      />
+                    )}
+
+                    {securityMode === 'SET_NEW_PASSWORD' && (
                       <section className="flex flex-col gap-[14px] w-full max-w-[560px] p-[20px] @max-[379px]:p-[16px] border border-[#EAE4D7] rounded-[13px] bg-white shadow-[0_2px_5px_rgba(35,29,21,0.02)] min-w-0" aria-labelledby="security-password-title">
                         <button type="button" className="inline-flex items-center gap-[5px] self-start p-0 border-0 bg-transparent text-[#7D715E] hover:text-[#B88E4F] font-inherit text-[11px] leading-[1.5] cursor-pointer transition-colors" onClick={() => setSecurityMode('VERIFY_METHOD')}><ArrowLeft size={13} aria-hidden="true" /> Quay lại</button>
                         <div className="flex items-center gap-[9px]">
                           <span className="grid place-items-center shrink-0 w-[36px] h-[38px] rounded-[9px] bg-[#FBF5EB] text-[#B88E4F]" aria-hidden="true"><KeyRound size={17} /></span>
-                          <div><h3 id="security-password-title" className="m-0 font-inherit text-[16px] font-[600] leading-[1.4]">{securityMode === 'DIRECT_CHANGE' ? 'Đổi mật khẩu' : 'Thiết lập mật khẩu mới'}</h3></div>
+                          <div><h3 id="security-password-title" className="m-0 font-inherit text-[16px] font-[600] leading-[1.4]">Thiết lập mật khẩu mới</h3></div>
                         </div>
-                        <form onSubmit={securityMode === 'DIRECT_CHANGE' ? handleChangePassword : handleSaveNewPasswordWithOtp} className="flex flex-col gap-[12px] min-w-0">
+                        <form onSubmit={handleSaveNewPasswordWithOtp} className="flex flex-col gap-[12px] min-w-0">
                           <input type="email" name="username" value={currentUser?.email || ''} autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', height: 0, width: 0 }} />
-                          {securityMode === 'DIRECT_CHANGE' && (
-                            <div className="flex flex-col gap-[6px]"><label htmlFor="customer-security-current" className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Mật khẩu hiện tại</label><input id="customer-security-current" type="password" value={currentPass} onChange={(e) => setCurrentPass(e.target.value)} required autoComplete="current-password" placeholder="Nhập mật khẩu hiện tại" className="w-full min-w-0 h-[40px] p-[8px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] font-inherit text-[13px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] placeholder:text-[#7D715E] transition-colors" /></div>
-                          )}
                           <div className="flex flex-col gap-[6px]"><label htmlFor="customer-security-new" className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Mật khẩu mới</label><input id="customer-security-new" type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} required minLength={6} autoComplete="new-password" placeholder="Tối thiểu 6 ký tự" className="w-full min-w-0 h-[40px] p-[8px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] font-inherit text-[13px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] placeholder:text-[#7D715E] transition-colors" /></div>
                           <div className="flex flex-col gap-[6px]"><label htmlFor="customer-security-confirm" className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Xác nhận mật khẩu mới</label><input id="customer-security-confirm" type="password" value={confirmNewPass} onChange={(e) => setConfirmNewPass(e.target.value)} required autoComplete="new-password" placeholder="Nhập lại mật khẩu mới" className="w-full min-w-0 h-[40px] p-[8px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] font-inherit text-[13px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] placeholder:text-[#7D715E] transition-colors" /></div>
-                          <div className="flex items-center justify-end flex-wrap @max-[379px]:flex-col @max-[379px]:items-stretch gap-[10px] pt-[12px] border-t border-[#EAE4D7]">
-                            <button type="submit" disabled={securityMode === 'DIRECT_CHANGE' ? updatingPassword : settingNewPassword} className="inline-flex items-center justify-center gap-[6px] min-h-[40px] p-[8px_12px] border border-[#EEDFC6] rounded-[8px] bg-[#FBF5EB] text-[#1A1612] font-inherit text-[12px] font-[600] leading-[1.5] cursor-pointer hover:not-disabled:border-[#C59B58] hover:not-disabled:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#C59B58] focus-visible:outline-offset-[2px] disabled:opacity-60 disabled:cursor-wait transition-colors">
-                              {(updatingPassword || settingNewPassword) ? <Loader2 size={14} className="animate-spin text-[#B88E4F] shrink-0" aria-hidden="true" /> : <CheckCircle2 size={14} className="text-[#B88E4F] shrink-0" aria-hidden="true" />}
-                              <span>{(updatingPassword || settingNewPassword) ? 'Đang lưu…' : 'Lưu mật khẩu mới'}</span>
+                          <div className="flex items-center gap-[10px] pt-[12px] border-t border-[#EAE4D7]">
+                            <button type="submit" disabled={settingNewPassword} className="ml-auto inline-flex shrink-0 items-center justify-center gap-[6px] min-h-[40px] p-[8px_12px] border border-[#EEDFC6] rounded-[8px] bg-[#FBF5EB] text-[#1A1612] font-inherit text-[12px] font-[600] leading-[1.5] cursor-pointer hover:not-disabled:border-[#C59B58] hover:not-disabled:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#C59B58] focus-visible:outline-offset-[2px] disabled:opacity-60 disabled:cursor-wait transition-colors">
+                              {settingNewPassword ? <Loader2 size={14} className="animate-spin text-[#B88E4F] shrink-0" aria-hidden="true" /> : <CheckCircle2 size={14} className="text-[#B88E4F] shrink-0" aria-hidden="true" />}
+                              <span>{settingNewPassword ? 'Đang lưu…' : 'Lưu mật khẩu mới'}</span>
                             </button>
                           </div>
-                          {securityMode === 'DIRECT_CHANGE' && <button type="button" className="inline-flex items-center justify-start gap-[5px] p-0 border-0 bg-transparent text-[#B88E4F] hover:text-[#B88E4F]/80 font-inherit text-[11px] leading-[1.6] text-left cursor-pointer transition-colors" onClick={() => setSecurityMode('VERIFY_METHOD')}>Quên mật khẩu hoặc dùng Google? Xác minh qua email <ArrowLeft size={12} className="rotate-180 shrink-0" aria-hidden="true" /></button>}
                         </form>
                       </section>
                     )}

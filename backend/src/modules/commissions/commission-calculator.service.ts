@@ -28,15 +28,16 @@ export class CommissionCalculatorService {
     orderItems: CommissionItemInput[],
     _defaultCommissionRate: Prisma.Decimal,
     tierBonusRate: Prisma.Decimal,
-    discountAmount = new Prisma.Decimal(0),
+    _discountAmount = new Prisma.Decimal(0),
+    refundedAmount = new Prisma.Decimal(0),
   ): CalculatedOrderCommission {
     const fallbackGrossSubtotal = orderItems.reduce(
       (sum, item) => sum.plus(item.unitPrice.times(item.quantity)),
       new Prisma.Decimal(0),
     );
-    const clampedDiscount = Prisma.Decimal.min(
+    const clampedRefund = Prisma.Decimal.min(
       fallbackGrossSubtotal,
-      Prisma.Decimal.max(0, discountAmount),
+      Prisma.Decimal.max(0, refundedAmount),
     );
     const items = orderItems.map((item) => {
       // Existing non-zero snapshots are authoritative; zero placeholders from imports are not.
@@ -59,10 +60,11 @@ export class CommissionCalculatorService {
       const tierBonus = Prisma.Decimal.min(3, Prisma.Decimal.max(0, tierBonusRate));
       const appliedCommissionRate = Prisma.Decimal.min(25, baseRate.plus(tierBonus));
       const lineGross = item.unitPrice.times(item.quantity);
-      const lineDiscount = fallbackGrossSubtotal.greaterThan(0)
-        ? clampedDiscount.times(lineGross).dividedBy(fallbackGrossSubtotal)
+      // A shop voucher is a shop expense. Only actual refunded goods reduce pay.
+      const lineRefund = fallbackGrossSubtotal.greaterThan(0)
+        ? clampedRefund.times(lineGross).dividedBy(fallbackGrossSubtotal)
         : new Prisma.Decimal(0);
-      const itemSubtotal = Prisma.Decimal.max(0, lineGross.minus(lineDiscount));
+      const itemSubtotal = Prisma.Decimal.max(0, lineGross.minus(lineRefund));
       const calculatedCommissionAmount = itemSubtotal
         .times(appliedCommissionRate)
         .dividedBy(100)

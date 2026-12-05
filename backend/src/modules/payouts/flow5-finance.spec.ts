@@ -117,7 +117,7 @@ describe('Flow 5 bank settlement invariants', () => {
       ]),
     ).toEqual([
       ['CORPORATE_BANK', '1864800.00'],
-      ['PIT_TAX_PAYABLE', '207200.00'],
+      ['OPERATING_FEE_REVENUE', '207200.00'],
     ]);
     await service.transfer(payoutId, 'accountant');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -278,7 +278,7 @@ describe('Flow 5 bank settlement invariants', () => {
     expect(state).toMatchObject({ status: 'APPROVED', transferProvider: 'BIDV_SANDBOX', bankRefCode: `SBX-${payoutId}` });
     expect(tx.financePosting.create.mock.calls.map(([arg]: any) => [arg.data.debitAccount, arg.data.creditAccount, arg.data.amount.toFixed(2), arg.data.referenceType])).toEqual([
       ['PAYOUT_RESERVED', 'BIDV_SANDBOX_BANK', '1864800.00', 'PAYOUT_SANDBOX'],
-      ['PAYOUT_RESERVED', 'SANDBOX_PIT_PAYABLE', '207200.00', 'PAYOUT_SANDBOX'],
+      ['PAYOUT_RESERVED', 'SANDBOX_OPERATING_FEE', '207200.00', 'PAYOUT_SANDBOX'],
     ]);
     expect(tx.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'creator', type: 'PAYOUT_COMPLETED', title: expect.stringContaining('Sandbox'), data: expect.objectContaining({ environment: 'SANDBOX' }) }) });
     await sandbox.service.transfer(payoutId, 'a');
@@ -402,6 +402,36 @@ describe('Flow 5 accounting and access', () => {
         where: { id: 'id', collaboratorId: 'owner', status: 'APPROVED' },
       }),
     );
+  });
+  it.each([
+    ['BANK-123', 'LIVE'],
+    ['SBX-OLD', 'SANDBOX'],
+  ])('keeps %s receipt metadata scoped and masks the bank account', async (bankRefCode, environment) => {
+    const certificate = {
+      issuer: 'Kế toán',
+      certificateNumber: 'CT-42',
+      issuedAt: new Date('2026-11-29T00:00:00+07:00'),
+    };
+    const findUnique = jest.fn().mockResolvedValue(certificate);
+    const prisma: any = {
+      payoutRequest: { findFirst: jest.fn().mockResolvedValue({
+        id: 'payout-id',
+        bankRefCode,
+        bankAccountNumber: '123456789',
+        taxAmount: new Prisma.Decimal(20000),
+      }) },
+      payoutTaxCertificate: { findUnique },
+    };
+    const receipt = await new FinanceReportService(prisma).receipt('owner', 'payout-id');
+    expect(receipt).toMatchObject({ bankAccountNumber: '••••6789', environment,
+      certificate: environment === 'LIVE' ? certificate : null,
+    });
+    if (environment === 'LIVE') {
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { payoutId: 'payout-id' },
+        select: { issuer: true, certificateNumber: true, issuedAt: true },
+      });
+    } else expect(findUnique).not.toHaveBeenCalled();
   });
   it('accepts assigned shop staff but rejects another shop and legacy demo IDs', async () => {
     const db: any = {

@@ -67,27 +67,25 @@ export default function CreatorProfilePage() {
       />
 
       <div className="w-full min-w-0">
-        {activeTab === 'profile' && (
-          <div className="animate-in fade-in-50 duration-200">
-            <CreatorAccountDetails />
+        {(activeTab === 'profile' || activeTab === 'social') && (
+          <div className="creator-profile-shared-frame">
+            <div className="creator-profile-account-panel" data-active={activeTab === 'profile'} aria-hidden={activeTab !== 'profile'} inert={activeTab !== 'profile'}>
+              <CreatorAccountDetails />
+            </div>
+            <div className="creator-profile-social-panel" data-active={activeTab === 'social'} aria-hidden={activeTab !== 'social'} inert={activeTab !== 'social'}>
+              <SocialChannelsPage />
+            </div>
           </div>
         )}
 
-        {activeTab === 'kyc' && (
-          <div className="animate-in fade-in-50 duration-200">
-            <KycSubmissionPage />
-          </div>
-        )}
-
-        {activeTab === 'social' && (
-          <div className="animate-in fade-in-50 duration-200">
-            <SocialChannelsPage />
-          </div>
-        )}
-
-        {activeTab === 'tiers' && (
-          <div className="animate-in fade-in-50 duration-200">
-            <KolTierStatusPage view={isLeaderboard ? 'leaderboard' : isBonusProgress ? 'bonus' : 'tiers'} />
+        {(activeTab === 'kyc' || activeTab === 'tiers') && (
+          <div className="creator-profile-verification-frame" data-fit-content={isLeaderboard || isBonusProgress}>
+            <div className="creator-profile-tier-panel" data-active={activeTab === 'tiers'} aria-hidden={activeTab !== 'tiers'} inert={activeTab !== 'tiers'}>
+              <KolTierStatusPage view={isLeaderboard ? 'leaderboard' : isBonusProgress ? 'bonus' : 'tiers'} />
+            </div>
+            <div className="creator-profile-kyc-panel" data-active={activeTab === 'kyc'} aria-hidden={activeTab !== 'kyc'} inert={activeTab !== 'kyc'}>
+              <KycSubmissionPage />
+            </div>
           </div>
         )}
       </div>

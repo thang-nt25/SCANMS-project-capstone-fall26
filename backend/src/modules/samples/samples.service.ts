@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { SampleRequestStatus } from '@prisma/client';
+import { SampleRequestStatus, StoreCollaboratorStatus } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
@@ -15,6 +15,7 @@ import { assertCooperationOpen } from '../../common/policies/cooperation.policy'
 import { MediaService } from '../media/media.service';
 import { GhnService } from '../shipping/ghn.service';
 import { normalizeSamplePhone, SAMPLE_PHONE_PATTERN, SAMPLE_PHONE_ERROR } from './sample-phone';
+import { validateSampleVideoPlatform } from './sample-video-platform';
 import {
   CreateSampleRequestDto,
   UpdateSampleRequestDto,
@@ -118,7 +119,13 @@ export class SamplesService {
       this.prisma.product.findMany({
         where: {
           isDeleted: false, isActive: true, moderationStatus: 'APPROVED',
-          store: { isDeleted: false, isActive: true },
+          store: {
+            isDeleted: false,
+            isActive: true,
+            storeCollaborators: {
+              some: { collaboratorId, status: StoreCollaboratorStatus.APPROVED },
+            },
+          },
           OR: [{ sampleEnabled: true }, { variants: { some: { isActive: true, sampleEnabled: true } } }],
         },
         select: {
@@ -306,6 +313,17 @@ export class SamplesService {
     }
 
     const request = await this.prisma.$transaction(async (tx) => {
+      const cooperation = await tx.storeCollaborator.findUnique({
+        where: {
+          storeId_collaboratorId: { storeId: product.storeId, collaboratorId },
+        },
+        select: { status: true },
+      });
+      if (cooperation?.status !== StoreCollaboratorStatus.APPROVED) {
+        throw new ForbiddenException(
+          'Gian hàng cần duyệt hợp tác với bạn trước khi bạn có thể xin mẫu.',
+        );
+      }
       return tx.sampleProductRequest.create({
         data: {
           collaboratorId,
@@ -781,32 +799,7 @@ export class SamplesService {
       throw new BadRequestException('Link video phải sử dụng HTTPS.');
     }
     this.mediaService.validateAllowedUrl(dto.videoUrl, 'Link video');
-    const parsedUrl = new URL(dto.videoUrl);
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      throw new BadRequestException('Link video phải sử dụng HTTPS.');
-    }
-    const host = parsedUrl.hostname.toLowerCase();
-    const platformHosts: Record<string, string[]> = {
-      TIKTOK: ['tiktok.com'],
-      YOUTUBE: ['youtube.com', 'youtu.be'],
-      FACEBOOK: ['facebook.com', 'fb.watch'],
-      INSTAGRAM: ['instagram.com'],
-    };
-    const committedPlatform =
-      req.socialPlatformSnapshot || req.socialChannel?.platformName;
-    const expectedHosts = committedPlatform
-      ? platformHosts[committedPlatform]
-      : undefined;
-    if (
-      expectedHosts &&
-      !expectedHosts.some(
-        (domain) => host === domain || host.endsWith(`.${domain}`),
-      )
-    ) {
-      throw new BadRequestException(
-        `Link video phải được đăng trên kênh ${committedPlatform} đã cam kết.`,
-      );
-    }
+    validateSampleVideoPlatform(new URL(dto.videoUrl.trim()), req);
     const submittedAt = new Date();
     const effectiveDeadline = req.revisionDeadlineAt || req.deadlineAt;
     const late = Boolean(effectiveDeadline && submittedAt > effectiveDeadline);
@@ -1971,6 +1964,7 @@ export class SamplesService {
       await Promise.all([
         this.cacheService?.delPrefix?.('samples:shop:'),
         this.cacheService?.delPrefix?.('samples:admin:'),
+        this.cacheService?.delPrefix?.('media:list:'),
       ]);
     } catch {
       // ignore cache errors

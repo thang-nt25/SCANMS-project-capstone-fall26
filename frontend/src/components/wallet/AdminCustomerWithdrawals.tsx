@@ -74,7 +74,7 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
     { key: 'REJECTED', label: 'Đã từ chối', caption: 'yêu cầu đã từ chối', icon: XCircle },
   ] as const;
   return <section className="grid gap-5 text-[#1A1612]">
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="customer-withdrawal-kpis grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map(metric => {
         const total = data?.summary?.[metric.key];
         const Icon = metric.icon;

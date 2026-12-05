@@ -1,7 +1,10 @@
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryClient } from '@/config/query-client.config';
+import { authService } from '@/services/auth.service';
 import { WithdrawalHistoryPanel } from '../../components/wallet/WithdrawalHistoryPanel';
 import { LedgerHistoryPanel, type LedgerFilters } from '../../components/wallet/LedgerHistoryPanel';
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createSearchParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -53,7 +56,10 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Có lỗi xảy ra, vui lòng thử lại.";
 };
 
-const CreateWalletReferralLink = lazy(() => import('./ReferralLinksPage'));
+const walletHistoryTabs = [
+  { id: 'withdrawals', label: 'Lịch sử rút tiền' },
+  { id: 'ledger', label: 'Lịch sử giao dịch' },
+] as const;
 
 
 function toMinorUnits(amount: string): bigint {
@@ -72,7 +78,18 @@ let lastWalletSnapshot: {
   history: WithdrawalHistory | null;
   ledger: LedgerHistory | null;
 } | null = null;
-registerPrivateCacheReset(() => { lastWalletSnapshot = null; });
+const recentLedgerKey = ['kol-wallet-recent-ledger'] as const;
+const recentLedgerOptions = (userId: string, page: number) => queryOptions({
+  queryKey: [...recentLedgerKey, userId, page],
+  queryFn: () => walletService.getMyLedger(page, true),
+  staleTime: 30_000,
+  retry: false,
+});
+
+registerPrivateCacheReset(() => {
+  lastWalletSnapshot = null;
+  queryClient.removeQueries({ queryKey: recentLedgerKey });
+});
 
 export default function WalletPage({ embedded = false, onBusyChange }: { embedded?: boolean; onBusyChange?: (busy: boolean) => void } = {}) {
   const [routeSearchParams, setRouteSearchParams] = useSearchParams();
@@ -98,7 +115,6 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     }
   }, [requestedTab, navigate]);
 
-  const [createLinkOpen, setCreateLinkOpen] = useState(false);
   const [wallet, setWallet] = useState<WalletSummary | null>(() => lastWalletSnapshot?.wallet || null);
   const [history, setHistory] = useState<WithdrawalHistory | null>(() => lastWalletSnapshot?.history || null);
   const [ledger, setLedger] = useState<LedgerHistory | null>(() => lastWalletSnapshot?.ledger || null);
@@ -106,9 +122,49 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
   const [withdrawalStatus, setWithdrawalStatus] = useState<PayoutStatus | ''>('');
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>({});
-  const [recentLedger, setRecentLedger] = useState<LedgerHistory | null>(null);
+  const [recentLedgerPage, setRecentLedgerPage] = useState(1);
   const handleLedgerFilters = useCallback((filters: LedgerFilters) => { setLedgerFilters(filters); setLedgerPage(1); }, []);
-  const [walletPanel, setWalletPanel] = useState<'withdraw' | 'stores' | 'history'>(() => searchParams.has('payoutId') ? 'history' : 'withdraw');
+  const ledgerSectionRequested = searchParams.get('section') === 'ledger';
+  const [walletPanel, setWalletPanel] = useState<'withdraw' | 'stores' | 'history'>(() => focusedPayoutId || ledgerSectionRequested ? 'history' : 'withdraw');
+  const [historyTab, setHistoryTab] = useState<(typeof walletHistoryTabs)[number]['id']>(() => ledgerSectionRequested && !focusedPayoutId ? 'ledger' : 'withdrawals');
+  const historyTabsId = useId();
+  const walletQueryClient = useQueryClient();
+  const walletUserId = authService.getCurrentUser()?.id ?? '';
+  const [changingRecentPage, setChangingRecentPage] = useState(false);
+  const [recentPageError, setRecentPageError] = useState<number | null>(null);
+  const recentPageRequest = useRef(false);
+  const recentLedgerQuery = useQuery({
+    ...recentLedgerOptions(walletUserId, recentLedgerPage),
+    enabled: Boolean(walletUserId) && walletPanel === 'withdraw',
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const recentLedger = recentLedgerQuery.data ?? null;
+
+  useEffect(() => {
+    if (!walletUserId || walletPanel !== 'withdraw' || !recentLedger) return;
+    const lastPage = Math.max(1, Math.ceil(recentLedger.total / recentLedger.limit));
+    if (recentLedgerPage > lastPage) setRecentLedgerPage(lastPage);
+    else if (recentLedgerPage < lastPage) {
+      void walletQueryClient.prefetchQuery(recentLedgerOptions(walletUserId, recentLedgerPage + 1));
+    }
+  }, [recentLedger, recentLedgerPage, walletPanel, walletQueryClient, walletUserId]);
+
+  const changeRecentPage = async (nextPage: number) => {
+    if (!walletUserId || recentPageRequest.current) return;
+    recentPageRequest.current = true;
+    setChangingRecentPage(true);
+    setRecentPageError(null);
+    try {
+      await walletQueryClient.fetchQuery(recentLedgerOptions(walletUserId, nextPage));
+      if (authService.getCurrentUser()?.id === walletUserId) setRecentLedgerPage(nextPage);
+    } catch {
+      if (authService.getCurrentUser()?.id === walletUserId) setRecentPageError(nextPage);
+    } finally {
+      recentPageRequest.current = false;
+      setChangingRecentPage(false);
+    }
+  };
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(() => !lastWalletSnapshot?.wallet);
   const [submitting, setSubmitting] = useState(false);
@@ -119,22 +175,30 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
   const walletBusy = useRef(false);
   const [walletSyncError, setWalletSyncError] = useState('');
   const [activeInfoCard, setActiveInfoCard] = useState<'available' | 'pending' | 'deal' | 'locked' | null>(null);
-  const ledgerSectionRequested = searchParams.get('section') === 'ledger';
   useEffect(() => {
-    if (!focusedPayoutId || loading) return;
+    if (!focusedPayoutId && !ledgerSectionRequested) return;
     setWalletPanel('history');
-    const frame = requestAnimationFrame(() => document.getElementById('wallet-withdrawal-details')?.scrollIntoView({ block: 'start' }));
-    return () => cancelAnimationFrame(frame);
-  }, [focusedPayoutId, loading]);
+    setHistoryTab(focusedPayoutId ? 'withdrawals' : 'ledger');
+  }, [focusedPayoutId, ledgerSectionRequested]);
 
   useEffect(() => {
-    if (!ledgerSectionRequested) return;
-    if (loading) return;
+    if (loading || walletPanel !== 'history') return;
+    const heading = focusedPayoutId && historyTab === 'withdrawals' ? 'wallet-withdrawal-details'
+      : ledgerSectionRequested && historyTab === 'ledger' ? 'wallet-ledger-details' : null;
+    if (!heading) return;
     const frame = requestAnimationFrame(() => {
-      document.getElementById('wallet-ledger-details')?.scrollIntoView({ block: 'start' });
+      document.getElementById(heading)?.scrollIntoView({ block: 'start' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [ledgerSectionRequested, loading]);
+  }, [focusedPayoutId, ledgerSectionRequested, loading, walletPanel, historyTab]);
+
+  const openPayoutHistory = (id: string) => {
+    setWalletPanel('history');
+    setHistoryTab('withdrawals');
+    setWithdrawalStatus('');
+    setPage(1);
+    setSearchParams({ payoutId: id });
+  };
 
   const defaultBank = VIETNAM_BANKS.find((b) => b.shortName === "MBBank") || VIETNAM_BANKS[0];
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
@@ -248,18 +312,16 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     walletReadSequence.current = sequence;
     if (!background && !wallet) setLoading(true);
     try {
-      const [summary, withdrawals, ledgerHistory, recentHistory] = await Promise.all([
+      const [summary, withdrawals, ledgerHistory] = await Promise.all([
         walletService.getMyWallet(forceFresh),
         walletService.getMyWithdrawals(page, forceFresh, withdrawalStatus || undefined, focusedPayoutId),
         walletService.getMyLedger(ledgerPage, forceFresh, ledgerFilters),
-        walletService.getMyLedger(1, forceFresh),
       ]);
       if (sequence !== loadSequence.current) return;
       setWallet(summary);
 
       setHistory(withdrawals);
       setLedger(ledgerHistory);
-      setRecentLedger(recentHistory);
       setWalletSyncError('');
       if (!background) setError("");
     } catch (err: unknown) {
@@ -362,12 +424,14 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     setSubmitting(true);
     try {
       const result = await walletService.createWithdrawal(normalizedAmount);
+      void walletQueryClient.invalidateQueries({ queryKey: [...recentLedgerKey, walletUserId] });
       toast.success('Đã tạo yêu cầu rút tiền', {
         description: `${payoutDisplayCode(result.request.id, result.request.createdAt)} · Chờ duyệt`,
         duration: 4000,
         position: 'top-center',
       });
       setWalletPanel('history');
+      setHistoryTab('withdrawals');
       setAmount("");
       setWallet((current) =>
         current
@@ -437,7 +501,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
             aria-pressed={walletPanel === 'history'}
           >
             <Receipt className="w-4 h-4 text-[#B88E4F]" />
-            <span>Lịch sử giao dịch</span>
+            <span>Lịch sử</span>
           </button>
         </nav>
       </div>
@@ -478,31 +542,31 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         {([
           { key: 'available', label: 'Có thể rút', icon: Wallet, value: wallet?.availableBalance, note: `Tối thiểu ${wallet ? formatMoney(wallet.minimumWithdrawalAmount) : '200.000 ₫'}` },
           { key: 'pending', label: 'Chờ đối soát', icon: ShieldCheck, value: wallet?.pendingBalance, note: '14 ngày sau khi giao thành công' },
-          { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và hoàn tất đối soát 14 ngày' },
-          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Yêu cầu đang chờ xử lý' : 'Không có yêu cầu đang chờ' },
+          { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và qua 14 ngày đối soát' },
+          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Phí vận hành 10%' : 'Không có yêu cầu đang chờ' },
         ] as const).map(({ key, label, icon: Icon, value, note }) => (
           <div key={key} className="wallet-balance-cell" data-active={activeInfoCard === key}>
-            <div className="wallet-balance-top">
-              <span className="wallet-balance-icon"><Icon size={19} aria-hidden="true" /></span>
-              <span className="wallet-balance-badge">
-                {key === 'available' && <><CheckCircle2 size={13} aria-hidden="true" />{loading ? 'Đang tải' : wallet?.canWithdraw && !walletSyncError ? 'Sẵn sàng rút' : 'Chờ đủ điều kiện'}</>}
-                {key === 'pending' && 'Chờ hết hạn 14 ngày'}
-                {key === 'deal' && 'Thưởng thêm theo KPI'}
-                {key === 'locked' && 'Khấu trừ thuế 10%'}
-              </span>
-            </div>
-            <div className="wallet-balance-label"><span>{label}</span>
-              <button type="button" aria-label={`Giải thích: ${label}`} aria-expanded={activeInfoCard === key} onClick={() => setActiveInfoCard(activeInfoCard === key ? null : key)}><HelpCircle size={14} /></button>
+            <div className="wallet-balance-label">
+              <span className="wallet-balance-symbol"><Icon size={15} aria-hidden="true" /></span>
+              <span className="min-w-0">{label}</span>
+              <button type="button" aria-label={`Giải thích: ${label}`} aria-expanded={activeInfoCard === key} aria-controls={activeInfoCard === key ? 'wallet-balance-explanation' : undefined} onClick={() => setActiveInfoCard(activeInfoCard === key ? null : key)}><HelpCircle size={14} aria-hidden="true" /></button>
             </div>
             <strong>{wallet ? formatMoney(value || '0') : '—'}</strong>
-            <p>{note}</p>
+            <p className="wallet-balance-meta">
+              {key === 'available' && <span className="wallet-balance-status">
+                {loading ? 'Đang tải' : isWithdrawEligible
+                  ? <><CheckCircle2 size={12} aria-hidden="true" /> Sẵn sàng rút</>
+                  : walletSyncError ? 'Chờ đồng bộ' : 'Chờ đủ điều kiện'}
+              </span>}
+              <span>{note}</span>
+            </p>
           </div>
         ))}
       </section>
 
       {/* FULL-WIDTH BANNER GIẢI TRÌNH QUY CHẾ KHI NHẤP VÀO ICON HỎI (TRÁNH BIẾN DẠNG CARD) */}
       {activeInfoCard && (
-        <div className="rounded-2xl border border-[#EEDFC6] bg-gradient-to-r from-[#FFFBEB] via-[#FDF9F0] to-[#FAF8F5] p-3.5 sm:p-4 text-xs shadow-xs animate-fadeIn relative">
+        <div id="wallet-balance-explanation" className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 text-xs sm:p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-white border border-[#EEDFC6] flex items-center justify-center text-[#B88E4F] shrink-0 shadow-2xs mt-0.5">
@@ -519,10 +583,10 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                   {activeInfoCard === 'locked' && 'Yêu cầu rút tiền đang xử lý'}
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
-                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Thuế dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
+                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
                   {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng 10% cộng mức theo bậc KOL. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
                   {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − (10% + Bậc%). Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
-                  {activeInfoCard === 'locked' && 'Số tiền đang được giữ trong ví để xử lý yêu cầu rút. Manager/Admin kiểm tra hồ sơ, chuyển khoản thủ công và lưu chứng từ xác nhận.'}
+                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% phí vận hành hệ thống. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>
             </div>
@@ -789,7 +853,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
             </div>
 
             </div>
-            {/* Bảng tính thực nhận dự kiến & thuế khấu trừ TNCN */}
+            {/* Phí vận hành được khấu trừ khi chi trả, không phải thuế TNCN. */}
             {wallet && validPreviewAmount && grossMinor > 0n && (
               <div className="wallet-estimate rounded-xl border border-[#EEDFC6] bg-[#FAF8F5] p-3 text-xs space-y-1.5">
                 <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
@@ -798,7 +862,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </div>
                   <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
                     <span className="flex items-center gap-1">
-                      <span>Thuế TNCN (10%)</span>
+                      <span>Phí vận hành hệ thống (10%)</span>
                     </span>
                     <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
                       {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}
@@ -862,10 +926,24 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         </form>
       </section>
             {/* KHỐI BIẾN ĐỘNG TÀI CHÍNH GẦN NHẤT TRÊN TAB VÍ & RÚT TIỀN (LẤP ĐẦY TRANG & MINH BẠCH SỔ CÁI) */}
-      {walletPanel === 'withdraw' && <LedgerHistoryPanel compact ledger={recentLedger} loading={loading} page={1} filters={{}}
-        onFilters={handleLedgerFilters} onPage={setLedgerPage} onCopy={id => void handleCopyId(id, 'mã giao dịch')}
-        onViewAll={() => { handleLedgerFilters({}); setWalletPanel('history'); setSearchParams({ section: 'ledger' }); }}
-        onPayout={id => { setWalletPanel('history'); setWithdrawalStatus(''); setPage(1); setSearchParams({ payoutId: id }); }} />}
+      {walletPanel === 'withdraw' && <>
+        <LedgerHistoryPanel compact ledger={recentLedger}
+        loading={recentLedgerQuery.isPending || changingRecentPage}
+        page={recentLedger?.page ?? 1} filters={{}}
+        onFilters={handleLedgerFilters}
+        onPage={nextPage => void changeRecentPage(nextPage)}
+        onCopy={id => void handleCopyId(id, 'mã giao dịch')}
+        onViewAll={() => { handleLedgerFilters({}); setWalletPanel('history'); setHistoryTab('ledger'); setSearchParams({ section: 'ledger' }); }}
+        onPayout={openPayoutHistory} />
+        {(recentPageError !== null || recentLedgerQuery.isError) && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-white px-4 py-3 text-xs text-[#7D715E]">
+            <span>Chưa tải được trang giao dịch.</span>
+            <button type="button" className="font-semibold text-[#715126] underline" onClick={() => void (
+              recentPageError === null ? recentLedgerQuery.refetch() : changeRecentPage(recentPageError)
+            )}>Thử lại</button>
+          </div>
+        )}
+      </>}
 
               {/* 1. LỊCH SỬ YÊU CẦU RÚT TIỀN (FINTECH & SCANMS COMPACT E-COMMERCE STYLE) */}
       {/* 2. NHÃN HÀNG ĐỐI TÁC & PHÂN BỔ THU NHẬP */}
@@ -873,27 +951,47 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         <WalletFinancialBreakdown
           wallet={wallet}
           formatMoney={formatMoney}
-          onViewTransactions={() => setWalletPanel('history')}
+          onViewTransactions={() => { setWalletPanel('history'); setHistoryTab('ledger'); }}
         />
       </div>
 
-      <div hidden={walletPanel !== 'history'} className="wallet-detail-panel wallet-history-section">
-        <WithdrawalHistoryPanel history={history} loading={loading} page={page} status={withdrawalStatus}
-          onStatus={status => { setWithdrawalStatus(status); setPage(1); if (focusedPayoutId) setSearchParams({}); }} onPage={setPage}
-          onCopy={id => void handleCopyId(id, 'mã yêu cầu')}
-          onCreateNew={() => { setWalletPanel('withdraw'); setAmount(''); }} canCreateNew={isWithdrawEligible} />
-      </div>
+      <div hidden={walletPanel !== 'history'} className="wallet-detail-panel grid min-w-0 gap-4">
+        <div role="tablist" aria-label="Lịch sử ví" className="grid grid-cols-2 gap-2 rounded-2xl border border-[#EAE4D7] bg-white p-1.5 sm:p-2">
+          {walletHistoryTabs.map(({ id, label }, index) => (
+            <button key={id} id={`${historyTabsId}-tab-${id}`} type="button" role="tab"
+              aria-selected={historyTab === id} aria-controls={`${historyTabsId}-panel-${id}`}
+              tabIndex={historyTab === id ? 0 : -1}
+              onClick={() => setHistoryTab(id)}
+              onKeyDown={event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const next = walletHistoryTabs[event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index].id;
+                setHistoryTab(next);
+                document.getElementById(`${historyTabsId}-tab-${next}`)?.focus();
+              }}
+              className="min-h-11 rounded-xl border border-[#EAE4D7] px-2.5 py-2 text-center text-xs font-semibold text-[#7D715E] transition-colors hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:outline-[#C59B58] aria-selected:border-[#EEDFC6] aria-selected:bg-[#FBF5EB] aria-selected:text-[#1A1612] sm:text-sm">
+              {label}
+            </button>
+          ))}
+        </div>
+        <div id={`${historyTabsId}-panel-withdrawals`} role="tabpanel" aria-labelledby={`${historyTabsId}-tab-withdrawals`}
+          hidden={historyTab !== 'withdrawals'} className="wallet-detail-panel wallet-history-section min-w-0">
+          <WithdrawalHistoryPanel history={history} loading={loading} page={page} status={withdrawalStatus}
+            onStatus={status => { setWithdrawalStatus(status); setPage(1); if (focusedPayoutId) setSearchParams({}); }} onPage={setPage}
+            onCopy={id => void handleCopyId(id, 'mã yêu cầu')}
+            onCreateNew={() => { setWalletPanel('withdraw'); setAmount(''); }} canCreateNew={isWithdrawEligible} />
+        </div>
 
-      {/* 2. BIẾN ĐỘNG TÀI CHÍNH GẦN NHẤT (SỔ CÁI MINH BẠCH - APPEND-ONLY LEDGER) */}
-      <div hidden={walletPanel !== 'history'} className="wallet-detail-panel wallet-ledger-section">
-        <LedgerHistoryPanel ledger={ledger} page={ledgerPage} loading={loading} filters={ledgerFilters}
-          onFilters={handleLedgerFilters} onPage={setLedgerPage} onCopy={id => void handleCopyId(id, 'mã giao dịch')}
-          onPayout={id => { setWithdrawalStatus(''); setPage(1); setSearchParams({ payoutId: id }); }} />
+        <div id={`${historyTabsId}-panel-ledger`} role="tabpanel" aria-labelledby={`${historyTabsId}-tab-ledger`}
+          hidden={historyTab !== 'ledger'} className="wallet-detail-panel wallet-ledger-section min-w-0">
+          <LedgerHistoryPanel ledger={ledger} page={ledgerPage} loading={loading} filters={ledgerFilters}
+            onFilters={handleLedgerFilters} onPage={setLedgerPage} onCopy={id => void handleCopyId(id, 'mã giao dịch')}
+            onPayout={openPayoutHistory} />
+        </div>
       </div>
         </>
       )}
 
-      {createLinkOpen && <Suspense fallback={<p role="status" className="text-xs text-[#7D715E]">Đang mở hộp tạo link…</p>}><CreateWalletReferralLink modalOnly onCreateClose={() => setCreateLinkOpen(false)} /></Suspense>}
 
       {/* Modal Chọn Danh Sách Ngân Hàng Việt Nam (Ảnh 2) */}
       <BankSelectorModal

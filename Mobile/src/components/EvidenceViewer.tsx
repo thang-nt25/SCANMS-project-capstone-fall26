@@ -9,9 +9,9 @@ import { imageSource } from "../services/image-source";
 
 export const evidenceKind = (url: string) => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) ? "image" : /\.(mp4|mov|webm|m4v)(\?|$)/i.test(url) ? "video" : "document";
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-export function EvidenceViewer({ url, close }: { url: string; close(): void }) {
+export function EvidenceViewer({ url, close, kind }: { url: string; close(): void; kind?: "video" | "image" }) {
   const [failed, setFailed] = useState(false), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0);
-  const video = evidenceKind(url) === "video";
+  const video = (kind ?? evidenceKind(url)) === "video";
   const retry = () => { setFailed(false); setLoading(true); setAttempt(value => value + 1); };
   return <Modal visible animationType="slide" onRequestClose={close}><SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
     <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 8, paddingHorizontal: 8 }}><IconButton name="arrow-left" label="Quay lại hồ sơ" onPress={close} /><Text style={{ flex: 1, fontSize: 16, fontWeight: "700", color: colors.ink }}>{video ? "Video bằng chứng" : "Ảnh bằng chứng"}</Text><IconButton name="x" label="Đóng bằng chứng" onPress={close} /></View>

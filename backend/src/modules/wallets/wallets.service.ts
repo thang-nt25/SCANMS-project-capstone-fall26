@@ -246,8 +246,11 @@ export class WalletsService {
     tx: Prisma.TransactionClient,
     collaboratorId: string,
     amount: Prisma.Decimal,
+    reference?: LedgerReference,
   ) {
     if (amount.lessThanOrEqualTo(0)) return;
+    const wallet = await this.lockWallet(tx, collaboratorId);
+    const before = wallet.conditionalDealEscrowBalance;
     await tx.wallet.update({
       where: { collaboratorId },
       data: {
@@ -255,6 +258,16 @@ export class WalletsService {
         version: { increment: 1 },
       },
     });
+    await this.recordDealHold(tx, collaboratorId, reference, 'HELD', amount, before);
+  }
+
+  private async recordDealHold(tx: Prisma.TransactionClient, collaboratorId: string, reference: LedgerReference | undefined,
+    kind: 'HELD' | 'RELEASED' | 'FORFEITED', amount: Prisma.Decimal, before: Prisma.Decimal) {
+    if (!reference) return;
+    await tx.auditLog.create({ data: { userId: collaboratorId, action: 'CONDITIONAL_DEAL_MOVEMENT', details: {
+      commissionId: reference.id, kind, amount: amount.toFixed(2), balanceBefore: before.toFixed(2),
+      balanceAfter: before.plus(amount).toFixed(2), balanceBucket: 'CONDITIONAL_DEAL',
+    } } });
   }
 
   async releaseConditionalDealBonus(
@@ -277,6 +290,7 @@ export class WalletsService {
           version: { increment: 1 },
         },
       });
+      await this.recordDealHold(tx, collaboratorId, reference, 'RELEASED', releaseAmount.negated(), conditionalBalance);
       return (
         await this.applyBalanceChanges(
           tx,
@@ -301,6 +315,7 @@ export class WalletsService {
     tx: Prisma.TransactionClient,
     collaboratorId: string,
     amount: Prisma.Decimal,
+    reference?: LedgerReference,
   ) {
     if (amount.lessThanOrEqualTo(0)) return;
     const wallet = await this.lockWallet(tx, collaboratorId);
@@ -315,6 +330,7 @@ export class WalletsService {
           version: { increment: 1 },
         },
       });
+      await this.recordDealHold(tx, collaboratorId, reference, 'FORFEITED', forfeitAmount.negated(), conditionalBalance);
     }
   }
 

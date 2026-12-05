@@ -30,6 +30,9 @@ export const StoreSchema = z.object({
   slug: z.string().nullish(),
   logoUrl: z.string().nullish(),
   categoryName: z.string().nullish(),
+  totalProducts: z.number().optional(),
+  rating: z.union([z.number(), z.string()]).nullish(),
+  description: z.string().nullish(),
   variantFields: z
     .array(z.object({ key: z.string(), label: z.string() }))
     .optional(),
@@ -47,9 +50,13 @@ export type Bootstrap = z.infer<typeof BootstrapSchema>;
 const MoneySchema = z.union([z.number(), z.string()]);
 export const ProductSchema = z.object({
   id: z.string(),
+  createdAt: z.string().nullish(),
+  submittedAt: z.string().nullish(),
   title: z.string(),
   sku: z.string().optional(),
   price: MoneySchema,
+  floorPrice: MoneySchema.nullish(),
+  listPrice: MoneySchema.nullish(),
   originalPrice: MoneySchema.nullish(),
   imageUrl: z.string().nullish(),
   description: z.string().nullish(),
@@ -61,6 +68,8 @@ export const ProductSchema = z.object({
   sampleAvailable: z.boolean().optional(),
   sampleQuotaRemaining: z.number().optional(),
   sampleQuota: z.number().optional(),
+  sampleGrantedCount: z.number().optional(),
+  commissionRate: MoneySchema.nullish(),
   storeId: z.string().optional(),
   store: StoreSchema.nullish(),
   moderationStatus: z.string().optional(),
@@ -89,6 +98,8 @@ export const ProductSchema = z.object({
         id: z.string(),
         name: z.string(),
         price: MoneySchema.nullish(),
+        floorPrice: MoneySchema.nullish(),
+        listPrice: MoneySchema.nullish(),
         stockQuantity: z.number(),
         sku: z.string().optional(),
         attributes: z.record(z.string(), z.string()).nullish(),
@@ -122,6 +133,7 @@ export const OrderSchema = z.object({
   couponCodeSnapshot: z.string().nullish(),
   trackingNumber: z.string().nullish(),
   carrierName: z.string().nullish(),
+  shopConfirmedAt: z.string().nullish(),
   ghnEnvironment: z.enum(["LIVE", "TEST"]).nullish(),
   rawPayload: z
     .object({
@@ -183,11 +195,14 @@ export const OrderSchema = z.object({
 export type Order = z.infer<typeof OrderSchema>;
 export const CooperationSchema = z.object({
   id: z.string(),
+  createdAt: z.string().nullish(),
+  updatedAt: z.string().nullish(),
   status: z.string(),
   requestedByKol: z.boolean(),
   storeId: z.string(),
   collaboratorId: z.string(),
   note: z.string().nullish(),
+  hasHistory: z.boolean().optional(),
   store: StoreSchema.nullish(),
   collaborator: UserSchema.partial().nullish(),
 });
@@ -195,15 +210,20 @@ export type Cooperation = z.infer<typeof CooperationSchema>;
 export const DealSchema = z.object({
   id: z.string(),
   status: z.string(),
+  storeId: z.string().optional(),
+  collaboratorId: z.string().optional(),
   productId: z.string().optional(),
+  isCurrentDeal: z.boolean().optional(),
   proposedCommissionRate: MoneySchema,
   approvedCommissionRate: MoneySchema.nullish(),
   targetRevenue: MoneySchema.nullish(),
   targetOrders: z.number().int().nonnegative().nullish(),
   commitmentDays: z.number().optional(),
   scopeType: z.string().optional(),
+  scopeKey: z.string().nullish(),
   scopeProducts: z.array(z.object({ productId: z.string() })).optional(),
   createdAt: z.string().nullish(),
+  updatedAt: z.string().nullish(),
   commitmentStartedAt: z.string().nullish(),
   commitmentEndsAt: z.string().nullish(),
   closedAt: z.string().nullish(),
@@ -250,11 +270,13 @@ export const MessageSchema = z.object({
 export type Message = z.infer<typeof MessageSchema>;
 export const ConversationSchema = z.object({
   id: z.string(),
+  messageCount: z.number().int().nonnegative().optional(),
   store: StoreSchema,
+  collaboratorId: z.string().nullish(),
   collaborator: UserSchema.partial().nullish(),
   customer: UserSchema.partial().nullish(),
   _count: z.object({ chatMessages: z.number() }).optional(),
-  lastMessageAt: z.string().optional(),
+  lastMessageAt: z.string().nullish(),
   // The conversation list selects a preview, not a full ChatMessage entity.
   chatMessages: z
     .array(MessageSchema.omit({ id: true, conversationId: true }))
@@ -317,6 +339,7 @@ export const statusLabels: Record<string, string> = {
   REJECTED: "Từ chối",
   PENDING: "Chờ xử lý",
   PENDING_APPROVAL: "Chờ Shop duyệt",
+  PENDING_BLOCK_APPROVAL: "Chờ duyệt ngừng mã",
   DELETED: "Đã xóa",
   SHIPPING: "Đang giao",
   DELIVERED: "Đã giao",

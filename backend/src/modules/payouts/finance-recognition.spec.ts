@@ -26,7 +26,7 @@ describe('matching commission costs to recognized revenue', () => {
       payoutRequest: { aggregate: jest.fn().mockResolvedValueOnce({ _sum: { netAmount: new Prisma.Decimal(18900000), taxAmount: new Prisma.Decimal(2100000) }, _count: 4 }).mockResolvedValueOnce({ _sum: { netAmount: new Prisma.Decimal(700000), taxAmount: new Prisma.Decimal(0) }, _count: 2 }) },
     };
     const report = await new FinanceReportService({ $transaction: (fn: any) => fn(tx) } as any).executive('2026-10');
-    expect(report).toMatchObject({ scope: 'MONTH', yearMonth: '2026-10', netPaid: '18900000.00', taxWithheld: '2100000.00', sandboxNetPaid: '700000.00', walletScope: 'CURRENT_BALANCE' });
+    expect(report).toMatchObject({ scope: 'MONTH', yearMonth: '2026-10', netPaid: '18900000.00', taxWithheld: '2100000.00', operatingFeeRevenue: '2100000.00', operatingFeeRecognition: 'COMPLETED_REAL_PAYOUTS', sandboxNetPaid: '700000.00', walletScope: 'CURRENT_BALANCE' });
     const where = tx.order.findMany.mock.calls[0][0].where;
     expect(where.completedAt.gte.toISOString()).toBe('2026-09-30T17:00:00.000Z');
     expect(where.completedAt.lt.toISOString()).toBe('2026-10-31T17:00:00.000Z');

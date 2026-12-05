@@ -1,4 +1,5 @@
 import { StoreCollaboratorsService } from '../store-collaborators.service';
+import { UserRole } from '@prisma/client';
 
 describe('Store cooperation requests', () => {
   let prisma: any;
@@ -9,6 +10,7 @@ describe('Store cooperation requests', () => {
         findUnique: jest.fn().mockResolvedValue({ role: 'SHOP_MANAGER' }),
       },
       store: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'store', ownerId: 'owner' }),
         findFirst: jest
           .fn()
           .mockResolvedValue({ id: 'store', ownerId: 'owner' }),
@@ -23,6 +25,47 @@ describe('Store cooperation requests', () => {
     };
     service = new StoreCollaboratorsService(prisma);
   });
+  it.each([
+    ['owner', UserRole.SHOP_MANAGER, false],
+    ['kol', UserRole.COLLABORATOR, true],
+  ] as const)('allows only the sender %s to withdraw a pending invitation', async (actorId, role, requestedByKol) => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({ id:'invitation', storeId:'store', collaboratorId:'kol', status:'PENDING', requestedByKol, store:{ownerId:'owner',name:'Store'} });
+    await expect(service.withdrawPending(actorId, role, 'invitation')).resolves.toEqual({id:'invitation',status:'CANCELLED'});
+    expect(prisma.storeCollaborator.updateMany).toHaveBeenCalledWith({
+      where:{id:'invitation',status:'PENDING',requestedByKol}, data:{status:'CANCELLED',approvedAt:null},
+    });
+  });
+
+  it.each([
+    ['other', UserRole.SHOP_MANAGER, false],
+    ['owner', UserRole.SHOP_MANAGER, true],
+    ['kol', UserRole.COLLABORATOR, false],
+    ['other', UserRole.COLLABORATOR, true],
+    ['owner', UserRole.CUSTOMER, false],
+  ] as const)('rejects withdrawal by a recipient or unrelated actor %s %s %s', async (actorId, role, requestedByKol) => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({id:'invitation',collaboratorId:'kol',status:'PENDING',requestedByKol,store:{ownerId:'owner'}});
+    await expect(service.withdrawPending(actorId,role,'invitation')).rejects.toMatchObject({status:403});
+    expect(prisma.storeCollaborator.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['APPROVED','REJECTED','CANCELLED','TERMINATED','BLOCKED'])('cannot withdraw an already %s relationship', async status => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({id:'invitation',collaboratorId:'kol',status,requestedByKol:false,store:{ownerId:'owner'}});
+    await expect(service.withdrawPending('owner',UserRole.SHOP_MANAGER,'invitation')).rejects.toMatchObject({status:400});
+    expect(prisma.storeCollaborator.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite an acceptance that wins the withdrawal race', async () => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({id:'invitation',collaboratorId:'kol',status:'PENDING',requestedByKol:false,store:{ownerId:'owner'}});
+    prisma.storeCollaborator.updateMany.mockResolvedValue({count:0});
+    await expect(service.withdrawPending('owner',UserRole.SHOP_MANAGER,'invitation')).rejects.toMatchObject({status:400});
+  });
+
+  it('allows a cancelled invitation to be requested again', async () => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({id:'invitation',status:'CANCELLED'});
+    await service.requestCooperation('kol','store');
+    expect(prisma.storeCollaborator.updateMany).toHaveBeenCalledWith(expect.objectContaining({where:{id:'invitation',status:{in:expect.arrayContaining(['CANCELLED'])}},data:expect.objectContaining({status:'PENDING',requestedByKol:true})}));
+  });
+
   it('creates a KOL request pending shop approval', async () => {
     await service.requestCooperation('kol', 'store');
     expect(prisma.storeCollaborator.create).toHaveBeenCalledWith({
@@ -201,7 +244,7 @@ describe('Store cooperation requests', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           id: 'rel-1',
-          status: { in: ['REJECTED', 'TERMINATED'] },
+          status: { in: ['CANCELLED', 'REJECTED', 'TERMINATED'] },
         }),
         data: expect.objectContaining({
           status: 'PENDING',
@@ -233,7 +276,7 @@ describe('Store cooperation requests', () => {
     await cachedService.requestCooperation('kol', 'store', 'Xin hợp tác lại');
     expect(prisma.storeCollaborator.updateMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { id: 'rel-3', status: { in: ['REJECTED', 'TERMINATED'] } },
+        where: { id: 'rel-3', status: { in: ['CANCELLED', 'REJECTED', 'TERMINATED'] } },
         data: expect.objectContaining({
           requestedByKol: true,
           status: 'PENDING',
@@ -288,5 +331,61 @@ describe('Store cooperation requests', () => {
         }),
       }),
     );
+  });
+
+  it.each([
+    ['owner', UserRole.SHOP_MANAGER],
+    ['kol', UserRole.COLLABORATOR],
+  ] as const)('lists only the selected relationship blockers for %s', async (actorId, role) => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({
+      id: 'rel', storeId: 'store', collaboratorId: 'kol', status: 'APPROVED',
+    });
+    prisma.exclusiveDealProposal = {
+      count: jest.fn().mockResolvedValue(2),
+      findMany: jest.fn().mockResolvedValue([
+        { id: 'deal-one', status: 'PENDING', initiatedById: 'owner' },
+        { id: 'deal-two', status: 'PENDING_ADMIN_APPROVAL', initiatedById: null },
+      ]),
+    };
+    prisma.commission = { count: jest.fn().mockResolvedValue(21), findMany: jest.fn().mockResolvedValue(Array.from({ length: 21 }, (_, id) => ({ id }))) };
+    prisma.coupon = { findMany: jest.fn().mockResolvedValue([{ id: 'voucher', displayCode: 'NHIQA2311', status: 'ACTIVE' }]) };
+    prisma.sampleProductRequest = { count: jest.fn().mockResolvedValue(1), findMany: jest.fn().mockResolvedValue([{ id: 'sample' }]) };
+
+    const { counts } = await service.getTerminationEligibility(actorId, role, 'rel', 'store');
+    expect(counts).toEqual({ openDealsCount: 2, pendingKpiCount: 21, activeVouchersCount: 1, openSamplesCount: 1 });
+    const getDetails = (kind: string, page = 1) =>
+      service.getTerminationBlockerDetails(actorId, role, 'rel', kind, 'store', page);
+    await expect(getDetails('DEAL')).resolves.toMatchObject({
+      hasMore: false,
+      items: [{ id: 'deal-one', waitingFor: 'KOL' }, { id: 'deal-two', waitingFor: 'ADMIN' }],
+    });
+    const kpi = await getDetails('KPI');
+    expect(kpi.items).toHaveLength(20);
+    expect(kpi.hasMore).toBe(true);
+    await getDetails('KPI', 2);
+    await getDetails('VOUCHER');
+    await getDetails('SAMPLE');
+    for (const model of [prisma.exclusiveDealProposal, prisma.commission, prisma.sampleProductRequest]) {
+      expect(model.findMany.mock.calls[0][0].where).toEqual(model.count.mock.calls[0][0].where);
+    }
+    expect(prisma.coupon.findMany.mock.calls[1][0].where).toEqual(prisma.coupon.findMany.mock.calls[0][0].where);
+    expect(prisma.commission.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      skip: 20, take: 21,
+      select: expect.objectContaining({ order: { select: { id: role === UserRole.SHOP_MANAGER, externalOrderSn: true } } }),
+    }));
+  });
+
+  it('rejects blocker details for other stores and roles before querying the blockers', async () => {
+    prisma.storeCollaborator.findUnique.mockResolvedValue({
+      id: 'rel', storeId: 'store', collaboratorId: 'kol', status: 'APPROVED',
+    });
+    prisma.exclusiveDealProposal = { findMany: jest.fn() };
+    await expect(service.getTerminationBlockerDetails('other-kol', UserRole.COLLABORATOR, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 403 });
+    await expect(service.getTerminationBlockerDetails('kol', UserRole.COLLABORATOR, 'rel', 'DEAL', 'other-store')).rejects.toMatchObject({ status: 404 });
+    await expect(service.getTerminationBlockerDetails('customer', UserRole.CUSTOMER, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 403 });
+    await expect(service.getTerminationBlockerDetails('owner', UserRole.SHOP_MANAGER, 'rel', 'DEAL', 'other-store')).rejects.toMatchObject({ status: 404 });
+    prisma.store.findFirst.mockResolvedValue(null);
+    await expect(service.getTerminationBlockerDetails('other-owner', UserRole.SHOP_MANAGER, 'rel', 'DEAL', 'store')).rejects.toMatchObject({ status: 404 });
+    expect(prisma.exclusiveDealProposal.findMany).not.toHaveBeenCalled();
   });
 });

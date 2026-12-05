@@ -21,7 +21,7 @@ export async function requestGoogleIdToken() {
     });
   try {
     GoogleSignin.configure({ webClientId, iosClientId, offlineAccess: false });
-    if (Platform.OS === "android") await GoogleSignin.hasPlayServices();
+    if (Platform.OS === "android") await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: false });
     // Keep the Google account chooser available after signing out of SCANMS.
     if (GoogleSignin.hasPreviousSignIn()) await GoogleSignin.signOut();
     const response = await GoogleSignin.signIn();

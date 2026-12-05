@@ -31,6 +31,7 @@ import { assertReturnTransition } from './return-state.machine';
 import {
   assertShippingPackage,
   buildShippingPackage,
+  lockedOrderPackage,
 } from '../shipping/shipping-package';
 import { PickupGateway } from './pickup.gateway';
 import { configuredReturnWarehouse } from './return.schemas';
@@ -41,6 +42,7 @@ import {
 } from './ghn-compensation-claim';
 import type {
   BookPickupInput,
+  CustomerPickupInput,
   DisputeInput,
   InspectionInput,
   InstructionsInput,
@@ -510,7 +512,13 @@ export class ReturnService {
       order: { store: managedStoreWhere(userId) },
       ...(status ? { status: status as ReturnRequestStatus } : {}),
     };
-    const [total, records] = await this.prisma.$transaction([
+    const statusCountQuery = this.prisma.returnRequest.groupBy({
+      by: ['status'],
+      orderBy: { status: 'asc' },
+      where: { order: { store: managedStoreWhere(userId) } },
+      _count: { _all: true },
+    });
+    const [total, records, statusCounts] = await this.prisma.$transaction([
       this.prisma.returnRequest.count({ where }),
       this.prisma.returnRequest.findMany({
         where,
@@ -519,10 +527,12 @@ export class ReturnService {
         skip: (page - 1) * 20,
         take: 20,
       }),
+      statusCountQuery,
     ]);
     return {
       total,
       page,
+      statusCounts: Object.fromEntries(statusCounts.map(row => [row.status, row._count._all])),
       items: records.map((record) => this.present(record, true)),
     };
   }
@@ -568,7 +578,7 @@ export class ReturnService {
       throw new ForbiddenException(
         'Chỉ vận hành hệ thống được xem hàng đợi đổi trả',
       );
-    const pageSize = 20;
+    const pageSize = 10;
     const skip = (page - 1) * pageSize;
     if (kind === 'disputes') {
       const where: Prisma.DisputeWhereInput = { status: 'OPEN', ...(query.trim() || storeId ? { returnRequest: this.oversightSearch(query, storeId) } : {}) };
@@ -679,7 +689,7 @@ export class ReturnService {
         'Chỉ vận hành hệ thống được xem lịch sử đổi trả',
       );
 
-    const pageSize = 20;
+    const pageSize = 10;
     const search = query.trim().slice(0, 80);
     const where: Prisma.ReturnRequestWhereInput = {
       status: {
@@ -1001,7 +1011,7 @@ export class ReturnService {
     userId: string,
     role: UserRole,
     id: string,
-    input: BookPickupInput,
+    input: CustomerPickupInput,
   ) {
     const detail = await this.scopedDetail(userId, role, id);
     this.requireCustomer(userId, detail);
@@ -1022,10 +1032,26 @@ export class ReturnService {
     }
     if (detail.shipByAt.getTime() <= Date.now())
       throw new ConflictException('Đã quá hạn đặt lấy hàng');
+    let pickup: BookPickupInput;
+    if (input.length !== undefined && input.width !== undefined && input.height !== undefined) {
+      pickup = { ...input, length: input.length, width: input.width, height: input.height };
+    } else {
+      const raw = detail.order.rawPayload;
+      const snapshot = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const dimensions = snapshot.shippingPackage
+        ? lockedOrderPackage(snapshot, 0)
+        : buildShippingPackage(detail.items.map(({ orderItem, quantity }) => ({
+            product: orderItem.product,
+            variant: orderItem.variant,
+            quantity,
+          })));
+      pickup = { ...input, length: dimensions.length, width: dimensions.width, height: dimensions.height };
+      assertShippingPackage(pickup);
+    }
     const clientOrderCode = `SC-R-${id.replace(/-/g, '')}`;
     const booking = await this.pickupGateway.book({
       clientOrderCode,
-      pickup: input,
+      pickup,
       warehouse: effectiveWarehouse,
       content:
         detail.items
@@ -1055,7 +1081,7 @@ export class ReturnService {
         ReturnRequestStatus.PICKUP_BOOKED,
         userId,
         {
-          pickupContact: input,
+          pickupContact: pickup,
           returnAddress: effectiveWarehouse.address,
         },
       );

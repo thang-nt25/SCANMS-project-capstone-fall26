@@ -1470,10 +1470,8 @@ export default function ChatBoxPage({
   );
 
   useEffect(() => {
-    if (effectiveProductContext) {
-      setPinnedProduct(effectiveProductContext);
-    }
-  }, [initialProductContext, queryProductId]);
+    setPinnedProduct(effectiveProductContext || null);
+  }, [initialProductContext, queryProductId, effectiveTargetStoreId, targetCollaboratorId]);
   const [isConnected, setIsConnected] = useState(false);
   const [typingUser, setTypingUser] = useState<string | null>(null);
   const [isLoadingMsgs, setIsLoadingMsgs] = useState(false);
@@ -1547,8 +1545,10 @@ export default function ChatBoxPage({
         });
       }
     }
-    return candidates;
-  }, [canSeeAffiliateDeals, messages, isShop, dealStates]);
+    return embedded && hideHeaderInChat
+      ? candidates.filter(({ card }) => ['PENDING', 'PENDING_ADMIN_APPROVAL'].includes(card.status))
+      : candidates;
+  }, [canSeeAffiliateDeals, messages, isShop, dealStates, embedded, hideHeaderInChat]);
 
   const jumpToDealMessage = useCallback((messageId: string) => {
     const el = document.getElementById(`chat-message-${messageId}`);
@@ -1563,8 +1563,9 @@ export default function ChatBoxPage({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
+  const lastMessageScrollTopRef = useRef(0);
   const [newMessageCount, setNewMessageCount] = useState(0);
-  useEffect(() => { nearBottomRef.current = true; setNewMessageCount(0); }, [activeConvId]);
+  useEffect(() => { nearBottomRef.current = true; lastMessageScrollTopRef.current = 0; setNewMessageCount(0); }, [activeConvId]);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openConversationRef = useRef<(conv: Conversation) => Promise<void>>(() => Promise.resolve());
   const activeConvIdRef = useRef<string | null>(null);
@@ -1603,6 +1604,7 @@ export default function ChatBoxPage({
     lastReadPatchAtRef.current.set(conversationId, now);
     try {
       await api.patch(`/chat/conversations/${conversationId}/read`);
+      window.dispatchEvent(new Event('scanms_chat_read'));
       setConversations(previous => {
         const updated = previous.map(item => item.id === conversationId
           ? { ...item, _count: { chatMessages: 0 }, chatMessages: item.chatMessages?.map(message => ({ ...message, isRead: true })) }
@@ -1897,7 +1899,9 @@ export default function ChatBoxPage({
         if (msg.senderId !== currentUser?.id && document.visibilityState === 'visible') {
           void markConversationRead(msg.conversationId, true);
         }
-        if (nearBottomRef.current || msg.senderId === currentUser?.id) setTimeout(() => scrollToBottom(true), 50);
+        if (nearBottomRef.current || msg.senderId === currentUser?.id) setTimeout(() => {
+          if (activeConvIdRef.current === msg.conversationId && (nearBottomRef.current || msg.senderId === currentUser?.id)) scrollToBottom(true);
+        }, 50);
         else setNewMessageCount(count => count + 1);
       } else {
         const existing = chatSessionCache.messagesByConvId.get(msg.conversationId);
@@ -1985,6 +1989,11 @@ export default function ChatBoxPage({
 
   const openConversation = async (conv: Conversation) => {
     if (!conv || !conv.id) return;
+    if (embedded && effectiveTargetStoreId) {
+      const target = LEGACY_ID_MAP[effectiveTargetStoreId] || effectiveTargetStoreId;
+      if ((conv.storeId || conv.store?.id) !== target) return;
+    }
+    const switchingConversation = activeConvIdRef.current !== conv.id;
     const socket = getChatSocket();
 
     if (activeConvId && UUID_REGEX.test(activeConvId)) {
@@ -2019,13 +2028,17 @@ export default function ChatBoxPage({
     if (hasCachedEntry && cached) {
       setMessages(cached);
       setIsLoadingMsgs(false);
-      requestAnimationFrame(() => scrollToBottom());
+      if (switchingConversation) requestAnimationFrame(() => {
+        if (activeConvIdRef.current === conv.id && nearBottomRef.current) scrollToBottom();
+      });
     } else {
       setMessages([]);
       setIsLoadingMsgs(true);
     }
-    setHasMore(false);
-    setOldestMsgId(undefined);
+    if (switchingConversation) {
+      setHasMore(false);
+      setOldestMsgId(undefined);
+    }
 
     if (UUID_REGEX.test(conv.id)) {
       socket.emit('join_conversation', { conversationId: conv.id });
@@ -2053,8 +2066,10 @@ export default function ChatBoxPage({
         setHasMore(msgs.length === 50);
         setOldestMsgId(msgs[0]?.id);
         if (document.visibilityState === 'visible') await markConversationRead(conv.id);
-        if (!hadPrev || wasNearBottom) {
-          requestAnimationFrame(() => scrollToBottom());
+        if (!hadPrev || (wasNearBottom && msgs.some(message => !cached?.some(previous => previous.id === message.id)))) {
+          requestAnimationFrame(() => {
+            if (activeConvIdRef.current === conv.id && nearBottomRef.current) scrollToBottom();
+          });
         }
       } catch (err) {
         if (activeConvIdRef.current === conv.id && !hasCachedEntry) {
@@ -2072,6 +2087,51 @@ export default function ChatBoxPage({
     }
   };
   openConversationRef.current = openConversation;
+
+  useEffect(() => {
+    if (!embedded || (!targetCollaboratorId && !effectiveTargetStoreId)) return;
+    let active = true;
+    let busy = false;
+    const refresh = async () => {
+      if (!active || busy || document.hidden) return;
+      busy = true;
+      const conversationId = activeConvIdRef.current;
+      try {
+        if (!conversationId || !UUID_REGEX.test(conversationId)) {
+          const response: any = await api.get('/chat/conversations', { headers: { 'x-skip-cache': 'true' } });
+          const list: Conversation[] = Array.isArray(response) ? response : response?.data || [];
+          if (!active || activeConvIdRef.current !== conversationId) return;
+          const match = list.find(conversation => targetCollaboratorId
+            ? (conversation.collaboratorId || conversation.collaborator?.id) === targetCollaboratorId
+            : (conversation.storeId || conversation.store?.id) === effectiveTargetStoreId);
+          if (match) await openConversationRef.current(match);
+          return;
+        }
+        const response: any = await api.get(`/chat/conversations/${conversationId}/messages?take=50`, { headers: { 'x-skip-cache': 'true' } });
+        const incoming: ChatMessage[] = Array.isArray(response) ? response : response?.data || [];
+        if (!active || activeConvIdRef.current !== conversationId || !Array.isArray(incoming)) return;
+        const permitted = incoming.filter(message => canSeeAffiliateDeals || !tryParseExclusiveDealCard(message.messageText));
+        const cachedMessages = chatSessionCache.messagesByConvId.get(conversationId) || [];
+        const hasNewMessages = permitted.some(message => !cachedMessages.some(previous => previous.id === message.id));
+        setMessages(previous => {
+          const merged = [...new Map([...previous.filter(message => message.conversationId === conversationId), ...permitted].map(message => [message.id, message])).values()]
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+          chatSessionCache.messagesByConvId.set(conversationId, merged);
+          chatSessionCache.fetchedMessagesAt.set(conversationId, Date.now());
+          return merged;
+        });
+        if (hasNewMessages && nearBottomRef.current) requestAnimationFrame(() => {
+          if (active && activeConvIdRef.current === conversationId && nearBottomRef.current) scrollToBottom();
+        });
+      } catch { /* Socket reconnect or the next refresh recovers missed messages. */ }
+      finally { busy = false; }
+    };
+    const onVisible = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(() => void refresh(), 3000);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', onVisible); document.removeEventListener('visibilitychange', onVisible); };
+  }, [embedded, targetCollaboratorId, effectiveTargetStoreId, canSeeAffiliateDeals, scrollToBottom]);
 
 
   const loadMore = async () => {
@@ -2239,6 +2299,10 @@ export default function ChatBoxPage({
   };
 
   let activeConv = conversations.find((c) => c.id === activeConvId);
+  if (embedded && effectiveTargetStoreId && activeConv
+    && (activeConv.storeId || activeConv.store?.id) !== (LEGACY_ID_MAP[effectiveTargetStoreId] || effectiveTargetStoreId)) {
+    activeConv = undefined;
+  }
   if (!activeConv && targetCollaboratorId) {
     const effectiveCollabId = LEGACY_ID_MAP[targetCollaboratorId] || targetCollaboratorId;
     activeConv = conversations.find(
@@ -2285,6 +2349,21 @@ export default function ChatBoxPage({
     }
   }, [targetCollaboratorId, _targetCollaboratorName, _targetCollaboratorAvatar]);
 
+  const standalonePartnerConversation = requestedConversationId
+    ? conversations.find(conversation => conversation.id === requestedConversationId)
+    : activeConv;
+  const standalonePartnerStoreId = standalonePartnerConversation?.storeId || standalonePartnerConversation?.store?.id;
+  useEffect(() => {
+    if (embedded || currentUser?.role !== 'COLLABORATOR' || isCustomerConversation
+      || standalonePartnerConversation?.customerId || !standalonePartnerStoreId) return;
+    const params = new URLSearchParams(location.search);
+    params.set('shop', standalonePartnerStoreId);
+    params.set('tab', 'messages');
+    if (standalonePartnerConversation?.id) params.set('conversationId', standalonePartnerConversation.id);
+    navigate('/collaborator/collaboration?' + params.toString(), { replace: true });
+  }, [embedded, currentUser?.role, isCustomerConversation, standalonePartnerConversation?.customerId,
+    standalonePartnerConversation?.id, standalonePartnerStoreId, location.search, navigate]);
+
   const chooseReply = (message: ChatMessage) => {
     if (sendingRef.current || !messageReplies) return;
     const safeMessage: ChatMessage = {
@@ -2301,7 +2380,13 @@ export default function ChatBoxPage({
   const locateReply = async (message: ChatReply) => {
     const element = document.getElementById(`chat-message-${message.id}`);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const container = messagesContainerRef.current;
+      if (container) {
+        container.scrollTo({
+          top: container.scrollTop + element.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight / 3,
+          behavior: 'smooth',
+        });
+      }
       setHighlightedMessage(message.id);
       setTimeout(() => setHighlightedMessage(id => id === message.id ? null : id), 2200);
       return;
@@ -2356,6 +2441,7 @@ export default function ChatBoxPage({
   }, [cooperationStatus, isCollaboratorChat, isShop, currentUser?.role, activeConv?.storeId, activeConv?.store?.id, activeConv?.collaboratorId, effectiveTargetStoreId, targetCollaboratorId]);
 
   const effectiveCoopStatus = cooperationStatus !== undefined ? cooperationStatus : fetchedCoopStatus;
+  const canProposeCoupon = effectiveCoopStatus === 'APPROVED';
   const isClosedCoop =
     isCollaboratorChat &&
     effectiveCoopStatus !== undefined &&
@@ -2616,13 +2702,14 @@ export default function ChatBoxPage({
   );
 
   return (
-    <div className={`${onlyCustomerChats && !embedded ? 'merchant-customer-chat ' : ''}${embedded ? 'h-full w-full' : 'flex w-full min-w-0 flex-col pb-4'}`}>
+    <div className={`${currentUser?.role === 'COLLABORATOR' && !embedded ? 'kol-standalone-chat ' : ''}${onlyCustomerChats && !embedded ? 'merchant-customer-chat ' : ''}${embedded ? 'h-full w-full' : 'flex w-full min-w-0 flex-col pb-4'}`}>
       <div
         className={`relative flex min-h-0 min-w-0 ${embedded ? 'h-full w-full' : 'h-[calc(100dvh-130px)] min-h-[460px] sm:min-h-[560px]'} overflow-hidden rounded-3xl border border-[#EAE4D7] bg-white shadow-[0_12px_36px_rgba(35,29,21,0.08)] ${className}`}
         id="chat-page"
       >
       {!hideSidebar && (
       <aside
+        data-collapsed={isSidebarCollapsed}
         className={`${activeConvId ? 'hidden sm:flex' : 'flex'} ${
           isSidebarCollapsed ? 'w-[72px]' : 'w-full sm:w-[300px] lg:w-[320px] xl:w-[350px]'
         } min-h-0 flex-shrink-0 flex-col border-r border-[#EAE4D7] bg-[#FAF8F5] transition-[width] duration-300 ease-in-out`}
@@ -2838,7 +2925,7 @@ export default function ChatBoxPage({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1 mb-0.5">
                         <span
-                          className={`truncate text-[13px] font-bold transition-colors ${
+                          className={`chat-contact-name truncate text-[13px] font-bold transition-colors ${
                             isActive ? 'text-[#B88E4F]' : 'text-[#1A1612] group-hover:text-[#B88E4F]'
                           }`}
                           title={otherParty}
@@ -2846,7 +2933,7 @@ export default function ChatBoxPage({
                           {otherParty}
                         </span>
                         {lastMsg && (
-                          <span className="shrink-0 text-[10px] font-medium text-[#7D715E]/80">
+                          <span className="chat-contact-time shrink-0 text-[10px] font-medium text-[#7D715E]/80">
                             {formatConvTime(lastMsg.createdAt)}
                           </span>
                         )}
@@ -3053,13 +3140,13 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-collab-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     onClick={() => setShowProposeCouponModal(true)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-bold text-[#B88E4F] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
                   >
                     <Tag className="w-3.5 h-3.5 text-[#B88E4F]" />
-                    <span className="hidden sm:inline">Mã ưu đãi định danh</span>
+                    <span className="hidden sm:inline">Đề xuất mã ưu đãi</span>
                   </button>
                   <button
                     type="button"
@@ -3092,7 +3179,7 @@ export default function ChatBoxPage({
             )}
 
 
-            <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />
+            {pinnedDeals.length > 0 && <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />}
 
             {!embedded && visibleMessages.length > 0 && (
               <div className="chat-history-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2 text-xs text-[#7D715E]">
@@ -3110,9 +3197,13 @@ export default function ChatBoxPage({
             <div
               className={`chat-message-list min-h-0 flex-1 overflow-y-auto ${embedded ? 'space-y-3 p-3 sm:p-4' : 'space-y-5 p-4 sm:p-7 lg:p-8'}`}
               ref={messagesContainerRef}
+              onWheel={event => { if (event.deltaY < 0) nearBottomRef.current = false; }}
               onScroll={e => {
                 const container = e.currentTarget;
-                nearBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+                const scrollingUp = container.scrollTop < lastMessageScrollTopRef.current - 1;
+                lastMessageScrollTopRef.current = container.scrollTop;
+                if (scrollingUp) nearBottomRef.current = false;
+                else if (container.scrollHeight - container.scrollTop - container.clientHeight <= 8) nearBottomRef.current = true;
                 if (nearBottomRef.current) setNewMessageCount(0);
                 if ((e.target as HTMLElement).scrollTop < 60 && hasMore && !messageError) {
                   loadMore();
@@ -3189,12 +3280,12 @@ export default function ChatBoxPage({
                         if ((event.target as HTMLElement).closest('a, button, video, input, select, [role="button"]') || window.getSelection()?.toString()) return;
                         chooseReply(msg);
                       }} className={`chat-message-content flex flex-col w-fit min-w-0 max-w-[88%] space-y-1 sm:max-w-[82%] lg:max-w-[760px] ${highlightedMessage === msg.id ? replyHighlightClass : ''} ${hasSenderHeader ? `chat-deal-message-content ${!isMine ? 'chat-card-received' : ''}` : ''} ${isMine ? 'items-end' : 'items-start'}`}>
-                        {!isMine && hasSenderHeader && <div className="chat-deal-sender">
-                          <button type="button" onClick={() => openOtherProfile(activeConv)} disabled={!canOpenOtherProfile(activeConv)} title={`Xem hồ sơ ${getOtherParty(activeConv)}`} aria-label={`Xem hồ sơ ${getOtherParty(activeConv)}`}>
+                        {!isMine && hasSenderHeader && <div className="chat-deal-sender flex w-full min-w-0 items-center gap-2 text-xs leading-5 text-[#7D715E]">
+                          <button type="button" className="shrink-0" onClick={() => openOtherProfile(activeConv)} disabled={!canOpenOtherProfile(activeConv)} title={`Xem hồ sơ ${getOtherParty(activeConv)}`} aria-label={`Xem hồ sơ ${getOtherParty(activeConv)}`}>
                             <ChatAvatar src={msg.sender?.collaboratorProfile?.avatarUrl || msg.sender?.avatarUrl || getOtherAvatarUrl(activeConv)} name={msg.sender?.fullName || getOtherParty(activeConv)} className="w-6 h-6 rounded-full text-[9px]" />
                           </button>
-                          <span>{msg.sender?.fullName || getOtherParty(activeConv)}</span>
-                          {embedded && hideHeaderInChat && <time className="chat-sender-time" dateTime={msg.createdAt}>{formatMsgTime(msg.createdAt)}</time>}
+                          <span className="min-w-0 truncate font-medium">{msg.sender?.fullName || getOtherParty(activeConv)}</span>
+                          {embedded && hideHeaderInChat && <time className="chat-sender-time ml-auto shrink-0 pl-2 text-[10px] tabular-nums whitespace-nowrap" dateTime={msg.createdAt}>{formatMsgTime(msg.createdAt)}</time>}
                         </div>}
                         {!isMine && !hasSenderHeader && (
                           <div className="pl-1 text-xs font-medium text-[#7D715E]">
@@ -3246,7 +3337,7 @@ export default function ChatBoxPage({
                                   <img
                                     src={msg.mediaUrl}
                                     alt={msg.mediaName || 'Ảnh đính kèm'}
-                                    className="max-w-xs max-h-72 object-contain rounded-lg mb-2 cursor-pointer hover:opacity-95"
+                                    className="max-w-full sm:max-w-xs max-h-72 object-contain rounded-lg mb-2 cursor-pointer hover:opacity-95"
                                   />
                                 </a>
                               )}
@@ -3255,7 +3346,7 @@ export default function ChatBoxPage({
                                   src={msg.mediaUrl}
                                   controls
                                   preload="metadata"
-                                  className="max-w-xs max-h-72 rounded-lg mb-2"
+                                  className="max-w-full sm:max-w-xs max-h-72 rounded-lg mb-2"
                                 />
                               )}
                               {msg.mediaUrl && msg.mediaType === 'DOCUMENT' && (
@@ -3471,9 +3562,9 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-composer-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
                     onClick={() => setShowProposeCouponModal(true)}
                   >
                     <Tag className="w-5 h-5" />
@@ -3537,7 +3628,7 @@ export default function ChatBoxPage({
                   <Send className="w-4 h-4" />
                 </button>
                 </div>
-                {!embedded && (
+                {!embedded && currentUser?.role !== 'COLLABORATOR' && (
                   <p className="mt-2 pl-1 text-[11px] text-[#7D715E]">
                     {onlyCustomerChats ? 'Shift + Enter để xuống dòng' : <>Enter để gửi <span className="px-1 text-[#C8BDAA]">·</span> Shift + Enter để xuống dòng</>}
                   </p>
@@ -3691,7 +3782,7 @@ export default function ChatBoxPage({
         />
       )}
 
-      {showProposeCouponModal && activeConv && (
+      {showProposeCouponModal && canProposeCoupon && activeConv && (
         <ProposeCouponInChatModal
           isOpen={showProposeCouponModal}
           storeId={activeConv.storeId || activeConv.store?.id || ''}

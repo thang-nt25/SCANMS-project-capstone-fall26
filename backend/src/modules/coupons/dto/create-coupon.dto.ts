@@ -7,6 +7,8 @@ import {
   MaxLength,
   MinLength,
   IsOptional,
+  IsArray,
+  ArrayMaxSize,
 } from 'class-validator';
 
 export class CreateCouponDto {
@@ -68,10 +70,17 @@ export class CreateCouponDto {
   @IsOptional()
   expiresAt?: string;
 
-  @ApiPropertyOptional({ description: 'Phạm vi áp dụng (STORE_WIDE | PRODUCTS)', example: 'STORE_WIDE' })
+  @ApiPropertyOptional({ description: 'Mã KOL mới áp dụng toàn cửa hàng', example: 'STORE_WIDE' })
   @IsOptional()
   @IsString()
   scopeType?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Danh sách sản phẩm của Shop được áp dụng mã khi phạm vi là PRODUCTS' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('all', { each: true, message: 'ID sản phẩm không hợp lệ.' })
+  productIds?: string[];
 
   @ApiPropertyOptional({ description: 'Cam kết / Ghi chú mục đích sử dụng' })
   @IsOptional()

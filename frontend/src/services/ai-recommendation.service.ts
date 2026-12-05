@@ -86,7 +86,7 @@ export const aiRecommendationService = {
     params?: RecommendKolsParams,
     fresh = false,
   ): Promise<AiRecommendationResponse> => {
-    const res = await api.get(`/ai/recommend-kols/${productId}`, { params, headers: fresh ? { 'x-skip-cache': 'true' } : undefined });
+    const res = await api.get(`/ai/recommend-kols/${productId}`, { params, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
     return res.data?.data || res.data || res;
   },
 
@@ -95,7 +95,7 @@ export const aiRecommendationService = {
     params?: RecommendKolsParams,
     fresh = false,
   ): Promise<AiRecommendationResponse> => {
-    const res = await api.get('/ai/recommend-kols', { params, headers: fresh ? { 'x-skip-cache': 'true' } : undefined });
+    const res = await api.get('/ai/recommend-kols', { params, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
     return res.data?.data || res.data || res;
   },
 

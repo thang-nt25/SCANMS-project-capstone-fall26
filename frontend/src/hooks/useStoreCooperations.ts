@@ -4,6 +4,7 @@ import api from '../services/api';
 
 export type StoreCooperationStatus =
   | 'PENDING'
+  | 'CANCELLED'
   | 'APPROVED'
   | 'REJECTED'
   | 'TERMINATED'

@@ -12,11 +12,11 @@ import { useNavigation, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ScreenProps } from "../../navigation/router";
 import { api } from "../../services/api";
-import { conversations, startConversation } from "../../services/scanms";
+import { openConversation } from "../../services/scanms";
 import { Icon, type IconName } from "../../components/commerce";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { Button, Caption, ErrorNotice, Loading } from "../../components/ui";
-import { ConversationSchema, money, statusText } from "../../types/contracts";
+import { money, statusText } from "../../types/contracts";
 import { colors } from "../../theme/tokens";
 import { useAuth } from "../auth/AuthProvider";
 import { useOperation } from "../../hooks/useOperation";
@@ -95,7 +95,7 @@ export function CustomerOrderDetailScreen({
       initial?.id || route.params.publicOrderCode,
     ],
     queryFn: ({ signal }) => loadCustomerOrder(api, route.params, signal),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const refreshAfterPayment = useCallback(() => {
     void detail.refetch();
@@ -154,20 +154,11 @@ export function CustomerOrderDetailScreen({
   const openChat = () =>
     void chat.run(async () => {
       if (!order.store?.id) throw new Error("Chưa có thông tin gian hàng.");
-      const created = await startConversation({
+      const conversation = await openConversation(user.id, {
         storeId: order.store.id,
         asCustomer: true,
       });
-      const conversation = (await conversations()).find(
-        (row) => row.id === created.id,
-      );
-      if (!conversation)
-        throw new Error(
-          "Hội thoại đã tạo. Vui lòng mở lại từ danh sách tin nhắn.",
-        );
-      navigation.navigate("Chat", {
-        conversation: ConversationSchema.parse(conversation),
-      });
+      navigation.navigate("Chat", { conversation });
     });
   const receiptVisible = ["SHIPPING", "DELIVERED"].includes(order.status);
   return (

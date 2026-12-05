@@ -40,6 +40,8 @@ import { StoreCollaboratorsController } from '../../commission-rules/store-colla
 import { StoreCollaboratorsService } from '../../commission-rules/store-collaborators.service';
 import { ProductsController } from '../../products/products.controller';
 import { ProductsService } from '../../products/products.service';
+import { ReviewEvidenceService } from '../../products/review-evidence.service';
+import { CouponsService } from '../../coupons/coupons.service';
 import { assertProductIdentity } from '../../products/product-identity.policy';
 
 // Explicit opt-in: never reads DATABASE_URL or loads AppModule / its crons/mail.
@@ -112,6 +114,8 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
         DashboardService,
         StoreCollaboratorsService,
         ProductsService,
+        ReviewEvidenceService,
+        CouponsService,
         PricingService,
         {
           provide: ProductSemanticMatcher,
@@ -195,6 +199,15 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
       });
   });
   beforeEach(async () => {
+    await prisma.exclusiveDealProposal.updateMany({
+      where: { storeId: store.id, closedAt: null },
+      data: { closedAt: new Date() },
+    });
+    await prisma.storeCollaborator.upsert({
+      where: { storeId_collaboratorId: { storeId: store.id, collaboratorId: kol.id } },
+      create: { storeId: store.id, collaboratorId: kol.id, status: 'APPROVED' },
+      update: { status: 'APPROVED' },
+    });
     // Each case gets a fresh rate-limit window; preserve lifetime caps and the
     // real limiter within a case instead of letting earlier fixtures consume it.
     await prisma.referralLink.updateMany({
@@ -382,10 +395,7 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
     expect(
       await prisma.referralLink.count({ where: { exclusiveDealId: id } }),
     ).toBe(1);
-    const coupon = await prisma.coupon.findUniqueOrThrow({
-      where: { codeNormalized: reviews[0].body.data.vipVoucherCode },
-    });
-    expect(coupon.scopeType).toBe('STORE_WIDE');
+    expect(reviews[0].body.data.vipVoucherCode).toBeNull();
     const future = await prisma.product.create({
       data: {
         storeId: store.id,
@@ -780,7 +790,7 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
     ).toBe(0);
   });
 
-  it('activates exactly once under simultaneous accept retries and preserves the Shop coupon terms', async () => {
+  it('activates exactly once under simultaneous Shop offer accept retries', async () => {
     const offer = (await postOffer().expect(201)).body.data;
     await respond(offer.id, owner).expect(403);
     await respond(offer.id, otherKol).expect(403);
@@ -790,12 +800,7 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
       where: { exclusiveDealId: offer.id },
     });
     expect(links).toHaveLength(1);
-    const coupon = await prisma.coupon.findUniqueOrThrow({
-      where: { codeNormalized: links[0].customCouponCode! },
-    });
-    expect(Number(coupon.discountValue)).toBe(7);
-    expect(Number(coupon.budgetTotal)).toBe(2000000);
-    expect(coupon.approvedBy).toBe(staff.id);
+    expect(links[0].customCouponCode).toBeNull();
     expect(
       await prisma.auditLog.count({
         where: {
@@ -806,41 +811,23 @@ describe('Flow 2–3: real PostgreSQL, HTTP, JWT and Socket.IO', () => {
     ).toBe(1);
   });
 
-  it('rolls back status, link and audit if coupon issuance fails inside PostgreSQL', async () => {
-    const offer = (await postOffer().expect(201)).body.data;
-    const duplicateCode = (deals as any).vipVoucherCode(
-      offer.id,
-      kol.fullName,
-      7,
+  it('issues KOL coupons explicitly and replaces the old code only after Admin approval', async () => {
+    const coupons = app.get(CouponsService);
+    const issue = (code: string, discountValue: number) => coupons.createStoreCoupon(
+      store.id, owner.id, UserRole.SHOP_MANAGER,
+      { collaboratorId: kol.id, code, discountType: 'PERCENTAGE', discountValue, maximumDiscountAmount: 50000 },
     );
-    await prisma.coupon.create({
-      data: {
-        storeId: store.id,
-        collaboratorId: kol.id,
-        displayCode: duplicateCode,
-        codeNormalized: duplicateCode,
-      },
-    });
-    const response = await respond(offer.id);
-    expect(response.status).toBe(409);
-    expect(
-      (
-        await prisma.exclusiveDealProposal.findUniqueOrThrow({
-          where: { id: offer.id },
-        })
-      ).status,
-    ).toBe('PENDING');
-    expect(
-      await prisma.referralLink.count({ where: { exclusiveDealId: offer.id } }),
-    ).toBe(0);
-    expect(
-      await prisma.auditLog.count({
-        where: {
-          action: 'EXCLUSIVE_DEAL_APPROVED',
-          details: { path: ['proposalId'], equals: offer.id },
-        },
-      }),
-    ).toBe(0);
+    const { coupon: first } = await issue('FLOW3KOL8', 8);
+    const { coupon: replacement } = await issue('FLOW3KOL12', 12);
+    expect(first.status).toBe('ACTIVE');
+    expect(replacement.status).toBe('PENDING_ADMIN_APPROVAL');
+    const getStatus = async (id: string) => (
+      await prisma.coupon.findUniqueOrThrow({ where: { id } })
+    ).status;
+    expect(await getStatus(first.id)).toBe('ACTIVE');
+    await coupons.adminApproveExceptionCoupon(replacement.id, admin.id, true);
+    expect(await getStatus(replacement.id)).toBe('ACTIVE');
+    expect(await getStatus(first.id)).toBe('EXPIRED');
   });
 
   it('lets the invited KOC decline without issuing a link or coupon', async () => {

@@ -6,6 +6,7 @@ import {
   Button,
   Caption,
   ErrorNotice,
+  Field,
   Screen,
   Title,
   Badge,
@@ -19,7 +20,6 @@ import {
   CommandForm,
   Evidence,
   QueryState,
-  required,
   useActor,
   useResource,
   type CommandFormSpec,
@@ -27,6 +27,7 @@ import {
 import { api } from "../../services/api";
 import { useAuth } from "../auth/AuthProvider";
 import { useOperation } from "../../hooks/useOperation";
+import { matchesVietnameseSearch, normalizeVietnameseSearch } from "../../utils/vietnamese-search";
 import {
   Application,
   canEditApplication,
@@ -95,13 +96,16 @@ function Dossier({ item }: { item: KolApplication }) {
 }
 export function KycScreen({
   pendingOnly = false,
-}: { pendingOnly?: boolean } = {}) {
+  finishRegistration,
+}: { pendingOnly?: boolean; finishRegistration?: () => void } = {}) {
   const { user, reviewer } = useActor(),
     { restore } = useAuth(),
     client = useQueryClient(),
     operation = useOperation();
   const [pending, setPending] = useState(pendingOnly),
+    [search, setSearch] = useState(""),
     [edit, setEdit] = useState(false),
+    [registrationSubmitted, setRegistrationSubmitted] = useState(false),
     [form, setForm] = useState<CommandFormSpec | null>(null);
   const applications = useResource(
     "kyc-applications",
@@ -113,10 +117,32 @@ export function KycScreen({
     queryKey: [user.id, "business", "kol-onboarding"],
     queryFn: ({ signal }) => createKycService(api).status(signal),
     enabled: !reviewer && ["CUSTOMER", "COLLABORATOR"].includes(user.role),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const current = own.data?.kolApplication,
     status = reviewStatus(current);
+  if (finishRegistration && registrationSubmitted) {
+    return (
+      <Screen scroll>
+        <Title>Đã gửi hồ sơ KOL</Title>
+        <Caption>Hồ sơ đang được thẩm định. Bạn có thể theo dõi trong Tôi → Đăng ký KOL/KOC.</Caption>
+        <Button title="Vào trang Khách hàng" onPress={finishRegistration} />
+      </Screen>
+    );
+  }
+  if (finishRegistration && !reviewer && own.data && canEditApplication(current)) {
+    return (
+      <KolApplicationForm
+        application={current}
+        inline
+        close={finishRegistration}
+        saved={async () => {
+          setRegistrationSubmitted(true);
+          await client.invalidateQueries({ queryKey: [user.id] });
+        }}
+      />
+    );
+  }
   const decide = (id: string) =>
     setForm({
       title: "Thẩm định hồ sơ KOL",
@@ -131,22 +157,28 @@ export function KycScreen({
             { value: "REJECTED", label: "Từ chối hồ sơ" },
           ],
         },
-        { key: "note", label: "Lý do / hướng dẫn bổ sung", multiline: true },
+        { key: "note", label: "Lý do / hướng dẫn bổ sung (bắt buộc khi không duyệt)", multiline: true, maxLength: 1000 },
       ],
       schema: z.object({
-        status: z.enum(["VERIFIED", "NEEDS_INFO", "REJECTED"]),
-        note: required.min(10).max(1000),
-      }),
+        status: z.enum(["VERIFIED", "NEEDS_INFO", "REJECTED"], { error: "Chọn quyết định thẩm định." }),
+        note: z.string().trim().max(1000, "Ghi chú tối đa 1.000 ký tự."),
+      }).refine(value => value.status === "VERIFIED" || value.note.length >= 10, {
+        path: ["note"], message: "Nhập lý do hoặc hướng dẫn bổ sung ít nhất 10 ký tự.",
+      }).transform(value => ({ ...value, note: value.note || undefined })),
     });
+  const query = normalizeVietnameseSearch(search);
   const rows =
     applications.data?.kolApplications.filter(
-      (item) => !pending || reviewStatus(item) === "PENDING_APPROVAL",
+      item => (!pending || reviewStatus(item) === "PENDING_APPROVAL") &&
+        matchesVietnameseSearch(query, item.user?.fullName, item.user?.email,
+          ...(item.channels ?? item.socialLinksJson?.channels ?? []).map(channel => channel.channelName)),
     ) || [];
   return (
     <Screen scroll compact>
       <Title>
         {reviewer ? "Thẩm định đối tác" : "Trở thành đối tác KOL/KOC"}
       </Title>
+      {finishRegistration && <Button title="Vào trang Khách hàng" secondary onPress={finishRegistration} />}
       <QueryState
         loading={reviewer ? applications.isLoading : own.isLoading}
         error={reviewer ? applications.error : own.error}
@@ -157,6 +189,8 @@ export function KycScreen({
       />
       {reviewer ? (
         <>
+          <Field label="Tìm hồ sơ KOL" placeholder="Họ tên, email hoặc tên kênh…"
+            value={search} onChangeText={setSearch} returnKeyType="search" />
           <FilterTabs
             label="Hồ sơ KOL"
             value={pending ? "pending" : "all"}
@@ -169,7 +203,7 @@ export function KycScreen({
           {!applications.isLoading &&
             !applications.error &&
             rows.length === 0 && (
-              <Caption>Không có hồ sơ trong danh sách này.</Caption>
+              <Caption>{query ? "Không tìm thấy hồ sơ phù hợp." : "Không có hồ sơ trong danh sách này."}</Caption>
             )}
           {rows.map((item) => (
             <ExpandableRecord

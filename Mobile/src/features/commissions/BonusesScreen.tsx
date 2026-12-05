@@ -62,7 +62,9 @@ const RuleInput = z.object({
   achievementBonus: z.string().regex(/^(?:0|[1-9]\d*)$/),
   bonusPercentage: z
     .string()
-    .regex(/^(?:\d{1,2}(?:\.\d{1,2})?|100(?:\.0{1,2})?)$/),
+    .trim()
+    .transform((value) => value.replace(",", "."))
+    .pipe(z.string().regex(/^(?:\d{1,2}(?:\.\d{1,2})?|100(?:\.0{1,2})?)$/, "Nhập tỷ lệ thưởng từ 0 đến 100%, tối đa hai chữ số thập phân.")),
 });
 export function BonusesScreen() {
   const { user, store } = useActor(),

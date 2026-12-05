@@ -30,7 +30,7 @@ export function ReturnPickupShipmentCard({ request, shop = false, footer }: { re
         <section><h4>Lấy tại</h4><p className="pickup-contact">{pickup?.name || request.order.customerName || 'Chưa có người gửi'} · {pickup?.phone || request.order.customerPhone || 'Chưa có số điện thoại'}</p><p className="pickup-address-text">{pickup ? fullAddress(pickup) : request.order.shippingAddress || 'Chưa có địa chỉ lấy hàng'}</p></section>
         <section><h4>{shop ? 'Nhận tại kho' : 'Gửi về'}</h4>{warehouse ? <><p className="pickup-contact">{warehouse.name} · {warehouse.phone}</p><p className="pickup-address-text">{request.returnAddress || fullAddress(warehouse)}</p></> : <p className="pickup-muted">{request.returnAddress || 'Chưa có thông tin kho nhận hàng'}</p>}</section>
       </div>
-      <div className="pickup-success-footer"><p>Kiện hàng: <strong>{pickup?.weight ? `${pickup.weight.toLocaleString('vi-VN')} g` : 'Chưa có khối lượng'}{pickup && [pickup.length, pickup.width, pickup.height].every(value => value > 0) ? ` · ${pickup.length} × ${pickup.width} × ${pickup.height} cm` : ' · Chưa có kích thước'}</strong></p>
+      <div className="pickup-success-footer"><p>Kiện hàng: <strong>{pickup?.weight ? `${pickup.weight.toLocaleString('vi-VN')} g` : 'Chưa có khối lượng'}</strong></p>
         {shipment.receiptImageUrl && <a href={shipment.receiptImageUrl} target="_blank" rel="noreferrer">Xem biên nhận</a>}
       </div>
     </div>

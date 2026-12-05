@@ -17,10 +17,10 @@ const compiled = ts.transpileModule(`const handler = ${submit};`, {
 
 function attempt(readOnly, invalidUrl) {
   const calls = [];
-  const handler = new Function('readOnly', 'primaryChannel', 'secondaryChannels', 'socialChannelUrlError', 'toast', 'setCurrentStep', 'onSubmit', `${compiled}; return handler;`)(
+  const handler = new Function('readOnly', 'primaryChannel', 'secondaryChannels', 'socialChannelUrlError', 'toast', 'setCurrentStep', 'onSubmit', 'validateIdentity', `${compiled}; return handler;`)(
     readOnly, { platform: 'TIKTOK', channelUrl: 'https://example.test' }, [],
     () => invalidUrl ? 'Invalid channel URL' : null,
-    { error: value => calls.push(['error', value]) }, value => calls.push(['step', value]), () => calls.push(['submit']),
+    { error: value => calls.push(['error', value]) }, value => calls.push(['step', value]), () => calls.push(['submit']), () => true,
   );
   handler({ preventDefault: () => calls.push(['prevent']) });
   return calls;

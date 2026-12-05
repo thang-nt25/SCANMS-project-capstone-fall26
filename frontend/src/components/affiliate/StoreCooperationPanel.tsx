@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import { toast } from '../../utils/toast';
 import { CooperationRequestModal } from './CooperationRequestModal';
+import { WithdrawCooperationButton } from './WithdrawCooperationButton';
 
 type Cooperation = { id: string; storeId: string; collaboratorId?: string; status: string; requestedByKol?: boolean; createdAt: string; note?: string; collaborator?: { id?: string; fullName: string; collaboratorProfile?: { totalFollowers?: number } } };
 
@@ -71,7 +72,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
     const pending = items.filter(item => item.status === 'PENDING' && item.requestedByKol && (!collaboratorId || (item.collaboratorId || item.collaborator?.id) === collaboratorId));
     if (!error && pending.length === 0) return null;
     return (
-      <section className="shrink-0 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3" aria-label="Yêu cầu hợp tác từ KOL">
+      <section className="kol-cooperation-request shrink-0 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3" aria-label="Yêu cầu hợp tác từ KOL">
         {error ? <div role="alert" className="flex items-center justify-between gap-3 text-xs text-[#DC2626]"><p>Chưa tải được yêu cầu.</p><button type="button" className={buttonClass} onClick={() => void refresh()}>Thử lại</button></div> : !loaded ? <p className="text-xs text-[#7D715E]">Đang tải…</p> : pending.length === 0 ? <p className="text-xs text-[#7D715E]">Chưa có yêu cầu đang chờ Shop duyệt.</p> : (
           <div className="max-h-40 space-y-2 overflow-y-auto">
             {pending.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE4D7] bg-white p-3">
@@ -95,6 +96,8 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
           ? current.requestedByKol
             ? 'Đang chờ Shop duyệt yêu cầu'
             : 'Lời mời hợp tác từ Shop'
+          : current?.status === 'CANCELLED'
+            ? current.requestedByKol ? 'Đã rút yêu cầu hợp tác' : 'Shop đã thu hồi lời mời'
           : current?.status === 'REJECTED'
             ? 'Hợp tác đã bị từ chối'
             : current?.status === 'TERMINATED'
@@ -102,7 +105,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
               : current?.status === 'BLOCKED'
                 ? 'Cửa hàng đã khóa hợp tác'
                 : 'Chưa liên kết hợp tác';
-  return <><div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
+  return <><div data-incoming-invitation={loaded && current?.status === 'PENDING' && !current.requestedByKol} className="cooperation-status-panel flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
     <div className="min-w-0 flex-1">
       <span className={`font-semibold ${current?.status === 'REJECTED' || current?.status === 'BLOCKED' ? 'text-[#DC2626]' : current?.status === 'TERMINATED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}>{statusLabel}</span>
       {loaded && current?.status === 'PENDING' && !current.requestedByKol && current.note && (
@@ -110,6 +113,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
       )}
     </div>
     {error ? <button type="button" className={buttonClass} onClick={() => void refresh()}>Thử lại</button> : loaded && current?.status === 'PENDING' && !current.requestedByKol ? <div className="flex gap-2 shrink-0"><button type="button" className="rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#DC2626] disabled:opacity-50 cursor-pointer" disabled={busy !== null} onClick={() => void act(current.id, false)}>Từ chối lời mời</button><button type="button" className="rounded-lg border border-[#B88E4F] bg-[#C59B58] px-3 py-1.5 text-xs font-bold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50 cursor-pointer" disabled={busy !== null} onClick={() => void act(current.id, true)}>Chấp nhận lời mời</button></div> : loaded && current?.status !== 'APPROVED' && current?.status !== 'PENDING' && current?.status !== 'BLOCKED' && <button type="button" className={buttonClass} disabled={busy !== null} onClick={() => setRequestOpen(true)}>{current?.status === 'REJECTED' || current?.status === 'TERMINATED' ? 'Gửi yêu cầu hợp tác lại' : 'Gửi yêu cầu hợp tác'}</button>}
+    {!error && loaded && current?.status === 'PENDING' && current.requestedByKol && <WithdrawCooperationButton id={current.id} mode="kol" onChanged={async () => { await refresh(); onChanged?.(); }}/>}
   </div>{requestOpen && <CooperationRequestModal key={storeId} storeId={storeId} onClose={() => setRequestOpen(false)} onSuccess={() => {
     setRequestOpen(false);
     toast.success('Đã gửi yêu cầu, chờ Shop duyệt.');

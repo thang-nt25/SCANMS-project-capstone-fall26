@@ -14,7 +14,7 @@ import {
 } from "../../components/ui";
 import { api } from "../../services/api";
 import { money, statusText } from "../../types/contracts";
-import { filePart } from "../common/MediaPicker";
+import { appendPickedMedia } from "../../services/upload";
 import {
   CommandForm,
   Evidence,
@@ -29,8 +29,7 @@ import {
   type CommandFormSpec,
 } from "../common/shared";
 import { SelectField } from "../common/SelectField";
-import { unwrapEnvelope } from "../../services/api/client";
-import { GatewaySchema, TransferResultSchema, gatewayAction, isSandboxPayout } from "./gateway-contract";
+import { isSandboxPayout } from "./gateway-contract";
 import { Icon } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 const Payout = z.object({
@@ -59,45 +58,33 @@ export function PayoutsScreen() {
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
     [form, setForm] = useState<CommandFormSpec | null>(null);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [search, setSearch] = useState("");
   const [approval, setApproval] = useState<z.infer<typeof Payout> | null>(null);
   const [bill, setBill] = useState<ImagePicker.ImagePickerAsset | null>(null),
     [bankRefCode, setBankRefCode] = useState("");
   const [proof, setProof] = useState<string | null>(null);
-  const [transferNotice, setTransferNotice] = useState("");
   const command = useCommand(),
     base = reviewer ? "/admin/payouts" : `/stores/${store?.id}/payouts`;
   const result = useResource(
     "payouts",
-    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}`,
+    `${base}?page=${page}&limit=20${status ? `&status=${status}` : ""}${reviewer && search ? `&search=${encodeURIComponent(search)}` : ""}`,
     Payouts,
     reviewer || Boolean(store),
   );
-  const gateway = useResource("payout-gateway", "/admin/payouts/gateway", GatewaySchema, reviewer);
-  const transfer = (item: z.infer<typeof Payout>) => {
-    const action = gatewayAction(reviewer, item.status, item.transferProvider, gateway.data);
-    if (!action) return;
-    confirmAction(
-      action === "reconcile" ? "Đối soát lệnh đang xử lý?" : "Duyệt qua API ngân hàng?",
-      `${item.bankName || ""} · ${item.bankAccountNumber || ""}\n${item.bankAccountName || ""}\nThực chuyển: ${money(item.netAmount)}. ${gateway.data?.environment === "SANDBOX" ? "Sandbox không chuyển tiền ngoài đời." : "Kiểm tra kỹ người nhận trước khi duyệt."}`,
-      () => void command.run(async () => {
-        setTransferNotice("");
-        try {
-          const response = TransferResultSchema.parse(unwrapEnvelope(await api.request(`/payouts/${item.id}/${action}`, {
-            method: "POST", timeout: 60000,
-          })));
-          setTransferNotice(response.status === "APPROVED"
-            ? `Đã hoàn tất${gateway.data?.environment === "SANDBOX" ? " · Sandbox" : ""}. Ví không bị trừ thêm lần nữa.`
-            : "Lệnh đang xử lý. Chỉ đối soát kết quả, không gửi lại lệnh chuyển tiền.");
-        } finally {
-          // Even on timeout, the server may already have accepted the request.
-          await result.refetch();
-        }
-      }),
-    );
+  const submitSearch = () => {
+    setPage(1);
+    setSearch(searchDraft.trim().normalize("NFC"));
+    command.clearError();
   };
   return (
     <Screen scroll>
       {reviewer && <Title>Duyệt rút tiền</Title>}
+      {reviewer && <>
+        <Field label="Tìm yêu cầu rút tiền" placeholder="Tên, email, tài khoản hoặc mã giao dịch…"
+          value={searchDraft} onChangeText={setSearchDraft} returnKeyType="search" maxLength={200} onSubmitEditing={submitSearch} />
+        <Button title="Tìm yêu cầu" secondary onPress={submitSearch} />
+      </>}
       <Button
         title="Cập nhật danh sách"
         secondary
@@ -127,19 +114,10 @@ export function PayoutsScreen() {
         retry={() => void result.refetch()}
       />
       <ErrorNotice error={command.error} />
-      {reviewer && <ErrorNotice error={gateway.error} retry={() => void gateway.refetch()} />}
-      {reviewer && gateway.data && <Caption>{gateway.data.message}</Caption>}
-      {transferNotice ? <Caption>{transferNotice}</Caption> : null}
+      {result.isSuccess && result.data.requests.length === 0 && <Caption>Không tìm thấy yêu cầu rút tiền phù hợp.</Caption>}
       {result.data?.requests.map((item) => (
         <Card key={item.id}>
           <PayoutSummary item={item} />
-          {gatewayAction(reviewer, item.status, item.transferProvider, gateway.data) && (
-            <Button
-              title={item.status === "PROCESSING" ? "Đối soát kết quả ngân hàng" : gateway.data?.environment === "SANDBOX" ? "Duyệt qua BIDV Sandbox" : "Duyệt qua API ngân hàng"}
-              loading={command.busy}
-              onPress={() => transfer(item)}
-            />
-          )}
           {reviewer && ["PENDING", "PROCESSING"].includes(item.status) && !item.transferProvider && (
             <Button
               title="Xác nhận đã chuyển tiền / đính kèm bill"
@@ -206,8 +184,10 @@ export function PayoutsScreen() {
             onChangeText={setBankRefCode}
             editable={!command.busy}
           />
+          <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 8 }}>
+            <Caption>Ảnh chứng từ thanh toán</Caption>
           <Button
-            title="Chọn ảnh bill"
+            title={bill ? "Đổi ảnh bill" : "Chọn ảnh bill"}
             secondary
             loading={command.busy}
             onPress={() =>
@@ -218,7 +198,7 @@ export function PayoutsScreen() {
                 });
                 if (picked.canceled) return;
                 const asset = picked.assets[0];
-                if (!asset?.fileSize || asset.fileSize > 5 * 1024 * 1024)
+                if (!asset?.uri || (asset.fileSize != null && asset.fileSize > 5 * 1024 * 1024))
                   throw new Error("Bill cần là ảnh tối đa 5 MB.");
                 setBill(asset);
               })
@@ -231,6 +211,7 @@ export function PayoutsScreen() {
               resizeMode="contain"
             />
           )}
+          </View>
           <ErrorNotice error={command.error} />
           <Button
             title="Duyệt đã thanh toán"
@@ -250,7 +231,7 @@ export function PayoutsScreen() {
                       "bankRefCode",
                       bankRefCode.trim().toUpperCase(),
                     );
-                    data.append("bill", filePart(bill!));
+                    await appendPickedMedia(data, "bill", bill!, 5 * 1024 * 1024);
                     await api.request(`${base}/${approval.id}/approve`, {
                       method: "PATCH",
                       body: data,
@@ -284,10 +265,10 @@ function PayoutSummary({ item }: { item: z.infer<typeof Payout> }) {
       <View style={p.avatar}><Icon name="user" size={19} color={colors.strong} /></View>
       <View style={{ flex: 1, gap: 4 }}><Text style={p.name}>{item.collaboratorName || "Nhà sáng tạo"}</Text><Text selectable style={p.meta}>#{item.id.slice(0, 8).toUpperCase()}{date && Number.isFinite(date.getTime()) ? ` · ${date.toLocaleDateString("vi-VN")}` : ""}</Text></View>
     </View>
-    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" && sandbox ? "Hoàn tất · Sandbox" : statusText(item.status)}</Text></View>
+    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" ? "Hoàn tất" : statusText(item.status)}</Text></View>
     <View style={p.amounts}>
       <View style={p.cell}><Text style={p.meta}>Yêu cầu rút</Text><Text style={p.value}>{money(item.amount)}</Text></View>
-      <View style={p.cell}><Text style={p.meta}>{sandbox ? "Thuế mô phỏng" : "Thuế khấu trừ"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>
+      <View style={p.cell}><Text style={p.meta}>{sandbox ? "Phí vận hành mô phỏng" : "Phí vận hành"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>
     </View>
     <View style={p.net}><Text style={p.meta}>{sandbox ? "Thực nhận mô phỏng" : "Thực nhận theo lệnh"}</Text><Text style={p.netValue}>{money(item.netAmount)}</Text></View>
     <View style={p.bank}><Icon name="credit-card" size={18} color={colors.strong} /><View style={{ flex: 1, gap: 4 }}><Text style={p.bankName}>{item.bankName?.split(" (")[0] || "Chưa ghi nhận ngân hàng"}</Text><Text selectable style={p.account}>{item.bankAccountNumber || "Chưa ghi nhận số tài khoản"}</Text>{!!item.bankAccountName && <Text style={p.meta}>{item.bankAccountName}</Text>}</View></View>

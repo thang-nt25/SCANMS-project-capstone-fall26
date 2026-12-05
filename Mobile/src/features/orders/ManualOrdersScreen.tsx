@@ -1,5 +1,6 @@
 import { FilterTabs, SectionTitle as Title } from "../../components/RecordList";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Text } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { z } from "zod";
@@ -12,7 +13,7 @@ import {
   Field,
   Screen,
 } from "../../components/ui";
-import { ProductSchema, money } from "../../types/contracts";
+import { ProductSchema } from "../../types/contracts";
 import { api } from "../../services/api";
 import { shareExport, XLSX_MIME } from "../../services/exports";
 import {
@@ -24,6 +25,11 @@ import {
 } from "../common/shared";
 import { SelectField } from "../common/SelectField";
 import { validateInput } from "../../utils/validate-input";
+import { manualOrderSkuOptions } from "./manual-order-options";
+import { RegionPicker } from "../addresses/RegionPicker";
+import type { Address } from "../customer/customer-contracts";
+import { money } from "../../types/contracts";
+import { DetailLine } from "../common/shared";
 const Input = z.object({
   storeId: z.string().uuid(),
   requestId: z.string().uuid(),
@@ -56,7 +62,7 @@ const ImportResult = z.object({
 });
 export function ManualOrdersScreen() {
   const [mode, setMode] = useState("manual");
-  const { reviewer, store } = useActor(),
+  const { user, reviewer, store } = useActor(),
     command = useCommand(),
     [storeId, setStoreId] = useState(store?.id || "");
   const allStores = useResource(
@@ -75,7 +81,7 @@ export function ManualOrdersScreen() {
     [customerName, setName] = useState(""),
     [customerPhone, setPhone] = useState(""),
     [address, setAddress] = useState("");
-  const [productId, setProductId] = useState(""),
+  const [selectedSku, setSelectedSku] = useState(""),
     [quantity, setQuantity] = useState("1"),
     [lines, setLines] = useState<
       { productId: string; sku: string; title: string; quantity: number }[]
@@ -84,6 +90,22 @@ export function ManualOrdersScreen() {
       null,
     ),
     [created, setCreated] = useState("");
+  const [region, setRegion] = useState<Partial<Address>>({}), [email, setEmail] = useState(""), [note, setNote] = useState("");
+  const [discountCode, setDiscountCode] = useState("");
+  const fullAddress = [address.trim(), region.wardName, region.districtName, region.provinceName].filter(Boolean).join(", ");
+  const ready = !!storeId && !!region.wardCode && address.trim().length >= 5 && lines.length > 0;
+  const shipping = useQuery({
+    queryKey: [user.id, "manual-shipping-quote", storeId, fullAddress, lines],
+    queryFn: async ({ signal }) => z.object({ totalFee: z.number().finite().nonnegative() }).parse(await api.request("/shipping/ghn/quote-address", {
+      method: "POST", body: { storeId, address: fullAddress, items: lines.map(line => ({ productId: line.productId, quantity: line.quantity })) }, signal, timeout: 25000,
+    })), enabled: mode === "manual" && ready, retry: false,
+  });
+  const voucher = useQuery({
+    queryKey: [user.id, "manual-discount-quote", storeId, customerPhone, discountCode.trim(), lines],
+    queryFn: async ({ signal }) => z.object({ code: z.string(), discountAmount: z.number().finite().nonnegative(), message: z.string().optional() }).parse(await api.request("/orders/manual/discount", {
+      method: "POST", body: { storeId, customerPhone, discountCode: discountCode.trim(), items: lines.map(({ sku, quantity }) => ({ sku, quantity })) }, signal,
+    })), enabled: false, retry: false,
+  });
   return (
     <Screen scroll compact>
       <FilterTabs
@@ -108,7 +130,7 @@ export function ManualOrdersScreen() {
           onChange={(id) => {
             setStoreId(id);
             setLines([]);
-            setProductId("");
+            setSelectedSku("");
             setRequestId(randomUUID());
           }}
         />
@@ -148,14 +170,13 @@ export function ManualOrdersScreen() {
             multiline
             editable={!command.busy}
           />
+          <RegionPicker value={region} onChange={setRegion} disabled={command.busy} />
+          <Field label="Email khách · Không bắt buộc" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
           <SelectField
-            label="Sản phẩm"
-            value={productId}
-            options={(products.data?.items || []).map((item) => ({
-              value: item.id,
-              label: `${item.title} · ${money(item.price)}`,
-            }))}
-            onChange={setProductId}
+            label="Sản phẩm / phân loại"
+            value={selectedSku}
+            options={manualOrderSkuOptions(products.data?.items || [])}
+            onChange={setSelectedSku}
             disabled={command.busy}
           />
           <Field
@@ -169,24 +190,24 @@ export function ManualOrdersScreen() {
             title="Thêm vào đơn"
             secondary
             loading={command.busy}
-            disabled={!productId}
+            disabled={!selectedSku}
             onPress={() =>
               void command.run(async () => {
                 const qty = validateInput(
                     z.coerce.number().int().min(1).max(999),
                     quantity,
                   ),
-                  product = products.data!.items.find(
-                    (item) => item.id === productId,
-                  )!;
-                if (!product.sku)
-                  throw new Error("Sản phẩm chưa có SKU hợp lệ.");
+                  product = products.data!.items.find(item => item.sku === selectedSku || item.variants?.some(variant => variant.sku === selectedSku));
+                if (!product) throw new Error("Không tìm thấy SKU đã chọn trong gian hàng.");
+                const variant = product.variants?.find(item => item.sku === selectedSku);
+                const available = variant?.stockQuantity ?? product.stockQuantity;
+                if (available !== undefined && qty > available) throw new Error(`SKU chỉ còn ${available} sản phẩm trong kho.`);
                 setLines((old) => [
-                  ...old.filter((item) => item.productId !== productId),
+                  ...old.filter((item) => item.sku !== selectedSku),
                   {
-                    productId,
-                    sku: product.sku!,
-                    title: product.title,
+                    productId: product.id,
+                    sku: selectedSku,
+                    title: variant ? `${product.title} · ${variant.name}` : product.title,
                     quantity: qty,
                   },
                 ]);
@@ -194,7 +215,7 @@ export function ManualOrdersScreen() {
             }
           />
           {lines.map((line) => (
-            <Card key={line.productId}>
+            <Card key={line.sku}>
               <Text>
                 {line.title} × {line.quantity}
               </Text>
@@ -204,17 +225,24 @@ export function ManualOrdersScreen() {
                 disabled={command.busy}
                 onPress={() =>
                   setLines((old) =>
-                    old.filter((item) => item.productId !== line.productId),
+                    old.filter((item) => item.sku !== line.sku),
                   )
                 }
               />
             </Card>
           ))}
+          <Field label="Mã ưu đãi KOL · Không bắt buộc" value={discountCode} onChangeText={setDiscountCode} autoCapitalize="characters" maxLength={20} />
+          {!!discountCode.trim() && <Button title="Kiểm tra mã ưu đãi" secondary loading={voucher.isFetching} disabled={!lines.length || !customerPhone.trim()} onPress={() => void voucher.refetch()} />}
+          <ErrorNotice error={voucher.error || shipping.error} retry={() => void shipping.refetch()} />
+          {voucher.data && <DetailLine label={`Giảm giá · ${voucher.data.code}`} value={money(voucher.data.discountAmount)} />}
+          {shipping.data && <DetailLine label="Cước GHN dự kiến" value={money(shipping.data.totalFee)} />}
+          {shipping.isFetching && <Caption>Đang tính cước GHN…</Caption>}
+          <Field label="Ghi chú · Không bắt buộc" value={note} onChangeText={setNote} multiline maxLength={1000} />
           {created && <Badge>Đã tạo đơn {created}</Badge>}
           <Button
             title="Tạo đơn thủ công"
             loading={command.busy}
-            disabled={!storeId || !lines.length}
+            disabled={!ready || !shipping.data || shipping.isFetching}
             onPress={() =>
               void command.run(async () => {
                 const body = validateInput(Input, {
@@ -228,12 +256,20 @@ export function ManualOrdersScreen() {
                     quantity: count,
                   })),
                 });
+                if (!shipping.data || !ready) throw new Error("Chọn đủ khu vực và chờ báo phí GHN.");
+                const customerEmail = email.trim() ? z.email("Email khách không hợp lệ.").parse(email.trim()) : undefined;
+                if (discountCode.trim() && (!voucher.data || voucher.isFetching)) throw new Error("Kiểm tra lại mã ưu đãi sau khi đổi thông tin đơn.");
+                const completeBody = { ...body,
+                  customer: { name: customerName.trim(), phone: customerPhone.trim(), email: customerEmail, address: address.trim(), province: region.provinceName, district: region.districtName, ward: region.wardName },
+                  shippingAddress: fullAddress, shippingFee: shipping.data.totalFee, paymentMethod: "MANUAL",
+                  ...(voucher.data && discountCode.trim() ? { discountCode: voucher.data.code, discountAmount: voucher.data.discountAmount } : {}), note: note.trim() || undefined,
+                };
                 const response = z
                   .object({ order: z.object({ externalOrderSn: z.string() }) })
                   .parse(
                     await api.request("/orders/manual", {
                       method: "POST",
-                      body,
+                      body: completeBody,
                       timeout: 60000,
                     }),
                   );
@@ -285,11 +321,8 @@ export function ManualOrdersScreen() {
                   throw new Error("Chọn file .xlsx tối đa 5 MB.");
                 const data = new FormData();
                 data.append("storeId", storeId);
-                data.append("file", {
-                  uri: file.uri,
-                  name: file.name,
-                  type: file.mimeType || XLSX_MIME,
-                } as unknown as Blob);
+                const { File } = await import("expo-file-system");
+                data.append("file", new File(file.uri), file.name);
                 setImported(
                   ImportResult.parse(
                     await api.request("/orders/import-excel", {

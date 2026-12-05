@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
-  Caption,
   Empty,
   ErrorNotice,
 } from "../../components/ui";
@@ -17,6 +17,7 @@ import { money, type Product } from "../../types/contracts";
 import {
   CartSchema,
   addCartLine,
+  replaceCartVariant,
   type CartItem,
 } from "../customer/customer-contracts";
 import {
@@ -26,6 +27,7 @@ import {
   useCommand,
   useResource,
 } from "../common/shared";
+import { SelectField } from "../common/SelectField";
 import { useOperation } from "../../hooks/useOperation";
 import { useMobileNavigation } from "../../navigation/router";
 import { colors } from "../../theme/tokens";
@@ -33,6 +35,7 @@ import {
   buyNowSelection,
   type PurchaseLine,
 } from "../checkout/checkout-contracts";
+import { cartPurchaseKey } from "../checkout/checkout-storage";
 
 export function AddToCart({
   product,
@@ -73,6 +76,7 @@ export function AddToCart({
       <View style={styles.productRow}>
         <ProductPhoto
           uri={chosen?.imageUrl || product.imageUrl}
+          previewGroup={product.id}
           style={styles.image}
         />
         <View style={{ flex: 1, gap: 6 }}>
@@ -247,45 +251,68 @@ function Quantity({
 }
 export function CartScreen() {
   const insets = useSafeAreaInsets();
+  const { user } = useActor();
+  const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+  const [hasSavedCheckout, setHasSavedCheckout] = useState(false);
   const cart = useResource("cart", "/customer/cart", CartSchema),
     command = useCommand(),
     router = useRouter(),
     navigation = useMobileNavigation();
-  const change = (item: CartItem, quantity: number) =>
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void SecureStore.getItemAsync(cartPurchaseKey(user.id)).then(
+      value => { if (active) setHasSavedCheckout(Boolean(value)); },
+      () => { if (active) setHasSavedCheckout(false); },
+    );
+    return () => { active = false; };
+  }, [user.id]));
+  const update = (transform: (items: CartItem[]) => { productId: string; variantId?: string; quantity: number }[]) =>
     void command.run(async () => {
       const latest = CartSchema.parse(await api.request("/customer/cart"));
-      const items = latest.items
+      const saved = CartSchema.parse(
+        await api.request("/customer/cart", { method: "PUT", body: { items: transform(latest.items) } }),
+      );
+      await cart.refetch();
+      if (saved.warnings?.length) throw new Error(saved.warnings.join("\n"));
+    });
+  const change = (item: CartItem, quantity: number) =>
+    update((items) => items
         .filter((row) => row.cartItemId !== item.cartItemId || quantity > 0)
         .map((row) => ({
           productId: row.productId,
           ...(row.variantId ? { variantId: row.variantId } : {}),
           quantity:
             row.cartItemId === item.cartItemId ? quantity : row.quantity,
-        }));
-      const saved = CartSchema.parse(
-        await api.request("/customer/cart", { method: "PUT", body: { items } }),
-      );
-      await cart.refetch();
-      if (saved.warnings?.length) throw new Error(saved.warnings.join("\n"));
-    });
+        })));
   const groups = new Map<string, CartItem[]>();
   cart.data?.items.forEach((item) =>
     groups.set(item.store.id, [...(groups.get(item.store.id) || []), item]),
   );
-  const total =
-    cart.data?.items.reduce(
-      (sum, item) => sum + Number(item.price) * item.quantity,
-      0,
-    ) || 0;
+  const isAvailable = (item: CartItem) => item.isActive && item.quantity > 0 && item.quantity <= item.stockQuantity;
+  const available = cart.data?.items.filter(isAvailable) ?? [];
+  const selected = available.filter(item => !excluded.has(item.cartItemId));
+  const count = selected.reduce((sum, item) => sum + item.quantity, 0);
+  const total = selected.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const toggle = (items: CartItem[]) => {
+    const ids = items.filter(isAvailable).map(item => item.cartItemId);
+    setExcluded(current => {
+      const next = new Set(current);
+      const select = ids.some(id => next.has(id));
+      for (const id of ids) {
+        if (select) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <ScrollView
         contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 24 }}
       >
         <View style={styles.quantityRow}>
-          <Text style={styles.label}>
-            {cart.data?.items.length ?? 0} sản phẩm trong giỏ
-          </Text>
+          <CartCheck label="Chọn tất cả" checked={available.length > 0 && selected.length === available.length}
+            disabled={!available.length} onPress={() => toggle(available)} visibleLabel />
           <IconButton
             name="refresh-cw"
             label="Làm mới giỏ hàng"
@@ -304,6 +331,10 @@ export function CartScreen() {
         )}
         {[...groups.entries()].map(([storeId, items]) => (
           <View style={styles.group} key={storeId}>
+            <View style={styles.shopHeader}>
+              <CartCheck label={`Chọn sản phẩm của ${items[0].store.name}`}
+                checked={items.some(isAvailable) && items.filter(isAvailable).every(item => !excluded.has(item.cartItemId))}
+                disabled={!items.some(isAvailable)} onPress={() => toggle(items)} />
             <Pressable
               accessibilityRole="button"
               onPress={() =>
@@ -312,7 +343,7 @@ export function CartScreen() {
                   storeId,
                 })
               }
-              style={styles.shopHeader}
+              style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
             >
               <Icon name="shopping-bag" size={16} color={colors.strong} />
               <Text numberOfLines={1} style={[styles.label, { flex: 1 }]}>
@@ -320,9 +351,16 @@ export function CartScreen() {
               </Text>
               <Icon name="chevron-right" size={16} color={colors.muted} />
             </Pressable>
-            {items.map((item) => (
+            </View>
+            {items.map((item) => {
+              const variants = item.availableVariants?.filter((variant) =>
+                variant.isActive && (variant.stockQuantity > 0 || variant.id === item.variantId),
+              ) ?? [];
+              return (
               <View key={item.cartItemId} style={styles.cartLine}>
-                <View style={styles.image}>
+                <CartCheck label={`Chọn ${item.title}`} checked={isAvailable(item) && !excluded.has(item.cartItemId)}
+                  disabled={!isAvailable(item)} onPress={() => toggle([item])} />
+                <View style={styles.cartImage}>
                   <ProductPhoto
                     uri={item.imageUrl}
                     style={StyleSheet.absoluteFill}
@@ -332,13 +370,26 @@ export function CartScreen() {
                   <Text style={styles.title} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  {item.variantName && (
+                  {variants.some((variant) => variant.id !== item.variantId) ? (
+                    <SelectField
+                      label="Đổi phân loại"
+                      value={item.variantId ?? undefined}
+                      options={variants.map((variant) => ({ value: variant.id, label: variant.name }))}
+                      disabled={command.busy || cart.isFetching}
+                      onChange={(variantId) => {
+                        if (variantId !== item.variantId)
+                          update((latest) => replaceCartVariant(latest, item.cartItemId, variantId));
+                      }}
+                      compact
+                      hideLabel
+                    />
+                  ) : item.variantName && (
                     <Text style={styles.meta}>{item.variantName}</Text>
                   )}
                   <Text style={styles.linePrice}>{money(item.price)}</Text>
-                  {(!item.isActive || item.stockQuantity < 1) && (
+                  {!isAvailable(item) && (
                     <Text style={{ color: colors.danger, fontSize: 11 }}>
-                      Sản phẩm hiện không khả dụng
+                      {item.isActive && item.stockQuantity > 0 ? "Số lượng vượt tồn kho" : "Sản phẩm hiện không khả dụng"}
                     </Text>
                   )}
                   <View style={styles.quantityRow}>
@@ -361,23 +412,36 @@ export function CartScreen() {
                   </View>
                 </View>
               </View>
-            ))}
+              );
+            })}
           </View>
         ))}
       </ScrollView>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.quantityRow}>
-          <Text style={styles.label}>Tổng tiền hàng</Text>
+          <Text style={styles.label}>Tiền hàng · {count} sản phẩm</Text>
           <Text style={styles.price}>{money(total)}</Text>
         </View>
-        <Button
-          title="Khám phá thêm sản phẩm"
-          onPress={() => router.navigate("/(private)/(tabs)/catalog")}
-        />
-        <Caption>Thanh toán trên website SCANMS bằng cùng tài khoản.</Caption>
+        {hasSavedCheckout ? <Button title="Xem lần đặt hàng trước"
+          disabled={command.busy} onPress={() => navigation.navigate("Checkout", { cartItems: selected })} />
+          : cart.data?.items.length === 0 ? <Button title="Khám phá sản phẩm"
+          onPress={() => router.navigate(user.role === "COLLABORATOR" ? "/shop" : "/(private)/(tabs)/catalog")} />
+          : <Button title={count ? `Mua hàng (${count})` : "Mua hàng"}
+            disabled={!count || command.busy || cart.isFetching}
+            onPress={() => navigation.navigate("Checkout", { cartItems: selected })} />}
       </View>
     </View>
   );
+}
+function CartCheck({ label, checked, disabled, onPress, visibleLabel }: {
+  label: string; checked: boolean; disabled: boolean; onPress(): void; visibleLabel?: boolean;
+}) {
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }}
+    disabled={disabled} onPress={onPress} hitSlop={6}
+    style={{ minHeight: 38, minWidth: 28, flexDirection: "row", alignItems: "center", gap: 5 }}>
+    <Icon name={checked ? "check-square" : "square"} color={disabled ? colors.line : colors.strong} size={19} />
+    {visibleLabel && <Text style={styles.label}>{label}</Text>}
+  </Pressable>;
 }
 const styles = StyleSheet.create({
   productRow: { flexDirection: "row", alignItems: "center", gap: 14 },
@@ -452,7 +516,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
   },
-  cartLine: { flexDirection: "row", gap: 12, padding: 13 },
+  cartLine: { flexDirection: "row", gap: 6, padding: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  cartImage: { width: 58, height: 58, borderRadius: 8, overflow: "hidden", backgroundColor: colors.sand },
   bottom: {
     backgroundColor: colors.white,
     borderTopWidth: StyleSheet.hairlineWidth,

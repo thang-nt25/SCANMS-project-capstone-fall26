@@ -20,6 +20,7 @@ import { useOperation } from "../../hooks/useOperation";
 import { colors } from "../../theme/tokens";
 import { statusText } from "../../types/contracts";
 import { createSandboxService, sandboxActions } from "./sandbox-service";
+import { MediaPicker } from "../common/MediaPicker";
 
 export function SandboxSamplePanel({ code }: { code: string }) {
   const { user } = useActor(),
@@ -38,6 +39,7 @@ export function SandboxSamplePanel({ code }: { code: string }) {
     [videoUrl, setUrl] = useState(""),
     [caption, setCaption] = useState(""),
     [reason, setReason] = useState("");
+  const [uploading, setUploading] = useState(false);
   const state = result.data,
     actions = state ? sandboxActions(user.role, state) : null;
   const run = (action: () => ReturnType<typeof service.read>) =>
@@ -60,7 +62,7 @@ export function SandboxSamplePanel({ code }: { code: string }) {
         backgroundColor: colors.soft,
       }}
     >
-      <Title>Hành trình mẫu · Sandbox</Title>
+      <Title>Vận chuyển & Video review</Title>
       <Caption>Mã GHN: {code}</Caption>
       <Caption>
         Kiểm thử riêng; kết quả không thay đổi nghĩa vụ nhận mẫu thật hoặc công
@@ -113,6 +115,8 @@ export function SandboxSamplePanel({ code }: { code: string }) {
               }
             />
           )}
+          {actions.receive && <Button title="Giao thành công ngay" soft loading={operation.busy}
+            onPress={() => run(() => service.act("receive"))} />}
           {state.shippingPayment && (
             <Caption>
               Đã ghi nhận cước mô phỏng ·{" "}
@@ -148,6 +152,7 @@ export function SandboxSamplePanel({ code }: { code: string }) {
                 editable={!operation.busy}
                 multiline
               />
+              <MediaPicker label="Tải video từ thiết bị" video onUploaded={setUrl} disabled={operation.busy} onBusyChange={setUploading} />
               <Button
                 title={
                   state.status === "REVISION_REQUIRED"
@@ -155,6 +160,7 @@ export function SandboxSamplePanel({ code }: { code: string }) {
                     : "Nộp video kiểm thử"
                 }
                 loading={operation.busy}
+                disabled={uploading}
                 onPress={() =>
                   run(() => service.submit({ title, videoUrl, caption }))
                 }

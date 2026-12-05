@@ -160,7 +160,7 @@ describe('PayoutsService FR-22', () => {
     expect(result.request.taxAmount).toBe('40000.00');
     expect(result.request.netAmount).toBe('360000.00');
     const input = tx.payoutRequest.create.mock.calls[0][0] as { data: Record<string, unknown> };
-    expect(input.data.taxContext).toMatchObject({ policy: 'FLAT_10_PERCENT_V1', rate: '0.10' });
+    expect(input.data.taxContext).toMatchObject({ policy: 'SYSTEM_OPERATING_FEE_10_PERCENT_V1', rate: '0.10' });
     expect(tx.payoutRequest.aggregate).not.toHaveBeenCalled();
   });
 

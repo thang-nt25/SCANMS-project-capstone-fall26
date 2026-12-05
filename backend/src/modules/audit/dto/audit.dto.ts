@@ -24,6 +24,12 @@ export type AuditCategory =
   | 'OTHER';
 
 export class QueryAuditLogsDto {
+  // Compatibility with installed Android builds that used `search`.
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  search?: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

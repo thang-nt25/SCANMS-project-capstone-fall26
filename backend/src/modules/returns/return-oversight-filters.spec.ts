@@ -15,7 +15,7 @@ describe('Return oversight server filters', () => {
     expect(prisma.returnRequest.count.mock.calls[0][0].where).toEqual(where);
     expect(where.AND[0].order).toEqual({storeId});
     expect(where.AND[0].OR).toEqual(expect.arrayContaining([{shipments:{some:{trackingNumber:{contains:'GHN123',mode:'insensitive'}}}}]));
-    expect(prisma.returnRequest.findMany.mock.calls[0][0].skip).toBe(20);
+    expect(prisma.returnRequest.findMany.mock.calls[0][0].skip).toBe(10);
   });
   it('scopes disputes by their linked return and supports the same history filters',async()=>{
     const {service,prisma}=setup();
@@ -43,8 +43,15 @@ describe('Return oversight server filters', () => {
         { openedAt: 'desc' },
         { id: 'desc' },
       ],
-      skip: 20,
-      take: 20,
+      skip: 10,
+      take: 10,
     }));
+  });
+
+  it('uses ten rows per history page with matching offset', async () => {
+    const { service, prisma } = setup();
+    const result = await service.listHistory(UserRole.SYSTEM_ADMIN, 3);
+    expect(result.pageSize).toBe(10);
+    expect(prisma.returnRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10 }));
   });
 });

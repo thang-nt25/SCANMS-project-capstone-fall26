@@ -50,8 +50,8 @@ export function evaluatePayoutRisk(request: PayoutRiskInput) {
     { code: 'BENEFICIARY_MATCH', label: 'Ngân hàng khớp hồ sơ KYC', passed: bankMatches, blocking: true },
     { code: 'WALLET_CONSISTENCY', label: 'Ví không có khoản chờ đối soát', passed: Boolean(wallet && !wallet.earningsReviewRequired && !wallet.availableBalance.isNegative() && !wallet.pendingBalance.isNegative() && !walletBalanceConsistency(wallet, wallet.storeWallets).requiresReview), blocking: true },
     { code: 'FUNDED_PAYOUT', label: 'Có đủ bút toán giữ tiền', passed: Boolean(request.fundedAmount?.eq(request.amount.negated())), blocking: true },
-    { code: 'TAX_SNAPSHOT', label: 'Số tiền và thuế hợp lệ', passed: taxMatches, blocking: true },
-    { code: 'TAX_ID', label: 'Mã số thuế đã khai báo', passed: request.taxAmount.isZero() || Boolean(profile?.taxCode?.trim()), blocking: false },
+    { code: 'TAX_SNAPSHOT', label: 'Số tiền và phí hợp lệ', passed: taxMatches, blocking: true },
+    { code: 'TAX_ID', label: 'Mã số thuế không bắt buộc cho phí vận hành', passed: true, blocking: false },
   ];
   return {
     status: checks.some(check => !check.passed && check.blocking) ? 'BLOCKED' as const : checks.some(check => !check.passed) ? 'REVIEW' as const : 'CLEAR' as const,

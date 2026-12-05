@@ -1,11 +1,11 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-// SCANMS project policy: fixed withholding on each new withdrawal.
-// This is a product rule, not a declaration of an individual's statutory tax regime.
+// Operating fee on each withdrawal. Tax-named fields/exports are compatibility
+// aliases for persisted payout snapshots and existing mobile clients, not PIT.
 export const PAYOUT_TAX_THRESHOLD = '0.00';
 export const PAYOUT_TAX_RATE = '0.10';
-export const PAYOUT_TAX_POLICY = 'FLAT_10_PERCENT_V1';
+export const PAYOUT_TAX_POLICY = 'SYSTEM_OPERATING_FEE_10_PERCENT_V1';
 export const PAYOUT_TAX_BRACKETS = [{ ceiling: null, rate: PAYOUT_TAX_RATE }] as const;
 const LEGACY_MONTHLY_BRACKETS = [
   { ceiling: '10000000', rate: '0.05' },
@@ -29,7 +29,7 @@ export function payoutTaxMonth(now = new Date()) {
 export class PayoutTaxService {
   calculateTax(grossAmount: Prisma.Decimal, monthlyGross = new Prisma.Decimal(0)) {
     if (!grossAmount.isFinite() || grossAmount.lte(0) || grossAmount.decimalPlaces() > 2 || !monthlyGross.isFinite() || monthlyGross.lt(0) || monthlyGross.decimalPlaces() > 2)
-      throw new BadRequestException('Số tiền tính thuế không hợp lệ');
+      throw new BadRequestException('Số tiền tính phí không hợp lệ');
     const taxAmount = grossAmount.mul(PAYOUT_TAX_RATE).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     return { grossAmount, taxAmount, netAmount: grossAmount.minus(taxAmount), segments: [{ amount: grossAmount.toFixed(2), rate: PAYOUT_TAX_RATE }] };
   }
@@ -39,7 +39,7 @@ export class PayoutTaxService {
       grossAmount.lessThanOrEqualTo(0) ||
       grossAmount.decimalPlaces() > 2 || !monthlyGross.isFinite() || monthlyGross.lt(0) || monthlyGross.decimalPlaces() > 2
     ) {
-      throw new BadRequestException('Số tiền tính thuế không hợp lệ');
+      throw new BadRequestException('Số tiền tính phí không hợp lệ');
     }
     let position = monthlyGross, remaining = grossAmount, rawTax = new Prisma.Decimal(0);
     const segments: { amount: string; rate: string }[] = [];
@@ -62,9 +62,9 @@ export class PayoutTaxService {
       const taxAmount = gross.mul('0.10').toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       return { taxAmount, netAmount: gross.minus(taxAmount) };
     }
-    if (typeof context === 'object' && !Array.isArray(context) && context.policy === PAYOUT_TAX_POLICY) return this.calculateTax(gross);
+    if (typeof context === 'object' && !Array.isArray(context) && [PAYOUT_TAX_POLICY, 'FLAT_10_PERCENT_V1'].includes(String(context.policy))) return this.calculateTax(gross);
     if (typeof context !== 'object' || Array.isArray(context) || context.policy !== 'MONTHLY_PROGRESSIVE_V1' || typeof context.monthlyGrossBefore !== 'string')
-      throw new BadRequestException('Snapshot chính sách thuế không hợp lệ');
+      throw new BadRequestException('Snapshot chính sách phí vận hành không hợp lệ');
     return this.calculateLegacyMonthlyTax(gross, new Prisma.Decimal(context.monthlyGrossBefore));
   }
 }

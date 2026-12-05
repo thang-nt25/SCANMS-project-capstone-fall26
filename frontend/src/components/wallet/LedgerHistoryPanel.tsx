@@ -4,11 +4,12 @@ import { Copy, ArrowUpRight, ReceiptText, Clock3, RefreshCw, AlertCircle, CheckC
 import { Modal } from '../ui/Modal';
 import { analyticsService, type ReferralOrderItem } from '@/services/analytics.service';
 import { KolReferralOrderDialog } from '../affiliate/KolReferralOrderDialog';
+import { CustomerListPagination } from '../customer/CustomerListPagination';
 import type { LedgerEntry, LedgerHistory } from '@/types/wallet.types';
 
 export type LedgerFilters = { search?: string; transactionType?: string; balanceBucket?: string; days?: number };
 const labels: Record<string,string> = { COMMISSION_PENDING: 'Thù lao chờ đối soát', COMMISSION_APPROVED: 'Mở khóa thù lao', PAYOUT_WITHDRAW: 'Yêu cầu rút tiền', REVERSAL: 'Thu hồi thù lao', PAYOUT_REJECT_REFUND: 'Hoàn tiền yêu cầu rút' };
-const label = (entry: LedgerEntry) => entry.referenceType === 'WALLET_RECONCILIATION' ? 'Điều chỉnh đối soát' : entry.referenceType === 'RECONCILIATION_ORDER' ? 'Ghi nhận thanh toán cũ' : entry.referenceType === 'MONTHLY_BONUS' ? 'Thưởng doanh số tháng' : labels[entry.transactionType] || 'Giao dịch ví';
+const label = (entry: LedgerEntry) => entry.referenceType === 'ESCROW_REVERSAL_FIX' ? 'Hoàn phần thù lao bị thu hồi dư' : entry.referenceType === 'WALLET_RECONCILIATION' ? 'Điều chỉnh đối soát' : entry.referenceType === 'RECONCILIATION_ORDER' ? 'Ghi nhận thanh toán cũ' : entry.referenceType === 'MONTHLY_BONUS' ? 'Thưởng doanh số tháng' : labels[entry.transactionType] || 'Giao dịch ví';
 const bucket = (entry: LedgerEntry) => entry.balanceBucket === 'PENDING' ? 'Chờ đối soát' : entry.balanceBucket === 'SHOPPING' ? 'Ví mua sắm' : 'Khả dụng';
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const delta = (value: string) => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${money(String(Math.abs(Number(value))))}`;
@@ -48,7 +49,7 @@ export function LedgerHistoryPanel({ ledger, page, loading, filters, onFilters, 
       <select aria-label="Ngăn ví" value={filters.balanceBucket || ''} onChange={e => onFilters({ ...filters, balanceBucket: e.target.value || undefined })}><option value="">Ngăn ví</option><option value="AVAILABLE">Khả dụng</option><option value="PENDING">Chờ đối soát</option><option value="SHOPPING">Ví mua sắm</option></select>
       <select aria-label="Khoảng thời gian" value={filters.days || ''} onChange={e => onFilters({ ...filters, days: e.target.value ? Number(e.target.value) : undefined })}><option value="">Toàn thời gian</option><option value="7">7 ngày gần nhất</option><option value="30">30 ngày gần nhất</option><option value="90">90 ngày gần nhất</option></select>
     </div>}
-    <table><thead><tr><th>Thời gian</th><th>{compact ? 'Giao dịch' : 'Giao dịch / Ngăn ví'}</th><th>Biến động</th><th>Số dư sau</th><th>Tham chiếu</th></tr></thead><tbody>{(compact ? ledger?.entries.slice(0, 5) : ledger?.entries)?.map(row => {
+    <table><thead><tr><th>Thời gian</th><th>{compact ? 'Giao dịch' : 'Giao dịch / Ngăn ví'}</th><th>Biến động</th><th>Số dư sau</th><th>Tham chiếu</th></tr></thead><tbody>{ledger?.entries.map(row => {
       const Icon = row.transactionType === 'REVERSAL' ? AlertCircle : row.transactionType === 'COMMISSION_PENDING' ? Clock3 : row.transactionType === 'PAYOUT_REJECT_REFUND' ? RefreshCw : row.transactionType === 'COMMISSION_APPROVED' ? CheckCircle2 : ArrowUpRight;
       const referenceLabel = row.referenceDetails?.orderCode || (row.referenceType === 'PAYOUT_REQUEST' && row.referenceId ? `Mã rút ${row.referenceId.slice(0, 8)}` : row.referenceDetails?.period ? `Kỳ ${row.referenceDetails.period}` : null);
       return <tr key={row.id}>
@@ -59,6 +60,9 @@ export function LedgerHistoryPanel({ ledger, page, loading, filters, onFilters, 
       <td>{referenceLabel && row.referenceId ? <button type="button" className="kol-ledger-reference-button" onClick={() => { setEntry(row); setOrderError(''); }}>{referenceLabel}<ArrowUpRight size={12} /></button> : compact ? <span className="kol-ledger-no-reference">—</span> : <button type="button" className="kol-ledger-reference-button" onClick={() => { setEntry(row); setOrderError(''); }}>Xem chi tiết<ArrowUpRight size={12} /></button>}<small>{row.referenceDetails?.storeName || ''}</small></td>
     </tr>; })}</tbody></table>
     {!ledger?.entries.length && <p className="kol-ledger-empty">{loading ? 'Đang tải giao dịch…' : 'Không có giao dịch phù hợp.'}</p>}
+    {compact && ledger && ledger.total > 0 && (
+      <CustomerListPagination page={page} total={ledger.total} limit={ledger.limit} itemLabel="giao dịch gần đây" busy={loading} onPageChange={onPage} />
+    )}
     {!compact && <footer><span>{ledger?.total ? `${(page - 1) * 10 + 1}–${Math.min(page * 10, ledger.total)} / ${ledger.total}` : '0 giao dịch'}</span>{pages > 1 && <div><button type="button" disabled={loading || page <= 1} onClick={() => onPage(page - 1)}>Trước</button><span>Trang {page}/{pages}</span><button type="button" disabled={loading || page >= pages} onClick={() => onPage(page + 1)}>Sau</button></div>}</footer>}
     {entry && createPortal(<Modal isOpen onClose={() => setEntry(null)} title="Chi tiết giao dịch" maxWidth="xl" stickyHeader className="kol-ledger-drawer" bodyClassName="kol-ledger-detail-body">
       <div className="kol-ledger-detail-amount"><span>{label(entry)}</span><strong data-negative={Number(entry.amount) < 0}>{delta(entry.amount)}</strong></div>

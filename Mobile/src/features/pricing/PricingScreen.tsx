@@ -1,5 +1,5 @@
 import { ExpandableRecord, FilterTabs } from "../../components/RecordList";
-import { floorPriceInput, promotionReviewInput } from "./pricing-inputs";
+import { floorPriceInput, promotionProposalInput, promotionReviewInput } from "./pricing-inputs";
 import { useState } from "react";
 import { Text } from "react-native";
 import { z } from "zod";
@@ -16,7 +16,6 @@ import {
   CompactCommandForm as CommandForm,
   QueryState,
   amount,
-  required,
   useActor,
   useCommand,
   useResource,
@@ -108,34 +107,19 @@ export function PricingScreen() {
         { key: "budgetTotal", label: "Ngân sách (VNĐ)", numeric: true },
         {
           key: "startsAt",
-          label: "Bắt đầu (ISO có múi giờ)",
-          initial: new Date(Date.now() + 600000).toISOString(),
+          label: "Bắt đầu",
+          initial: new Date(Date.now() + 7 * 3600000 + 600000).toISOString().slice(0, 16),
+          vietnamDateTime: true,
         },
         {
           key: "endsAt",
-          label: "Kết thúc (ISO có múi giờ)",
-          initial: new Date(Date.now() + 86400000).toISOString(),
+          label: "Kết thúc",
+          initial: new Date(Date.now() + 7 * 3600000 + 86400000).toISOString().slice(0, 16),
+          vietnamDateTime: true,
         },
         { key: "reason", label: "Lý do", multiline: true },
       ],
-      schema: z
-        .object({
-          variantId: z.string(),
-          proposedPrice: z.coerce.number().positive().max(1e12),
-          budgetTotal: z.coerce.number().positive().max(1e12),
-          startsAt: z.string().datetime({ offset: true }),
-          endsAt: z.string().datetime({ offset: true }),
-          reason: required.min(10).max(1000),
-        })
-        .refine(
-          (body) => Date.parse(body.endsAt) > Date.parse(body.startsAt),
-          "Ngày kết thúc phải sau ngày bắt đầu.",
-        )
-        .transform((body) => ({
-          ...body,
-          variantId: body.variantId || undefined,
-          productId: item.id,
-        })),
+      schema: promotionProposalInput(item.id),
     });
   return (
     <Screen scroll compact>

@@ -5,37 +5,95 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { Avatar, Icon } from "../../components/commerce";
 import { Button, ErrorNotice, Field } from "../../components/ui";
 import { colors as c } from "../../theme/tokens";
+import { useMobileNavigation } from "../../navigation/router";
+import type { z } from "zod";
+import { WalletSummarySchema } from "./wallet-contracts";
+import { WalletStoreDetails } from "./WalletStoreDetails";
+import { walletAllocation, walletStoreHasIncome, walletStoreRows } from "./wallet-allocation";
 import { money, statusText } from "../../types/contracts";
 
 type Balance = string | number;
 type Bank = { bankName: string; maskedAccountNumber: string; accountName: string };
-type WalletView = {
-  availableBalance: Balance; pendingBalance: Balance; kycStatus: string;
-  stores: { storeId: string; storeName: string; logoUrl?: string | null; availableBalance: Balance; pendingBalance: Balance; isActive: boolean }[];
-  bankAccount?: Bank | null;
+type WalletView = z.infer<typeof WalletSummarySchema>;
+const displayBalance = (value?: Balance) => value === undefined ? "—" : money(value);
+const explanations = {
+  available: "Thu nhập đã đủ điều kiện rút. Cần KYC đã xác minh, tài khoản nhận tiền và số dư tối thiểu theo quy định.",
+  pending: "Thù lao tiêu chuẩn bằng 10% cộng bậc KOL. Mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.",
+  deal: "Chênh lệch bằng Deal% − (10% + Bậc%). Chỉ mở khóa khi đủ KPI và các đơn đã qua 14 ngày đối soát; không cộng dồn Deal với bậc.",
+  locked: "Tiền đã giữ cho các yêu cầu rút đang chờ xử lý. Khoản này tách khỏi số dư khả dụng; phí được tính theo chính sách API và thể hiện trước khi gửi lệnh.",
 };
 
-export function WalletPresentation({ wallet, editBank, mode = "summary" }: { wallet: WalletView; editBank(): void; mode?: "summary" | "bank" }) {
+export function WalletPresentation({ wallet, editBank, disconnectBank, busy, mode = "summary", onHistory }: {
+  wallet: WalletView; editBank(): void; disconnectBank(): void; busy: boolean; mode?: "summary" | "bank" | "stores"; onHistory?(): void;
+}) {
+  const navigation = useMobileNavigation();
+  const [details, setDetails] = useState<string>();
+  const history = () => onHistory ? onHistory() : navigation.navigate("Business", { feature: "wallet", walletTab: "history" });
+  const [info, setInfo] = useState<keyof typeof explanations>();
   const verified = wallet.kycStatus === "VERIFIED";
+  const rows = walletStoreRows(wallet);
+  const allocation = walletAllocation(wallet);
+  const review = wallet.earningsReviewRequired || wallet.balanceConsistency?.requiresReview;
+  const dealReview = wallet.dealBalanceConsistency?.requiresReview;
   return <View style={{ gap: 14 }}>
-    {mode === "summary" && <><View style={[s.card, s.balance]}>
-      <View style={s.row}><View style={s.inline}><Icon name="credit-card" size={18} color={c.strong} /><Text style={s.label}>Số dư khả dụng</Text></View><Text style={s.tag}>Ví thù lao</Text></View>
-      <Text adjustsFontSizeToFit numberOfLines={1} style={s.total}>{money(wallet.availableBalance)}</Text>
-      <View style={[s.row, s.divider]}><View style={s.inline}><Icon name="clock" size={14} color={c.muted} /><Text style={s.muted}>Đang bảo chứng</Text></View><Text style={s.amount}>{money(wallet.pendingBalance)}</Text></View>
-    </View>
-    <View style={s.row}><Text style={s.heading}>Nguồn hoa hồng</Text><Text style={s.muted}>{wallet.stores.length} gian hàng</Text></View>
-    <View style={s.card}>{wallet.stores.length === 0 ? <Text style={s.muted}>Chưa có nguồn hoa hồng.</Text> : wallet.stores.map((store, index) => <View key={store.storeId} style={[{ gap: 12 }, index > 0 && s.storeDivider]}>
-      <View style={s.inline}><Avatar uri={store.logoUrl} name={store.storeName} size={34} /><Text style={[s.heading, { flex: 1 }]}>{store.storeName}</Text>{!store.isActive && <Text style={s.tag}>Ngừng hợp tác</Text>}</View>
-      <View style={s.row}><View style={s.column}><Text style={s.muted}>Khả dụng</Text><Text style={s.amount}>{money(store.availableBalance)}</Text></View><View style={[s.column, { alignItems: "flex-end" }]}><Text style={s.muted}>Bảo chứng</Text><Text style={[s.amount, { color: c.strong }]}>{money(store.pendingBalance)}</Text></View></View>
-    </View>)}</View></>}
-    {mode === "bank" && <View style={s.card}>
-      <View style={s.row}><Text style={s.heading}>Tài khoản nhận tiền</Text><Pressable accessibilityRole="button" accessibilityLabel="Cập nhật tài khoản ngân hàng" onPress={editBank} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><Icon name="edit-2" size={18} color={c.strong} /></Pressable></View>
-      {wallet.bankAccount ? <>
-        <View style={s.inline}><View style={s.icon}><Icon name="credit-card" size={19} color={c.strong} /></View><Text style={[s.bank, { flex: 1 }]}>{wallet.bankAccount.bankName.split(" (")[0]}</Text></View>
-        <Text style={s.account}>{wallet.bankAccount.maskedAccountNumber}</Text>
-        <Text style={s.muted}>{wallet.bankAccount.accountName}</Text>
-      </> : <Text style={s.muted}>Chưa liên kết tài khoản ngân hàng.</Text>}
-      <View style={[s.row, s.divider]}><Text style={s.muted}>Hồ sơ KYC</Text><Text style={s.tag}>{verified ? "Đã xác minh" : statusText(wallet.kycStatus)}</Text></View>
+    {(mode === "summary" || mode === "stores") && <>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {([
+          ["available", "Có thể rút", wallet.availableBalance, `Tối thiểu ${money(wallet.minimumWithdrawalAmount)}`],
+          ["pending", "Chờ đối soát", wallet.pendingBalance, "14 ngày sau khi giao thành công"],
+          ["deal", "Chênh lệch Deal đang giữ", wallet.conditionalDealEscrowBalance, "Đủ KPI và qua 14 ngày đối soát"],
+          ["locked", "Đang rút", wallet.lockedPayoutBalance, "Yêu cầu đang chờ xử lý"],
+        ] as const).map(([key, label, value, note]) => <Pressable key={key} accessibilityRole="button" accessibilityLabel={`Giải thích: ${label}`} onPress={() => setInfo(info === key ? undefined : key)} style={[s.card, { width: "48%", flexGrow: 1, minWidth: 130, padding: 12, backgroundColor: key === "available" ? c.soft : c.white }]}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}><Text style={[s.label, { flex: 1, fontSize: 12, lineHeight: 18 }]}>{label}</Text><Icon name="info" size={14} color={c.muted} /></View>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 23, lineHeight: 32, fontWeight: "800", color: key === "deal" ? c.strong : c.ink }}>{displayBalance(value)}</Text>
+          <Text style={s.hint}>{note}</Text>
+          {key === "available" && <Text style={s.hint}>{wallet.canWithdraw ? "Sẵn sàng rút" : "Chưa đủ điều kiện rút"}</Text>}
+        </Pressable>)}
+      </View>
+      {info && <View style={[s.card, s.balance]}><Text style={s.muted}>{explanations[info]}</Text></View>}
+      {review && <View style={[s.card, s.balance]}><Text style={s.heading}>Số dư cần đối soát nguồn tiền</Text><Text style={s.muted}>Các khoản phân bổ chưa khớp. Hãy kiểm tra sổ giao dịch hoặc liên hệ vận hành trước khi rút.</Text></View>}
+      {dealReview && <View style={[s.card, s.balance]}><Text style={s.heading}>Phân bổ chênh lệch Deal cần kiểm tra</Text><Text style={s.muted}>Tiền Deal theo từng shop chưa khớp tổng tiền đang giữ. Khoản này chưa được rút; số dư khả dụng và quyền rút vẫn theo kết quả hệ thống.</Text></View>}
+    </>}
+    {mode === "stores" && <>
+      <View style={{ gap: 10 }}><View style={s.inline}><View style={s.icon}><Icon name="shopping-bag" size={18} color={c.strong} /></View><View style={{ flex: 1, gap: 3 }}><Text style={s.heading}>Thu nhập theo cửa hàng</Text><Text style={s.hint}>{rows.length} nhãn hàng đối tác</Text></View></View>
+        <View style={{ flexDirection: "row", gap: 8 }}><View style={{ flex: 1 }}><Button title="Xem giao dịch" secondary onPress={history} /></View><View style={{ flex: 1 }}><Button title="Điều kiện mở khóa" secondary onPress={() => setDetails("all")} /></View></View>
+      </View>
+      {rows.length === 0 && <Text style={s.muted}>Chưa có cửa hàng đối tác.</Text>}
+      {rows.map(store => <View key={store.storeId} style={[s.card, { gap: 14, padding: 16 }]}>
+        <View style={s.inline}><Avatar uri={store.logoUrl} name={store.storeName} size={40} /><Text style={[s.heading, { flex: 1, fontSize: 15, lineHeight: 22 }]}>{store.storeName}</Text></View>
+        <View style={{ gap: 10 }}>
+          <View style={[s.row, { paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.line }]}><Text style={[s.muted, { flex: 1 }]}>Có thể rút</Text><Text style={{ color: c.ink, fontSize: 21, lineHeight: 29, fontWeight: "800" }}>{money(store.availableBalance)}</Text></View>
+          <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>Chờ đối soát 14 ngày</Text><Text style={s.amount}>{money(store.pendingBalance)}</Text></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Xem Deal tại ${store.storeName}`} onPress={() => setDetails(store.storeId)} style={[s.row, { minHeight: 38 }]}><Text style={[s.muted, { flex: 1 }]}>Chênh lệch Deal đang giữ</Text><Text style={[s.amount, { color: c.strong }]}>{store.conditionalDealEscrowBalance === undefined ? "Chưa có phân bổ" : money(store.conditionalDealEscrowBalance)}</Text><Icon name="info" size={14} color={c.strong} /></Pressable>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Đối soát tại ${store.storeName}`} onPress={() => setDetails(store.storeId)} style={[s.row, { borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12, minHeight: 44 }]}><Text style={s.muted}>Đối soát</Text><Text style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: c.soft, fontWeight: "600", color: walletStoreHasIncome(store) ? c.strong : c.muted }}>{walletStoreHasIncome(store) ? "Xem đối soát" : "Chưa phát sinh"}</Text><Icon name="arrow-up-right" size={15} color={c.muted} /></Pressable>
+      </View>)}
+      <View style={[s.card, s.balance, { gap: 12 }]}><Text style={s.heading}>Tổng thu nhập của bạn · {rows.length} cửa hàng</Text>
+        <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>Có thể rút</Text><Text style={s.amount}>{money(wallet.availableBalance)}</Text></View>
+        <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>Chờ đối soát</Text><Text style={s.amount}>{money(wallet.pendingBalance)}</Text></View>
+        <View style={s.row}><Text style={[s.muted, { flex: 1 }]}>Deal đang giữ</Text><Text style={s.amount}>{displayBalance(wallet.conditionalDealEscrowBalance)}</Text></View>
+        <Button title={allocation.matches ? "Khớp tổng ví · Xem điều kiện" : "Cần đối soát · Xem chi tiết"} secondary onPress={() => setDetails("all")} />
+      </View>
+    </>}
+    {details && <WalletStoreDetails wallet={wallet} storeId={details === "all" ? undefined : details} close={() => setDetails(undefined)} onHistory={history} />}
+    {mode === "bank" && <View style={[s.card, { padding: 0, overflow: "hidden", borderColor: c.brandBorder }]}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: c.soft, borderBottomWidth: 1, borderBottomColor: c.brandBorder }}>
+        <View style={s.inline}><Icon name="credit-card" size={17} color={c.strong} /><Text style={s.heading}>Tài khoản nhận tiền</Text></View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon name={verified ? "check-circle" : "shield"} size={13} color={c.strong} /><Text style={[s.hint, { color: c.strong }]}>{verified ? "KYC đã xác minh" : statusText(wallet.kycStatus)}</Text></View>
+      </View>
+      <View style={{ padding: 16, paddingTop: 8, gap: 15 }}>
+        {wallet.bankAccount ? <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: c.soft, borderWidth: 1, borderColor: c.line, alignItems: "center", justifyContent: "center" }}><Icon name="credit-card" size={23} color={c.strong} /></View>
+            <View style={{ flex: 1, gap: 3 }}><Text style={s.bank}>{wallet.bankAccount.bankName.split(" (")[0]}</Text><Text style={s.hint}>Ngân hàng thụ hưởng</Text></View>
+          </View>
+          <View style={{ gap: 5 }}><Text selectable style={{ color: c.ink, fontSize: 27, lineHeight: 36, fontWeight: "700", letterSpacing: 2 }}>{wallet.bankAccount.maskedAccountNumber}</Text><Text style={{ color: c.muted, fontSize: 12, lineHeight: 18, letterSpacing: 0.8 }}>{wallet.bankAccount.accountName}</Text></View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Đổi tài khoản nhận tiền" disabled={busy} onPress={editBank} style={{ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1, borderColor: c.brandBorder, borderRadius: 11, backgroundColor: c.soft, opacity: busy ? 0.5 : 1 }}><Icon name="refresh-cw" size={15} color={c.strong} /><Text style={{ fontSize: 12, color: c.ink, fontWeight: "600" }}>Đổi tài khoản</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Ngừng dùng tài khoản nhận tiền" disabled={busy} onPress={disconnectBank} style={{ width: 44, minHeight: 44, borderWidth: 1, borderColor: c.line, borderRadius: 11, alignItems: "center", justifyContent: "center" }}><Icon name="more-horizontal" size={20} color={c.muted} /></Pressable>
+          </View>
+        </> : <><Text style={s.muted}>Liên kết tài khoản ngân hàng chính chủ để nhận thù lao.</Text><Button title="Liên kết tài khoản" disabled={busy} onPress={editBank} /></>}
+      </View>
     </View>}
   </View>;
 }

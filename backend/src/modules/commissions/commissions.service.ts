@@ -18,6 +18,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { WalletsService } from '../wallets/wallets.service';
 import { CommissionCalculatorService } from './commission-calculator.service';
 import { tierBonusByName } from './commission-policy';
+import { reversePendingIncome } from './reverse-pending-income';
 import { isSelfReferral, referralRiskSignals, requiresReferralReview } from './self-referral';
 import { managedStoreWhere } from '../../common/store-access';
 import {
@@ -203,7 +204,8 @@ export class CommissionsService {
           tierBonusRate,
           new Prisma.Decimal(
             order.couponDiscountAmount ?? order.discountAmount ?? 0,
-          ).plus(order.refundedAmount ?? 0),
+          ),
+          new Prisma.Decimal(order.refundedAmount ?? 0),
         );
 
         for (const item of calculation.items) {
@@ -437,6 +439,7 @@ export class CommissionsService {
               tx,
               collaborator.id,
               totalDealCommission,
+              { id: commission.id, type: 'COMMISSION' },
             );
           }
         }
@@ -452,95 +455,120 @@ export class CommissionsService {
   }
 
   async approveMatureCommission(commissionId: string, now = new Date()) {
-    return this.prisma.$transaction(async (tx) => {
-      const initialCommission = await tx.commission.findUnique({
-        where: { id: commissionId },
-        select: { orderId: true },
-      });
-      if (!initialCommission) {
-        return false;
-      }
+    return this.prisma.$transaction(tx => this.approveMatureCommissionInTransaction(tx, commissionId, now));
+  }
 
-      await this.lockOrder(tx, initialCommission.orderId);
-      await this.lockCommission(tx, commissionId);
-      const commission = await tx.commission.findUnique({
-        where: { id: commissionId },
-        include: {
-          order: {
-            select: {
-              status: true,
-              rawPayload: true,
-              storeId: true,
-              returnRequests: {
-                select: {
-                  status: true,
-                  resolution: true,
-                  dispute: { select: { status: true } },
-                },
+  /** Used by audited reconciliation so correction, release and notice commit together. */
+  async approveMatureCommissionInTransaction(tx: Prisma.TransactionClient, commissionId: string, now = new Date()) {
+    const initialCommission = await tx.commission.findUnique({
+      where: { id: commissionId },
+      select: { orderId: true },
+    });
+    if (!initialCommission) {
+      return false;
+    }
+
+    await this.lockOrder(tx, initialCommission.orderId);
+    await this.lockCommission(tx, commissionId);
+    const commission = await tx.commission.findUnique({
+      where: { id: commissionId },
+      include: {
+        order: {
+          select: {
+            status: true,
+            externalOrderSn: true,
+            rawPayload: true,
+            storeId: true,
+            customerId: true,
+            customerEmail: true,
+            customerPhone: true,
+            overrideReason: true,
+            attributedCollaborator: {
+              select: { id: true, email: true, phoneNumber: true },
+            },
+            returnRequests: {
+              select: {
+                status: true,
+                resolution: true,
+                dispute: { select: { status: true } },
               },
             },
           },
         },
-      });
-      if (
-        !commission ||
-        commission.status !== CommissionStatus.PENDING ||
-        commission.availableAt.getTime() > now.getTime() ||
-        !COMMISSION_ELIGIBLE_ORDER_STATUSES.includes(commission.order.status) ||
-        requiresReferralReview(commission.order)
-      ) {
-        return false;
-      }
-
-      if (
-        (commission.order.returnRequests ?? []).some(
-          (claim) =>
-            ![
-              'CLOSED',
-              'EXPIRED',
-              'COMPLETED',
-              'SHOP_REJECTED',
-              'INSPECTION_REJECTED',
-            ].includes(claim.status) || claim.dispute?.status === 'OPEN',
-        )
-      )
-        return false;
-
-      const baseToRelease =
-        commission.baseCommissionAmount ?? commission.commissionAmount;
-      if (baseToRelease.greaterThan(0)) {
-        await this.walletsService.releasePendingBalance(
-          tx,
-          commission.collaboratorId,
-          baseToRelease,
-          { id: commission.id, type: 'COMMISSION' },
-          commission.storeWalletTracked ? commission.order.storeId : undefined,
-        );
-      }
-      // C-04: If this commission has an achieved/qualified deal bonus, release it now that 14 days have matured!
-      if (
-        commission.dealBonusAmount &&
-        commission.dealBonusAmount.greaterThan(0) &&
-        commission.dealBonusStatus === DealBonusStatus.QUALIFIED
-      ) {
-        await this.walletsService.releaseConditionalDealBonus(
-          tx,
-          commission.collaboratorId,
-          commission.dealBonusAmount,
-          { id: commission.id, type: 'COMMISSION' },
-          commission.storeWalletTracked ? commission.order.storeId : undefined,
-        );
-      }
-      await tx.commission.update({
-        where: { id: commission.id },
-        data: {
-          status: CommissionStatus.APPROVED,
-          approvedAt: now,
-        },
-      });
-
-      return true;
+      },
     });
+    if (
+      !commission ||
+      commission.status !== CommissionStatus.PENDING ||
+      commission.availableAt.getTime() > now.getTime() ||
+      !COMMISSION_ELIGIBLE_ORDER_STATUSES.includes(commission.order.status) ||
+      isSelfReferral(commission.order, commission.order.attributedCollaborator) ||
+      requiresReferralReview(commission.order)
+    ) {
+      return false;
+    }
+
+    if (
+      (commission.order.returnRequests ?? []).some(
+        (claim) =>
+          ![
+            'CLOSED',
+            'EXPIRED',
+            'COMPLETED',
+            'SHOP_REJECTED',
+            'INSPECTION_REJECTED',
+          ].includes(claim.status) || claim.dispute?.status === 'OPEN',
+      )
+    )
+      return false;
+
+    const baseToRelease =
+      commission.baseCommissionAmount ?? commission.commissionAmount;
+    if (baseToRelease.greaterThan(0)) {
+      await this.walletsService.releasePendingBalance(
+        tx,
+        commission.collaboratorId,
+        baseToRelease,
+        { id: commission.id, type: 'COMMISSION' },
+        commission.storeWalletTracked ? commission.order.storeId : undefined,
+      );
+    }
+    // C-04: If this commission has an achieved/qualified deal bonus, release it now that 14 days have matured!
+    if (
+      commission.dealBonusAmount &&
+      commission.dealBonusAmount.greaterThan(0) &&
+      commission.dealBonusStatus === DealBonusStatus.QUALIFIED
+    ) {
+      await this.walletsService.releaseConditionalDealBonus(
+        tx,
+        commission.collaboratorId,
+        commission.dealBonusAmount,
+        { id: commission.id, type: 'COMMISSION' },
+        commission.storeWalletTracked ? commission.order.storeId : undefined,
+      );
+    }
+    await tx.commission.update({
+      where: { id: commission.id },
+      data: {
+        status: CommissionStatus.APPROVED,
+        approvedAt: now,
+      },
+    });
+
+    // Same transaction as the money movement: a rollback cannot announce a credit.
+    if (baseToRelease.gt(0)) {
+      const orderCode = commission.order.externalOrderSn ?? commission.orderId;
+      await tx.notification.create({ data: {
+        userId: commission.collaboratorId,
+        type: 'COMMISSION_APPROVED',
+        title: 'Thù lao đã được cộng vào ví',
+        message: `Đơn ${orderCode}: ${baseToRelease.toNumber().toLocaleString('vi-VN')}đ thù lao tiêu chuẩn đã được chuyển sang số dư khả dụng sau 14 ngày đối soát.`,
+        data: { commissionId: commission.id, orderId: commission.orderId, externalOrderSn: orderCode,
+          amount: baseToRelease.toFixed(2), balanceBucket: 'AVAILABLE', url: '/collaborator/wallet' },
+      } });
+    }
+
+    return true;
   }
 
   async reverseCommission(commissionId: string, now = new Date()) {
@@ -567,48 +595,44 @@ export class CommissionsService {
         return false;
       }
 
+      if (commission.status === CommissionStatus.PENDING) {
+        await reversePendingIncome(this.walletsService, tx, commission, commission.order.storeId);
+        await tx.commission.update({ where: { id: commission.id }, data: {
+          status: CommissionStatus.REVERSED, reversedAt: now,
+        } });
+        return true;
+      }
+
       if (commission.commissionAmount.greaterThan(0)) {
         const baseToReverse =
           commission.baseCommissionAmount ?? commission.commissionAmount;
-        if (commission.status === CommissionStatus.PENDING) {
-          await this.walletsService.reversePendingBalance(
-            tx,
-            commission.collaboratorId,
-            baseToReverse,
-            { id: commission.id, type: 'COMMISSION' },
-            commission.storeWalletTracked
-              ? commission.order.storeId
-              : undefined,
-          );
-        } else {
+        await this.walletsService.reverseAvailableBalance(
+          tx,
+          commission.collaboratorId,
+          baseToReverse,
+          { id: commission.id, type: 'COMMISSION' },
+          commission.storeWalletTracked
+            ? commission.order.storeId
+            : undefined,
+        );
+        // C-02: If deal bonus was already QUALIFIED (released to availableBalance), reverse it from availableBalance too!
+        if (
+          commission.dealBonusAmount?.greaterThan(0) &&
+          commission.dealBonusStatus === DealBonusStatus.QUALIFIED
+        ) {
           await this.walletsService.reverseAvailableBalance(
             tx,
             commission.collaboratorId,
-            baseToReverse,
+            commission.dealBonusAmount,
             { id: commission.id, type: 'COMMISSION' },
             commission.storeWalletTracked
               ? commission.order.storeId
               : undefined,
           );
-          // C-02: If deal bonus was already QUALIFIED (released to availableBalance), reverse it from availableBalance too!
-          if (
-            commission.dealBonusAmount?.greaterThan(0) &&
-            commission.dealBonusStatus === DealBonusStatus.QUALIFIED
-          ) {
-            await this.walletsService.reverseAvailableBalance(
-              tx,
-              commission.collaboratorId,
-              commission.dealBonusAmount,
-              { id: commission.id, type: 'COMMISSION' },
-              commission.storeWalletTracked
-                ? commission.order.storeId
-                : undefined,
-            );
-            await tx.commission.update({
-              where: { id: commission.id },
-              data: { dealBonusStatus: DealBonusStatus.CLAWED_BACK },
-            });
-          }
+          await tx.commission.update({
+            where: { id: commission.id },
+            data: { dealBonusStatus: DealBonusStatus.CLAWED_BACK },
+          });
         }
         if (
           commission.dealBonusAmount?.greaterThan(0) &&
@@ -618,6 +642,7 @@ export class CommissionsService {
             tx,
             commission.collaboratorId,
             commission.dealBonusAmount,
+            { id: commission.id, type: 'COMMISSION' },
           );
           await tx.commission.update({
             where: { id: commission.id },
@@ -757,14 +782,7 @@ export class CommissionsService {
         }
         for (const commission of order.commissions) {
           if (commission.status !== CommissionStatus.PENDING) continue;
-          if (commission.commissionAmount.gt(0))
-            await this.walletsService.reversePendingBalance(
-              tx,
-              commission.collaboratorId,
-              commission.commissionAmount,
-              { id: commission.id, type: 'COMMISSION' },
-              commission.storeWalletTracked ? order.storeId : undefined,
-            );
+          await reversePendingIncome(this.walletsService, tx, commission, order.storeId);
           await tx.commission.update({
             where: { id: commission.id },
             data: {

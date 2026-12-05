@@ -5,6 +5,8 @@ import {
   Patch,
   Delete,
   ParseUUIDPipe,
+  ParseBoolPipe,
+  ForbiddenException,
   Body,
   Param,
   Query,
@@ -300,32 +302,20 @@ export class CollaboratorCouponsController {
   }
 
   @Patch(':id/pause')
-  @ApiOperation({
-    summary: 'Tạm ngưng hoặc tiếp tục sử dụng mã giảm giá (Section 4.1)',
-  })
-  @ApiParam({ name: 'id', description: 'ID của coupon' })
-  @ApiResponse({
-    status: 200,
-    description:
-      'Cập nhật trạng thái tạm dừng thành công kèm cảnh báo đơn đang xử lý nếu có',
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'Trạng thái coupon không cho phép tạm ngưng',
-  })
-  @ApiResponse({ status: 401, description: 'Chưa xác thực' })
-  @ApiResponse({
-    status: 403,
-    description: 'Không có quyền truy cập coupon này',
-  })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy coupon' })
-  @ApiResponse({ status: 500, description: 'Lỗi máy chủ nội bộ' })
-  async togglePause(
+  @ApiResponse({ status: 403, description: 'Chỉ chủ gian hàng được thay đổi trạng thái mã' })
+  togglePause() {
+    throw new ForbiddenException('Chỉ chủ gian hàng được tạm ngưng hoặc kích hoạt lại mã.');
+  }
+
+  @Patch(':id/request-cancellation')
+  @ApiOperation({ summary: 'KOC gửi yêu cầu hủy mã cho chủ shop và System Manager' })
+  requestCancellation(
     @CurrentUser('id') collaboratorId: string,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BlockCouponDto,
     @Ip() ipAddress: string,
   ) {
-    return this.service.togglePauseCoupon(collaboratorId, id, ipAddress);
+    return this.service.requestKolCouponCancellation(collaboratorId, id, dto, ipAddress);
   }
 
   @Delete(':id')
@@ -561,6 +551,20 @@ export class StoreCouponsController {
     );
   }
 
+  @Patch(':id/pause')
+  @Roles(UserRole.SHOP_MANAGER)
+  @ApiOperation({ summary: 'Chủ gian hàng tạm ngưng hoặc kích hoạt lại mã KOL' })
+  setCouponPaused(
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+    @Body('paused', ParseBoolPipe) paused: boolean,
+    @Ip() ipAddress: string,
+  ) {
+    return this.service.setStoreCouponPaused(storeId, id, userId, role, paused, ipAddress);
+  }
+
   @Patch(':id/block')
   @ApiOperation({
     summary:
@@ -638,39 +642,54 @@ export class AdminCouponsController {
   }
 
   @Patch(':id/approve-exception')
-  @Roles(UserRole.SYSTEM_ADMIN)
-  @ApiOperation({ summary: 'System Admin phê duyệt hoặc từ chối Voucher KOL vượt ngưỡng 10% (tối đa 20%)' })
+  @Roles(UserRole.SYSTEM_MANAGER)
+  @ApiOperation({ summary: 'System Manager phê duyệt hoặc từ chối mã KOC' })
   approveExceptionCoupon(
     @Param('id') id: string,
     @CurrentUser('id') adminId: string,
-    @Body() body: { approve: boolean; reason?: string },
+    @Body('approve', ParseBoolPipe) approve: boolean,
+    @Body('reason') reason?: string,
   ) {
     return this.service.adminApproveExceptionCoupon(
       id,
       adminId,
-      Boolean(body?.approve),
-      body?.reason,
+      approve,
+      reason,
     );
   }
 
   @Patch(':id/review-block')
-  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  @Roles(UserRole.SYSTEM_MANAGER)
   @ApiOperation({
-    summary: 'System Manager / Admin xét duyệt yêu cầu ngừng mã KOC từ Shop',
+    summary: 'System Manager xét duyệt yêu cầu ngừng mã KOC từ Shop',
   })
   async reviewBlockRequest(
     @Param('id') id: string,
     @CurrentUser('id') reviewerId: string,
-    @Body() body: { approve: boolean; reason?: string },
+    @Body('approve', ParseBoolPipe) approve: boolean,
+    @Body('reason') reason: string | undefined,
     @Ip() ipAddress: string,
   ) {
     return this.service.adminReviewBlockRequest(
       id,
       reviewerId,
-      Boolean(body?.approve),
-      body?.reason,
+      approve,
+      reason,
       ipAddress,
     );
+  }
+
+  @Patch(':storeId/:id/review-policy')
+  @Roles(UserRole.SYSTEM_MANAGER)
+  reviewCouponPolicy(
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+    @Body('approve', ParseBoolPipe) approve: boolean,
+    @Ip() ipAddress: string,
+  ) {
+    return this.service.updateCouponPolicy(storeId, id, userId, role, {}, ipAddress, { approve });
   }
 
   @Patch(':id/block')

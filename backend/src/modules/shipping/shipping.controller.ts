@@ -25,7 +25,9 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '@prisma/client';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import { isGeneratedGhnTestTrackingCode } from './ghn-tracking-code';
 import { PrismaService } from '../../core/database/prisma.service';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { ReviewSandboxSampleVideoDto } from './dto/review-sandbox-sample-video.dto';
@@ -215,6 +217,37 @@ export class ShippingController {
       if (!order && !sample) throw new ForbiddenException('Mã vận đơn không thuộc Shop của bạn.');
     }
     return this.ghnService.generatePrintToken([orderCode]);
+  }
+
+  @Post('print-batch')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER)
+  async printBatch(@Body('orderIds') input: unknown, @Req() req: any) {
+    if (!Array.isArray(input) || input.length < 1 || input.length > 20 ||
+        input.some(id => typeof id !== 'string' || !isUUID(id)))
+      throw new BadRequestException('Chọn từ 1 đến 20 đơn có vận đơn GHN.');
+    const ids: string[] = [...new Set(input)];
+    const userId = req.user?.id || req.user?.sub;
+    if (!userId) throw new ForbiddenException('Không xác định được tài khoản quản lý.');
+    const orders = await this.prisma.order.findMany({
+      where: { id: { in: ids }, store: managedStoreWhere(userId) },
+      select: { rawPayload: true },
+    });
+    if (orders.length !== ids.length) throw new ForbiddenException('Có đơn không thuộc gian hàng bạn quản lý.');
+    const groups = new Map<GhnEnvironment, string[]>();
+    for (const order of orders) {
+      const payload = order.rawPayload as { ghnOrderCode?: unknown; ghnEnvironment?: unknown } | null;
+      const code = payload?.ghnOrderCode;
+      if (typeof code !== 'string' || !/^[A-Za-z0-9-]{4,50}$/.test(code) || isGeneratedGhnTestTrackingCode(code))
+        throw new BadRequestException('Có đơn chưa có mã vận đơn do GHN cấp.');
+      const environment = payload?.ghnEnvironment === GhnEnvironment.TEST ? GhnEnvironment.TEST : GhnEnvironment.LIVE;
+      groups.set(environment, [...(groups.get(environment) ?? []), code]);
+    }
+    return { batches: await Promise.all([...groups].map(async ([environment, codes]) => {
+      const { printA6Url } = await this.ghnService.generatePrintToken([...new Set(codes)], environment);
+      return { environment, printA6Url };
+    })) };
   }
 
   @ApiOperation({

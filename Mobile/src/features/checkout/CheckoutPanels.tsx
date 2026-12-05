@@ -126,7 +126,7 @@ export function CheckoutPaymentMethods({
   walletError: boolean;
   payosAvailable?: boolean;
   disabled: boolean;
-  onTopUp(): void;
+  onTopUp?(): void;
 }) {
   const insufficient =
     balance !== undefined && total !== undefined && Number(balance) < total;
@@ -199,9 +199,9 @@ export function CheckoutPaymentMethods({
           >
             {insufficient
               ? `Cần thêm ${money(Math.max(0, total! - Number(balance)))} để thanh toán.`
-              : "Thanh toán từ số dư khả dụng của bạn."}
+              : "Thanh toán từ số dư ví mua sắm."}
           </Text>
-          <Pressable
+          {onTopUp && <Pressable
             accessibilityRole="button"
             disabled={disabled}
             onPress={onTopUp}
@@ -209,7 +209,7 @@ export function CheckoutPaymentMethods({
           >
             <Text style={s.link}>Nạp ví</Text>
             <Icon name="chevron-right" size={14} color={colors.strong} />
-          </Pressable>
+          </Pressable>}
         </View>
       )}
     </View>

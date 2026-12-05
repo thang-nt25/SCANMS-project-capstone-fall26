@@ -59,6 +59,9 @@ describe('SamplesService', () => {
         findFirst: jest.fn().mockResolvedValue(channel),
       },
       product: { findFirst: jest.fn().mockResolvedValue(product) },
+      storeCollaborator: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'APPROVED' }),
+      },
       sampleProductRequest: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
@@ -112,7 +115,18 @@ describe('SamplesService', () => {
     expect(result.items[0].variants).toHaveLength(2);
     expect(result.items[1].sampleQuotaRemaining).toBe(2);
     expect(prisma.sampleProductRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { collaboratorId: 'kol-1', status: { in: expect.arrayContaining(['PENDING', 'COMPLETED']) } } }));
-    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ isActive: true, isDeleted: false, moderationStatus: 'APPROVED', store: { isActive: true, isDeleted: false } }) }));
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        isActive: true,
+        isDeleted: false,
+        moderationStatus: 'APPROVED',
+        store: {
+          isActive: true,
+          isDeleted: false,
+          storeCollaborators: { some: { collaboratorId: 'kol-1', status: 'APPROVED' } },
+        },
+      }),
+    }));
   });
 
   it('sample catalog does not offer inherited variants after the shared product pool is exhausted', async () => {
@@ -126,6 +140,20 @@ describe('SamplesService', () => {
     ghnProvinceId: 1, ghnDistrictId: 2, ghnWardCode: '0003',
     socialChannelId: channel.id, contentType: 'Review mới', termsAccepted: true,
   };
+
+  it.each([null, { status: 'PENDING' }, { status: 'TERMINATED' }])(
+    'rejects a new sample request unless the product Shop approved cooperation: %j',
+    async cooperation => {
+      prisma.storeCollaborator.findUnique.mockResolvedValue(cooperation);
+      await expect(service.createRequest('kol-1', { ...editDetails, productId: product.id }))
+        .rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.storeCollaborator.findUnique).toHaveBeenCalledWith({
+        where: { storeId_collaboratorId: { storeId: product.storeId, collaboratorId: 'kol-1' } },
+        select: { status: true },
+      });
+      expect(prisma.sampleProductRequest.create).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     { recipientName: '   ' },

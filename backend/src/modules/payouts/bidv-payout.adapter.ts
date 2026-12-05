@@ -21,7 +21,7 @@ export class BidvPayoutAdapter {
     if (!payout.bankAccountNumber?.trim() || !payout.bankAccountName?.trim() || !payout.bankName?.trim())
       throw new BadRequestException('Yêu cầu rút thiếu thông tin người thụ hưởng đã lưu.');
     if (!payout.netAmount.isInteger() || payout.netAmount.lte(0) || !payout.netAmount.plus(payout.taxAmount).equals(payout.amount))
-      throw new BadRequestException('Số tiền thực chi phải là VND nguyên đồng, lớn hơn 0 và khớp tiền yêu cầu trừ thuế.');
+      throw new BadRequestException('Số tiền thực chi phải là VND nguyên đồng, lớn hơn 0 và khớp tiền yêu cầu trừ phí vận hành.');
     return {
       // Only sandbox merchant/protocol fields come from the provider fixture.
       // Beneficiary and NET must always come from this persisted payout.

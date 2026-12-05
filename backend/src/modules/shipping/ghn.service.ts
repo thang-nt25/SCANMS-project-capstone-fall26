@@ -27,6 +27,7 @@ import { Cron } from '@nestjs/schedule';
 import { timingSafeEqual } from 'crypto';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { ReviewSandboxSampleVideoDto } from './dto/review-sandbox-sample-video.dto';
+import { validateSampleVideoPlatform } from '../samples/sample-video-platform';
 import { GHN_STATUS_LABELS, ghnText, ghnTime, normalizeGhnEvents, GhnEvent } from './ghn-tracking';
 
 export interface GhnProvince {
@@ -685,7 +686,14 @@ export class GhnService {
     this.requireSimulationEnabled();
     const charge = await this.prisma.sampleShippingCharge.findFirst({
       where: { trackingNumber: code, environment: 'TEST', carrier: 'GHN' },
-      include: { sampleRequest: { include: { product: { select: { store: { select: { id: true, ownerId: true } } } } } } },
+      include: {
+        sampleRequest: {
+          include: {
+            socialChannel: { select: { platformName: true } },
+            product: { select: { store: { select: { id: true, ownerId: true } } } },
+          },
+        },
+      },
     });
     if (!charge) throw new NotFoundException('Không tìm thấy vận đơn sandbox.');
     const sample = charge.sampleRequest;
@@ -697,8 +705,17 @@ export class GhnService {
       throw new BadRequestException('Bạn không có quyền thao tác mẫu thử này.');
     }
     if (action === 'video') {
-      try { if (typeof videoUrl !== 'string' || videoUrl.length > 2000 || !['http:', 'https:'].includes(new URL(videoUrl).protocol)) throw new Error(); }
-      catch { throw new BadRequestException('Link video thử không hợp lệ.'); }
+      let parsedUrl: URL;
+      try {
+        if (typeof videoUrl !== 'string' || videoUrl.length > 2000) throw new Error();
+        parsedUrl = new URL(videoUrl.trim());
+      } catch {
+        throw new BadRequestException('Link video thử không hợp lệ.');
+      }
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        throw new BadRequestException('Link video thử không hợp lệ.');
+      }
+      validateSampleVideoPlatform(parsedUrl, sample);
     }
     return this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1731034, hashtext(${charge.sampleRequestId}))`;
@@ -720,9 +737,9 @@ export class GhnService {
       const now = Date.now();
       const startedAt = previous.simulationStartedAt ? Date.parse(previous.simulationStartedAt) : NaN;
       const elapsed = Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : -1;
-      const deliveryStatus = elapsed < 0 ? (previous.receivedAt ? 'DELIVERED' : 'NOT_STARTED')
-        : elapsed < 60_000 ? 'WAITING_PICKUP' : elapsed < 120_000 ? 'IN_TRANSIT' : 'DELIVERED';
-      const simulatedDeliveryAt = Number.isFinite(startedAt) ? new Date(startedAt + 120_000).toISOString() : null;
+      const deliveryStatus = previous.receivedAt ? 'DELIVERED' : elapsed < 0 ? 'NOT_STARTED'
+        : elapsed < 30_000 ? 'WAITING_PICKUP' : elapsed < 60_000 ? 'IN_TRANSIT' : 'DELIVERED';
+      const simulatedDeliveryAt = Number.isFinite(startedAt) ? new Date(startedAt + 60_000).toISOString() : null;
       let receivedAt = deliveryStatus === 'DELIVERED'
         ? previous.receivedAt || simulatedDeliveryAt || (action === 'receive' ? new Date().toISOString() : null)
         : previous.receivedAt || null;
@@ -743,7 +760,7 @@ export class GhnService {
         (receivedAt !== (previous.receivedAt || null));
       // Starting an existing run must be idempotent. The timestamp is stored
       // in the sandbox event, so revisiting the page or retrying the request
-      // must never restart the two-minute clock.
+      // must never restart the one-minute clock (30 seconds per stage).
       if (action === 'start' && !simulationStartedAt) {
         if (videoUrlSaved) throw new BadRequestException('Hành trình đã có video kiểm thử, không thể bắt đầu lại.');
         simulationStartedAt = new Date().toISOString();
@@ -939,10 +956,10 @@ export class GhnService {
   /**
    * Sinh Token in phiếu giao hàng chuẩn khổ A6 / A5 của GHN
    */
-  async generatePrintToken(orderCodes: string[]) {
-    const environment = orderCodes[0]
+  async generatePrintToken(orderCodes: string[], explicitEnvironment?: GhnEnvironment) {
+    const environment = explicitEnvironment ?? (orderCodes[0]
       ? await this.getOrderEnvironment(orderCodes[0])
-      : GhnEnvironment.LIVE;
+      : GhnEnvironment.LIVE);
     try {
       const res = await this.ghnFetch<{
         code: number;

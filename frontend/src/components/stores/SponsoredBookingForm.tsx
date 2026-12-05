@@ -1,5 +1,5 @@
 import { useState, type FormEventHandler } from 'react';
-import { ArrowRight, CalendarDays, Megaphone, Store } from 'lucide-react';
+import { ArrowRight, CalendarDays, Megaphone, Store, Upload, Image as ImageIcon } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { SponsorshipDateTimePicker } from './SponsorshipDateTimePicker';
 import { handleProductImageError, handleStoreImageError } from '@/utils/image-fallback.utils';
@@ -124,13 +124,13 @@ export function SponsoredBookingForm({ pricing, pending, onSubmit, renewal, onCa
               <button type="button" onClick={onCancelRenewal} className="font-semibold underline">Bỏ gia hạn</button>
             </div>
           )}
-          <label className="grid gap-1.5 text-xs font-semibold text-[#665948]">
+          <label className="sp-booking-headline grid gap-1.5 text-xs font-semibold text-[#665948]">
             <span>Tiêu đề banner <span aria-hidden="true" className="text-[#DC2626]">*</span></span>
             <input name="headline" required minLength={5} maxLength={160} value={headline}
               placeholder="Nhập tiêu đề banner…" onChange={event => setHeadline(event.target.value)}
               className="h-[42px] w-full min-w-0 rounded-lg border border-[#EAE4D7] px-3 text-sm font-normal text-[#1A1612] outline-none focus:border-[#B88E4F]" />
           </label>
-          <div className="grid min-w-0 max-w-96 gap-1.5 text-xs font-semibold text-[#665948]">
+          <div className="sp-booking-product grid min-w-0 gap-1.5 text-xs font-semibold text-[#665948]">
             <label htmlFor="sponsored-product">Sản phẩm nổi bật (tùy chọn)</label>
             <Select id="sponsored-product" aria-label="Sản phẩm nổi bật" name="productId" value={productId}
               onChange={event => setProductId(event.target.value)} searchable disabled={pending}
@@ -156,18 +156,18 @@ export function SponsoredBookingForm({ pricing, pending, onSubmit, renewal, onCa
             {!productsLoading && !productsFailed && products.length === 0 && <p className="font-normal text-[#7D715E]">Gian hàng chưa có sản phẩm đã duyệt và đang bán.</p>}
             {unavailableProduct && !productsLoading && !productsFailed && <p role="alert" className="text-[#DC2626]">Sản phẩm này không còn đủ điều kiện. Hãy chọn mục khác.</p>}
           </div>
-          <div className="grid gap-1.5 text-xs text-[#665948]">
-            <label htmlFor="sponsored-image" className="font-semibold">Ảnh banner (tùy chọn)</label>
+          <div className="sp-booking-banner-field grid gap-1.5 text-xs text-[#665948]">
+            <span className="font-semibold">Ảnh banner (tùy chọn)</span>
+            <label htmlFor="sponsored-image" className="sp-banner-upload"><span><Upload size={18}/></span><span><strong>{imageUrl ? 'Thay ảnh banner' : 'Tải ảnh banner'}</strong><small>JPG, PNG hoặc WebP · Tối đa 5 MB</small></span></label>
             <input id="sponsored-image" type="file" accept="image/jpeg,image/png,image/webp"
               disabled={uploading || pending} onChange={event => {
                 void uploadBanner(event.currentTarget.files?.[0]);
                 event.currentTarget.value = '';
-              }} className="w-full min-w-0 rounded-lg border border-[#EAE4D7] p-2 file:mr-2 file:rounded-md file:border-0 file:bg-[#F3EFE6] file:px-3 file:py-1.5 file:font-semibold file:text-[#231D15]" />
+              }} className="sr-only" />
             {uploading && <p role="status">Đang tải ảnh lên…</p>}
             {uploadError && <p role="alert" className="text-[#DC2626]">{uploadError}</p>}
             {imageUrl && <button type="button" disabled={uploading || pending} onClick={() => { setImageUrl(''); setUploadError(''); }}
               className="w-fit font-semibold text-[#795A2D] underline">Xóa ảnh banner</button>}
-            <p>JPG, PNG hoặc WebP, tối đa 5 MB.</p>
           </div>
           <div className="sp-dates relative grid gap-2.5 sm:grid-cols-2">
             <SponsorshipDateTimePicker name="startsAt" label="Bắt đầu" value={startsAt} onChange={setStartsAt} />
@@ -179,6 +179,7 @@ export function SponsoredBookingForm({ pricing, pending, onSubmit, renewal, onCa
         </div>
 
         <aside className="sp-booking-summary min-w-0 self-stretch border-t border-[#EAE4D7] bg-[#FAF8F5]/50 p-4 sm:p-5 @min-[700px]:rounded-tr-xl @min-[700px]:border-t-0 @min-[700px]:border-l" aria-label="Banner và phí quảng cáo">
+          <h3 className="sp-preview-heading"><ImageIcon size={16}/>Xem trước hiển thị</h3>
           <SponsoredBannerPreview headline={headline} storefront={storefront} product={product} imageUrl={imageUrl} />
           <p className="mt-2.5 text-xs leading-relaxed text-[#7D715E]">Banner tài trợ trên trang chủ SCANMS</p>
           <dl className="sp-price-breakdown mt-3.5 divide-y divide-[#EAE4D7] border-t border-[#EAE4D7] text-xs" aria-live="polite">

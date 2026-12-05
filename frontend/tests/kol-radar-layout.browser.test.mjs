@@ -7,7 +7,7 @@ const base=process.env.GHN_UI_TEST_URL;
 test('Radar compact cards keep group semantics, membership actions, analysis sheet and comparison',{skip:!base,timeout:45000},async()=>{
  const origin=new URL(base).origin;assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
  const browser=await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--no-sandbox']});
- let kyc='REJECTED';let writes=0;let confirms=0;
+ let kyc='REJECTED';let writes=0;let confirms=0;let recommendationReads=0;let releaseRefresh;let refreshUrl;
  const channel={platformName:'TikTok',channelName:'profileqa',channelUrl:'https://www.tiktok.com/@profileqa',followerCount:5000,engagementRate:0};
  const kol=()=>({id:'kol-qa',fullName:'Partner QA',email:'',phoneNumber:'0900000000',collaboratorProfile:{tier:{name:'BRONZE'},kycStatus:kyc},socialChannels:[channel,{platformName:'YOUTUBE',channelName:'videoqa',channelUrl:'https://www.youtube.com/@videoqa',followerCount:1200}]});
  const product={id:'product-qa',title:'Serum QA',price:390000,imageUrl:'/assets/product-placeholder.svg',isActive:true,moderationStatus:'APPROVED'};
@@ -27,7 +27,17 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
     let data=[];
     if(url.pathname==='/api/store-collaborators/shop')data={members:[{collaboratorId:'kol-0',status:'APPROVED'}],pendingRequests:[{collaboratorId:'kol-1',status:'PENDING'}]};
     if(url.pathname==='/api/products')data={items:[product]};
-    if(url.pathname.startsWith('/api/ai/recommend-kols'))data={targetProduct:{...product,productId:product.id,commissionRate:10},calculatedAt:new Date().toISOString(),totalKolsScanned:6,recommendedKols:results(url.searchParams.get('mode')),summaryCounts:{performanceCount:3,coldStartCount:3}};
+    if(url.pathname==='/api/affiliate-deals/collaborator-products')data=[
+      {...product,id:'other-product',title:'Sản phẩm khác',storeId:'store-qa'},
+      {...product,storeId:'store-qa'},
+    ];
+    if(url.pathname.startsWith('/api/ai/recommend-kols')){
+      recommendationReads++;
+      data={targetProduct:{...product,productId:product.id,commissionRate:10},calculatedAt:new Date().toISOString(),totalKolsScanned:6,recommendedKols:results(url.searchParams.get('mode')),summaryCounts:{performanceCount:3,coldStartCount:3}};
+      if(req.headers()['x-refresh-recommendations']==='1'){
+        refreshUrl=url;releaseRefresh=()=>req.respond({headers,contentType:'application/json',body:JSON.stringify({data})});return;
+      }
+    }
     if(url.pathname==='/api/chat/search-collaborators')data=[kol()];
     if(url.pathname==='/api/stores/my-store')data={id:'store-qa',name:'Shop QA',slug:'shop-qa'};
     return req.respond({headers,contentType:'application/json',body:JSON.stringify({data})});
@@ -36,8 +46,22 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   });
   await page.goto(origin+'/profile-fixture?view=radar',{waitUntil:'domcontentloaded'});
   await page.waitForSelector('.radar-result-card');
+  const previousReads=recommendationReads;
+  await page.click('.radar-rescan');
+  await page.waitForFunction(()=>document.querySelector('.radar-rescan')?.getAttribute('aria-busy')==='true');
+  const waitUntil=Date.now()+5000;while(!releaseRefresh&&Date.now()<waitUntil)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.ok(releaseRefresh,'manual refresh must reach the API even within the client cache TTL');
+  assert.equal(recommendationReads,previousReads+1);
+  assert.equal(refreshUrl.pathname,'/api/ai/recommend-kols/product-qa');
+  assert.equal(refreshUrl.searchParams.get('mode'),'PERFORMANCE');
+  assert.equal(await page.$eval('.radar-rescan',el=>el.disabled),true);
+  await page.click('.radar-rescan');assert.equal(recommendationReads,previousReads+1);
+  await releaseRefresh();
+  await page.waitForFunction(()=>document.querySelector('.radar-rescan')?.disabled===false);
+  await page.waitForSelector('.radar-result-card');
   assert.equal(await page.$('.radar-command-heading > strong'),null);
-  assert.equal(await page.$eval('.radar-commandbar',el=>el.getBoundingClientRect().height<=120),true);
+  assert.equal(await page.$eval('.radar-commandbar',el=>{const r=el.getBoundingClientRect();return r.height>=130&&r.height<=180;}),true);
+  assert.equal(await page.$eval('.radar-results-toolbar',el=>{const controls=[el.querySelector('.radar-mode-tabs'),el.querySelector('.radar-search'),el.querySelector('.radar-advanced')].map(e=>e.getBoundingClientRect());return controls.every(r=>Math.abs(r.height-controls[0].height)<=2)&&controls[1].left-controls[0].right>=15&&controls[2].left-controls[1].right>=15;}),true);
   await page.click('.radar-advanced');
   await page.click('[aria-label="Cấp bậc KOC"]');
   await page.$$eval('[role="option"]',els=>els.find(el=>el.textContent.includes('Vàng trở lên')).click());
@@ -53,17 +77,27 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   await page.waitForSelector('.radar-result-card');
   assert.equal(await page.$$eval('.radar-result-card',els=>els.length),3);
   assert.equal(await page.$('.radar-card-reason'),null);
-  assert.match(await page.$eval('.radar-result-card',el=>el.textContent),/Đã hợp tác/);
+  assert.match(await page.$eval('.radar-result-card',el=>el.textContent),/Đang hợp tác/);
   assert.match(await page.$eval('.radar-result-card:nth-child(2)',el=>el.textContent),/Đã gửi lời mời/);
   assert.equal(await page.$eval('.radar-result-card:nth-child(3) .radar-card-actions > div > button:first-child',el=>el.disabled),false);
   assert.match(await page.$eval('.radar-card-metrics',el=>el.textContent),/Lượt nhấp—Chuyển đổi0%/);
   assert.equal(await page.$$eval('.radar-result-card',els=>{const r=els.map(el=>el.getBoundingClientRect());return r.every(x=>x.top===r[0].top&&Math.abs(x.height-r[0].height)<1);}),true);
   assert.equal(await page.$eval('[aria-label="Sản phẩm đối sánh"] img',el=>el.getBoundingClientRect().width),28);
   assert.equal(await page.$('.radar-command-meta'),null);
-  assert.equal(await page.$eval('.radar-rescan',el=>el.getBoundingClientRect().height),40);
+  assert.equal(await page.$eval('.radar-rescan',el=>el.getBoundingClientRect().height),44);
   assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
   assert.equal(await page.$('.kol-comparison-dock'),null);
   await page.click('.radar-result-card input[type=checkbox]');await page.waitForSelector('.kol-comparison-dock');
+  const dealDialog = '.shop-deal-offer-dialog';
+  const dealButton = '.radar-result-card button[title="Mở đề xuất Thỏa thuận Độc quyền với KOL"]';
+  await page.click(dealButton);
+  await page.waitForSelector(dealDialog);
+  assert.match(await page.$eval(dealDialog + ' header', el => el.textContent), /Creator 0/);
+  await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Serum QA'), {}, dealDialog);
+  await page.click(dealDialog + ' [aria-label="Đóng"]');
+  await page.waitForSelector(dealDialog, { hidden: true });
+  assert.equal(await page.$eval('.radar-result-card input[type=checkbox]', el => el.checked), true);
+  assert.match(await page.$eval('[aria-label="Sản phẩm đối sánh"]', el => el.textContent), /Serum QA/);
   assert.equal(await page.$eval('.kol-comparison-dock button:first-child',el=>el.disabled),true);
   await page.click('.radar-result-card:nth-child(2) input[type=checkbox]');
   assert.equal(await page.$eval('.kol-comparison-dock button:first-child',el=>el.disabled),false);

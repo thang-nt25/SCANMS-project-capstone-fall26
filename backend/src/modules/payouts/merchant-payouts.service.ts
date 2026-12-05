@@ -269,7 +269,7 @@ export class MerchantPayoutsService {
         await tx.notification.create({ data: {
           userId: request.collaboratorId, type: 'PAYOUT_COMPLETED',
           title: 'Đã chi trả thu nhập đối tác',
-          message: `Đã chuyển ${request.netAmount.toFixed(2)} VND; thuế khấu trừ ${request.taxAmount.toFixed(2)} VND.`,
+          message: `Đã chuyển ${request.netAmount.toFixed(2)} VND; phí vận hành ${request.taxAmount.toFixed(2)} VND.`,
           data: { payoutId, actionUrl: '/collaborator/wallet' },
         } });
         // Gross was debited at request creation; approval NEVER debits again.

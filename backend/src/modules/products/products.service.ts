@@ -501,6 +501,10 @@ export class ProductsService {
    * Xem chi tiết một sản phẩm kèm kho Media của sản phẩm đó
    */
   async findOne(id: string, viewer?: { id: string; role: UserRole }) {
+    const canViewEvidence =
+      viewer?.role === UserRole.SHOP_MANAGER ||
+      viewer?.role === UserRole.SYSTEM_MANAGER ||
+      viewer?.role === UserRole.SYSTEM_ADMIN;
     const product = await this.prisma.product.findFirst({
       where: {
         id,
@@ -542,6 +546,21 @@ export class ProductsService {
           take: 10,
           orderBy: { createdAt: 'desc' },
         },
+        variants: canViewEvidence
+          ? {
+              where: { isActive: true },
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+                attributes: true,
+                price: true,
+                imageUrl: true,
+                stockQuantity: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            }
+          : false,
       },
     });
 
@@ -549,10 +568,6 @@ export class ProductsService {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
 
-    const canViewEvidence =
-      viewer?.role === UserRole.SHOP_MANAGER ||
-      viewer?.role === UserRole.SYSTEM_MANAGER ||
-      viewer?.role === UserRole.SYSTEM_ADMIN;
     if (!canViewEvidence) return product;
     const evidenceByProduct = await this.loadProductEvidence([product.id]);
     return this.attachProductEvidence(
@@ -671,6 +686,7 @@ export class ProductsService {
               id: true,
               sku: true,
               name: true,
+              imageUrl: true,
               price: true,
               listPrice: true,
               stockQuantity: true,
@@ -954,13 +970,23 @@ export class ProductsService {
     const productIds = [...new Set(events.flatMap(event => event.productId ? [event.productId] : []))];
     const products = productIds.length ? await this.prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, title: true },
+      select: { id: true, title: true, imageUrl: true, sku: true, store: { select: { name: true } } },
     }) : [];
-    const titles = new Map(products.map(product => [product.id, product.title]));
+    const productDetails = new Map(products.map(product => [product.id, product]));
+    const reviewIds = [...new Set(events.flatMap(event => event.reviewId && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(event.reviewId) ? [event.reviewId] : []))];
+    const reviews = reviewIds.length ? await this.prisma.productReview.findMany({
+      where: { id: { in: reviewIds } },
+      select: { id: true, customerName: true, rating: true, comment: true },
+    }) : [];
+    const reviewDetails = new Map(reviews.map(review => [review.id, review]));
     return {
       items: events.map(event => ({
         ...event,
-        productTitle: event.productId ? titles.get(event.productId) ?? null : null,
+        productTitle: event.productId ? productDetails.get(event.productId)?.title ?? null : null,
+        productImageUrl: event.productId ? productDetails.get(event.productId)?.imageUrl ?? null : null,
+        productSku: event.productId ? productDetails.get(event.productId)?.sku ?? null : null,
+        storeName: event.productId ? productDetails.get(event.productId)?.store?.name ?? null : null,
+        review: event.reviewId ? reviewDetails.get(event.reviewId) ?? null : null,
       })),
       hasMore: logs.length > pageSize,
     };
@@ -1091,7 +1117,7 @@ export class ProductsService {
           orderBy: { createdAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     const evidenceByProduct = await this.loadProductEvidence(
       items.map((product) => product.id),
@@ -2317,14 +2343,15 @@ export class ProductsService {
       );
 
     // 1. Tìm sản phẩm theo ID hoặc SKU
-    let product = await this.prisma.product.findFirst({
+    const exactLookup = {
       where: {
         isDeleted: false,
         moderationStatus: ProductModerationStatus.APPROVED,
         OR: isUuid
-          ? [{ id: trimmed }, { sku: { equals: trimmed, mode: 'insensitive' } }]
-          : [{ sku: { equals: trimmed, mode: 'insensitive' } }],
+          ? [{ id: trimmed }, { sku: { equals: trimmed, mode: 'insensitive' as const } }]
+          : [{ sku: { equals: trimmed, mode: 'insensitive' as const } }],
       },
+      orderBy: { id: 'asc' },
       include: {
         variants: {
           where: { isActive: true },
@@ -2371,7 +2398,23 @@ export class ProductsService {
           },
         },
       },
+    } satisfies Prisma.ProductFindFirstArgs;
+    // SKU can be reused by different stores. Prefer a public match while
+    // retaining the existing error for a SKU that only belongs to closed stores.
+    let product = isUuid ? null : await this.prisma.product.findFirst({
+      ...exactLookup,
+      where: {
+        ...exactLookup.where,
+        store: {
+          isActive: true,
+          isDeleted: false,
+          isVerified: true,
+          onboardingStatus: 'VERIFIED',
+          owner: { isActive: true },
+        },
+      },
     });
+    product ??= await this.prisma.product.findFirst(exactLookup);
 
     // 1.1 Hỗ trợ phân giải slug URL thân thiện (VD: /products/serum-vitamin-c -> sản phẩm Serum Vitamin C)
     if (!product) {
@@ -2982,10 +3025,19 @@ export class ProductsService {
     const product = await this.prisma.product.findFirst({
       where: {
         isDeleted: false,
+        moderationStatus: ProductModerationStatus.APPROVED,
         OR: isUuid
           ? [{ id: trimmed }, { sku: { equals: trimmed, mode: 'insensitive' } }]
           : [{ sku: { equals: trimmed, mode: 'insensitive' } }],
+        store: {
+          isActive: true,
+          isDeleted: false,
+          isVerified: true,
+          onboardingStatus: 'VERIFIED',
+          owner: { isActive: true },
+        },
       },
+      orderBy: { id: 'asc' },
       select: {
         id: true,
         sku: true,

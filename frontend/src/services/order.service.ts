@@ -34,6 +34,7 @@ export interface ManualOrderItemInput {
 export interface ManualOrderInput {
   storeId?: string;
   externalOrderSn?: string;
+  referenceCode?: string;
   requestId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -114,6 +115,7 @@ export interface StoreOrderRecord {
   isManualOrder?: boolean;
   deliveryLocation?: { latitude: number; longitude: number } | null;
   note?: string | null;
+  referenceCode?: string | null;
   id: string;
   externalOrderSn: string;
   createdAt: string;

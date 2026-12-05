@@ -24,6 +24,10 @@ export class TiersService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
+    if (process.env.SKIP_STARTUP_TIER_EVALUATION === 'true' || process.env.DISABLE_SCHEDULED_JOBS === 'true') {
+      this.logger.log('Bỏ qua xét hạng khi khởi động theo cấu hình runtime.');
+      return;
+    }
     try {
       await this.evaluateAllCollaborators();
     } catch (error) {
@@ -181,6 +185,31 @@ export class TiersService implements OnApplicationBootstrap {
       Number(matchedTier.minRevenueThreshold) >
         Number(profile.tier.minRevenueThreshold);
     return this.prisma.$transaction(async (tx) => {
+      const demotion = profile.tier &&
+        Number(matchedTier.minRevenueThreshold) < Number(profile.tier.minRevenueThreshold);
+      if (demotion) {
+        // Serialize monthly demotions across cron, restarts and multiple instances.
+        // The profile CAS below alone cannot stop a later run using the new tier.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${profile.id}))`;
+        const changes = await tx.notification.findMany({
+          where: {
+            userId: profile.userId,
+            type: 'TIER_UPDATED',
+            AND: [
+              { data: { path: ['periodStart'], equals: period.gte.toISOString() } },
+              { data: { path: ['periodEnd'], equals: period.lt.toISOString() } },
+            ],
+          },
+          select: { data: true },
+        });
+        const alreadyDemoted = changes.some(({ data }) => {
+          const change = data as Record<string, Prisma.JsonValue> | null;
+          return typeof change?.previousBonus === 'number' &&
+            typeof change?.newBonus === 'number' &&
+            change.newBonus < change.previousBonus;
+        });
+        if (alreadyDemoted) return false;
+      }
       const result = await tx.collaboratorProfile.updateMany({
         where: { id: profile.id, tierId: profile.tier?.id || null },
         data: { tierId: matchedTier.id },

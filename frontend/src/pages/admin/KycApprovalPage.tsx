@@ -1,5 +1,6 @@
 import { handleAvatarImageError } from '@/utils/image-fallback.utils';
 import { useState, useEffect, useRef } from 'react';
+import { KycReviewHistoryDetail } from '../../components/admin/KycReviewHistoryDetail';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -20,12 +21,13 @@ import {
   ClipboardCheck,
   History,
 } from 'lucide-react';
-import { kycService } from '../../services/kyc.service';
+import { kycService, type KycReviewEvent } from '../../services/kyc.service';
 import { HubTabs } from '../../components/common/HubTabs';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
+import { CustomSelect } from '../../components/ui/CustomSelect';
 import { Modal } from '../../components/ui/Modal';
 import { kycReviewItems } from '../../utils/kyc-review-items';
 import { useControlledTab } from '../../hooks/useControlledTab';
@@ -73,6 +75,8 @@ const reviewResultLabels = {
 
 function KycReviewHistory() {
   const [search, setSearch] = useState('');
+  const [resultFilter, setResultFilter] = useState('');
+  const [selectedEvent, setSelectedEvent] = useState<KycReviewEvent | null>(null);
   const [page, setPage] = useState(1);
   const { data = [], isPending, isError, refetch } = useQuery({
     queryKey: reviewHistoryKey,
@@ -80,23 +84,21 @@ function KycReviewHistory() {
   });
   const searchTerm = normalizeVietnameseName(search);
   const results = data.filter(event =>
+    (!resultFilter || event.status === resultFilter) &&
     [event.applicantName, event.reviewerName ?? '', reviewResultLabels[event.status], event.note ?? '']
       .some(value => normalizeVietnameseName(value).includes(searchTerm)),
-  );
+  ).sort((a, b) => Date.parse(b.reviewedAt) - Date.parse(a.reviewedAt));
   const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(results.length / pageSize));
   const currentPage = Math.min(page, pageCount);
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <h2 className="text-sm font-semibold">Lịch sử thẩm định</h2>
-          {!isPending && !isError && <span className="text-xs text-[#7D715E]">{results.length.toLocaleString('vi-VN')} kết quả</span>}
-        </div>
+    <Card className="kyc-history-panel overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
+      <div className="kyc-history-toolbar border-b border-[#EAE4D7]">
         <Input aria-label="Tìm trong lịch sử thẩm định" placeholder="Tìm hồ sơ, người xử lý…" value={search}
           onChange={event => { setSearch(event.target.value); setPage(1); }}
-          icon={<Search aria-hidden="true" className="size-4" />} className="w-full sm:w-64" />
+          icon={<Search aria-hidden="true" className="size-4" />} className="w-full min-w-0" />
+        <div><label htmlFor="kyc-history-result-filter" className="sr-only">Kết quả thẩm định</label><CustomSelect id="kyc-history-result-filter" value={resultFilter} onChange={value => { setResultFilter(value); setPage(1); }} placeholder="Tất cả kết quả" compact options={Object.entries(reviewResultLabels).map(([value, label]) => ({ value, label }))}/></div>
       </div>
       {isPending || isError || !results.length ? (
         <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-10 text-center text-sm text-[#7D715E]" role={isError ? 'alert' : 'status'}>
@@ -105,10 +107,11 @@ function KycReviewHistory() {
         </div>
       ) : (
         <div className="overflow-x-auto" role="region" aria-label="Lịch sử xử lý hồ sơ" tabIndex={0}>
-          <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+          <table className="kyc-history-table w-full min-w-[880px] border-collapse text-left text-xs">
+            <colgroup>{['22%', '16%', '18%', '17%', '19%', '8%'].map(width => <col key={width} style={{ width }}/>)}</colgroup>
             <thead className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]">
               <tr>
-                {['Hồ sơ đối tác', 'Kết quả', 'Người xử lý', 'Thời điểm', 'Lý do / ghi chú'].map(label => (
+                {['Hồ sơ đối tác', 'Kết quả', 'Người xử lý', 'Thời điểm', 'Lý do / ghi chú', 'Chi tiết'].map(label => (
                   <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
@@ -116,22 +119,25 @@ function KycReviewHistory() {
             <tbody className="divide-y divide-[#EAE4D7]">
               {results.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(event => (
                 <tr key={event.id}>
-                  <td className="px-4 py-3 font-semibold">{event.applicantName}</td>
-                  <td className="px-4 py-3"><span className="whitespace-nowrap rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-[#795A2D]">{reviewResultLabels[event.status]}</span></td>
+                  <td className="px-4 py-3"><div className="kyc-history-person"><span aria-hidden="true">{event.applicantName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><strong>{event.applicantName}</strong></div></td>
+                  <td className="px-4 py-3"><span className="kyc-history-result" data-result={event.status}>{event.status === 'VERIFIED' ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>} {reviewResultLabels[event.status]}</span></td>
                   <td className="px-4 py-3">{event.reviewerName ?? 'Chưa ghi nhận'}</td>
-                  <td className="whitespace-nowrap px-4 py-3 tabular-nums"><time dateTime={event.reviewedAt}>{formatKycDate(event.reviewedAt)}</time></td>
-                  <td className="max-w-sm whitespace-pre-wrap px-4 py-3 wrap-anywhere">{event.note ?? '—'}</td>
+                  <td className="px-4 py-3 tabular-nums"><time className="kyc-history-time" dateTime={event.reviewedAt}><span>{new Date(event.reviewedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span><small>{new Date(event.reviewedAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small></time></td>
+                  <td className="px-4 py-3"><span className="kyc-history-note" title={event.note || undefined}>{event.note?.trim() || 'Không có ghi chú'}</span></td>
+                  <td className="px-4 py-3"><button type="button" className="kyc-history-open" aria-label={`Xem lượt thẩm định của ${event.applicantName}`} onClick={() => setSelectedEvent(event)}><Eye size={16}/></button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {!isError && pageCount > 1 && <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs">
+      {!isError && !isPending && <div className="kyc-history-pagination flex flex-wrap items-center justify-end gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs">
+        <span>{results.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, results.length)}` : '0'} / {results.length} lượt thẩm định</span>
         <span>Trang {currentPage} / {pageCount}</span>
         <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trang trước</Button>
         <Button variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Trang sau</Button>
       </div>}
+      {selectedEvent && <KycReviewHistoryDetail key={selectedEvent.id} event={selectedEvent} onClose={() => setSelectedEvent(null)}/>}
     </Card>
   );
 }
@@ -388,13 +394,11 @@ export default function KycApprovalPage() {
     };
   });
 
+  const dossierSearch = normalizeVietnameseName(search);
   const filteredKols = displayKols.filter((u: any) => {
     const matchSearch =
-      u.fullName.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase()) ||
-      u.phone.includes(search) ||
-      u.idCardNumber.includes(search) ||
-      u.channelName.toLowerCase().includes(search.toLowerCase());
+      [u.fullName, u.email, u.phone, u.idCardNumber, u.channelName]
+        .some(value => normalizeVietnameseName(value || '').includes(dossierSearch));
     const matchStatus = activeTab === 'verified' ? u.reviewStatus === 'VERIFIED'
       : filterStatus === 'OPEN' ? u.kycStatus === 'UNVERIFIED'
       : filterStatus === 'FOLLOW_UP' ? u.isNeedsInfo || u.reviewStatus === 'REJECTED'
@@ -403,10 +407,7 @@ export default function KycApprovalPage() {
   });
 
   const pendingCount = displayKols.filter((u: any) => u.reviewStatus === 'PENDING_APPROVAL').length;
-  const needsInfoCount = displayKols.filter((u: any) => u.isNeedsInfo).length;
   const verifiedCount = displayKols.filter((u: any) => u.kycStatus === 'VERIFIED').length;
-  const rejectedCount = displayKols.filter((u: any) => u.kycStatus === 'REJECTED').length;
-  const totalCount = displayKols.length;
   useEffect(() => {
     const targetKey = `${requestedUser}:${requestedSection}`;
     if (!requestedUser || !applicationsData || openedTarget.current === targetKey) return;
@@ -515,78 +516,23 @@ export default function KycApprovalPage() {
       )}
 
       <HubTabs
-        className="-mb-1 max-sm:[&_[role=tab]]:flex-wrap max-sm:[&_[role=tab]]:gap-1 max-sm:[&_[role=tab]>span:nth-child(2)]:order-last max-sm:[&_[role=tab]>span:nth-child(2)]:basis-full"
+        className="kyc-section-tabs -mb-1 max-sm:[&_[role=tab]]:flex-wrap max-sm:[&_[role=tab]]:gap-1 max-sm:[&_[role=tab]>span:nth-child(2)]:order-last max-sm:[&_[role=tab]>span:nth-child(2)]:basis-full"
         variant="framed"
         tone="white"
         stretchTabs
         stretchTabColumns={3}
         tabs={[
-          { id: 'review', label: 'Thẩm định hồ sơ', icon: ClipboardCheck, badge: pendingCount + needsInfoCount || undefined },
-          { id: 'verified', label: 'Đối tác đã xác minh', icon: ShieldCheck },
+          { id: 'review', label: 'Thẩm định hồ sơ', icon: ClipboardCheck, badge: pendingCount || undefined },
+          { id: 'verified', label: 'Đối tác đã xác minh', icon: ShieldCheck, badge: verifiedCount || undefined },
           { id: 'history', label: 'Lịch sử thẩm định', icon: History },
         ]}
         activeTab={activeTab}
         onChange={(tab) => selectTab(tab as KycTab)}
       />
 
-      {/* Thống kê hồ sơ */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          {
-            label: 'Tổng hồ sơ',
-            value: totalCount,
-            filter: 'ALL' as const,
-            icon: <CreditCard className="h-4 w-4 text-[#8F682E]" />,
-          },
-          {
-            label: 'Chờ thẩm định',
-            value: pendingCount,
-            filter: 'PENDING_APPROVAL' as const,
-            icon: <Clock className="h-4 w-4 text-[#D97706]" />,
-          },
-          {
-            label: 'Đã xác minh',
-            value: verifiedCount,
-            filter: 'VERIFIED' as const,
-            icon: <CheckCircle2 className="h-4 w-4 text-[#059669]" />,
-          },
-          {
-            label: 'Cần bổ sung / Từ chối',
-            value: needsInfoCount + rejectedCount,
-            filter: 'FOLLOW_UP' as const,
-            icon: <AlertCircle className="h-4 w-4 text-[#DC2626]" />,
-          },
-        ].map((stat) => {
-          const selected = stat.filter === 'VERIFIED'
-            ? activeTab === 'verified'
-            : activeTab === 'review' && filterStatus === stat.filter;
-          return (
-          <button
-            type="button"
-            key={stat.label}
-            aria-pressed={selected}
-            onClick={() => stat.filter === 'VERIFIED' ? selectTab('verified') : selectTab('review', stat.filter)}
-            className={`flex min-h-24 min-w-0 cursor-pointer flex-col justify-between gap-2 rounded-2xl border p-3 text-left transition-colors sm:p-4 ${
-              selected
-                ? 'border-[#C59B58] bg-[#FBF5EB]'
-                : 'border-[#EAE4D7] bg-white hover:border-[#C59B58]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 text-xs font-semibold leading-snug text-[#655A49]">{stat.label}</span>
-              <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FAF8F5]">
-                {stat.icon}
-              </span>
-            </div>
-            <strong className="text-2xl font-bold tabular-nums text-[#1A1612]">{stat.value.toLocaleString('vi-VN')}</strong>
-          </button>
-          );
-        })}
-      </div>
-
       {activeTab === 'history' ? <KycReviewHistory /> : <>
       {/* Bộ Lọc Tìm Kiếm & Trạng Thái */}
-      <Card className={`grid grid-cols-1 items-center gap-3 rounded-2xl border-[#EAE4D7] bg-white p-3 shadow-none ${activeTab === 'verified' ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_auto]'}`}>
+      <Card className={`kyc-filter-toolbar grid grid-cols-1 items-center gap-3 rounded-xl border-[#EAE4D7] bg-white p-3 shadow-none ${activeTab === 'verified' ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_auto]'}`}>
         <div className={`min-w-0 ${activeTab === 'review' ? 'sm:col-span-2 xl:col-span-1' : ''}`}>
         <Input
           aria-label="Tìm hồ sơ đối tác"

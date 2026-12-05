@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -15,19 +16,51 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { InviteStoreCollaboratorDto } from './dto/invite-store-collaborator.dto';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
+import { ReferralLinksService } from '../referral-links/referral-links.service';
 
 const CLOSED_COOPERATION_STATUSES: StoreCollaboratorStatus[] = [
+  StoreCollaboratorStatus.CANCELLED,
   StoreCollaboratorStatus.REJECTED,
   StoreCollaboratorStatus.TERMINATED,
   StoreCollaboratorStatus.BLOCKED,
 ];
 
+function terminationBlockerFilters(storeId: string, collaboratorId: string) {
+  return {
+    DEAL: { storeId, collaboratorId, closedAt: null, status: { in: ['PENDING', 'PENDING_ADMIN_APPROVAL', 'APPROVED'] } },
+    KPI: { collaboratorId, dealBonusStatus: 'PENDING_KPI', order: { storeId } },
+    VOUCHER: { storeId, collaboratorId, status: { in: ['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL', 'PENDING_BLOCK_APPROVAL', 'ACTIVE', 'PAUSED'] } },
+    SAMPLE: {
+      collaboratorId,
+      product: { storeId },
+      status: { in: ['PENDING', 'APPROVED', 'SHIPPED', 'RECEIVED', 'VIDEO_SUBMITTED', 'REVISION_REQUIRED', 'OVERDUE', 'APPEALED', 'DELIVERY_ISSUE'] },
+    },
+  } satisfies {
+    DEAL: Prisma.ExclusiveDealProposalWhereInput;
+    KPI: Prisma.CommissionWhereInput;
+    VOUCHER: Prisma.CouponWhereInput;
+    SAMPLE: Prisma.SampleProductRequestWhereInput;
+  };
+}
+
 @Injectable()
 export class StoreCollaboratorsService {
+  private readonly logger = new Logger(StoreCollaboratorsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly cacheService?: CacheService,
+    @Optional() private readonly referralLinks?: ReferralLinksService,
   ) {}
+
+  private async syncApprovedLinks(collaboratorId: string, storeId: string) {
+    try {
+      await this.referralLinks?.syncCooperationLinks(collaboratorId, storeId);
+    } catch {
+      // The link workspace retries provisioning when opened.
+      this.logger.warn(`Could not sync referral links for the approved cooperation in store ${storeId}`);
+    }
+  }
 
   private async invalidateStoreTeamCache(storeId: string) {
     if (this.cacheService) {
@@ -243,6 +276,7 @@ export class StoreCollaboratorsService {
           id: existing.id,
           status: {
             in: [
+              StoreCollaboratorStatus.CANCELLED,
               StoreCollaboratorStatus.REJECTED,
               StoreCollaboratorStatus.TERMINATED,
             ],
@@ -330,6 +364,7 @@ export class StoreCollaboratorsService {
       throw new BadRequestException(
         'Yêu cầu đã xử lý hoặc không phải yêu cầu do KOL gửi',
       );
+    if (accept) await this.syncApprovedLinks(request.collaboratorId, request.storeId);
     await this.invalidateStoreTeamCache(request.storeId);
     await this.notifyCooperation(
       request.collaboratorId,
@@ -613,6 +648,7 @@ export class StoreCollaboratorsService {
           id: existing.id,
           status: {
             in: [
+              StoreCollaboratorStatus.CANCELLED,
               StoreCollaboratorStatus.REJECTED,
               StoreCollaboratorStatus.TERMINATED,
             ],
@@ -684,6 +720,38 @@ export class StoreCollaboratorsService {
     }));
   }
 
+  async withdrawPending(actorId: string, role: UserRole, id: string) {
+    const invitation = await this.prisma.storeCollaborator.findUnique({
+      where: { id },
+      include: { store: { select: { id: true, name: true, ownerId: true } } },
+    });
+    if (!invitation) throw new NotFoundException('Lời mời không tồn tại');
+    const kolWithdrawal = role === UserRole.COLLABORATOR;
+    const isSender = kolWithdrawal
+      ? invitation.collaboratorId === actorId && invitation.requestedByKol
+      : role === UserRole.SHOP_MANAGER && invitation.store.ownerId === actorId && !invitation.requestedByKol;
+    if (!isSender) throw new ForbiddenException('Chỉ bên gửi mới được thu hồi lời mời hoặc rút yêu cầu.');
+    if (invitation.status !== StoreCollaboratorStatus.PENDING)
+      throw new BadRequestException('Lời mời đã được xử lý. Vui lòng tải lại trạng thái.');
+    // Competes atomically with accept/reject: the first pending-state transition wins.
+    const changed = await this.prisma.storeCollaborator.updateMany({
+      where: { id, status: StoreCollaboratorStatus.PENDING, requestedByKol: kolWithdrawal },
+      data: { status: StoreCollaboratorStatus.CANCELLED, approvedAt: null },
+    });
+    if (!changed.count) throw new BadRequestException('Lời mời vừa được xử lý. Vui lòng tải lại trạng thái.');
+    await this.invalidateStoreTeamCache(invitation.storeId);
+    await this.notifyCooperation(
+      kolWithdrawal ? invitation.store.ownerId : invitation.collaboratorId,
+      kolWithdrawal ? 'KOL đã rút yêu cầu hợp tác' : `${invitation.store.name} đã thu hồi lời mời hợp tác`,
+      'Lời mời không còn chờ phản hồi. Lịch sử tin nhắn giữa hai bên vẫn được giữ nguyên.',
+      'STORE_COOPERATION_CANCELLED',
+      { storeId: invitation.storeId, collaboratorId: invitation.collaboratorId, cooperationId: id,
+        actionUrl: kolWithdrawal ? `/merchant/kol-hub?kol=${encodeURIComponent(invitation.collaboratorId)}&tab=messages`
+          : `/collaborator/collaboration?shop=${encodeURIComponent(invitation.storeId)}` },
+    );
+    return { id, status: StoreCollaboratorStatus.CANCELLED };
+  }
+
   async respond(collaboratorId: string, invitationId: string, accept: boolean) {
     const invitation = await this.prisma.storeCollaborator.findUnique({
       where: { id: invitationId },
@@ -711,6 +779,7 @@ export class StoreCollaboratorsService {
     if (!changed.count)
       throw new BadRequestException('Lời mời này đã được xử lý');
 
+    if (accept) await this.syncApprovedLinks(collaboratorId, invitation.storeId);
     await this.invalidateStoreTeamCache(invitation.storeId);
     const kolName = invitation.collaborator?.fullName || 'Cộng tác viên';
     await this.notifyCooperation(
@@ -788,67 +857,23 @@ export class StoreCollaboratorsService {
   }
 
   private async evaluateTerminationBlockers(storeId: string, collaboratorId: string) {
+    const filters = terminationBlockerFilters(storeId, collaboratorId);
     const [openDealsCount, pendingKpiCount, activeVouchers, openSamplesCount] =
       await Promise.all([
         typeof this.prisma.exclusiveDealProposal?.count === 'function'
-          ? this.prisma.exclusiveDealProposal.count({
-              where: {
-                storeId,
-                collaboratorId,
-                closedAt: null,
-                status: {
-                  in: ['PENDING', 'PENDING_ADMIN_APPROVAL', 'APPROVED'],
-                },
-              },
-            })
+          ? this.prisma.exclusiveDealProposal.count({ where: filters.DEAL })
           : 0,
         typeof (this.prisma as any).commission?.count === 'function'
-          ? (this.prisma as any).commission.count({
-              where: {
-                collaboratorId,
-                dealBonusStatus: 'PENDING_KPI',
-                order: { storeId },
-              },
-            })
+          ? this.prisma.commission.count({ where: filters.KPI })
           : 0,
         typeof this.prisma.coupon?.findMany === 'function'
           ? this.prisma.coupon.findMany({
-              where: {
-                storeId,
-                collaboratorId,
-                status: {
-                  in: [
-                    'PENDING_APPROVAL',
-                    'PENDING_ADMIN_APPROVAL',
-                    'PENDING_BLOCK_APPROVAL',
-                    'ACTIVE',
-                    'PAUSED',
-                  ],
-                },
-              },
+              where: filters.VOUCHER,
               select: { id: true, displayCode: true, status: true },
             })
           : [],
         typeof this.prisma.sampleProductRequest?.count === 'function'
-          ? this.prisma.sampleProductRequest.count({
-              where: {
-                collaboratorId,
-                product: { storeId },
-                status: {
-                  in: [
-                    'PENDING',
-                    'APPROVED',
-                    'SHIPPED',
-                    'RECEIVED',
-                    'VIDEO_SUBMITTED',
-                    'REVISION_REQUIRED',
-                    'OVERDUE',
-                    'APPEALED',
-                    'DELIVERY_ISSUE',
-                  ],
-                },
-              },
-            })
+          ? this.prisma.sampleProductRequest.count({ where: filters.SAMPLE })
           : 0,
       ]);
 
@@ -932,6 +957,89 @@ export class StoreCollaboratorsService {
       storeId: record.storeId,
       collaboratorId: record.collaboratorId,
     };
+  }
+
+  async getTerminationBlockerDetails(
+    actorId: string,
+    role: UserRole,
+    targetId: string,
+    kind: string,
+    storeId?: string,
+    page = 1,
+  ) {
+    if (role !== UserRole.SHOP_MANAGER && role !== UserRole.COLLABORATOR) throw new ForbiddenException();
+    const pageSize = 20;
+    if (!Number.isSafeInteger(page) || page < 1 || page > Math.floor(2_147_483_647 / pageSize)) {
+      throw new BadRequestException('Trang không hợp lệ.');
+    }
+    const { record } = await this.resolveCooperationTarget(actorId, role, targetId, storeId);
+    if (storeId && storeId !== record.storeId) {
+      throw new NotFoundException('Không tìm thấy bản ghi hợp tác tại cửa hàng này.');
+    }
+    const filters = terminationBlockerFilters(record.storeId, record.collaboratorId);
+    const pagination = {
+      skip: (page - 1) * pageSize,
+      take: pageSize + 1,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] as const,
+    };
+    const query = { ...pagination, orderBy: [...pagination.orderBy] };
+
+    switch (kind) {
+      case 'DEAL': {
+        const rows = await this.prisma.exclusiveDealProposal.findMany({
+          ...query,
+          where: filters.DEAL,
+          select: {
+            id: true, status: true, scopeType: true, initiatedById: true,
+            proposedCommissionRate: true, approvedCommissionRate: true,
+            commitmentEndsAt: true, settlementEndsAt: true, product: { select: { title: true } },
+          },
+        });
+        return {
+          kind, hasMore: rows.length > pageSize,
+          items: rows.slice(0, pageSize).map(({ initiatedById, ...row }) => ({
+            ...row, waitingFor: row.status === 'PENDING_ADMIN_APPROVAL' ? 'ADMIN'
+              : row.status === 'PENDING' ? (initiatedById ? 'KOL' : 'SHOP') : null,
+          })),
+        };
+      }
+      case 'KPI': {
+        const rows = await this.prisma.commission.findMany({
+          ...query,
+          where: filters.KPI,
+          select: {
+            id: true,
+            dealBonusAmount: true,
+            order: { select: { id: role === UserRole.SHOP_MANAGER, externalOrderSn: true } },
+          },
+        });
+        return { kind, items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+      }
+      case 'VOUCHER': {
+        const rows = await this.prisma.coupon.findMany({
+          ...query,
+          where: filters.VOUCHER,
+          select: {
+            id: true, displayCode: true, status: true, expiresAt: true, discountType: true,
+            discountValue: true, maximumDiscountAmount: true, usageCount: true,
+          },
+        });
+        return { kind, items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+      }
+      case 'SAMPLE': {
+        const rows = await this.prisma.sampleProductRequest.findMany({
+          ...query,
+          where: filters.SAMPLE,
+          select: {
+            id: true, status: true, deadlineAt: true, revisionDeadlineAt: true,
+            product: { select: { title: true } }, productVariant: { select: { name: true } },
+          },
+        });
+        return { kind, items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+      }
+      default:
+        throw new BadRequestException('Loại ràng buộc không hợp lệ.');
+    }
   }
 
   async terminateCooperation(

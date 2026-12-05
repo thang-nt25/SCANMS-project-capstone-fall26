@@ -79,6 +79,12 @@ export class StoreCollaboratorsController {
     return this.service.getMyInvitations(req.user!.id);
   }
 
+  @Patch(':id/withdraw')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.COLLABORATOR)
+  withdraw(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.withdrawPending(req.user!.id, req.user!.role, id);
+  }
+
   @Patch(':id/accept')
   @Roles(UserRole.COLLABORATOR)
   accept(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
@@ -99,6 +105,18 @@ export class StoreCollaboratorsController {
     @Query('storeId') storeId?: string,
   ) {
     return this.service.getTerminationEligibility(req.user!.id, req.user!.role, id, storeId);
+  }
+
+  @Get(':id/termination-eligibility/:kind')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.COLLABORATOR)
+  getTerminationBlockerDetails(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('kind') kind: string,
+    @Query('storeId') storeId?: string,
+    @Query('page') page?: string,
+  ) {
+    return this.service.getTerminationBlockerDetails(req.user!.id, req.user!.role, id, kind, storeId, page === undefined ? 1 : Number(page));
   }
 
   @Delete(':id')

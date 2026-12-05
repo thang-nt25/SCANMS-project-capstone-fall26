@@ -19,6 +19,8 @@ import {
   Users,
   Video,
   MoreHorizontal,
+  X,
+  ArrowRight,
 } from 'lucide-react';
 import { kycService, type KycProfile } from '../../services/kyc.service';
 import { socialService, type SocialChannel } from '../../services/social.service';
@@ -50,11 +52,20 @@ const channelPlatformOptions = channelPlatforms.map(({ value, label, icon: Icon 
   content: <span className="flex items-center gap-2.5"><Icon size={15} className="shrink-0 text-[#8E6B38]" aria-hidden="true" /><span>{label}</span></span>,
 }));
 const channelPlatformMenuClass = 'rounded-xl p-1 [&>div]:max-h-none [&_[role=option]]:min-h-8 [&_[role=option]]:rounded-lg [&_[role=option]]:border-0 [&_[role=option]]:px-2.5 [&_[role=option]]:py-1.5 [&_[role=option]]:text-xs';
-const sectionHeadingClass = 'kyc-fixed-section-heading flex min-h-[68px] flex-wrap items-center gap-2.5 border-b border-[#EAE4D7] px-4 py-3 sm:px-5';
-const sectionColumnsClass = 'kyc-section-body grid min-w-0 grid-cols-1 divide-y divide-[#EAE4D7] md:grid-cols-2 md:divide-x md:divide-y-0 [&_input:not([type=file]):not(.sr-only)]:rounded-lg! [&_textarea]:rounded-lg! [&_button[aria-haspopup=listbox]]:rounded-lg!';
-const sectionColumnClass = 'min-w-0 space-y-4 p-4 sm:p-5';
-const fieldClass = 'h-11 w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 text-sm text-[#1A1612] outline-none transition-colors focus:border-[#C59B58]';
-const identityNumberPattern = /^\d{9,12}$/;
+const sectionHeadingClass = 'kyc-fixed-section-heading flex min-h-[69px] flex-wrap items-center gap-3 border-b border-[#EAE4D7] px-4 py-3.5 sm:px-5';
+const sectionHeadingIconClass = 'grid size-10 shrink-0 place-items-center rounded-[10px]! border border-[#EEDFC6] bg-[#FBF5EB] text-[#795A2D]';
+const sectionStatusClass = 'inline-flex items-center gap-1 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1 text-[11px] font-medium text-[#795A2D]';
+const sectionLayoutClass = 'grid min-w-0 gap-3 bg-[#FAF8F5]/60 p-3 sm:gap-4 sm:p-4 @min-[45rem]:grid-cols-2';
+const sectionPanelClass = 'min-w-0 space-y-3 rounded-[12px] border border-[#EAE4D7] bg-white p-3 sm:p-4';
+const fieldClass = 'h-11 w-full min-w-0 rounded-[10px]! border border-[#EAE4D7] bg-white px-3 text-sm text-[#1A1612] outline-none transition-colors focus:border-[#B88E4F] focus:ring-2 focus:ring-[#EEDFC6]';
+const primaryActionClass = 'inline-flex min-h-11 min-w-32 items-center justify-center gap-2 rounded-[10px]! border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#1A1612] transition-colors hover:enabled:border-[#C59B58] hover:enabled:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:opacity-55';
+const channelLabelClass = 'mb-1.5 block text-xs font-semibold text-[#1A1612]';
+const channelPanelHeadingClass = 'text-sm leading-5 font-semibold text-[#1A1612]';
+// Hide the whole panel at once so child transitions cannot overlap the next step.
+const stepPanelClass = 'kyc-fixed-section col-start-1 row-start-1 flex min-w-0 flex-col [&>div]:grow [&[inert]]:pointer-events-none [&[inert]]:opacity-0';
+const channelActionClass = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-white px-3 text-xs font-semibold text-[#795A2D] transition-colors hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]';
+const identityNumberPattern = /^[0-9]{12}$/;
+const identityNumberError = 'Số CCCD phải gồm đúng 12 chữ số.';
 
 const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmissionPageProps>(function KycSubmissionPage({ loadedData, isRefreshing = false, onProfileSaved }, ref) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -272,7 +283,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
     }
     if (!identityNumberPattern.test(idCardNumber)) {
       revealSection('identity');
-      toast.error('Vui lòng nhập số CCCD/CMND hợp lệ (từ 9 đến 12 số)');
+      toast.error(identityNumberError);
       return;
     }
     if (!taxCode.trim()) {
@@ -403,7 +414,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
             </ul>
           </section>
         )}
-        {activeSection !== 'channel' && reviewNote && (
+        {reviewNote && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[#7D715E]" role="status">
             {reviewBadge}<span className="wrap-anywhere">{reviewNote}</span>
           </div>
@@ -436,15 +447,15 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
         }}
         className="kyc-profile-form min-w-0"
       >
-        <div className="kyc-content-card rounded-2xl border border-[#EAE4D7] bg-white overflow-hidden">
-        {/* 1. BẰNG CHỨNG SỞ HỮU KÊNH TRUYỀN THÔNG (CHUẨN IMAGE 2) */}
-        <section className="kyc-fixed-section [&[hidden]]:hidden" data-profile-section="channel" hidden={activeSection !== 'channel'}>
+        <div className="kyc-content-card @container rounded-2xl border border-[#EAE4D7] bg-white">
+        <div className="grid grid-cols-[minmax(0,1fr)]">
+        <section className={stepPanelClass} data-profile-section="channel" inert={activeSection !== 'channel'}>
           <header className={sectionHeadingClass}>
             <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5">
               <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-2.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#B88E4F]"><LinkIcon size={15} aria-hidden="true" /></span>
+                <span className={sectionHeadingIconClass}><LinkIcon size={18} aria-hidden="true" /></span>
                 <div className="kyc-section-copy min-w-0">
-                  <h2 className="text-sm font-semibold text-[#1A1612]">Kênh sáng tạo</h2>
+                  <h2 className="text-base font-semibold text-[#1A1612]">Kênh sáng tạo</h2>
                   {channelName && <p title={channelName} className="truncate text-xs text-[#7D715E]">{channelName}</p>}
                 </div>
               </div>
@@ -453,14 +464,13 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 {reviewBadge}
               </div>
             </div>
-            {reviewNote && <p className="w-full wrap-anywhere text-xs text-[#7D715E] sm:pl-10">{reviewNote}</p>}
           </header>
-          <div className={sectionColumnsClass}>
-          <div className={sectionColumnClass}>
-          <h3 className="text-xs font-semibold text-[#655A49]">Thông tin kênh chính</h3>
-          <div className="kyc-channel-fields grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="kyc-platform" className="text-xs font-bold text-[#1A1612] block mb-1.5">Nền tảng của kênh chính *</label>
+          <div className={sectionLayoutClass}>
+          <div className={sectionPanelClass}>
+          <h3 className={channelPanelHeadingClass}>Kênh chính</h3>
+          <div className="kyc-channel-fields grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <div className="min-w-0">
+              <label htmlFor="kyc-platform" className={channelLabelClass}>Nền tảng *</label>
               <Select
                 portal
                 id="kyc-platform"
@@ -469,14 +479,14 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 options={channelPlatformOptions}
                 selectedLabel={channelPlatforms.some(option => option.value === platform) ? undefined : 'Nền tảng khác'}
                 menuClassName={channelPlatformMenuClass}
-                className="h-11 w-full rounded-lg px-3 py-1.5 text-sm"
+                className="h-11 w-full rounded-[10px]! px-3 py-1.5 text-sm"
                 placeholder="Chọn nền tảng"
                 required
               />
             </div>
 
             <div>
-              <label htmlFor="kyc-channel-name" className="text-xs font-bold text-[#1A1612] block mb-1.5">Tên kênh hiển thị *</label>
+              <label htmlFor="kyc-channel-name" className={channelLabelClass}>Tên hiển thị *</label>
               <input
                 id="kyc-channel-name"
                 type="text"
@@ -489,7 +499,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
             </div>
 
             <div>
-              <label htmlFor="kyc-followers" className="text-xs font-bold text-[#1A1612] block mb-1.5">{channelFields.audienceLabel} *</label>
+              <label htmlFor="kyc-followers" className={channelLabelClass}>{channelFields.audienceLabel} *</label>
               <input
                 id="kyc-followers"
                 type="number"
@@ -501,10 +511,8 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 className={`${fieldClass} tabular-nums`}
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="kyc-channel-url" className="text-xs font-bold text-[#1A1612] block mb-1.5">
+          <div className="min-w-0">
+            <label htmlFor="kyc-channel-url" className={channelLabelClass}>
               Liên kết kênh *
             </label>
             <input
@@ -521,11 +529,13 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
             {channelLinkError && <p id="kyc-channel-url-error" className="mt-1.5 text-xs text-[#DC2626]">{channelLinkError}</p>}
           </div>
           </div>
+          </div>
 
-          <div className={sectionColumnClass}>
+          <div className={sectionPanelClass}>
+          <h3 className={channelPanelHeadingClass}>Quản lý kênh</h3>
           <div id="kyc-channel-proof" tabIndex={-1}>
           <ImageUploadDropzone
-            className="kyc-channel-proof"
+            className="kyc-channel-proof [&>div:nth-of-type(2)]:min-h-14! [&>div:nth-of-type(2)]:py-1.5! [&>div:nth-of-type(2)>img]:h-9! [&>div:nth-of-type(2)>img]:w-14!"
             variant="document"
             conciseDocument
             label="Ảnh quản trị kênh"
@@ -536,102 +546,118 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
           />
           </div>
 
-            <section className="kyc-channel-panel min-w-0 border-t border-[#EAE4D7] pt-3" aria-labelledby="kyc-connected-heading">
+            <section className="kyc-channel-panel space-y-3 border-t border-[#EAE4D7] pt-3" aria-labelledby="kyc-connected-heading">
               <div className="kyc-channel-panel-heading flex flex-wrap items-center justify-between gap-2">
-                <h3 id="kyc-connected-heading" className="flex items-center gap-1.5 text-xs font-semibold text-[#1A1612]"><LinkIcon size={14} className="text-[#B88E4F]" aria-hidden="true" />Kênh đã lưu <span className="font-normal tabular-nums text-[#7D715E]">{socialChannels.length}</span></h3>
+                <h3 id="kyc-connected-heading" className="flex items-center gap-2 text-sm font-semibold text-[#1A1612]">Kênh đã lưu <span className="grid min-w-6 place-items-center rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[11px] tabular-nums text-[#795A2D]">{socialChannels.length}</span></h3>
                 <button
                   type="button"
-                  onClick={() => setShowAddOtherChannel(!showAddOtherChannel)}
+                  onClick={() => setShowAddOtherChannel(open => !open)}
                   aria-expanded={showAddOtherChannel}
-                  className="text-[11px] text-[#B88E4F] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                  className={channelActionClass}
                 >
-                  <Plus className="w-3 h-3" />
-                  {showAddOtherChannel ? 'Đóng' : 'Thêm kênh'}
+                  {showAddOtherChannel ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                  {showAddOtherChannel ? 'Đóng form' : 'Thêm kênh'}
                 </button>
               </div>
-            <div className="kyc-channel-panel-body mt-2.5">
+            <div className="kyc-channel-panel-body">
 
               {/* Form thêm kênh phụ nhanh */}
               {showAddOtherChannel && (
-                <div className="kyc-add-channel mb-3 p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl space-y-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="kyc-add-channel mb-3 grid gap-3 rounded-xl border border-[#EEDFC6] bg-white p-3">
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                    <label htmlFor="kyc-other-platform" className={channelLabelClass}>Nền tảng</label>
                     <Select
+                      id="kyc-other-platform"
                       portal
                       value={otherPlatform}
                       onChange={(e) => setOtherPlatform(e.target.value)}
                       aria-label="Nền tảng của kênh phụ"
                       options={channelPlatformOptions}
                       menuClassName={channelPlatformMenuClass}
-                      className="w-full min-h-10 rounded-lg px-3 py-1.5 text-sm"
+                      className="h-11 w-full rounded-[10px]! px-3 text-sm"
                     />
+                    </div>
+                    <div className="min-w-0">
+                    <label htmlFor="kyc-other-name" className={channelLabelClass}>Tên kênh</label>
                     <input
+                      id="kyc-other-name"
                       type="text"
-                      placeholder="Tên kênh"
-                      aria-label="Tên kênh phụ"
                       value={otherChannelName}
                       onChange={(e) => setOtherChannelName(e.target.value)}
-                      className="bg-white border border-[#EAE4D7] rounded-lg px-2.5 py-1.5 text-xs text-[#1A1612] outline-none"
+                      className={fieldClass}
                     />
+                    </div>
+                    <div className="min-w-0">
+                    <label htmlFor="kyc-other-followers" className={channelLabelClass}>{socialChannelFields(otherPlatform).audienceLabel}</label>
                     <input
+                      id="kyc-other-followers"
                       type="number"
-                      placeholder="Số người theo dõi"
-                      aria-label="Số người theo dõi kênh phụ"
+                      min="0"
                       value={otherFollowers}
                       onChange={(e) => setOtherFollowers(e.target.value === '' ? '' : Number(e.target.value))}
-                      className="bg-white border border-[#EAE4D7] rounded-lg px-2.5 py-1.5 text-xs text-[#1A1612] outline-none"
+                      className={`${fieldClass} tabular-nums`}
                     />
-                  </div>
-                  <div className="flex gap-2">
+                    </div>
+                    <div className="min-w-0">
+                    <label htmlFor="kyc-other-url" className={channelLabelClass}>Liên kết kênh</label>
                     <input
+                      id="kyc-other-url"
                       type="url"
-                      placeholder="Liên kết kênh"
-                      aria-label="Liên kết kênh phụ"
+                      placeholder="https://…"
                       value={otherChannelUrl}
                       onChange={(e) => setOtherChannelUrl(e.target.value)}
-                      className="flex-1 bg-white border border-[#EAE4D7] rounded-lg px-2.5 py-1.5 text-xs text-[#1A1612] outline-none"
+                      className={fieldClass}
                     />
+                    </div>
+                  </div>
+                  <div className="flex justify-end border-t border-[#EAE4D7] pt-2.5">
                     <button
                       type="button"
                       onClick={handleAddOtherChannel}
                       disabled={addingOtherChannel}
-                      className="px-3 py-1.5 bg-[#C59B58] text-white rounded-lg text-xs font-bold hover:bg-[#B88E4F] transition shrink-0 cursor-pointer"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C59B58] px-3 text-xs font-semibold text-[#1A1612] transition-colors hover:bg-[#B88E4F] disabled:opacity-50"
                     >
-                      {addingOtherChannel ? 'Lưu...' : 'Lưu kênh'}
+                      {addingOtherChannel ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                      {addingOtherChannel ? 'Đang lưu…' : 'Lưu kênh'}
                     </button>
                   </div>
                 </div>
               )}
 
               <div className="kyc-connected-list space-y-2">
-                {socialChannels.length === 0 && <p className="text-xs text-[#7D715E]">Chưa có kênh đã lưu.</p>}
-                {socialChannels.map((c) => (
+                {socialChannels.length === 0 && <p className="rounded-xl border border-dashed border-[#EAE4D7] px-3 py-4 text-center text-xs text-[#7D715E]">Chưa có kênh đã lưu.</p>}
+                {socialChannels.map((c) => {
+                  const platformDetails = channelPlatforms.find(option => option.value === c.platformName);
+                  const PlatformIcon = platformDetails?.icon ?? LinkIcon;
+                  return (
                   <div
                     key={c.id}
-                    className="kyc-connected-channel flex items-center justify-between gap-2 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3"
+                    className="kyc-connected-channel flex items-center justify-between gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-2.5 py-2 sm:px-3 @min-[45rem]:min-h-14"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="kyc-channel-platform-icon grid size-8 shrink-0 place-items-center rounded-lg bg-white text-[#B88E4F]"><LinkIcon size={16} /></span>
+                      <span className="kyc-channel-platform-icon grid size-9 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#795A2D]"><PlatformIcon size={16} aria-hidden="true" /></span>
                       <div className="min-w-0">
                         <div className="kyc-connected-name flex flex-wrap items-center gap-2">
-                      <strong className="text-xs text-[#1A1612]">{c.channelName}</strong>
+                          <strong className="text-sm wrap-anywhere text-[#1A1612]">{c.channelName}</strong>
                           {c.isPrimary && (
-                            <span className="text-[9px] font-bold bg-[#EBD08C] text-[#231D15] px-1 py-0.2 rounded shrink-0">
-                              Chính
+                            <span className="shrink-0 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#795A2D]">
+                              Kênh chính
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-[#7D715E] block truncate">
-                          {channelPlatforms.find(option => option.value === c.platformName)?.label ?? c.platformName} · {Number(c.followerCount).toLocaleString('vi-VN')} {socialChannelFields(c.platformName).audienceLabel.toLowerCase().replace(/^số /, '')}
+                        <span className="block text-xs text-[#7D715E]">
+                          {platformDetails?.label ?? c.platformName} · {Number(c.followerCount).toLocaleString('vi-VN')} {socialChannelFields(c.platformName).audienceLabel.toLowerCase().replace(/^số /, '')}
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex shrink-0 items-center gap-1 border-l border-[#EAE4D7] pl-1.5">
                       <a
                         href={c.channelUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-1 text-[#B88E4F] hover:bg-white rounded"
-                        title="Mở link"
+                        className="grid size-8 place-items-center rounded-lg text-[#795A2D] hover:bg-[#FBF5EB]"
+                        title="Mở kênh"
                         aria-label={`Mở kênh ${c.channelName || c.platformName}`}
                       >
                         <ExternalLink className="w-3 h-3" />
@@ -667,7 +693,8 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                       </details>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
             </section>
@@ -675,34 +702,36 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
           </div>
         </section>
 
-        <section className="kyc-fixed-section [&[hidden]]:hidden" data-profile-section="identity" hidden={activeSection !== 'identity'}>
+        <section className={stepPanelClass} data-profile-section="identity" inert={activeSection !== 'identity'}>
           <header className={sectionHeadingClass}>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#B88E4F]"><UserCheck size={15} aria-hidden="true" /></span>
-            <h2 className="flex-1 text-sm font-semibold text-[#1A1612]">Định danh & mã số thuế</h2>
-            <span className="rounded-md border border-[#EAE4D7] px-2 py-1 text-[11px] text-[#7D715E]">{identityComplete ? 'Đã điền' : 'Cần bổ sung'}</span>
+            <span className={sectionHeadingIconClass}><UserCheck size={18} aria-hidden="true" /></span>
+            <h2 className="flex-1 text-base font-semibold text-[#1A1612]">Định danh & mã số thuế</h2>
+            <span className={sectionStatusClass}>
+              {identityComplete && <Check size={13} aria-hidden="true" />}
+              {identityComplete ? 'Đã điền' : 'Cần bổ sung'}
+            </span>
           </header>
-          <div className="kyc-section-body min-w-0">
-            <div className="grid grid-cols-1 divide-y divide-[#EAE4D7] border-b border-[#EAE4D7] md:grid-cols-2 md:divide-x md:divide-y-0">
-              <div className={sectionColumnClass}>
-              <div>
-                <label htmlFor="kyc-id-number" className="mb-1.5 block text-xs font-semibold">Số CCCD / CMND *</label>
+          <div className={sectionLayoutClass}>
+            <div className={sectionPanelClass}>
+              <h3 className="text-sm font-semibold text-[#1A1612]">Thông tin định danh</h3>
+              <div className="min-w-0">
+                <label htmlFor="kyc-id-number" className="mb-1.5 block text-xs font-semibold">Số CCCD *</label>
                 <input
                   id="kyc-id-number"
                   type="text"
                   inputMode="numeric"
-                  placeholder="Nhập số giấy tờ"
-                  title="Nhập từ 9 đến 12 chữ số theo giấy tờ"
+                  placeholder="Nhập 12 chữ số"
+                  title={identityNumberError}
+                  pattern="[0-9]{12}"
                   aria-describedby="kyc-id-number-hint"
                   value={idCardNumber}
                   onChange={event => setIdCardNumber(event.target.value.replace(/\D/g, '').slice(0, 12))}
                   required
                   className={`${fieldClass} tabular-nums`}
                 />
-                <span id="kyc-id-number-hint" className="sr-only">Nhập từ 9 đến 12 chữ số theo giấy tờ.</span>
+                <span id="kyc-id-number-hint" className="sr-only">{identityNumberError}</span>
               </div>
-              </div>
-              <div className={sectionColumnClass}>
-              <div>
+              <div className="min-w-0 pt-2">
                 <label htmlFor="kyc-tax-code" className="mb-1.5 block text-xs font-semibold">Mã số thuế cá nhân *</label>
                 <input
                   id="kyc-tax-code"
@@ -714,12 +743,13 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                   className={`${fieldClass} tabular-nums`}
                 />
               </div>
-              </div>
             </div>
-            <div className="grid grid-cols-1 divide-y divide-[#EAE4D7] md:grid-cols-2 md:divide-x md:divide-y-0">
-              <div id="kyc-front-card" tabIndex={-1} className={sectionColumnClass}>
+            <div className={sectionPanelClass}>
+              <h3 className="text-sm font-semibold text-[#1A1612]">Ảnh giấy tờ</h3>
+              <div className="grid min-w-0 gap-3">
+              <div id="kyc-front-card" tabIndex={-1} className="min-w-0">
               <ImageUploadDropzone
-                className="kyc-identity-upload"
+                className="kyc-identity-upload [&>div:nth-of-type(2)]:min-h-16! [&>div:nth-of-type(2)]:p-2 [&_img]:h-10! [&_img]:w-14!"
                 variant="document"
                 conciseDocument
                 label="Ảnh mặt trước"
@@ -730,9 +760,9 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 required
               />
               </div>
-              <div id="kyc-back-card" tabIndex={-1} className={sectionColumnClass}>
+              <div id="kyc-back-card" tabIndex={-1} className="min-w-0">
               <ImageUploadDropzone
-                className="kyc-identity-upload"
+                className="kyc-identity-upload [&>div:nth-of-type(2)]:min-h-16! [&>div:nth-of-type(2)]:p-2 [&_img]:h-10! [&_img]:w-14!"
                 variant="document"
                 conciseDocument
                 label="Ảnh mặt sau"
@@ -743,22 +773,26 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 required
               />
               </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="kyc-fixed-section [&[hidden]]:hidden" data-profile-section="bank" hidden={activeSection !== 'bank'}>
+        <section className={stepPanelClass} data-profile-section="bank" inert={activeSection !== 'bank'}>
           <header className={sectionHeadingClass}>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#B88E4F]"><Building size={15} aria-hidden="true" /></span>
-            <h2 className="flex-1 text-sm font-semibold text-[#1A1612]">Ngân hàng & giới thiệu</h2>
-            <span className="rounded-md border border-[#EAE4D7] px-2 py-1 text-[11px] text-[#7D715E]">{bankComplete ? 'Đã điền' : 'Cần bổ sung'}</span>
+            <span className={sectionHeadingIconClass}><Building size={18} aria-hidden="true" /></span>
+            <h2 className="flex-1 text-base font-semibold text-[#1A1612]">Ngân hàng & giới thiệu</h2>
+            <span className={sectionStatusClass}>
+              {bankComplete && <Check size={13} aria-hidden="true" />}
+              {bankComplete ? 'Đã điền' : 'Cần bổ sung'}
+            </span>
           </header>
-          <div className={`${sectionColumnsClass.replace('md:grid-cols-2', 'md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]')} md:grid-rows-[auto_auto_auto] md:gap-y-4`}>
-            <div className={`kyc-bank-fields ${sectionColumnClass} md:col-start-1 md:row-span-3 md:row-start-1 md:grid md:grid-rows-subgrid md:space-y-0 [&_input:not(.sr-only)]:h-11! [&_input:not(.sr-only)]:min-h-11! [&_input:not(.sr-only)]:rounded-lg! [&_input:not(.sr-only)]:text-sm`}>
-              <h3 className="text-xs font-semibold text-[#655A49]">Tài khoản nhận thù lao</h3>
+          <div className={sectionLayoutClass}>
+            <div className={sectionPanelClass}>
+              <h3 className="text-sm font-semibold text-[#1A1612]">Tài khoản nhận thù lao</h3>
               <div id="kyc-bank-name" tabIndex={-1}>
               <BankSelectTrigger
-                className="w-full max-w-[520px] [&>button]:h-12! [&>button]:min-h-12! [&>button]:rounded-lg! [&>button]:shadow-none"
+                className="w-full [&>button]:min-h-12! [&>button]:rounded-[10px]! [&>button]:bg-white [&>button]:shadow-none"
                 compact
                 label="Ngân hàng"
                 value={bankName}
@@ -767,7 +801,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 required
               />
               </div>
-              <div className="grid w-full max-w-[520px] grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <div className="grid min-w-0 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div>
                 <label htmlFor="kyc-bank-number" className="mb-1.5 block text-xs font-semibold">Số tài khoản *</label>
                 <input
@@ -795,41 +829,49 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
               </div>
               </div>
             </div>
-            <div className={`${sectionColumnClass} md:col-start-2 md:row-span-3 md:row-start-1 md:grid md:grid-rows-subgrid`}>
-              <div className="flex min-w-0 flex-col md:row-span-2 md:row-start-2">
-              <label htmlFor="kyc-bio" className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">Giới thiệu nội dung <span className="font-normal text-[#7D715E]">Không bắt buộc</span></label>
+            <div className={`${sectionPanelClass} flex flex-col`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <label htmlFor="kyc-bio" className="text-sm font-semibold text-[#1A1612]">Giới thiệu nội dung</label>
+                <span id="kyc-bio-optional" className="text-xs text-[#7D715E]">Tùy chọn</span>
+              </div>
               <textarea
                 id="kyc-bio"
-                rows={4}
-                placeholder="Phong cách nội dung, ngành hàng thế mạnh…"
+                rows={3}
+                aria-describedby="kyc-bio-optional"
+                placeholder="Chủ đề và phong cách nội dung"
                 value={bio}
                 onChange={event => setBio(event.target.value)}
-                className="min-h-[104px] w-full min-w-0 resize-y rounded-lg border border-[#EAE4D7] bg-white px-3 py-2.5 text-sm leading-5 text-[#1A1612] outline-none focus:border-[#C59B58] md:min-h-0 md:flex-1"
+                className="block min-h-24 w-full min-w-0 resize-y rounded-[10px]! border border-[#EAE4D7] bg-white px-3 py-2.5 text-sm leading-relaxed text-[#1A1612] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#EEDFC6] @min-[45rem]:flex-1"
               />
-              </div>
             </div>
           </div>
         </section>
 
+        </div>
         {/* NÚT LƯU & CẬP NHẬT HỒ SƠ KYC */}
-        <div className="kyc-profile-actions flex justify-end gap-2 border-t border-[#EAE4D7] px-4 py-3 sm:px-5 [&>button]:min-h-11 [&>button]:rounded-lg [&>button]:border [&>button]:border-[#EEDFC6] [&>button]:bg-[#FBF5EB] [&>button]:px-5 [&>button]:text-sm [&>button]:font-semibold [&>button]:cursor-pointer [&>button:disabled]:opacity-50 [&>button[hidden]]:hidden">
-          {activeSection !== 'bank' && <button type="button" disabled={saving || loading || isRefreshing} onClick={() => {
+        <div className="kyc-profile-actions flex justify-end gap-2 border-t border-[#EAE4D7] px-4 py-3 sm:px-5">
+          {activeSection !== 'bank' && <button type="button" className={primaryActionClass} disabled={saving || loading || isRefreshing} onClick={() => {
             if (activeSection === 'channel' && channelLinkError) {
               focusChannelUrl();
               return;
             }
+            if (activeSection === 'identity' && !identityNumberPattern.test(idCardNumber)) {
+              formRef.current?.querySelector<HTMLInputElement>('#kyc-id-number')?.focus();
+              toast.error(identityNumberError);
+              return;
+            }
             setActiveSection(activeSection === 'channel' ? 'identity' : 'bank');
-          }}>Tiếp tục</button>}
+          }}>Tiếp tục <ArrowRight size={15} aria-hidden="true" /></button>}
           <button
             type="submit"
             hidden={activeSection !== 'bank'}
             disabled={saving || loading || isRefreshing}
-            className="inline-flex items-center justify-center gap-2 min-h-[36px] px-4 border border-[#EEDFC6] rounded-lg bg-[#FBF5EB] text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition-colors disabled:opacity-50 cursor-pointer"
+            className={`${primaryActionClass} [&[hidden]]:hidden`}
           >
             {saving ? (
               <Loader2 className="w-4 h-4 animate-spin text-[#1A1612]" />
             ) : (
-              <Send className="w-4 h-4 text-[#B88E4F]" />
+              <Send size={15} aria-hidden="true" />
             )}
             <span>
               {saving

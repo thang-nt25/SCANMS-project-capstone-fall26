@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SubmitKycDto {
@@ -6,8 +6,7 @@ export class SubmitKycDto {
     example: '001201012345',
     description: 'Số Căn cước công dân (CCCD 12 số)',
   })
-  @IsString({ message: 'Số CCCD/CMND không hợp lệ' })
-  @IsNotEmpty({ message: 'Số CCCD/CMND không được để trống' })
+  @Matches(/^[0-9]{12}$/, { message: 'Số CCCD phải gồm đúng 12 chữ số.' })
   idCardNumber: string;
 
   @ApiProperty({
