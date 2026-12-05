@@ -71,10 +71,13 @@ test("unknown and prototype-inherited module names are rejected", () => {
 test("KOC has earning workflows without merchant or operations decisions", () => {
   for (const feature of [
     "marketing",
+    "reports",
     "samples",
     "wallet",
     "social",
     "kyc",
+    "cart",
+    "purchases",
   ])
     assert.equal(canOpenModule("COLLABORATOR", feature), true);
   for (const feature of ["payouts", "pricing", "product-edit", "staff"])

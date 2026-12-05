@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AlertCircle, CheckCircle2, Ticket, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, LoaderCircle, Send, ShieldCheck, Ticket, X } from 'lucide-react';
 import {
   couponService,
   type CouponItem,
@@ -8,6 +8,8 @@ import { toast as sonnerToast } from '../../utils/toast';
 import api from '../../services/api';
 import { KolCouponWorkspace } from './KolCouponWorkspace';
 import { CouponProposalDialog } from './CouponProposalDialog';
+import { buildCouponProposal, couponProposalCodeError } from '../../components/coupons/coupon-proposal';
+import { Modal } from '../../components/ui/Modal';
 
 interface EligibleStore {
   id?: string;
@@ -34,17 +36,19 @@ export const KolCouponsPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [approvedStores, setApprovedStores] = useState<EligibleStore[]>([]);
   const [selectedStoreId, setSelectedStoreId] = useState('');
-  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [proposeCode, setProposeCode] = useState('');
   const [proposeNote, setProposeNote] = useState<string>('');
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalSuccess, setModalSuccess] = useState<string | null>(null);
+  const proposalLock = useRef(false);
 
 
   const [deleteTarget, setDeleteTarget] = useState<CouponItem | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const deleteLock = useRef(false);
+  const isCancellation = deleteTarget?.status === 'ACTIVE' || deleteTarget?.status === 'PAUSED';
 
 
   const [toast, setToast] = useState<{
@@ -94,20 +98,13 @@ export const KolCouponsPage: React.FC = () => {
     };
   }, [hasOpenModal]);
 
-  useEffect(() => {
-    if (deleteTarget) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [deleteTarget]);
-
 
   const fetchCouponsRef = useRef<(retryCount?: number) => Promise<void>>(() => Promise.resolve());
-  const fetchApprovedStoresRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const fetchApprovedStoresRef = useRef<(fresh?: boolean) => Promise<void>>(() => Promise.resolve());
+
+  useEffect(() => {
+    if (isModalOpen) void fetchApprovedStoresRef.current(true);
+  }, [isModalOpen]);
 
   useEffect(() => {
     fetchCouponsRef.current();
@@ -137,8 +134,6 @@ export const KolCouponsPage: React.FC = () => {
       setIsModalOpen(true);
       setModalError(null);
       setModalSuccess(null);
-      setSelectedProductIds([]);
-      void fetchApprovedStoresRef.current();
     };
     window.addEventListener('scanms_open_propose_coupon', handleOpenPropose);
 
@@ -186,14 +181,21 @@ export const KolCouponsPage: React.FC = () => {
   };
   fetchCouponsRef.current = fetchCoupons;
 
-  const fetchApprovedStores = async () => {
+  const fetchApprovedStores = async (fresh = false) => {
     try {
 
-      const res = await api.get('/collaborator/coupons/eligible-stores', { headers: { 'x-skip-cache': 'true' } });
-      const storeList: EligibleStore[] = Array.isArray(res) ? res : res.data?.data || res.data || [];
+      const res = await api.get('/collaborator/coupons/eligible-stores', {
+        headers: fresh ? { 'x-skip-cache': 'true' } : undefined,
+      });
+      const storeList = res.data?.data || res.data || [];
       setApprovedStores(storeList);
-      setSelectedStoreId(previous => storeList.some(store => (store.id || store.storeId) === previous)
-        ? previous : storeList[0]?.id || storeList[0]?.storeId || '');
+      if (storeList.length > 0) {
+        setSelectedStoreId(current => storeList.some((store: EligibleStore) => (store.id || store.storeId) === current)
+          ? current
+          : storeList[0].id || storeList[0].storeId);
+      } else {
+        setSelectedStoreId('');
+      }
     } catch (err) {
       console.error('Lỗi lấy danh sách gian hàng đủ điều kiện tạo coupon:', err);
       setApprovedStores([]);
@@ -213,61 +215,37 @@ export const KolCouponsPage: React.FC = () => {
     }
   };
 
-  const handleTogglePause = async (coupon: CouponItem) => {
-    try {
-      await couponService.togglePauseCoupon(coupon.id);
-      sonnerToast.success(coupon.status === 'ACTIVE' ? 'Đã tạm dừng mã giảm giá' : 'Đã kích hoạt lại mã giảm giá');
-      await fetchCoupons();
-    } catch (err: any) {
-      sonnerToast.error(err.response?.data?.message || 'Không thể thay đổi trạng thái coupon');
-    }
-  };
-
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteLock.current || (isCancellation && deleteReason.trim().length < 5)) return;
+    deleteLock.current = true;
     try {
       setDeleteLoading(true);
-      await couponService.deleteCoupon(deleteTarget.id, deleteReason);
+      if (isCancellation) {
+        const { coupon } = await couponService.requestCancellation(deleteTarget.id, deleteReason.trim());
+        setCoupons(current => current.map(item => item.id === coupon.id ? { ...item, ...coupon } : item));
+      } else {
+        await couponService.deleteCoupon(deleteTarget.id, deleteReason);
+      }
       setDeleteTarget(null);
       setDeleteReason('');
-      sonnerToast.success('Đã xóa mã giảm giá');
+      sonnerToast.success(isCancellation ? 'Đã gửi yêu cầu hủy cho chủ shop và System Manager' : 'Đã xóa mã giảm giá');
       await fetchCoupons();
     } catch (err: any) {
-      sonnerToast.error(err.response?.data?.message || 'Không thể xóa mã giảm giá');
+      sonnerToast.error(err.response?.data?.message || err.message || 'Không thể xử lý mã giảm giá');
     } finally {
+      deleteLock.current = false;
       setDeleteLoading(false);
     }
   };
 
 
   const trimmedCode = proposeCode.trim().toUpperCase();
-  const isLengthValid = trimmedCode.length >= 4 && trimmedCode.length <= 20;
-  const isAlphanumeric = /^[A-Z0-9]+$/.test(trimmedCode);
-  const hasLetter = /[A-Z]/.test(trimmedCode);
-  const isBanned = [
-    'ADMIN',
-    'SCANMS',
-    'OFFICIAL',
-    'SYSTEM',
-    'SUPPORT',
-    'ROOT',
-    'MODERATOR',
-    'STAFF',
-    'HELPDESK',
-    'VOUCHER',
-    'PROMO',
-    'DISCOUNT',
-  ].some((word) => trimmedCode === word || trimmedCode.includes(word));
-
-  const isCodeValid =
-    isLengthValid && isAlphanumeric && hasLetter && !isBanned;
-  const codeValidationError = !isLengthValid ? 'Mã cần từ 4 đến 20 ký tự.'
-    : !isAlphanumeric ? 'Chỉ dùng chữ cái không dấu và số.'
-    : !hasLetter ? 'Mã cần có ít nhất một chữ cái.'
-    : isBanned ? 'Tên mã chứa từ khóa không được phép.' : '';
+  const codeValidationError = couponProposalCodeError(proposeCode);
+  const isCodeValid = !codeValidationError;
 
   const handleProposeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (proposalLock.current) return;
     if (!selectedStoreId) {
       setModalError('Vui lòng chọn Gian hàng đối tác');
       return;
@@ -276,47 +254,30 @@ export const KolCouponsPage: React.FC = () => {
       setModalError('Mã không hợp lệ. Vui lòng kiểm tra lại các yêu cầu bên dưới');
       return;
     }
-    if (!selectedProductIds.length) {
-      setModalError('Vui lòng chọn sản phẩm áp dụng mã.');
-      return;
-    }
-
+    proposalLock.current = true;
     try {
       setModalLoading(true);
       setModalError(null);
 
-      await couponService.proposeCoupon({
-        storeId: selectedStoreId,
-        code: trimmedCode,
-        discountType: 'PERCENTAGE',
-        discountValue: 10,
-        scopeType: 'PRODUCTS',
-        productIds: selectedProductIds,
-        note: proposeNote.trim() || undefined,
-      });
+      await couponService.proposeCoupon(buildCouponProposal(selectedStoreId, proposeCode, proposeNote));
 
-      setModalSuccess(
-        `Đề xuất tên mã "${trimmedCode}" thành công! Đang chuyển tiếp...`,
+      setIsModalOpen(false);
+      setModalSuccess(null);
+      setProposeCode('');
+      setProposeNote('');
+      fetchCoupons();
+      showToast(
+        'success',
+        'Đã gửi đề xuất tên mã thành công!',
+        `Mã "${trimmedCode}" áp dụng toàn cửa hàng đã gửi Shop thiết lập mức giảm và điều kiện, sau đó chuyển System Manager duyệt trước khi có hiệu lực.`,
       );
-      setTimeout(() => {
-        setIsModalOpen(false);
-        setModalSuccess(null);
-        setProposeCode('');
-        setProposeNote('');
-        setSelectedProductIds([]);
-        fetchCoupons();
-        showToast(
-          'success',
-          'Đã gửi đề xuất tên mã thành công!',
-          `Mã "${trimmedCode}" cho các sản phẩm đã chọn đang chờ Shop duyệt.`,
-        );
-      }, 500);
     } catch (err: any) {
       setModalError(
         err.response?.data?.message ||
           'Không thể gửi đề xuất mã giảm giá. Vui lòng kiểm tra lại.',
       );
     } finally {
+      proposalLock.current = false;
       setModalLoading(false);
     }
   };
@@ -326,56 +287,84 @@ export const KolCouponsPage: React.FC = () => {
     <div className="kol-coupon-page text-[#1A1612]">
       <KolCouponWorkspace coupons={coupons} summary={summary} loading={loading} error={loadError} copiedCode={copiedCode}
         onCopy={handleCopy} onPropose={() => window.dispatchEvent(new Event('scanms_open_propose_coupon'))} onRetry={() => void fetchCoupons()}
-        onToggle={handleTogglePause} onDelete={setDeleteTarget} />
+        onDelete={coupon => { setDeleteReason(''); setDeleteTarget(coupon); }} />
 
       <CouponProposalDialog open={isModalOpen} onClose={() => setIsModalOpen(false)} stores={approvedStores}
-        storeId={selectedStoreId} setStoreId={id => { setSelectedStoreId(id); setSelectedProductIds([]); }}
-        productIds={selectedProductIds} setProductIds={setSelectedProductIds} code={proposeCode} setCode={setProposeCode}
+        storeId={selectedStoreId} setStoreId={setSelectedStoreId}
+        code={proposeCode} setCode={setProposeCode}
         note={proposeNote} setNote={setProposeNote} valid={isCodeValid} validationError={codeValidationError}
         error={modalError} success={modalSuccess} busy={modalLoading} onSubmit={handleProposeSubmit} />
 
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-md rounded-2xl border border-[#EAE4D7] shadow-2xl overflow-hidden p-6 my-auto animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="text-lg font-bold text-[#1A1612] mb-1">
-              Xác nhận xóa mã giảm giá
-            </h3>
-            <p className="text-xs text-[#7D715E] mb-4">
-              Mã coupon <strong>{deleteTarget.displayCode}</strong> sẽ được xóa
-              mềm. Dữ liệu đơn hàng cũ vẫn được bảo lưu, nhưng mã này sẽ không
-              thể dùng cho đơn mới.
-            </p>
-
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-[#1A1612] mb-1.5">
-                Lý do xóa (tùy chọn)
-              </label>
+        <Modal
+          isOpen
+          onClose={() => { if (!deleteLock.current) setDeleteTarget(null); }}
+          title={isCancellation ? 'Yêu cầu hủy mã' : 'Xác nhận xóa mã giảm giá'}
+          icon={isCancellation ? <Ticket size={18} aria-hidden="true" /> : <AlertCircle size={18} aria-hidden="true" />}
+          maxWidth={isCancellation ? '2xl' : 'md'}
+          stickyHeader
+          footer={
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:justify-end">
+              <button type="button" onClick={() => setDeleteTarget(null)} disabled={deleteLoading}
+                className="min-h-11 rounded-xl border border-[#EAE4D7] bg-white px-4 text-sm font-semibold text-[#665A48] enabled:cursor-pointer enabled:hover:bg-[#FAF8F5] disabled:opacity-60">
+                Quay lại
+              </button>
+              <button type="submit" form="kol-coupon-remove-form"
+                disabled={deleteLoading || (isCancellation && deleteReason.trim().length < 5)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-transparent bg-[#B91C1C] px-3 text-sm font-semibold text-white enabled:cursor-pointer enabled:hover:bg-[#991B1B] disabled:border-[#F2D5D5] disabled:bg-[#FFF1F1] disabled:text-[#8F5151] sm:px-5">
+                {deleteLoading ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+                  : isCancellation ? <Send size={16} aria-hidden="true" /> : null}
+                {deleteLoading ? 'Đang xử lý…' : isCancellation ? 'Gửi yêu cầu hủy' : 'Xác nhận xóa'}
+              </button>
+            </div>
+          }
+        >
+          <form id="kol-coupon-remove-form" className="space-y-5"
+            onSubmit={event => { event.preventDefault(); void handleDeleteConfirm(); }}>
+            {isCancellation ? (
+              <dl className="m-0 grid gap-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 sm:grid-cols-[1fr_1.5fr] sm:gap-0 sm:divide-x sm:divide-[#EEDFC6] sm:px-0">
+                <div className="min-w-0 sm:px-4">
+                  <dt className="text-xs font-medium text-[#7D715E]">Mã ưu đãi</dt>
+                  <dd className="m-0 mt-1 break-all font-mono text-base font-semibold text-[#79592C]">{deleteTarget.displayCode}</dd>
+                </div>
+                <div className="min-w-0 sm:px-4">
+                  <dt className="text-xs font-medium text-[#7D715E]">Cửa hàng</dt>
+                  <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold text-[#1A1612]">{deleteTarget.store?.name || 'Cửa hàng đối tác'}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="m-0 text-sm leading-6 text-[#7D715E]"><strong>{deleteTarget.displayCode}</strong> sẽ được xóa khỏi danh sách. Dữ liệu đơn hàng cũ được bảo lưu.</p>
+            )}
+            <div className="grid gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <label htmlFor="kol-coupon-remove-reason" className="text-sm font-semibold text-[#1A1612]">
+                  {isCancellation ? <>Lý do hủy <span className="text-[#B91C1C]">*</span></> : 'Lý do xóa (tùy chọn)'}
+                </label>
+                <span className="text-xs tabular-nums text-[#7D715E]" aria-hidden="true">{deleteReason.length}/255</span>
+              </div>
               <textarea
-                value={deleteReason}
-                onChange={(e) => setDeleteReason(e.target.value)}
-                placeholder="Nhập lý do xóa mã giảm giá này..."
-                rows={2}
-                className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl focus:outline-none focus:border-[#C59B58]"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-[#7D715E] hover:bg-stone-100 cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={handleDeleteConfirm}
+                id="kol-coupon-remove-reason"
+                aria-describedby={isCancellation ? 'kol-coupon-remove-hint' : undefined}
+                maxLength={255}
+                minLength={isCancellation ? 5 : undefined}
+                required={isCancellation}
                 disabled={deleteLoading}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {deleteLoading ? 'Đang xóa...' : 'Xác nhận xóa'}
-              </button>
+                value={deleteReason}
+                onChange={event => setDeleteReason(event.target.value)}
+                placeholder={isCancellation ? 'Ví dụ: Tôi muốn ngừng mã này để đăng ký mã mới.' : 'Nhập lý do…'}
+                rows={isCancellation ? 4 : 2}
+                className="w-full resize-y rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-3.5 py-3 text-sm leading-6 outline-none focus:border-[#C59B58] focus:bg-white focus:ring-2 focus:ring-[#FBF5EB]"
+              />
+              {isCancellation && <p id="kol-coupon-remove-hint" className="m-0 text-xs text-[#7D715E]">Nhập ít nhất 5 ký tự.</p>}
             </div>
-          </div>
-        </div>
+            {isCancellation && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-3.5 py-3">
+                <ShieldCheck size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-[#79592C]" />
+                <p className="m-0 text-xs leading-5 text-[#665A48]">Chủ shop nhận thông báo. Mã giữ nguyên trạng thái cho đến khi <strong className="text-[#1A1612]">System Manager</strong> quyết định.</p>
+              </div>
+            )}
+          </form>
+        </Modal>
       )}
 
 

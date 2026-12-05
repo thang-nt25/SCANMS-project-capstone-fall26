@@ -80,7 +80,7 @@ describe('PayoutsService FR-22', () => {
             data: {
               amount: Prisma.Decimal;
               id: string;
-              taxAmount: Prisma.Decimal;
+              operatingFeeAmount: Prisma.Decimal;
               netAmount: Prisma.Decimal;
             };
           }) => {
@@ -88,7 +88,8 @@ describe('PayoutsService FR-22', () => {
             return Promise.resolve({
               id: input.data.id,
               amount: input.data.amount,
-              taxAmount: input.data.taxAmount,
+              taxAmount: new Prisma.Decimal(0),
+              operatingFeeAmount: input.data.operatingFeeAmount,
               netAmount: input.data.netAmount,
               status: PayoutStatus.PENDING,
               createdAt: new Date(),
@@ -145,7 +146,8 @@ describe('PayoutsService FR-22', () => {
       amount: '1000000',
     });
     expect(response.request.status).toBe(PayoutStatus.PENDING);
-    expect(response.request.taxAmount).toBe('100000.00');
+    expect(response.request.taxAmount).toBe('0.00');
+    expect(response.request.operatingFeeAmount).toBe('100000.00');
     expect(response.request.netAmount).toBe('900000.00');
     expect(getBalance()).toBe('6000.00');
     expect(getRequests()).toBe(1);
@@ -157,10 +159,11 @@ describe('PayoutsService FR-22', () => {
     const { service, tx } = createService('1000000');
     tx.payoutRequest.aggregate.mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(110000000) } });
     const result = await service.createWithdrawal(collaboratorId, { storeId, amount: '400000' });
-    expect(result.request.taxAmount).toBe('40000.00');
+    expect(result.request.taxAmount).toBe('0.00');
+    expect(result.request.operatingFeeAmount).toBe('40000.00');
     expect(result.request.netAmount).toBe('360000.00');
     const input = tx.payoutRequest.create.mock.calls[0][0] as { data: Record<string, unknown> };
-    expect(input.data.taxContext).toMatchObject({ policy: 'FLAT_10_PERCENT_V1', rate: '0.10' });
+    expect(input.data.taxContext).toBeUndefined();
     expect(tx.payoutRequest.aggregate).not.toHaveBeenCalled();
   });
 
@@ -186,7 +189,7 @@ describe('PayoutsService FR-22', () => {
     const createInput = tx.payoutRequest.create.mock.calls[0][0] as {
       data: Record<string, unknown>;
     };
-    expect(response.request.taxAmount).toBe('20000.01');
+    expect(response.request.operatingFeeAmount).toBe('20000.01');
     expect(response.request.netAmount).toBe('180000.09');
     expect(tx.financialLedger.create).toHaveBeenCalledTimes(1);
     expect(createInput.data.storeId).toBe(storeId);

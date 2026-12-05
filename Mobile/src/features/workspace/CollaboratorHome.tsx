@@ -12,6 +12,8 @@ import { KolOverviewScreen } from "./KolOverviewScreen";
 import { MarketingScreen } from "../marketing/MarketingScreen";
 import { CouponsScreen } from "../coupons/CouponsScreen";
 import { CatalogScreen } from "../catalog/CatalogScreen";
+import { DealsScreen } from "../deals/DealsScreen";
+import { SamplesScreen } from "../samples/SamplesScreen";
 
 export function CollaboratorHome() {
   const navigation = useMobileNavigation();
@@ -42,7 +44,6 @@ export function CollaboratorHome() {
     </View>
   );
 }
-
 const header = StyleSheet.create({
   container: { backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingBottom: 8, gap: 5 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
@@ -54,7 +55,9 @@ const header = StyleSheet.create({
 });
 
 export function CollaboratorMarketingScreen() {
-  const [section, setSection] = useState<"links" | "coupons" | "products">("links");
+  const [storeId, setStoreId] = useState("");
+  const storeSelection = { value: storeId, onChange: setStoreId };
+  const [section, setSection] = useState("links");
   const [compact, setCompact] = useState(false);
   const handleScroll = useCallback((offset: number) => {
     // Keep the compact bar until the content returns to the top.
@@ -62,30 +65,29 @@ export function CollaboratorMarketingScreen() {
   }, []);
   return (
     <View style={{ flex: 1 }}>
-      <View style={[marketingTabs.row, compact && marketingTabs.compactRow]}>
-        {([ ["links", "Link & QR"], ["coupons", "Mã độc quyền"], ["products", "Sản phẩm"] ] as const).map(([key, title]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: section === key }}
-            onPress={() => { setSection(key); setCompact(false); }}
-            style={[marketingTabs.tab, compact && marketingTabs.compactTab, section === key && marketingTabs.active]}
-          >
-            <Text numberOfLines={2} style={[marketingTabs.label, section === key && marketingTabs.activeLabel]}>{title}</Text>
-          </Pressable>
-        ))}
+      <View accessibilityLabel="Công cụ tiếp thị" style={[marketingTabs.grid, compact && { paddingVertical: 4 }]}>
+        {([
+          [["links", "Link & QR"], ["deals", "Deal độc quyền"], ["samples", "Mẫu thử & video"]],
+          [["coupons", "Mã độc quyền"], ["products", "Sản phẩm"]],
+        ] as const).map(row => <View key={row[0][0]} style={marketingTabs.row}>
+          {row.map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: section === value }}
+            onPress={() => { setSection(value); setCompact(false); }} style={[marketingTabs.tab, section === value && marketingTabs.selected]}>
+            <Text style={[marketingTabs.label, section === value && { color: colors.ink }]}>{label}</Text>
+          </Pressable>)}
+        </View>)}
       </View>
-      {section === "links" ? <MarketingScreen params={{ feature: "marketing" }} onScrollOffset={handleScroll} /> : section === "coupons" ? <CouponsScreen onScrollOffset={handleScroll} /> : <CatalogScreen onScrollOffset={handleScroll} />}
+      {section === "links" && <MarketingScreen params={{ feature: "marketing" }} onScrollOffset={handleScroll} storeSelection={storeSelection} />}
+      {section === "deals" && <DealsScreen storeSelection={storeSelection} />}
+      {section === "samples" && <SamplesScreen params={{ feature: "samples" }} storeSelection={storeSelection} />}
+      {section === "coupons" && <CouponsScreen onScrollOffset={handleScroll} storeSelection={storeSelection} />}
+      {section === "products" && <CatalogScreen onScrollOffset={handleScroll} storeSelection={storeSelection} />}
     </View>
   );
 }
-
 const marketingTabs = StyleSheet.create({
-  row: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 10, alignItems: "stretch" },
-  tab: { flex: 1, minWidth: 0, height: 56, paddingHorizontal: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, alignItems: "center", justifyContent: "center" },
-  compactRow: { paddingVertical: 4 },
-  compactTab: { height: 44, borderRadius: 10 },
-  active: { backgroundColor: colors.soft, borderColor: colors.strong },
-  label: { fontSize: 12, lineHeight: 17, fontWeight: "600", color: colors.muted, textAlign: "center" },
-  activeLabel: { color: colors.ink, fontWeight: "700" },
+  grid: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  row: { flexDirection: "row", gap: 6 },
+  tab: { flex: 1, minHeight: 44, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, borderRadius: 10, backgroundColor: colors.white },
+  selected: { borderColor: colors.strong, backgroundColor: colors.soft },
+  label: { color: colors.muted, fontSize: 12, fontWeight: "600", textAlign: "center" },
 });

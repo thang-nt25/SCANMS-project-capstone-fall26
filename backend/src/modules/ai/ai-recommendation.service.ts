@@ -21,11 +21,11 @@ import {
   MatchAnalysisRequestDto,
 } from './dto/ai-recommendation.dto';
 import { OrderStatus, UserRole } from '@prisma/client';
-import { textMatchesCategory } from './category-match.utils';
+import { normalizeKolSearch, textMatchesCategory } from './category-match.utils';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { matchingScore } from './matching-score.policy';
 import { SemanticEmbeddingService } from '../../core/semantic/semantic-embedding.service';
-import { creatorProfileText } from './creator-profile.policy';
+import { creatorProfileText, creatorSpecialtyCategories } from './creator-profile.policy';
 
 @Injectable()
 export class AiRecommendationService {
@@ -94,13 +94,15 @@ export class AiRecommendationService {
     }
 
     const mode = query.mode ?? KolRecommendationMode.ALL;
+    const search = normalizeKolSearch(query.search ?? '');
     // Authorization and product eligibility must run even when the result is cached.
     // Include every filter and the caller to prevent cross-shop/filter cache reuse.
-    const cacheKey = `ai:recommend:kols:v5:${JSON.stringify([
+    const cacheKey = `ai:recommend:kols:v6:${JSON.stringify([
       currentUserId,
       currentUserRole,
       query.productId ?? null,
       query.category ?? null,
+      search,
       query.minTier ?? null,
       query.priceRange ?? PriceRangeFilter.ALL,
       query.minConversionRate ?? null,
@@ -273,13 +275,23 @@ export class AiRecommendationService {
         },
       );
       const tierName = c.collaboratorProfile?.tier?.name || 'Chưa xếp hạng';
+      const profileText = creatorProfileText(c);
+      if (search && ![
+        c.fullName,
+        c.email,
+        tierName,
+        profileText,
+        ...socialChannels.map((channel) => channel.channelUrl),
+        ...stats.categoryOrderCounts.keys(),
+      ].some((value) => normalizeKolSearch(value ?? '').includes(search))) {
+        continue;
+      }
 
       // Tiêu chí 1: Điểm trùng khớp ngành hàng (Category Score - 35%)
       let categoryScore = 0;
       let primaryCategory = 'Chưa có lịch sử bán hàng';
       let maxCatCount = 0;
       let categoryMatchSource: 'SALES' | 'PROFILE' | 'NONE' = 'NONE';
-      const profileText = creatorProfileText(c);
       const hasCategoryEvidence = (category: string) =>
         [...stats.categoryOrderCounts.keys()].some((cat) =>
           textMatchesCategory(cat, category),
@@ -308,7 +320,10 @@ export class AiRecommendationService {
         else if (directMatchOrders >= 20) categoryScore = 92;
         else if (directMatchOrders >= 5) categoryScore = 85;
         else if (directMatchOrders > 0) categoryScore = 75;
-        else categoryScore = profileScores.get(c.id) ?? 0;
+        else categoryScore = Math.max(
+          profileScores.get(c.id) ?? 0,
+          textMatchesCategory(profileText, targetCategory) ? 88 : 0,
+        );
         categoryMatchSource = directMatchOrders > 0 ? 'SALES'
           : hasCategoryEvidence(targetCategory) || categoryScore >= 60 ? 'PROFILE' : 'NONE';
       } else if (stats.totalOrders > 0) {
@@ -494,7 +509,8 @@ export class AiRecommendationService {
         isRisingStar,
         scoringMode: weighting.mode,
         scoringWeights: weighting.weights,
-        matchedCategory: targetCategory,
+        matchedCategory: categoryMatchSource !== 'NONE' ? targetCategory : undefined,
+        specialtyCategories: creatorSpecialtyCategories(c.collaboratorProfile?.socialLinksJson),
         scoreBreakdown,
         aiReasoning,
         keyStrengths,

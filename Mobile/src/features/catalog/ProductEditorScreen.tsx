@@ -18,20 +18,24 @@ import {
   Screen,
 } from "../../components/ui";
 import { colors } from "../../theme/tokens";
-import { ProductInputSchema } from "./product-input";
+import { normalizeVariantAttributes, ProductInputSchema } from "./product-input";
 
 interface VariantForm {
   name: string;
   sku: string;
   price: string;
+  floorPrice: string;
   stock: string;
+  imageUrl: string;
   attributes: Record<string, string>;
 }
 const blankVariant = (): VariantForm => ({
   name: "",
   sku: "",
   price: "",
+  floorPrice: "",
   stock: "",
+  imageUrl: "",
   attributes: {},
 });
 function EditorHeading({ icon, title, detail }: { icon: IconName; title: string; detail: string }) {
@@ -57,6 +61,7 @@ export function ProductEditorScreen({
     labelInfo: "",
     barcode: "",
     price: "",
+    floorPrice: "",
     weight: "",
     length: "",
     width: "",
@@ -75,10 +80,11 @@ export function ProductEditorScreen({
     label: string,
     numeric = false,
     multiline = false,
+    required = true,
   ) => (
     <Field
       key={key}
-      label={`${label} *`}
+      label={required ? `${label} *` : label}
       placeholder={fieldHelp[key]?.placeholder || label}
       value={form[key]}
       onChangeText={(value) =>
@@ -90,16 +96,10 @@ export function ProductEditorScreen({
       style={{ minHeight: multiline ? 100 : 46, fontSize: 13 }}
     />
   );
-  const pick = (isCover: boolean) =>
+  const pick = (isCover: boolean, replaceIndex?: number) =>
     operation.run(async () => {
-      if (!isCover && gallery.length >= 4)
+      if (!isCover && replaceIndex === undefined && gallery.length >= 4)
         throw new Error("Chỉ được tối đa bốn ảnh phụ.");
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
-        throw new Error(
-          "Cần quyền chọn ảnh để tải ảnh sản phẩm. Bạn có thể cấp lại trong cài đặt Android.",
-        );
       const selected = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: isCover,
@@ -109,8 +109,16 @@ export function ProductEditorScreen({
       if (selected.canceled || !selected.assets[0]) return;
       const url = await uploadImage(selected.assets[0], isCover);
       if (isCover) setCover(url);
-      else setGallery((current) => [...current, url]);
+      else setGallery((current) => replaceIndex === undefined
+        ? [...current, url]
+        : current.map((image, index) => index === replaceIndex ? url : image));
     });
+  const pickVariant = (index: number) => void operation.run(async () => {
+    const selected = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 1 });
+    if (selected.canceled || !selected.assets[0]) return;
+    const imageUrl = await uploadImage(selected.assets[0], true);
+    setVariants(current => current.map((item, row) => row === index ? { ...item, imageUrl } : item));
+  });
   const submit = () =>
     operation.run(
       async () => {
@@ -124,15 +132,6 @@ export function ProductEditorScreen({
           );
           }
         for (const variant of variants) {
-          const missing = fields.filter(
-            (item) => !variant.attributes[item.key]?.trim(),
-          );
-          if (missing.length)
-            { goStep(2);
-            throw new Error(
-              `Phân loại ${variant.name || "mới"} còn thiếu: ${missing.map((item) => item.label).join(", ")}.`,
-            );
-            }
           if (!variant.stock.trim())
             { goStep(2); throw new Error("Nhập tồn kho cho từng phân loại."); }
         }
@@ -161,6 +160,7 @@ export function ProductEditorScreen({
           packageWidth: form.width,
           packageHeight: form.height,
           price: form.price,
+          floorPrice: form.floorPrice,
           stockQuantity: variants.reduce(
             (sum, item) => sum + Number(item.stock),
             0,
@@ -172,15 +172,16 @@ export function ProductEditorScreen({
             name: item.name,
             sku: item.sku,
             price: item.price || form.price,
+            floorPrice: item.floorPrice || form.floorPrice,
             stockQuantity: item.stock,
-            imageUrl: cover,
-            attributes: item.attributes,
+            imageUrl: item.imageUrl || cover,
+            attributes: normalizeVariantAttributes(item.name, item.attributes, fields[0].key),
           })),
         };
         const checked = ProductInputSchema.safeParse(input);
         if (!checked.success) {
           const path = String(checked.error.issues[0]?.path[0] || "title");
-          const section = [ ["title", "sku", "description", "categoryName", "storeId"], ["imageUrl", "subImages"], ["price", "stockQuantity", "variants"], ["barcode", "packageWeight", "packageLength", "packageWidth", "packageHeight"], ["ingredients", "origin", "labelInfo", "originProofLinks", "labelProofLinks"], ["isAffiliateEnabled", "sampleEnabled", "sampleQuota"] ].findIndex(keys => keys.includes(path));
+          const section = [ ["title", "sku", "description", "categoryName", "storeId"], ["imageUrl", "subImages"], ["price", "floorPrice", "stockQuantity", "variants"], ["barcode", "packageWeight", "packageLength", "packageWidth", "packageHeight"], ["ingredients", "origin", "labelInfo", "originProofLinks", "labelProofLinks"], ["isAffiliateEnabled", "sampleEnabled", "sampleQuota"] ].findIndex(keys => keys.includes(path));
           goStep(Math.max(0, section));
         }
         const body = validateInput(ProductInputSchema, input);
@@ -218,7 +219,7 @@ export function ProductEditorScreen({
       <View style={editor.mediaBox}><View style={editor.coverPreview}>{cover ? <Image source={{ uri: cover }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : <Icon name="camera" size={32} color={colors.strong} />}</View><View style={{ flex: 1, gap: 8 }}><Text style={editor.subTitle}>Ảnh bìa *</Text><Text style={editor.note}>Ảnh vuông từ 800 × 800 px, tối đa 5 MB. Dùng ảnh rõ nét của sản phẩm.</Text><Button title={cover ? "Đổi ảnh bìa" : "Chọn ảnh bìa"} soft loading={operation.busy} onPress={() => void pick(true)} /></View></View>
       <View style={editor.heading}><Text style={[editor.subTitle, { flex: 1 }]}>Bộ ảnh chi tiết</Text><Text style={editor.note}>{gallery.length}/4 ảnh</Text></View>
       <View style={editor.gallery}>
-        {gallery.map((url, index) => <View key={`${url}-${index}`} style={editor.photoTile}><Image source={{ uri: url }} resizeMode="contain" style={editor.photo} /><Pressable accessibilityRole="button" accessibilityLabel={`Xóa ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => setGallery(current => current.filter((_, at) => at !== index))} style={editor.removePhoto}><Icon name="x" size={14} color={colors.ink} /></Pressable><Text style={editor.note}>Ảnh {index + 1}</Text></View>)}
+        {gallery.map((url, index) => <View key={index} style={editor.photoTile}><Pressable accessibilityRole="button" accessibilityLabel={`Đổi ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => void pick(false, index)}><Image source={{ uri: url }} resizeMode="contain" style={editor.photo} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`Xóa ảnh phụ ${index + 1}`} disabled={operation.busy} onPress={() => setGallery(current => current.filter((_, at) => at !== index))} style={editor.removePhoto}><Icon name="x" size={14} color={colors.ink} /></Pressable><Text style={editor.note}>Ảnh {index + 1} · Chạm để đổi</Text></View>)}
         {gallery.length < 4 && <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh phụ sản phẩm" disabled={operation.busy} onPress={() => void pick(false)} style={editor.addPhoto}><Icon name="plus" size={24} color={colors.strong} /><Text style={editor.note}>Thêm ảnh</Text></Pressable>}
       </View>
       <Text style={editor.note}>Có thể bổ sung ảnh mặt sau, bao bì và chi tiết. Ảnh bìa cũng được dùng cho phân loại khi gửi duyệt.</Text>
@@ -226,6 +227,7 @@ export function ProductEditorScreen({
       {step === 2 && <View style={editor.section}>
       <EditorHeading icon="tag" title="Giá bán & tồn kho" detail="Quản lý giá và số lượng theo phân loại" />
       {field("price", "Giá bán chung (đ)", true)}
+      {field("floorPrice", "Giá sàn chung (đ)", true)}
       <View style={editor.summaryRow}><View style={editor.summaryCell}><Text style={editor.note}>Phân loại</Text><Text style={editor.summaryValue}>{variants.length}</Text></View><View style={editor.summaryCell}><Text style={editor.note}>Tổng tồn kho đã nhập</Text><Text style={editor.summaryValue}>{variants.every(item => item.stock.trim() && Number.isInteger(Number(item.stock)) && Number(item.stock) >= 0) ? variants.reduce((sum, item) => sum + Number(item.stock), 0).toLocaleString("vi-VN") : "Chưa đủ dữ liệu"}</Text></View></View>
       {variants.map((variant, index) => (
         <View
@@ -233,7 +235,7 @@ export function ProductEditorScreen({
           style={editor.variant}
         >
           <View style={editor.heading}><View style={editor.number}><Text style={editor.subTitle}>{index + 1}</Text></View><Text style={[editor.subTitle, { flex: 1 }]}>Phân loại sản phẩm</Text>{variants.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Xóa phân loại ${index + 1}`} disabled={operation.busy} onPress={() => setVariants(current => current.filter((_, row) => row !== index))} style={editor.deleteVariant}><Icon name="trash-2" size={17} color={colors.danger} /></Pressable>}</View>
-          <View style={editor.variantFields}>{(["name", "sku", "price", "stock"] as const).map((key, at) => <View key={key} style={{ width: at < 2 ? "100%" : "47%", flexGrow: 1 }}>
+          <View style={editor.variantFields}>{(["name", "sku", "price", "floorPrice", "stock"] as const).map((key, at) => <View key={key} style={{ width: at < 2 ? "100%" : "47%", flexGrow: 1 }}>
             <Field
               key={key}
               label={
@@ -241,11 +243,12 @@ export function ProductEditorScreen({
                   "Tên phân loại *",
                   "SKU riêng *",
                   "Giá riêng (đ)",
+                  "Giá sàn SKU (đ)",
                   "Tồn kho *",
                 ][at]
               }
               value={variant[key]}
-              placeholder={["Ví dụ: Chai 30 ml", "Mã quản lý phân loại", "Dùng giá chung", "Số lượng"][at]}
+              placeholder={["Ví dụ: Chai 30 ml", "Mã quản lý phân loại", "Dùng giá chung", "Dùng giá sàn chung", "Số lượng"][at]}
               style={{ minHeight: 46, fontSize: 13 }}
               editable={!operation.busy}
               keyboardType={at > 1 ? "numeric" : "default"}
@@ -258,11 +261,11 @@ export function ProductEditorScreen({
               }
             /></View>
           )}</View>
-          {store?.variantFields?.map((attribute) => (
+          {store?.variantFields?.map((attribute, attributeIndex) => (
             <Field
               key={attribute.key}
               label={attribute.label}
-              placeholder={`Nhập ${attribute.label.toLowerCase()}`}
+              placeholder={attributeIndex === 0 ? "Để trống sẽ dùng tên phân loại" : "Không bắt buộc"}
               style={{ minHeight: 46, fontSize: 13 }}
               value={variant.attributes[attribute.key] || ""}
               editable={!operation.busy}
@@ -283,6 +286,10 @@ export function ProductEditorScreen({
               }
             />
           ))}
+          <View style={editor.mediaBox}>
+            <View style={editor.coverPreview}>{variant.imageUrl || cover ? <Image source={{ uri: variant.imageUrl || cover }} resizeMode="contain" style={{ width: "100%", height: "100%" }} /> : <Icon name="camera" size={25} color={colors.strong} />}</View>
+            <View style={{ flex: 1, gap: 8 }}><Text style={editor.subTitle}>Ảnh phân loại</Text><Button title={variant.imageUrl ? "Đổi ảnh SKU" : "Chọn ảnh SKU"} secondary loading={operation.busy} onPress={() => pickVariant(index)} />{variant.imageUrl && <Button title="Dùng ảnh bìa" secondary disabled={operation.busy} onPress={() => setVariants(current => current.map((item, row) => row === index ? { ...item, imageUrl: "" } : item))} />}</View>
+          </View>
           <Text style={editor.note}>Để trống giá riêng để dùng giá bán chung. Tồn kho được nhập bằng số nguyên từ 0.</Text>
         </View>
       ))}
@@ -311,13 +318,15 @@ export function ProductEditorScreen({
         "Đường dẫn nguồn gốc",
         false,
         true,
+        false,
       )}</View>
       <View style={editor.evidence}><View style={editor.heading}><Icon name="file-text" size={17} color={colors.strong} /><Text style={editor.subTitle}>Minh chứng nhãn mác</Text></View><Text style={editor.note}>Đường dẫn nhãn sản phẩm, cảnh báo và thông tin công bố.</Text>{field(
         "labelProof",
         "Đường dẫn nhãn mác",
         false,
         true,
-      )}</View><Text style={editor.note}>Mỗi dòng một URL đầy đủ. Liên kết cần cho phép người thẩm định xem tài liệu.</Text>
+        false,
+      )}</View><Text style={editor.note}>Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác. Nhập mỗi URL trên một dòng và cấp quyền xem cho người thẩm định.</Text>
       </View>}
       {step === 5 && <View style={editor.section}>
       <EditorHeading icon="users" title="Tiếp thị & cấp mẫu" detail="Thiết lập quyền quảng bá cho KOL/KOC" />

@@ -32,6 +32,13 @@ export type {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+// Product photos/stock labels can refresh without changing the persisted basket.
+const cartSyncKey = (items: CartItem[]) => JSON.stringify(items.map((item) => ({
+  productId: item.productId,
+  variantId: normalizeOrderVariantId(item.variantId),
+  quantity: item.quantity,
+})).sort((a, b) => `${a.productId}:${a.variantId || 'base'}`.localeCompare(`${b.productId}:${b.variantId || 'base'}`)));
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const getInitialUserId = () => localStorage.getItem('token') ? authService.getCurrentUser()?.id || null : null;
   const [activeUserId, setActiveUserId] = useState<string | null>(getInitialUserId);
@@ -45,18 +52,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutItems, setCheckoutItems] = useState<CartItem[]>([]);
-  const [checkoutCouponCode, setCheckoutCouponCode] = useState<string>('');
   const [isValidatingStock, setIsValidatingStock] = useState(false);
   const [isCartSyncing, setIsCartSyncing] = useState(false);
   const [cartSyncedAt, setCartSyncedAt] = useState<string | null>(null);
   const hydratedUserRef = useRef<string | null>(null);
-  const skipNextPushRef = useRef(false);
   const cartRef = useRef(cart);
   const selectedRef = useRef(selectedItemIds);
   const userIdRef = useRef(activeUserId);
   const loadingUserRef = useRef<string | null>(null);
   const authRevisionRef = useRef(0);
   const sessionRef = useRef<CartSessionRequest | null>(null);
+  const lastSyncedCartRef = useRef<string | null>(null);
+  const syncFailureNotifiedRef = useRef(false);
   cartRef.current = cart;
   selectedRef.current = selectedItemIds;
 
@@ -75,18 +82,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionController = new AbortController();
       const session = nextId && token ? { token, signal: sessionController.signal } : null;
       sessionRef.current = session;
+      lastSyncedCartRef.current = null;
+      syncFailureNotifiedRef.current = false;
       const revision = ++authRevisionRef.current;
       const isCurrent = () => mounted && userIdRef.current === nextId && authRevisionRef.current === revision &&
         localStorage.getItem('token') === token && !session?.signal.aborted;
 
       if (previousId !== nextId) {
-        skipNextPushRef.current = false;
         setIsCartOpen(false);
         setIsValidatingStock(false);
         if (previousId) {
           setIsCheckoutOpen(false);
           setCheckoutItems([]);
-          setCheckoutCouponCode('');
           localStorage.removeItem(PENDING_CHECKOUT_KEY);
         }
       }
@@ -125,13 +132,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsCartSyncing(true);
       void customerService.getCart(session).then(async (remote) => {
         if (!isCurrent()) return;
+        lastSyncedCartRef.current = cartSyncKey(remote.items || []);
         const account = mergeCartItems(remote.items || [], accountCache);
         const combined = mergeCartItems(account, guest, true);
         const next = mergeCartItems(combined, cartRef.current);
         // Persist the server-reconciled basket without remounting the checkout form.
         localStorage.setItem(getCartStorageKey(nextId), JSON.stringify(next));
         cartRef.current = next;
-        skipNextPushRef.current = true;
         setCart(next);
         setSelectedItemIds((previous) => {
           const selected = new Set(previous);
@@ -143,11 +150,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hydratedUserRef.current = nextId;
         localStorage.setItem(CART_OWNER_KEY, nextId);
         setCartSyncedAt(remote.syncedAt || new Date().toISOString());
-        if (guest.length || accountCache.length) {
+        if ((guest.length || accountCache.length) && cartSyncKey(next) !== lastSyncedCartRef.current) {
           const synced = await customerService.syncCart(next.map((item) => ({
             productId: item.productId, variantId: normalizeOrderVariantId(item.variantId), quantity: item.quantity,
           })), session);
-          if (isCurrent()) setCartSyncedAt(synced.syncedAt || new Date().toISOString());
+          if (isCurrent()) {
+            lastSyncedCartRef.current = cartSyncKey(next);
+            setCartSyncedAt(synced.syncedAt || new Date().toISOString());
+          }
         }
       }).catch(() => {
         // The staged account copy remains available offline; retry on the next auth/focus event.
@@ -183,13 +193,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   })));
 
   useEffect(() => {
-    if (!activeUserId || hydratedUserRef.current !== activeUserId) return;
+    if (!activeUserId || hydratedUserRef.current !== activeUserId || loadingUserRef.current === activeUserId) return;
     const session = sessionRef.current;
     if (!session || session.signal.aborted) return;
-    if (skipNextPushRef.current) {
-      skipNextPushRef.current = false;
-      return;
-    }
+    // Hydration can keep the same persisted key, so a one-shot skip flag
+    // would suppress the customer's first edit instead of the hydration.
+    // Comparing the actual server key avoids both echoes and dropped edits.
+    const syncKey = cartSyncKey(cart);
+    if (syncKey === lastSyncedCartRef.current) return;
     const userId = activeUserId;
     const isCurrent = () => userIdRef.current === userId && sessionRef.current === session &&
       !session.signal.aborted && localStorage.getItem('token') === session.token;
@@ -197,8 +208,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!isCurrent()) return;
       setIsCartSyncing(true);
       customerService.syncCart(JSON.parse(cartSyncPayload), session)
-        .then((result) => { if (isCurrent()) setCartSyncedAt(result.syncedAt || new Date().toISOString()); })
-        .catch(() => { if (isCurrent()) toast.error('Chưa thể đồng bộ giỏ hàng. Sản phẩm vẫn được giữ trên thiết bị.'); })
+        .then((result) => {
+          if (!isCurrent()) return;
+          lastSyncedCartRef.current = syncKey;
+          syncFailureNotifiedRef.current = false;
+          toast.dismiss(`cart-sync-${userId}`);
+          setCartSyncedAt(result.syncedAt || new Date().toISOString());
+        })
+        .catch(() => {
+          if (!isCurrent() || syncFailureNotifiedRef.current) return;
+          syncFailureNotifiedRef.current = true;
+          toast.error('Chưa thể đồng bộ giỏ hàng. Sản phẩm vẫn được giữ trên thiết bị.', { id: `cart-sync-${userId}` });
+        })
         .finally(() => { if (isCurrent()) setIsCartSyncing(false); });
     }, 250);
     return () => window.clearTimeout(timer);
@@ -226,13 +247,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [selectedItemIds, activeUserId]);
 
-  // A cart item stores a product photo snapshot. Refresh legacy photo URLs so
-  // an image corrected in the catalogue is also corrected in an existing cart.
+  // Fill in catalogue photos for carts saved before variant images were synced.
   useEffect(() => {
     let cancelled = false;
     const staleProductIds = Array.from(new Set(
       cart
-        .filter(({ imageUrl }) =>
+        .filter(({ imageUrl, productImageUrl, availableVariants }) =>
+          (productImageUrl === undefined && Boolean(availableVariants?.length)) ||
+          availableVariants?.some(variant => variant.imageUrl === undefined) ||
           imageUrl.includes('/scanms/products/') ||
           (imageUrl.startsWith('/assets/products/') && !imageUrl.startsWith('/assets/products/real/')),
         )
@@ -243,7 +265,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (staleProductIds.length === 0) return;
 
     const refreshImages = async () => {
-      const imageByProductId = new Map<string, string>();
+      const photosByProductId = new Map<string, { productImageUrl: string | null; variants: Map<string, string | null> }>();
       await Promise.all(staleProductIds.map(async (productId) => {
         try {
           const response: any = await api.get(
@@ -255,21 +277,36 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : response?.data?.product
               ? response.data
               : response?.data?.data || response?.data || response;
-          const imageUrl = payload?.images?.[0] || payload?.product?.imageUrl;
-          if (typeof imageUrl === 'string' && imageUrl.trim()) {
-            imageByProductId.set(productId, imageUrl.trim());
+          if (!payload?.product) return;
+          const variants = new Map<string, string | null>();
+          for (const variant of payload.product.variants || []) {
+            if (typeof variant.id === 'string') variants.set(variant.id, variant.imageUrl?.trim() || null);
           }
+          photosByProductId.set(productId, {
+            productImageUrl: payload.product.imageUrl?.trim() || payload.images?.[0]?.trim() || null,
+            variants,
+          });
         } catch {
           // Keep the saved cart usable if the catalogue is temporarily offline.
         }
       }));
 
-      if (cancelled || imageByProductId.size === 0) return;
+      if (cancelled || photosByProductId.size === 0) return;
       const refreshItem = (item: CartItem): CartItem => {
-        const imageUrl = imageByProductId.get(item.productId);
-        if (!imageUrl) return item;
-        const nextImage = getSafeProductImageUrl(imageUrl, item.title, item.variantName);
-        return nextImage === item.imageUrl ? item : { ...item, imageUrl: nextImage };
+        const photos = photosByProductId.get(item.productId);
+        if (!photos) return item;
+        const productImageUrl = photos.productImageUrl ?? item.productImageUrl ?? null;
+        const availableVariants = item.availableVariants?.map(variant => {
+          const catalogueImage = photos.variants.get(variant.id);
+          const imageUrl = catalogueImage === undefined ? variant.imageUrl ?? null : catalogueImage;
+          return imageUrl === variant.imageUrl ? variant : { ...variant, imageUrl };
+        });
+        const variantImageUrl = item.variantId && (photos.variants.get(item.variantId) ||
+          availableVariants?.find(variant => variant.id === item.variantId)?.imageUrl);
+        const imageUrl = getSafeProductImageUrl(variantImageUrl || productImageUrl || item.imageUrl, item.title);
+        if (imageUrl === item.imageUrl && productImageUrl === item.productImageUrl &&
+          !availableVariants?.some((variant, index) => variant !== item.availableVariants?.[index])) return item;
+        return { ...item, imageUrl, productImageUrl, availableVariants };
       };
       const refreshList = (previous: CartItem[]) => {
         const next = previous.map(refreshItem);
@@ -411,7 +448,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addItem = useCallback(
     ({ product, variantId, quantity = 1, store, openCartAfterAdd = false }: AddItemParams) => {
       const prodTitle = product.title || product.name || 'Sản phẩm';
-      const prodImage = getSafeProductImageUrl(product.imageUrl || product.image, prodTitle);
+      const productImageUrl = getSafeProductImageUrl(product.imageUrl || product.image, prodTitle);
       const availableVariants = product.variants || [];
 
       // Find variant if specified
@@ -449,6 +486,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Unique cart item identifier (Requirement 1: product + variant)
       const cartItemId = `${product.id}_${variantId || 'base'}`;
+      const imageUrl = getSafeProductImageUrl(matchedVariant?.imageUrl || productImageUrl, prodTitle);
 
       setCart((prev) => {
         const existingIndex = prev.findIndex((item) => item.cartItemId === cartItemId);
@@ -461,6 +499,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             quantity: newQty,
             stockQuantity: availableStock,
             price: finalPrice,
+            ...(matchedVariant?.imageUrl ? { imageUrl } : {}),
+            productImageUrl: existing.productImageUrl ?? productImageUrl,
+            availableVariants: availableVariants.length ? availableVariants : existing.availableVariants,
           };
           return next;
         }
@@ -475,7 +516,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           sku: finalSku,
           price: finalPrice,
           originalPrice: product.originalPrice ? Number(product.originalPrice) : (product.origPrice ? Number(product.origPrice) : undefined),
-          imageUrl: prodImage,
+          imageUrl,
+          productImageUrl,
           quantity: Math.min(quantity, availableStock),
           stockQuantity: availableStock,
           isActive: product.isActive !== false,
@@ -529,6 +571,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Update variant directly inside cart (Requirement 3)
   const updateVariant = useCallback((cartItemId: string, newVariantId: string) => {
+    const currentItem = cart.find((item) => item.cartItemId === cartItemId);
+    if (!currentItem || currentItem.variantId === newVariantId ||
+      !currentItem.availableVariants?.some(variant => variant.id === newVariantId)) return;
+    const newCartItemId = `${currentItem.productId}_${newVariantId}`;
+
     setCart((prev) => {
       const currentItem = prev.find((i) => i.cartItemId === cartItemId);
       if (!currentItem || !currentItem.availableVariants) return prev;
@@ -536,7 +583,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const newVar = currentItem.availableVariants.find((v) => v.id === newVariantId);
       if (!newVar) return prev;
 
-      const newCartItemId = `${currentItem.productId}_${newVariantId}`;
+      const imageUrl = getSafeProductImageUrl(
+        newVar.imageUrl || (currentItem.productImageUrl === undefined ? currentItem.imageUrl : currentItem.productImageUrl),
+        currentItem.title,
+      );
 
       // Check if target variant already in cart
       const existingOther = prev.find((i) => i.cartItemId === newCartItemId);
@@ -545,7 +595,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const mergedQty = Math.min(existingOther.quantity + currentItem.quantity, newVar.stockQuantity);
         return prev
           .filter((i) => i.cartItemId !== cartItemId)
-          .map((i) => (i.cartItemId === newCartItemId ? { ...i, quantity: mergedQty } : i));
+          .map((i) => (i.cartItemId === newCartItemId
+            ? { ...i, quantity: mergedQty, imageUrl: newVar.imageUrl || currentItem.productImageUrl !== undefined ? imageUrl : i.imageUrl }
+            : i));
       }
 
       // Replace variant on current line
@@ -556,6 +608,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             cartItemId: newCartItemId,
             variantId: newVar.id,
             variantName: newVar.name,
+            imageUrl,
             sku: newVar.sku,
             price: newVar.price !== null && newVar.price !== undefined ? Number(newVar.price) : item.price,
             stockQuantity: newVar.stockQuantity,
@@ -569,9 +622,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Update selection key
     setSelectedItemIds((prev) => {
       if (!prev.includes(cartItemId)) return prev;
-      const currentItem = cart.find((i) => i.cartItemId === cartItemId);
-      const newKey = `${currentItem?.productId}_${newVariantId}`;
-      return prev.map((k) => (k === cartItemId ? newKey : k));
+      return [...new Set(prev.map((k) => (k === cartItemId ? newCartItemId : k)))];
     });
   }, [cart]);
 
@@ -636,7 +687,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Start checkout flow (Requirement 4 & 5)
   const startCheckout = useCallback(
-    (customItems?: CartItem[], couponCode?: string) => {
+    (customItems?: CartItem[]) => {
       const itemsToCheckout = customItems && customItems.length > 0 ? customItems : selectedItems;
 
       if (!itemsToCheckout || itemsToCheckout.length === 0) {
@@ -658,9 +709,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setCheckoutItems(itemsToCheckout);
-      if (couponCode !== undefined) {
-        setCheckoutCouponCode(couponCode);
-      }
       setIsCartOpen(false);
       setIsCheckoutOpen(true);
     },
@@ -669,9 +717,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Mua ngay sản phẩm trực tiếp (Instant Buy): lập tức mở thanh toán cho sản phẩm được chọn mà không cần chờ chọn checkbox
   const buyNow = useCallback(
-    (params: AddItemParams, couponCode?: string) => {
+    (params: AddItemParams) => {
       const prodTitle = params.product.title || params.product.name || 'Sản phẩm';
-      const prodImage = getSafeProductImageUrl(params.product.imageUrl || params.product.image, prodTitle);
+      const productImageUrl = getSafeProductImageUrl(params.product.imageUrl || params.product.image, prodTitle);
       const availableVariants = params.product.variants || [];
 
       let matchedVariant: CartVariantInfo | undefined;
@@ -718,7 +766,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sku: finalSku,
         price: finalPrice,
         originalPrice: params.product.originalPrice ? Number(params.product.originalPrice) : (params.product.origPrice ? Number(params.product.origPrice) : undefined),
-        imageUrl: prodImage,
+        imageUrl: getSafeProductImageUrl(matchedVariant?.imageUrl || productImageUrl, prodTitle),
+        productImageUrl,
         quantity: Math.min(qty, availableStock),
         stockQuantity: availableStock,
         isActive: params.product.isActive !== false,
@@ -747,13 +796,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSelectedItemIds((prev) => (prev.includes(cartItemId) ? prev : [...prev, cartItemId]));
 
       // Kích hoạt ngay thanh toán với món hàng này
-      startCheckout([directItem], couponCode);
+      startCheckout([directItem]);
     },
     [startCheckout],
   );
 
   // Preserve direct-buy items in the shared cart without doubling an existing variant.
-  const stageCheckoutItems = useCallback((items: CartItem[]) => {
+  const returnCheckoutItemsToCart = useCallback((items: CartItem[]) => {
     setCart((prev) => {
       const next = [...prev];
       for (const item of items) {
@@ -772,23 +821,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ])));
     setCheckoutItems([]);
     setIsCheckoutOpen(false);
-  }, []);
-
-  const editCheckoutCart = useCallback((items: CartItem[]) => {
-    stageCheckoutItems(items);
-    setIsCartOpen(true);
-  }, [stageCheckoutItems]);
-
-  const continueShoppingFromCheckout = useCallback((items: CartItem[]) => {
-    stageCheckoutItems(items);
     setIsCartOpen(false);
-  }, [stageCheckoutItems]);
+  }, []);
 
   const closeCheckout = useCallback(() => {
     localStorage.removeItem(PENDING_CHECKOUT_KEY);
     setIsCheckoutOpen(false);
     setCheckoutItems([]);
-    setCheckoutCouponCode('');
   }, []);
 
   // Real-time stock & price validation (Requirement 6)
@@ -865,11 +904,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isCheckoutOpen,
       setIsCheckoutOpen,
       checkoutItems,
-      checkoutCouponCode,
       startCheckout,
       buyNow,
-      editCheckoutCart,
-      continueShoppingFromCheckout,
+      returnCheckoutItemsToCart,
       closeCheckout,
       refreshCartStock,
       isValidatingStock,
@@ -899,11 +936,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       selectedItems,
       isCheckoutOpen,
       checkoutItems,
-      checkoutCouponCode,
       startCheckout,
       buyNow,
-      editCheckoutCart,
-      continueShoppingFromCheckout,
+      returnCheckoutItemsToCart,
       closeCheckout,
       refreshCartStock,
       isValidatingStock,

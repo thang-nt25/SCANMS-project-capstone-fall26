@@ -921,7 +921,7 @@ export default function ShopDashboardPage() {
                   to="/merchant/kol-hub?mode=ai-matching"
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-bold text-[#8C6226] hover:bg-[#F3EFE6] transition-colors"
                 >
-                  <span>Tìm KOC bằng AI Radar</span>
+                  <span>Gợi ý KOL</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 </div>

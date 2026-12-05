@@ -113,6 +113,8 @@ interface Executive {
   grossPaid: string;
   netPaid: string;
   taxWithheld: string;
+  operatingFeeRevenue?: string;
+  sandboxOperatingFeeRevenue?: string;
   holdDays: number;
 }
 const executiveSummaryCache = new Map<string, Executive>();
@@ -175,9 +177,16 @@ const METRIC_DEFINITIONS = {
   netPaid: {
     title: "Tổng chi trả trong tháng",
     badge: "Thực chi chuyển khoản",
-    meaning: "Tổng tiền sau thuế trên các lệnh chi trả đã hoàn tất trong kỳ, lấy từ dữ liệu từng lệnh.",
-    formula: "Thực chuyển = Tổng tiền gốc − Tổng thuế đã khấu trừ",
+    meaning: "Tổng tiền thực nhận trên các lệnh chi trả đã hoàn tất trong kỳ, lấy từ dữ liệu từng lệnh.",
+    formula: "Thực chuyển = Tổng tiền gốc − Các khoản khấu trừ đã ghi nhận",
     impact: "Dòng tiền mặt thực tế đã xuất khỏi tài khoản ngân quỹ của công ty.",
+  },
+  operatingFeeRevenue: {
+    title: "Doanh thu phí vận hành",
+    badge: "Lệnh rút đã chi trả",
+    meaning: "Tổng phí vận hành của các lệnh rút đã chi trả thành công trong kỳ.",
+    formula: "Cộng phí lưu trên từng lệnh đã chi trả, loại trừ lệnh thử nghiệm.",
+    impact: "Doanh thu từ phí vận hành, theo dõi riêng với doanh thu bán hàng.",
   },
   taxWithheld: {
     title: "Thuế TNCN đã khấu trừ trong tháng",
@@ -320,8 +329,9 @@ export function ExecutiveFinanceReport() {
               <h3 id="finance-metric-payouts" className={financeGroupHeading}>Ví &amp; chi trả</h3>
               <dl className={financeMetricGrid}>
                 {renderMetric("availableEarnings", "Số dư khả dụng hiện tại", money(data.availableEarnings))}
-                {renderMetric("netPaid", "Chi trả sau thuế trong kỳ", money(data.netPaid))}
-                {renderMetric("taxWithheld", "Thuế TNCN khấu trừ trong kỳ", money(data.taxWithheld))}
+                {renderMetric("netPaid", "Thực chi trong kỳ", money(data.netPaid))}
+                {renderMetric("operatingFeeRevenue", "Doanh thu phí vận hành", formatAmount(data.operatingFeeRevenue))}
+                {renderMetric("taxWithheld", "Thuế TNCN của các lệnh cũ", money(data.taxWithheld))}
               </dl>
             </section>
             <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 bg-canvas px-4 py-2.5 @min-[1000px]/executive-finance:px-5">
@@ -353,6 +363,7 @@ export function ExecutiveFinanceReport() {
               <dl className="m-0 grid grid-cols-1 divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {renderMetric("sandboxNetPaid", "Chi trả thử nghiệm", formatAmount(data.sandboxNetPaid))}
                 {renderMetric("sandboxTaxWithheld", "Thuế thử nghiệm", formatAmount(data.sandboxTaxWithheld))}
+                {renderMetric("operatingFeeRevenue", "Phí vận hành thử nghiệm", formatAmount(data.sandboxOperatingFeeRevenue))}
               </dl>
             </Modal>
           )}
@@ -802,6 +813,7 @@ interface Statement {
   id: string;
   amount: string;
   taxAmount: string;
+  operatingFeeAmount?: string;
   netAmount: string;
   bankRefCode: string | null;
   processedAt: string | null;
@@ -891,7 +903,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
             : "—",
         ],
         ["Thu nhập trước thuế", money(data.amount)],
-        ["Thuế khấu trừ", money(data.taxAmount)],
+        [Number(data.operatingFeeAmount) > 0 ? "Phí vận hành" : "Thuế khấu trừ", money(Number(data.operatingFeeAmount) > 0 ? data.operatingFeeAmount! : data.taxAmount)],
         ["Thực nhận", money(data.netAmount)],
         [sandbox ? 'Mã Sandbox SCANMS' : 'Mã ngân hàng', data.bankRefCode ?? '—'],
       ]) {

@@ -12,7 +12,7 @@ import {
   Field,
   Screen,
 } from "../../components/ui";
-import { ProductSchema, money } from "../../types/contracts";
+import { ProductSchema } from "../../types/contracts";
 import { api } from "../../services/api";
 import { shareExport, XLSX_MIME } from "../../services/exports";
 import {
@@ -24,6 +24,7 @@ import {
 } from "../common/shared";
 import { SelectField } from "../common/SelectField";
 import { validateInput } from "../../utils/validate-input";
+import { manualOrderSkuOptions } from "./manual-order-options";
 const Input = z.object({
   storeId: z.string().uuid(),
   requestId: z.string().uuid(),
@@ -75,7 +76,7 @@ export function ManualOrdersScreen() {
     [customerName, setName] = useState(""),
     [customerPhone, setPhone] = useState(""),
     [address, setAddress] = useState("");
-  const [productId, setProductId] = useState(""),
+  const [selectedSku, setSelectedSku] = useState(""),
     [quantity, setQuantity] = useState("1"),
     [lines, setLines] = useState<
       { productId: string; sku: string; title: string; quantity: number }[]
@@ -108,7 +109,7 @@ export function ManualOrdersScreen() {
           onChange={(id) => {
             setStoreId(id);
             setLines([]);
-            setProductId("");
+            setSelectedSku("");
             setRequestId(randomUUID());
           }}
         />
@@ -149,13 +150,10 @@ export function ManualOrdersScreen() {
             editable={!command.busy}
           />
           <SelectField
-            label="Sản phẩm"
-            value={productId}
-            options={(products.data?.items || []).map((item) => ({
-              value: item.id,
-              label: `${item.title} · ${money(item.price)}`,
-            }))}
-            onChange={setProductId}
+            label="Sản phẩm / phân loại"
+            value={selectedSku}
+            options={manualOrderSkuOptions(products.data?.items || [])}
+            onChange={setSelectedSku}
             disabled={command.busy}
           />
           <Field
@@ -169,24 +167,24 @@ export function ManualOrdersScreen() {
             title="Thêm vào đơn"
             secondary
             loading={command.busy}
-            disabled={!productId}
+            disabled={!selectedSku}
             onPress={() =>
               void command.run(async () => {
                 const qty = validateInput(
                     z.coerce.number().int().min(1).max(999),
                     quantity,
                   ),
-                  product = products.data!.items.find(
-                    (item) => item.id === productId,
-                  )!;
-                if (!product.sku)
-                  throw new Error("Sản phẩm chưa có SKU hợp lệ.");
+                  product = products.data!.items.find(item => item.sku === selectedSku || item.variants?.some(variant => variant.sku === selectedSku));
+                if (!product) throw new Error("Không tìm thấy SKU đã chọn trong gian hàng.");
+                const variant = product.variants?.find(item => item.sku === selectedSku);
+                const available = variant?.stockQuantity ?? product.stockQuantity;
+                if (available !== undefined && qty > available) throw new Error(`SKU chỉ còn ${available} sản phẩm trong kho.`);
                 setLines((old) => [
-                  ...old.filter((item) => item.productId !== productId),
+                  ...old.filter((item) => item.sku !== selectedSku),
                   {
-                    productId,
-                    sku: product.sku!,
-                    title: product.title,
+                    productId: product.id,
+                    sku: selectedSku,
+                    title: variant ? `${product.title} · ${variant.name}` : product.title,
                     quantity: qty,
                   },
                 ]);
@@ -194,7 +192,7 @@ export function ManualOrdersScreen() {
             }
           />
           {lines.map((line) => (
-            <Card key={line.productId}>
+            <Card key={line.sku}>
               <Text>
                 {line.title} × {line.quantity}
               </Text>
@@ -204,7 +202,7 @@ export function ManualOrdersScreen() {
                 disabled={command.busy}
                 onPress={() =>
                   setLines((old) =>
-                    old.filter((item) => item.productId !== line.productId),
+                    old.filter((item) => item.sku !== line.sku),
                   )
                 }
               />
@@ -285,11 +283,8 @@ export function ManualOrdersScreen() {
                   throw new Error("Chọn file .xlsx tối đa 5 MB.");
                 const data = new FormData();
                 data.append("storeId", storeId);
-                data.append("file", {
-                  uri: file.uri,
-                  name: file.name,
-                  type: file.mimeType || XLSX_MIME,
-                } as unknown as Blob);
+                const { File } = await import("expo-file-system");
+                data.append("file", new File(file.uri), file.name);
                 setImported(
                   ImportResult.parse(
                     await api.request("/orders/import-excel", {

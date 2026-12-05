@@ -22,6 +22,8 @@ describe('sandbox sample receipt isolation', () => {
       sampleRequestId: 'sample',
       sampleRequest: {
         collaboratorId: 'kol',
+        socialPlatformSnapshot: null as string | null,
+        socialChannel: null as { platformName: string } | null,
         product: { store: { id: 'store-1', ownerId: 'shop' } },
       },
     };
@@ -42,6 +44,33 @@ describe('sandbox sample receipt isolation', () => {
     };
     return { service: new GhnService(db as any, {} as any), db, tx, charge };
   }
+  it('checks the committed platform before recording a sandbox submission', async () => {
+    const { service, tx, charge } = fixture();
+    charge.sampleRequest.socialPlatformSnapshot = 'TIKTOK';
+    charge.sampleRequest.socialChannel = { platformName: 'YOUTUBE' };
+    await service.sandboxSampleState('TEST123', 'shop', 'receive');
+    const eventCount = tx.sampleRequestEvent.create.mock.calls.length;
+    for (const url of ['https://youtu.be/abc', 'https://tiktok.com.example.test/xyz']) {
+      await expect(service.sandboxSampleState('TEST123', 'kol', 'video', url))
+        .rejects.toThrow('Link video phải thuộc nền tảng TIKTOK đã cam kết.');
+    }
+    expect(tx.sampleRequestEvent.create).toHaveBeenCalledTimes(eventCount);
+    const videoUrl = 'https://vm.tiktok.com/abc/';
+    await expect(service.sandboxSampleState('TEST123', 'kol', 'video', videoUrl))
+      .resolves.toMatchObject({ status: 'VIDEO_SUBMITTED', videoUrl });
+  });
+
+  it('uses the linked platform for legacy samples without a snapshot', async () => {
+    const { service, charge } = fixture();
+    charge.sampleRequest.socialChannel = { platformName: 'YOUTUBE' };
+    await service.sandboxSampleState('TEST123', 'shop', 'receive');
+    await expect(service.sandboxSampleState('TEST123', 'kol', 'video', 'https://vm.tiktok.com/abc/'))
+      .rejects.toThrow('Link video phải thuộc nền tảng YOUTUBE đã cam kết.');
+    const videoUrl = 'https://youtu.be/abc';
+    await expect(service.sandboxSampleState('TEST123', 'kol', 'video', videoUrl))
+      .resolves.toMatchObject({ status: 'VIDEO_SUBMITTED', videoUrl });
+  });
+
   it('reviews sandbox video, requests revision, resubmits and completes without touching the real sample', async () => {
     const { service, db, tx } = fixture();
     await service.sandboxSampleState('TEST123', 'shop', 'receive');

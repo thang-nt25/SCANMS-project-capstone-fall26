@@ -13,7 +13,6 @@ export function useWalletTopUp() {
     operation = useOperation();
   const [snapshot, setSnapshot] = useState<WalletTopUp | null>(null);
   const [recoveryRequired, setRecoveryRequired] = useState(false);
-  const [demoReceipt, setDemoReceipt] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
   const credited = useRef<string | null>(null);
   const pendingKey = [user.id, "wallet-topup", "pending"];
@@ -21,14 +20,8 @@ export function useWalletTopUp() {
     queryKey: [user.id, "wallet-topup", "availability"],
     queryFn: async ({ signal }) => {
       const schema = z.object({ available: z.boolean() });
-      const [payos, demo] = await Promise.all([
-        api.request("/wallets/top-up-payos/availability", { signal }),
-        api.request("/wallets/top-up-demo/availability", { signal }),
-      ]);
-      return {
-        payos: schema.parse(payos).available,
-        demo: schema.parse(demo).available,
-      };
+      const payos = await api.request("/wallets/top-up-payos/availability", { signal });
+      return schema.parse(payos);
     },
   });
   const pending = useQuery({
@@ -125,24 +118,6 @@ export function useWalletTopUp() {
         ),
       );
     });
-  const demo = (amount: number) =>
-    operation.run(async () => {
-      setDemoReceipt(false);
-      if (!availability.data?.demo)
-        throw new Error("Nạp thử nghiệm chưa được bật.");
-      try {
-        z.object({ success: z.literal(true) }).parse(
-          await api.request("/wallets/top-up-demo", {
-            method: "POST",
-            body: { amount },
-          }),
-        );
-        setDemoReceipt(true);
-      } finally {
-        // Even a network timeout can mean the transaction committed; reload, never auto-retry.
-        await client.invalidateQueries({ queryKey: [user.id, "business"] });
-      }
-    });
   const reset = () => {
     if (request && isOpenTopUp(request.status)) return;
     setSnapshot(null);
@@ -157,11 +132,9 @@ export function useWalletTopUp() {
     status,
     operation,
     recoveryRequired,
-    demoReceipt,
     reload,
     create,
     cancel,
-    demo,
     reset,
   };
 }

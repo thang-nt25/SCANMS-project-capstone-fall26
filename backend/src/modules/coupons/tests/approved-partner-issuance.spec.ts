@@ -15,6 +15,7 @@ describe('Exclusive code issuance for approved partners', () => {
       auditLog: { create: jest.fn() },
       notification: { create: jest.fn() },
       $transaction: jest.fn(async cb => cb(db)),
+      $queryRaw: jest.fn(),
     };
     const service = new CouponsService(db);
     jest.spyOn(service as any, 'verifyStoreAccess').mockResolvedValue(undefined);
@@ -23,12 +24,10 @@ describe('Exclusive code issuance for approved partners', () => {
     return { db, service, dto, run };
   }
 
-  it('issues a code without any deal and replaces the previous active code', async () => {
+  it('submits a code without requiring a deal and leaves activation to System Manager', async () => {
     const { db, run } = fixture();
-    await expect(run()).resolves.toMatchObject({ coupon: { status: 'ACTIVE', collaboratorId: 'kol', storeId: 'shop' } });
-    expect(db.coupon.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ collaboratorId: 'kol', storeId: 'shop', id: { not: 'new-code' } }),
-    }));
+    await expect(run()).resolves.toMatchObject({ coupon: { status: 'PENDING_ADMIN_APPROVAL', collaboratorId: 'kol', storeId: 'shop' } });
+    expect(db.coupon.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([null, 'PENDING', 'REJECTED', 'TERMINATED'])('blocks unapproved partnership %s', async status => {

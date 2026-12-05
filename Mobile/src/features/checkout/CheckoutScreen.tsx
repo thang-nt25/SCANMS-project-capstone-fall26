@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
 import type { ScreenProps } from "../../navigation/router";
 import { api } from "../../services/api";
-import { ApiError } from "../../services/api/client";
+import { ApiError, unwrapEnvelope } from "../../services/api/client";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import {
   Badge,
@@ -35,11 +35,18 @@ import {
   CheckoutPaymentMethods,
 } from "./CheckoutPanels";
 import { WalletSummarySchema } from "../wallets/wallet-contracts";
-import { PurchaseCoordinator, quotePurchase } from "./checkout-service";
+import {
+  PurchaseCoordinator,
+  quoteCart,
+  removePurchasedCartLines,
+} from "./checkout-service";
+import { cartPurchaseKey, purchaseStorage } from "./checkout-storage";
 import {
   CreatedPurchase,
   PurchaseAttempt,
   PurchaseInput,
+  PurchaseLine,
+  purchaseLineKey,
   buyNowSelection,
   deliveryAddress,
 } from "./checkout-contracts";
@@ -49,14 +56,78 @@ const Policies = z.object({
   policyWarranty: z.string().nullish(),
   policyShipping: z.string().nullish(),
 });
+type CheckoutGroup = {
+  id: string;
+  name: string;
+  items: {
+    line: PurchaseLine;
+    title: string;
+    variant?: string | null;
+    image?: string | null;
+    price?: number | string;
+  }[];
+};
 const plain = (value?: string | null) =>
   value?.replace(/<[^>]+>/g, " ").trim() ||
   "Gian hàng chưa cập nhật; vui lòng liên hệ Shop để xác nhận.";
 
 export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
   const { session } = useAuth();
-  const user = session!.user,
-    product = route.params.product;
+  const user = session!.user;
+  const fromCart = "cartItems" in route.params;
+  const { groups, selectionError } = useMemo(() => {
+    try {
+      const params = route.params;
+      if ("cartItems" in params) {
+        const byStore = new Map<string, CheckoutGroup>();
+        for (const item of params.cartItems) {
+          const group = byStore.get(item.store.id) ?? {
+            id: item.store.id,
+            name: item.store.name,
+            items: [],
+          };
+          group.items.push({
+            line: PurchaseLine.parse({
+              productId: item.productId,
+              variantId: item.variantId ?? undefined,
+              quantity: item.quantity,
+            }),
+            title: item.title,
+            variant: item.variantName,
+            image: item.imageUrl,
+            price: item.price,
+          });
+          byStore.set(group.id, group);
+        }
+        return { groups: [...byStore.values()], selectionError: null };
+      }
+      const { product, variantId, quantity } = params;
+      const variant = product.variants?.find((row) => row.id === variantId);
+      return {
+        groups: [
+          {
+            id: product.storeId || product.store?.id || "",
+            name: product.store?.name || "Gian hàng SCANMS",
+            items: [
+              {
+                line: buyNowSelection(product, variantId, quantity),
+                title: product.title,
+                variant: variant?.name,
+                image: variant?.imageUrl || product.imageUrl,
+                price: variant?.price ?? product.price,
+              },
+            ],
+          },
+        ],
+        selectionError: null,
+      };
+    } catch (error) {
+      return { groups: [], selectionError: error };
+    }
+  }, [route.params]);
+  const storeId = groups[0]?.id ?? "";
+  const purchaseScope =
+    "product" in route.params ? route.params.product.id : "cart";
   const operation = useOperation(),
     client = useQueryClient(),
     router = useRouter(),
@@ -65,27 +136,28 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
   const [addressPickerOpen, setAddressPickerOpen] = useState(false);
   const [addressId, setAddressId] = useState(""),
     [method, setMethod] = useState<"PAYOS" | "WALLET">("PAYOS");
-  const [couponDraft, setCouponDraft] = useState(""),
-    [couponCode, setCouponCode] = useState(""),
-    [notes, setNotes] = useState("");
+  const [couponDrafts, setCouponDrafts] = useState<Record<string, string>>({});
+  const [couponCodes, setCouponCodes] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState("");
   const [accepted, setAccepted] = useState(false),
     [restoring, setRestoring] = useState(true),
     [restoreError, setRestoreError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState<PurchaseAttempt | null>(null),
     [created, setCreated] = useState<CreatedPurchase | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [cartSyncWarning, setCartSyncWarning] = useState(false);
   useEffect(() => {
     stack.setOptions({ title: created ? "Thông tin đơn hàng" : "Thanh toán" });
   }, [stack, created]);
-  const storeId = product.storeId || product.store?.id || "";
   const coordinator = useMemo(() => {
-    const key = `scanms.purchase.${user.id}.${product.id}`;
-    return new PurchaseCoordinator(api, {
-      get: () => SecureStore.getItemAsync(key),
-      set: (value) => SecureStore.setItemAsync(key, value),
-      remove: () => SecureStore.deleteItemAsync(key),
-    });
-  }, [user.id, product.id]);
+    const key = fromCart
+      ? cartPurchaseKey(user.id)
+      : `scanms.purchase.${user.id}.${purchaseScope}`;
+    return new PurchaseCoordinator(
+      api,
+      purchaseStorage(SecureStore, key, fromCart),
+    );
+  }, [user.id, purchaseScope, fromCart]);
   useEffect(() => {
     let active = true;
     coordinator
@@ -113,12 +185,26 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
     z.array(AddressSchema),
   );
   const wallet = useResource("wallet", "/wallets/me", WalletSummarySchema);
-  const policies = useResource(
-    "checkout-policy",
-    `/stores/public/id/${encodeURIComponent(storeId)}`,
-    Policies,
-    Boolean(storeId),
-  );
+  const shoppingBalance = wallet.data?.shoppingBalance ??
+    (user.role === "CUSTOMER" ? wallet.data?.availableBalance : undefined);
+  const policies = useQuery({
+    queryKey: [user.id, "checkout-policies", groups.map((group) => group.id)],
+    enabled: Boolean(storeId),
+    queryFn: ({ signal }) =>
+      Promise.all(
+        groups.map(async (group) => ({
+          name: group.name,
+          ...Policies.parse(
+            unwrapEnvelope(
+              await api.request(
+                `/stores/public/id/${encodeURIComponent(group.id)}`,
+                { signal },
+              ),
+            ),
+          ),
+        })),
+      ),
+  });
   const payos = useResource(
     "payos-availability",
     "/orders/payos/availability",
@@ -128,43 +214,35 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
     addresses.data?.find((item) => item.id === addressId) ||
     addresses.data?.find((item) => item.isDefault) ||
     addresses.data?.[0];
-  let selectionError: unknown = null;
-  let line: ReturnType<typeof buyNowSelection> | undefined,
-    shippingAddress = "";
+  let addressError: unknown = null;
+  let shippingAddress = "";
   try {
-    line = buyNowSelection(
-      product,
-      route.params.variantId,
-      route.params.quantity,
-    );
     if (address) shippingAddress = deliveryAddress(address);
   } catch (error) {
-    selectionError = error;
+    addressError = error;
   }
   const quote = useQuery({
     queryKey: [
       user.id,
-      "buy-now-quote",
-      line,
-      storeId,
+      "checkout-quote",
+      groups.map((group) => [group.id, group.items.map((item) => item.line)]),
       shippingAddress,
       address?.phoneNumber,
-      couponCode,
+      couponCodes,
     ],
     queryFn: ({ signal }) =>
-      quotePurchase(
+      quoteCart(
         api,
-        {
-          line: line!,
-          storeId,
-          address: shippingAddress,
-          phone: address!.phoneNumber,
-          couponCode,
-        },
+        groups.map((group) => ({
+          storeId: group.id,
+          lines: group.items.map((item) => item.line),
+        })),
+        shippingAddress,
+        address!.phoneNumber,
+        couponCodes,
         signal,
       ),
-    enabled:
-      !restoring && !attempt && Boolean(line && shippingAddress && storeId),
+    enabled: !restoring && !attempt && Boolean(shippingAddress && storeId),
     retry: false,
     staleTime: 15000,
   });
@@ -175,7 +253,7 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
       if (!payload) {
         if (
           !address ||
-          !line ||
+          !storeId ||
           !quote.data ||
           !accepted ||
           !policies.data ||
@@ -188,8 +266,8 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
         if (latest.error || !latest.data)
           throw latest.error || new Error("Chưa xác nhận được phí giao hàng.");
         if (
-          latest.data.total !== quote.data.total ||
-          latest.data.couponCode !== quote.data.couponCode
+          JSON.stringify(latest.data.stores) !==
+          JSON.stringify(quote.data.stores)
         )
           throw new Error(
             "Giá hoặc ưu đãi vừa thay đổi. Vui lòng kiểm tra tổng tiền mới rồi đặt lại.",
@@ -203,10 +281,21 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
           shippingAddress,
           paymentMethod: method,
           policyAccepted: true,
-          couponCode: latest.data.couponCode,
+          couponCode:
+            groups.length === 1 ? latest.data.stores[0].couponCode : undefined,
+          couponsByStore:
+            groups.length > 1
+              ? Object.fromEntries(
+                  latest.data.stores.flatMap(({ storeId, couponCode }) =>
+                    couponCode ? [[storeId, couponCode]] : [],
+                  ),
+                )
+              : undefined,
           orderNotes: notes.trim() || undefined,
           idempotencyKey: Crypto.randomUUID(),
-          items: [line],
+          items: groups.flatMap((group) =>
+            group.items.map((item) => item.line),
+          ),
         });
         setAttempt({ payload });
       }
@@ -215,6 +304,13 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
         const result = await coordinator.submit(payload);
         setCreated(result);
         setAttempt({ payload, result });
+        if (fromCart) {
+          try {
+            await removePurchasedCartLines(api, payload.items);
+          } catch {
+            setCartSyncWarning(true);
+          }
+        }
         await client.invalidateQueries({ queryKey: [user.id] });
       } catch (error) {
         // Validation/authorization failures cannot create an order. Network/5xx/409 outcomes
@@ -230,13 +326,23 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
   const reset = () =>
     void operation.run(async () => {
       await coordinator.clear();
+      if (fromCart) {
+        navigation.goBack();
+        return;
+      }
       setAttempt(null);
       setCreated(null);
       setCanEdit(false);
       setAccepted(false);
       await quote.refetch();
     });
-  const viewOrders = () => router.navigate("/(private)/(tabs)/orders");
+  const orderRoute = user.role === "COLLABORATOR" ? "/(private)/shopping-orders" : "/(private)/(tabs)/orders";
+  const viewOrders = () => router.navigate(orderRoute);
+  const finishCart = () =>
+    void operation.run(async () => {
+      await coordinator.clear();
+      router.dismissTo(orderRoute);
+    });
   if (restoring) return <Loading />;
   if (restoreError)
     return (
@@ -247,6 +353,54 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
         </Caption>
       </View>
     );
+  if (created && fromCart) {
+    return (
+      <ScrollView contentContainerStyle={styles.content}>
+        <Card>
+          <SectionHeading title="Đã ghi nhận đơn hàng" />
+          <Caption>
+            {created.orders?.length ?? 1} đơn · {money(created.finalAmount)}
+          </Caption>
+          {created.paymentMethod === "PAYOS" && (
+            <Caption>Mở từng đơn để thanh toán qua payOS.</Caption>
+          )}
+          {cartSyncWarning && (
+            <Caption>
+              Chưa cập nhật được giỏ hàng. Đơn đã được ghi nhận trong danh sách
+              đơn hàng.
+            </Caption>
+          )}
+          <ErrorNotice error={operation.error} />
+          {(
+            created.orders ?? [
+              { ...created, store: { name: groups[0]?.name ?? "Gian hàng" } },
+            ]
+          ).map((order) => (
+            <View key={order.publicOrderCode} style={{ gap: 4 }}>
+              <Caption>
+                {order.store.name} · {money(order.finalAmount)}
+              </Caption>
+              <Button
+                title={`Xem đơn ${order.publicOrderCode}`}
+                secondary
+                disabled={submitting}
+                onPress={() =>
+                  navigation.navigate("OrderDetail", {
+                    publicOrderCode: order.publicOrderCode,
+                  })
+                }
+              />
+            </View>
+          ))}
+          <Button
+            title="Đến danh sách đơn hàng"
+            loading={submitting}
+            onPress={finishCart}
+          />
+        </Card>
+      </ScrollView>
+    );
+  }
   if (created)
     return (
       <CustomerOrderDetailScreen
@@ -264,10 +418,22 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             Nếu kết nối bị gián đoạn, thử lại bằng cùng mã đặt để lấy kết quả;
             hệ thống không tạo đơn thứ hai.
           </Caption>
-          <InfoLine label="Sản phẩm" value={product.title} />
+          <InfoLine
+            label="Sản phẩm"
+            value={
+              fromCart
+                ? `${attempt.payload.items.length} mặt hàng`
+                : groups[0]?.items[0]?.title || "Đơn mua ngay"
+            }
+          />
           <InfoLine
             label="Số lượng"
-            value={String(attempt.payload.items[0].quantity)}
+            value={String(
+              attempt.payload.items.reduce(
+                (total, item) => total + item.quantity,
+                0,
+              ),
+            )}
           />
           <InfoLine
             label="Người nhận"
@@ -297,12 +463,9 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
         </Card>
       </ScrollView>
     );
-  const variant = product.variants?.find(
-    (item) => item.id === route.params.variantId,
-  );
   const ready = Boolean(
-    address &&
-    line &&
+    shippingAddress &&
+    storeId &&
     quote.data &&
     !quote.error &&
     !quote.isFetching &&
@@ -362,86 +525,139 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             retry={() => void addresses.refetch()}
           />
         </View>
-        <View style={[styles.panel, styles.inset]}>
-          <View style={styles.row}>
-            <Icon name="shopping-bag" size={15} color={colors.strong} />
-            <Text numberOfLines={1} style={styles.heading}>
-              {product.store?.name || "Gian hàng SCANMS"}
-            </Text>
-          </View>
-          <View style={styles.productRow}>
-            <ProductPhoto
-              uri={variant?.imageUrl || product.imageUrl}
-              style={styles.photo}
-            />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text numberOfLines={2} style={styles.productTitle}>
-                {product.title}
-              </Text>
-              {!!variant?.name && (
-                <Text numberOfLines={1} style={styles.small}>
-                  {variant.name}
+        {groups.map((group) => {
+          const storeQuote = quote.data?.stores.find(
+            (row) => row.storeId === group.id,
+          );
+          return (
+            <View key={group.id} style={[styles.panel, styles.inset]}>
+              <View style={styles.row}>
+                <Icon name="shopping-bag" size={15} color={colors.strong} />
+                <Text numberOfLines={1} style={styles.heading}>
+                  {group.name}
                 </Text>
-              )}
-              <View style={styles.priceRow}>
-                <Text style={styles.unitPrice}>
-                  {money(
-                    quote.data
-                      ? quote.data.subtotal / route.params.quantity
-                      : (variant?.price ?? product.price),
-                  )}
-                </Text>
-                <Text style={styles.small}>×{route.params.quantity}</Text>
               </View>
+              {group.items.map(({ line, title, variant, image, price }) => (
+                <View key={purchaseLineKey(line)} style={styles.productRow}>
+                  <ProductPhoto uri={image} style={styles.photo} />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text numberOfLines={2} style={styles.productTitle}>
+                      {title}
+                    </Text>
+                    {!!variant && (
+                      <Text numberOfLines={1} style={styles.small}>
+                        {variant}
+                      </Text>
+                    )}
+                    <View style={styles.priceRow}>
+                      <Text style={styles.unitPrice}>
+                        {money(
+                          storeQuote?.itemPrices[purchaseLineKey(line)] ??
+                            price ??
+                            0,
+                        )}
+                      </Text>
+                      <Text style={styles.small}>×{line.quantity}</Text>
+                    </View>
+                  </View>
+                </View>
+              ))}
+              {groups.length > 1 && storeQuote && (
+                <>
+                  <CheckoutAmountRow
+                    label="Phí giao gian hàng"
+                    value={money(storeQuote.shippingFee)}
+                  />
+                  <CheckoutAmountRow
+                    label="Tổng gian hàng"
+                    value={money(storeQuote.total)}
+                  />
+                </>
+              )}
             </View>
-          </View>
-          <ErrorNotice error={selectionError} />
-        </View>
+          );
+        })}
+        <ErrorNotice error={selectionError || addressError} />
         <CheckoutDisclosure
           title="Mã KOL & ghi chú"
           icon="tag"
           summary={
-            [quote.data?.couponCode, notes.trim() ? "Có ghi chú" : ""]
+            [
+              quote.data?.stores
+                .filter((row) => row.couponCode)
+                .map((row) => row.couponCode)
+                .join(", "),
+              notes.trim() ? "Có ghi chú" : "",
+            ]
               .filter(Boolean)
               .join(" · ") || "Thêm mã / lời nhắn"
           }
           disabled={submitting}
         >
-          <Field
-            label="Mã ưu đãi KOL"
-            placeholder="Nhập mã bạn đã sao chép"
-            value={couponDraft}
-            onChangeText={setCouponDraft}
-            autoCapitalize="characters"
-            maxLength={100}
-            editable={!submitting}
-          />
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Button
-                title="Áp dụng"
-                secondary
-                disabled={!couponDraft.trim() || submitting || quote.isFetching}
-                onPress={() => setCouponCode(couponDraft.trim().toUpperCase())}
-              />
-            </View>
-            {!!couponCode && (
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Bỏ mã"
-                  secondary
-                  disabled={submitting}
-                  onPress={() => {
-                    setCouponCode("");
-                    setCouponDraft("");
-                  }}
+          {groups.map((group) => {
+            const draft = couponDrafts[group.id] ?? "";
+            const code = couponCodes[group.id] ?? "";
+            const applied = quote.data?.stores.find(
+              (row) => row.storeId === group.id,
+            )?.couponCode;
+            return (
+              <View key={group.id} style={{ gap: 8 }}>
+                <Field
+                  label={
+                    groups.length > 1
+                      ? `Mã KOL · ${group.name}`
+                      : "Mã ưu đãi KOL"
+                  }
+                  placeholder="Nhập mã bạn đã sao chép"
+                  value={draft}
+                  onChangeText={(value) =>
+                    setCouponDrafts((current) => ({
+                      ...current,
+                      [group.id]: value,
+                    }))
+                  }
+                  autoCapitalize="characters"
+                  maxLength={100}
+                  editable={!submitting}
                 />
+                <View style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="Áp dụng"
+                      secondary
+                      disabled={!draft.trim() || submitting || quote.isFetching}
+                      onPress={() =>
+                        setCouponCodes((current) => ({
+                          ...current,
+                          [group.id]: draft.trim().toUpperCase(),
+                        }))
+                      }
+                    />
+                  </View>
+                  {!!code && (
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        title="Bỏ mã"
+                        secondary
+                        disabled={submitting}
+                        onPress={() => {
+                          setCouponCodes((current) => ({
+                            ...current,
+                            [group.id]: "",
+                          }));
+                          setCouponDrafts((current) => ({
+                            ...current,
+                            [group.id]: "",
+                          }));
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+                {applied && <Badge>Đã áp dụng {applied}</Badge>}
               </View>
-            )}
-          </View>
-          {quote.data?.couponCode && (
-            <Badge>Đã áp dụng {quote.data.couponCode}</Badge>
-          )}
+            );
+          })}
           <Field
             label="Ghi chú cho Shop"
             placeholder="Lời nhắn về đơn hàng (nếu có)"
@@ -451,19 +667,20 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             editable={!submitting}
           />
         </CheckoutDisclosure>
+        {user.role === "COLLABORATOR" && <View style={[styles.panel, styles.inset]}>
+          <Caption>Đơn mua qua link hoặc mã của chính bạn không được tính thù lao cho bạn.</Caption>
+        </View>}
         <View style={[styles.panel, styles.inset]}>
           <Text style={styles.heading}>Phương thức thanh toán</Text>
           <CheckoutPaymentMethods
             value={method}
             onChange={setMethod}
-            balance={wallet.data?.availableBalance}
+            balance={shoppingBalance}
             total={quote.data?.total}
             walletError={!!wallet.error}
             payosAvailable={payos.data?.available}
             disabled={submitting}
-            onTopUp={() =>
-              navigation.navigate("Business", { feature: "wallet" })
-            }
+            onTopUp={user.role === "CUSTOMER" ? () => navigation.navigate("Business", { feature: "wallet" }) : undefined}
           />
           {method === "WALLET" && (
             <ErrorNotice
@@ -503,9 +720,16 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             error={policies.error}
             retry={() => void policies.refetch()}
           />
-          <Caption>Đổi trả: {plain(policies.data?.policyReturn)}</Caption>
-          <Caption>Bảo hành: {plain(policies.data?.policyWarranty)}</Caption>
-          <Caption>Giao hàng: {plain(policies.data?.policyShipping)}</Caption>
+          {policies.data?.map((policy, index) => (
+            <View key={groups[index].id} style={{ gap: 4 }}>
+              {groups.length > 1 && (
+                <Text style={styles.heading}>{policy.name}</Text>
+              )}
+              <Caption>Đổi trả: {plain(policy.policyReturn)}</Caption>
+              <Caption>Bảo hành: {plain(policy.policyWarranty)}</Caption>
+              <Caption>Giao hàng: {plain(policy.policyShipping)}</Caption>
+            </View>
+          ))}
         </CheckoutDisclosure>
         <Pressable
           accessibilityRole="checkbox"
@@ -520,7 +744,8 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             color={colors.strong}
           />
           <Text style={styles.agreement}>
-            Tôi đồng ý chính sách đổi trả và bảo hành của gian hàng.
+            Tôi đồng ý chính sách đổi trả và bảo hành{" "}
+            {groups.length > 1 ? "của các gian hàng." : "của gian hàng."}
           </Text>
         </Pressable>
         <ErrorNotice error={operation.error} />
@@ -538,9 +763,9 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             disabled={
               !ready ||
               (method === "WALLET" &&
-                (!wallet.data ||
+                (shoppingBalance === undefined ||
                   !!wallet.error ||
-                  Number(wallet.data.availableBalance) <
+                  Number(shoppingBalance) <
                     (quote.data?.total || 0)))
             }
             loading={submitting}

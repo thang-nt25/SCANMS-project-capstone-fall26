@@ -70,12 +70,12 @@ export class CreateCouponDto {
   @IsOptional()
   expiresAt?: string;
 
-  @ApiPropertyOptional({ description: 'Phạm vi áp dụng cho các sản phẩm đã chọn', example: 'PRODUCTS' })
+  @ApiPropertyOptional({ description: 'Mã KOL mới áp dụng toàn cửa hàng', example: 'STORE_WIDE' })
   @IsOptional()
   @IsString()
   scopeType?: string;
 
-  @ApiProperty({ type: [String], description: 'Danh sách sản phẩm của Shop được áp dụng mã' })
+  @ApiPropertyOptional({ type: [String], description: 'Danh sách sản phẩm của Shop được áp dụng mã khi phạm vi là PRODUCTS' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)

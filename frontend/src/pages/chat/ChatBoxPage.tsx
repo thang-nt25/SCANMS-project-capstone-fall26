@@ -1547,8 +1547,10 @@ export default function ChatBoxPage({
         });
       }
     }
-    return candidates;
-  }, [canSeeAffiliateDeals, messages, isShop, dealStates]);
+    return embedded && hideHeaderInChat
+      ? candidates.filter(({ card }) => ['PENDING', 'PENDING_ADMIN_APPROVAL'].includes(card.status))
+      : candidates;
+  }, [canSeeAffiliateDeals, messages, isShop, dealStates, embedded, hideHeaderInChat]);
 
   const jumpToDealMessage = useCallback((messageId: string) => {
     const el = document.getElementById(`chat-message-${messageId}`);
@@ -2301,7 +2303,13 @@ export default function ChatBoxPage({
   const locateReply = async (message: ChatReply) => {
     const element = document.getElementById(`chat-message-${message.id}`);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const container = messagesContainerRef.current;
+      if (container) {
+        container.scrollTo({
+          top: container.scrollTop + element.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight / 3,
+          behavior: 'smooth',
+        });
+      }
       setHighlightedMessage(message.id);
       setTimeout(() => setHighlightedMessage(id => id === message.id ? null : id), 2200);
       return;
@@ -2356,6 +2364,7 @@ export default function ChatBoxPage({
   }, [cooperationStatus, isCollaboratorChat, isShop, currentUser?.role, activeConv?.storeId, activeConv?.store?.id, activeConv?.collaboratorId, effectiveTargetStoreId, targetCollaboratorId]);
 
   const effectiveCoopStatus = cooperationStatus !== undefined ? cooperationStatus : fetchedCoopStatus;
+  const canProposeCoupon = effectiveCoopStatus === 'APPROVED';
   const isClosedCoop =
     isCollaboratorChat &&
     effectiveCoopStatus !== undefined &&
@@ -3053,10 +3062,10 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-collab-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     onClick={() => setShowProposeCouponModal(true)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-bold text-[#B88E4F] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi định danh KOC với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
                   >
                     <Tag className="w-3.5 h-3.5 text-[#B88E4F]" />
                     <span className="hidden sm:inline">Mã ưu đãi định danh</span>
@@ -3092,7 +3101,7 @@ export default function ChatBoxPage({
             )}
 
 
-            <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />
+            {pinnedDeals.length > 0 && <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />}
 
             {!embedded && visibleMessages.length > 0 && (
               <div className="chat-history-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2 text-xs text-[#7D715E]">
@@ -3471,9 +3480,9 @@ export default function ChatBoxPage({
                   <button
                     type="button"
                     id="btn-composer-propose-coupon"
-                    disabled={isClosedCoop}
+                    disabled={!canProposeCoupon}
                     className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất mã ưu đãi định danh KOC với Shop'}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi định danh KOC với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
                     onClick={() => setShowProposeCouponModal(true)}
                   >
                     <Tag className="w-5 h-5" />
@@ -3691,7 +3700,7 @@ export default function ChatBoxPage({
         />
       )}
 
-      {showProposeCouponModal && activeConv && (
+      {showProposeCouponModal && canProposeCoupon && activeConv && (
         <ProposeCouponInChatModal
           isOpen={showProposeCouponModal}
           storeId={activeConv.storeId || activeConv.store?.id || ''}

@@ -63,6 +63,7 @@ const AdminAnalyticsHubPage = lazy(() => import('../pages/admin/AdminAnalyticsHu
 const AdminProfilePage = lazyRetry(() => import('../pages/admin/AdminProfilePage'));
 const CustomerReviewModerationPage = lazy(() => import('../pages/admin/CustomerReviewModerationPage'));
 const AdminPersonnelPage = lazyRetry(() => import('../pages/admin/AdminPersonnelPage'));
+const AdminAccountsPage = lazyRetry(() => import('../pages/admin/AdminAccountsPage'));
 const AdminFinancePayoutsPage = lazy(() => import('../pages/admin/AdminFinancePayoutsPage'));
 const AdminProductPricingHubPage = lazy(() => import('../pages/admin/AdminProductPricingHubPage'));
 const AdminArbitrationHubPage = lazy(() => import('../pages/admin/AdminArbitrationHubPage'));
@@ -85,14 +86,13 @@ import { StorePresenceHeartbeat } from '../components/store/StorePresenceHeartbe
 import { ShoppingMobileNavigation } from '../components/layout/ShoppingMobileNavigation';
 
 function GlobalCheckoutModal() {
-  const { isCheckoutOpen, closeCheckout, checkoutItems, checkoutCouponCode } = useCart();
+  const { isCheckoutOpen, closeCheckout, checkoutItems } = useCart();
   if (!isCheckoutOpen) return null;
   return (
     <GuestCheckoutModal
       isOpen={isCheckoutOpen}
       onClose={closeCheckout}
       checkoutItems={checkoutItems}
-      initialCouponCode={checkoutCouponCode}
     />
   );
 }
@@ -276,8 +276,12 @@ function AppRoutes() {
               <Route path="admin/payouts" element={<AdminFinancePayoutsPage />} />
               <Route path="admin/finance" element={<AdminFinancePayoutsPage />} />
               <Route path="admin/finance/payouts" element={<AdminFinancePayoutsPage />} />
-              <Route path="admin/personnel" element={<AdminPersonnelPage />} />
-              <Route path="admin/internal-staff" element={<AdminPersonnelPage />} />
+              <Route element={<RoleGuard requiredWorkspace="admin" adminOnly />}>
+                <Route path="admin/personnel" element={<AdminPersonnelPage />} />
+                <Route path="admin/accounts" element={<AdminAccountsPage />} />
+                <Route path="admin/internal-staff" element={<AdminPersonnelPage />} />
+                <Route path="admin/vip-exceptions" element={<VipExceptionsPage />} />
+              </Route>
               <Route path="admin/users" element={<KycApprovalPage />} />
               <Route path="admin/kyc" element={<KycApprovalPage />} />
               <Route path="admin/kyc-approval" element={<KycApprovalPage />} />
@@ -301,7 +305,6 @@ function AppRoutes() {
 
               <Route path="admin/returns/:id" element={<ReturnDetailPage mode="admin" />} />
               <Route path="admin/customer-reviews" element={<CustomerReviewModerationPage />} />
-              <Route path="admin/vip-exceptions" element={<VipExceptionsPage />} />
               <Route path="admin/leaderboard" element={<Navigate to="/admin/analytics?tab=leaderboard" replace />} />
               <Route path="admin/kol-recommendations" element={<Navigate to="/admin/analytics?tab=ai-matching" replace />} />
               <Route path="admin/referral-links" element={<Navigate to="/admin/affiliate-oversight?tab=links" replace />} />

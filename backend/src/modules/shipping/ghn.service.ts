@@ -27,6 +27,7 @@ import { Cron } from '@nestjs/schedule';
 import { timingSafeEqual } from 'crypto';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { ReviewSandboxSampleVideoDto } from './dto/review-sandbox-sample-video.dto';
+import { validateSampleVideoPlatform } from '../samples/sample-video-platform';
 import { GHN_STATUS_LABELS, ghnText, ghnTime, normalizeGhnEvents, GhnEvent } from './ghn-tracking';
 
 export interface GhnProvince {
@@ -685,7 +686,14 @@ export class GhnService {
     this.requireSimulationEnabled();
     const charge = await this.prisma.sampleShippingCharge.findFirst({
       where: { trackingNumber: code, environment: 'TEST', carrier: 'GHN' },
-      include: { sampleRequest: { include: { product: { select: { store: { select: { id: true, ownerId: true } } } } } } },
+      include: {
+        sampleRequest: {
+          include: {
+            socialChannel: { select: { platformName: true } },
+            product: { select: { store: { select: { id: true, ownerId: true } } } },
+          },
+        },
+      },
     });
     if (!charge) throw new NotFoundException('Không tìm thấy vận đơn sandbox.');
     const sample = charge.sampleRequest;
@@ -697,8 +705,17 @@ export class GhnService {
       throw new BadRequestException('Bạn không có quyền thao tác mẫu thử này.');
     }
     if (action === 'video') {
-      try { if (typeof videoUrl !== 'string' || videoUrl.length > 2000 || !['http:', 'https:'].includes(new URL(videoUrl).protocol)) throw new Error(); }
-      catch { throw new BadRequestException('Link video thử không hợp lệ.'); }
+      let parsedUrl: URL;
+      try {
+        if (typeof videoUrl !== 'string' || videoUrl.length > 2000) throw new Error();
+        parsedUrl = new URL(videoUrl.trim());
+      } catch {
+        throw new BadRequestException('Link video thử không hợp lệ.');
+      }
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        throw new BadRequestException('Link video thử không hợp lệ.');
+      }
+      validateSampleVideoPlatform(parsedUrl, sample);
     }
     return this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1731034, hashtext(${charge.sampleRequestId}))`;
@@ -939,10 +956,10 @@ export class GhnService {
   /**
    * Sinh Token in phiếu giao hàng chuẩn khổ A6 / A5 của GHN
    */
-  async generatePrintToken(orderCodes: string[]) {
-    const environment = orderCodes[0]
+  async generatePrintToken(orderCodes: string[], explicitEnvironment?: GhnEnvironment) {
+    const environment = explicitEnvironment ?? (orderCodes[0]
       ? await this.getOrderEnvironment(orderCodes[0])
-      : GhnEnvironment.LIVE;
+      : GhnEnvironment.LIVE);
     try {
       const res = await this.ghnFetch<{
         code: number;

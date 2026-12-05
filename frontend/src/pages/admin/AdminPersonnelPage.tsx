@@ -35,6 +35,7 @@ import {
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { toast } from '../../utils/toast';
 import { Modal } from '../../components/ui/Modal';
+import { normalizeSearch } from '../../utils/marketplace.utils';
 
 const DEFAULT_CATEGORIES = [
   'Mỹ phẩm & Chăm sóc da chuyên sâu',
@@ -307,7 +308,13 @@ export const AdminPersonnelPage: React.FC = () => {
 
     setStaffSubmitting(true);
     try {
-      const newStaff = await personnelService.createStaff(staffForm);
+      const newStaff = await personnelService.createStaff({
+        ...staffForm,
+        fullName: staffForm.fullName.trim(),
+        email: staffForm.email.trim().toLowerCase(),
+        phoneNumber: staffForm.phoneNumber?.trim() || undefined,
+        storeId: staffForm.role === 'SHOP_MANAGER' ? staffForm.storeId : undefined,
+      });
       toast.success(`Bổ nhiệm thành công nhân sự ${newStaff.fullName}!`);
       setIsStaffModalOpen(false);
       setStaffForm({
@@ -557,11 +564,10 @@ export const AdminPersonnelPage: React.FC = () => {
     }
   };
 
+  const staffSearch = normalizeSearch(searchQuery);
   const filteredStaff = staffList.filter((s) => {
     const matchQuery =
-      s.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (s.phoneNumber && s.phoneNumber.includes(searchQuery));
+      [s.fullName, s.email, s.phoneNumber].some(value => normalizeSearch(value ?? '').includes(staffSearch));
     const matchRole = roleFilter === 'ALL' || s.role === roleFilter;
     return matchQuery && matchRole;
   });
@@ -572,9 +578,8 @@ export const AdminPersonnelPage: React.FC = () => {
 
   const filteredStores = stores.filter((st) => {
     const matchQuery =
-      st.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (st.categoryName && st.categoryName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (st.owner?.role === 'SHOP_MANAGER' && st.owner.fullName.toLowerCase().includes(searchQuery.toLowerCase()));
+      [st.name, st.categoryName, st.owner?.role === 'SHOP_MANAGER' ? st.owner.fullName : undefined]
+        .some(value => normalizeSearch(value ?? '').includes(staffSearch));
 
     let matchStatus = true;
     if (storeStatusFilter === 'ACTIVE') {

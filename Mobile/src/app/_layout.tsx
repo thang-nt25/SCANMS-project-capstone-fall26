@@ -32,11 +32,18 @@ function SessionRoutes() {
         contentStyle: { backgroundColor: colors.canvas },
       }}
     >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="login" />
+      <Stack.Screen name="shop" options={{ headerShown: true, title: "Trang chủ mua sắm", headerTintColor: colors.ink }} />
+      <Stack.Screen name="shop-product" options={{ headerShown: true, title: "Thông tin sản phẩm", headerTintColor: colors.ink }} />
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="login" />
         <Stack.Screen name="register" />
       </Stack.Protected>
-      <Stack.Protected guard={Boolean(session)}>
+      <Stack.Screen name="tracking" options={{ headerShown: true, title: "Tra cứu đơn hàng" }} />
+      <Stack.Protected guard={Boolean(session?.startKolOnboarding)}>
+        <Stack.Screen name="kol-onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(session) && !session?.startKolOnboarding}>
         <Stack.Screen name="(private)" />
       </Stack.Protected>
     </Stack>

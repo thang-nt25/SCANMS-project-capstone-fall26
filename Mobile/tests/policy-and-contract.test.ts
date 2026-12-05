@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   canRespondToDeal,
+  DealCommitmentSchema,
   DealInputSchema,
   dealKpiDisplay,
 } from "../src/features/deals/deal-policy";
@@ -91,6 +92,18 @@ test("VIP uses an integer order KPI and rates above 16 while rejecting rates bey
     false,
   );
 });
+test("VIP commitment shows a Vietnamese message for short or whitespace-only input", () => {
+  for (const value of ["", "    ", "  ABC  "]) {
+    const result = DealCommitmentSchema.safeParse(value);
+    assert.equal(result.success, false);
+    if (!result.success) {
+      assert.equal(result.error.issues[0].message, "Nhập ít nhất 5 ký tự cho kế hoạch hợp tác.");
+    }
+  }
+  assert.equal(DealInputSchema.parse({ ...deal, salesCommitment: "  ABCDE  " }).salesCommitment, "ABCDE");
+  assert.equal(DealCommitmentSchema.safeParse("a".repeat(1000)).success, true);
+  assert.equal(DealCommitmentSchema.safeParse("a".repeat(1001)).success, false);
+});
 test("VIP display preserves the KPI unit of existing agreements", () => {
   assert.deepEqual(
     dealKpiDisplay({ targetOrders: 30, targetRevenue: 1000000 }),
@@ -120,6 +133,10 @@ test("group scope needs at least two distinct products", () => {
     true,
   );
 });
+
+test("new mobile VIP proposals cannot use a whole-store scope", () => {
+  assert.equal(DealInputSchema.safeParse({ ...deal, scopeType: "STORE_WIDE" }).success, false);
+});
 test("validates EAN-13 using the checksum, not just the digit count", () => {
   assert.equal(validEan13("8938505974196"), false);
   assert.equal(validEan13("4006381333931"), true);
@@ -128,6 +145,27 @@ test("validates EAN-13 using the checksum, not just the digit count", () => {
 });
 test("invalid product input shows local field errors rather than pretending the server failed", () => {
   assert.throws(() => validateInput(ProductInputSchema, {}), /title/);
+});
+test("product submission requires one valid evidence link across both evidence groups", () => {
+  const product = {
+    storeId: "91545028-6b04-44e1-b2c1-b99701d9abe1",
+    title: "QA Product", sku: "QA-1", categoryName: "Thiết bị điện tử & Phụ kiện",
+    description: "QA product submission", ingredients: "ABS", origin: "Việt Nam",
+    labelInfo: "Nhãn mẫu QA", imageUrl: "https://example.com/cover.png", subImages: [],
+    barcode: "4006381333931", packageWeight: 250, packageLength: 15,
+    packageWidth: 10, packageHeight: 5, price: 150000, floorPrice: 100000, stockQuantity: 2,
+    isAffiliateEnabled: true, sampleEnabled: false, sampleQuota: 0,
+    variants: [{ name: "Mẫu A", sku: "QA-1-A", price: 150000, floorPrice: 100000, stockQuantity: 2,
+      imageUrl: "https://example.com/cover.png", attributes: { model: "A" } }],
+  };
+  const proof = ["https://example.com/qa-proof.png"];
+  assert.throws(
+    () => validateInput(ProductInputSchema, { ...product, originProofLinks: [], labelProofLinks: [] }),
+    /Thêm ít nhất một đường dẫn minh chứng/,
+  );
+  for (const [originProofLinks, labelProofLinks] of [[proof, []], [[], proof]]) {
+    assert.equal(ProductInputSchema.safeParse({ ...product, originProofLinks, labelProofLinks }).success, true);
+  }
 });
 test("chat reconnect merges duplicate IDs, preserves order, excludes another conversation", () => {
   const a = {

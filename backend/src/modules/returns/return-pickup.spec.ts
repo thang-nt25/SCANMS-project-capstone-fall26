@@ -154,6 +154,21 @@ describe('return pickup booking', () => {
     expect(gateway.book).not.toHaveBeenCalled();
   });
 
+  it('uses the original shipment dimensions when the customer supplies only weight', async () => {
+    const detail = fixture();
+    prisma.returnRequest.findFirst.mockResolvedValue({
+      ...detail,
+      order: { ...detail.order, rawPayload: { shippingPackage: { weight: 1700, length: 32, width: 24, height: 12 } } },
+    });
+    const { length, width, height, ...customerInput } = pickup;
+
+    await service.bookPickup(customerId, UserRole.CUSTOMER, id, customerInput);
+
+    expect(gateway.book).toHaveBeenCalledWith(expect.objectContaining({
+      pickup: { ...customerInput, length: 32, width: 24, height: 12 },
+    }));
+  });
+
   it('rejects an expired booking before calling the carrier', async () => {
     prisma.returnRequest.findFirst.mockResolvedValue({
       ...fixture(),

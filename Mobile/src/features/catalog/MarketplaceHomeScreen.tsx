@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -18,6 +18,7 @@ import {
 } from "../../components/commerce";
 import { Empty, ErrorNotice, Loading } from "../../components/ui";
 import { colors } from "../../theme/tokens";
+import type { Product } from "../../types/contracts";
 import { products, stores } from "../../services/scanms";
 import { useMobileNavigation } from "../../navigation/router";
 import { useActor, useResource } from "../common/shared";
@@ -26,12 +27,14 @@ import type { BusinessFeature } from "../workspace/policy";
 import { ProductCard } from "./ProductCard";
 import { MarketplaceBanners } from "./MarketplaceBanners";
 import { MarketplaceHeader, MarketplaceServices } from "./MarketplaceHeader";
+import { ShopDiscovery, ShopFooter } from "./ShopSections";
 
 export function MarketplaceHomeScreen() {
   const { user } = useActor(),
     navigation = useMobileNavigation(),
     router = useRouter();
   const [search, setSearch] = useState("");
+  const list = useRef<FlatList<Product>>(null);
   const catalog = useQuery({
     queryKey: [user.id, "market-home"],
     queryFn: ({ signal }) => products("CUSTOMER", 1, "", undefined, signal),
@@ -85,6 +88,7 @@ export function MarketplaceHomeScreen() {
         openNotifications={() => open("notifications")}
       />
       <FlatList
+        ref={list}
         data={catalog.data?.items || []}
         numColumns={2}
         keyExtractor={(item) => item.id}
@@ -106,13 +110,19 @@ export function MarketplaceHomeScreen() {
                 openWallet={() => open("wallet")}
                 openCoupons={() => open("coupons")}
               />
-              <MarketplaceBanners
-                products={catalog.data?.items || []}
-                openProduct={(product) =>
-                  navigation.navigate("ProductDetail", { product })
-                }
-              />
             </View>
+            <MarketplaceBanners
+              products={catalog.data?.items || []}
+              openProduct={(product) =>
+                navigation.navigate("ProductDetail", { product })
+              }
+              openStores={() => list.current?.scrollToEnd()}
+              browseProducts={() => browse()}
+            />
+            <ShopDiscovery categories={categories.data || []} stores={partners.data || []} products={catalog.data?.items || []}
+              browseProducts={() => browse()}
+              selectCategory={category => browse(category)}
+              selectStore={storeId => router.push({ pathname: "/shop", params: { storeId } })} />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -206,6 +216,7 @@ export function MarketplaceHomeScreen() {
                 SCANMS · Kết nối gian hàng và nhà sáng tạo
               </Text>
             </View>
+            <ShopFooter />
           </View>
         }
       />

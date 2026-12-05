@@ -1,5 +1,7 @@
 # SCANMS Android
 
+**Đối chiếu dev 23/11/2026:** dev vẫn ở `b660e9dd` và đã có trên thinh. Xem [khác biệt với bản cũ và các việc Mobile cần làm tiếp](docs/DEV_SYNC_2026-11-23.md): cấu hình/build Google, checklist KYC, nghiệm thu khiếu nại video hàng mẫu và đồng bộ thưởng tháng.
+
 **Đồng bộ source 23/11/2026:** đã merge dev mới, chuyển đề nghị VIP mới sang KPI số đơn, giữ khóa xác nhận nhận hàng GHN và bổ sung khiếu nại kết quả video theo dev. APK 1.0.2 bên dưới là bản build ngày 22/11; cần build lại để kiểm tra các thay đổi source ngày 23/11 trên điện thoại.
 
 **Bản cập nhật 22/11/2026 — 1.0.2 (versionCode 3):** [APK kiểm thử](artifacts/scanms-demo.apk), dùng chung NestJS/Prisma và DB nhóm với web. Giữ tông vàng be, Expo Router và component native hiện có; không thêm file CSS. Điện thoại cần cùng Wi-Fi với laptop đang chạy backend. Cách build/cài và cấu hình API tại [ANDROID_APK_GUIDE.md](docs/ANDROID_APK_GUIDE.md).

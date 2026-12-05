@@ -73,7 +73,7 @@ export class SamplesController {
 
   @Get('my/catalog')
   @Roles('COLLABORATOR')
-  @ApiOperation({ summary: '[KOL] Sản phẩm Shop mở cấp mẫu, còn hạn mức và chưa xin trùng' })
+  @ApiOperation({ summary: '[KOL] Sản phẩm còn suất mẫu tại Shop đã duyệt hợp tác, loại trừ yêu cầu trùng' })
   getMySampleCatalog(@Request() req: any) {
     return this.samplesService.getMySampleCatalog(req.user?.id || req.user?.sub);
   }

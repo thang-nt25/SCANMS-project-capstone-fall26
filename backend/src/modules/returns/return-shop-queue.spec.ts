@@ -10,6 +10,7 @@ describe('Shop return queue freshness and access', () => {
     const prisma = {
       returnRequest: {
         count: jest.fn().mockResolvedValue(1),
+        groupBy: jest.fn().mockResolvedValue([{ status: ReturnRequestStatus.REQUESTED, _count: { _all: 1 } }]),
         findMany: jest.fn().mockImplementation(async () => records.map((record) => ({ ...record }))),
       },
       $transaction: jest.fn(async (queries: Array<Promise<unknown>>) => Promise.all(queries)),
@@ -44,6 +45,10 @@ describe('Shop return queue freshness and access', () => {
       where: expect.objectContaining({ status: ReturnRequestStatus.SHOP_APPROVED }),
       skip: 20,
       take: 20,
+    }));
+    expect(prisma.returnRequest.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      by: ['status'],
+      where: { order: expect.any(Object) },
     }));
   });
 });

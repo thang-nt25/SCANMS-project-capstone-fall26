@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle2, Clock3, Eye, Files, Image as ImageIcon, PackageSearch } from 'lucide-react';
 import { returnService, type ReturnStatus } from '../../services/return.service';
 import { returnReasonLabel, returnStatusLabel } from '../../utils/return-status.utils';
 import { caseProducts } from '../../components/returns/ReturnCaseProducts';
@@ -37,10 +37,27 @@ export default function ShopReturnsQueuePage() {
   const targetId = params.get('returnId');
   const total = queue.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / 20));
+  const counts = queue.data?.statusCounts;
+  const count = (value: ReturnStatus) => counts?.[value] ?? 0;
+  const allCount = counts ? Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0) : undefined;
+  const completed = count('COMPLETED') + count('REFUNDED');
+  const processing = (allCount ?? 0) - count('REQUESTED') - completed
+    - count('SHOP_REJECTED') - count('INSPECTION_REJECTED') - count('EXPIRED') - count('CLOSED');
+  const statistics = [
+    { label: 'Tổng yêu cầu', value: allCount, icon: Files },
+    { label: 'Chờ Shop', value: counts ? count('REQUESTED') : undefined, icon: Clock3 },
+    { label: 'Đang xử lý', value: counts ? processing : undefined, icon: PackageSearch },
+    { label: 'Đã hoàn tất', value: counts ? completed : undefined, icon: CheckCircle2 },
+  ];
 
   return <main className="shop-returns-queue" aria-label="Hồ sơ đổi trả của Shop">
-    <h1 className="sr-only">Hồ sơ đổi trả của Shop</h1>
     <div className="shop-returns-content">
+      <section className="shop-returns-statistics" aria-label="Thống kê hồ sơ đổi trả">
+        {statistics.map(({ label, value, icon: Icon }) => <article key={label}>
+          <div><h2>{label}</h2><span><Icon size={18} aria-hidden="true" /></span></div>
+          <strong>{value == null ? '—' : value.toLocaleString('vi-VN')}</strong>
+        </article>)}
+      </section>
       {targetId && <Link to={`/merchant/returns/${encodeURIComponent(targetId)}`} state={detailState}
         className="block rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-sm font-semibold text-[#795A2D]">
         Mở hồ sơ từ thông báo →
@@ -49,7 +66,7 @@ export default function ShopReturnsQueuePage() {
         {filters.map((item) => <button type="button" key={item.label}
           aria-pressed={status === item.status} onClick={() => updateQueue(item.status, 1)}
           >
-          {item.label}
+          {item.label}{counts && <span>{(item.status ? count(item.status) : allCount)?.toLocaleString('vi-VN')}</span>}
         </button>)}
       </nav></div>
       {queue.isLoading && <p role="status" className="rounded-2xl border border-[#EAE4D7] bg-white p-5 text-sm">Đang tải hồ sơ…</p>}
@@ -75,7 +92,10 @@ export default function ShopReturnsQueuePage() {
             </div></div>
             <div className="shop-returns-request"><p>{returnReasonLabel(item.reason)}</p><span>{item.preferredResolution === 'EXCHANGE' ? 'Đổi sản phẩm' : item.preferredResolution === 'REFUND' ? 'Trả hàng / Hoàn tiền' : 'Chưa ghi nhận phương án'}</span></div>
             <div className="shop-returns-status-cell"><span className="shop-returns-status" data-pending={awaiting}>{returnStatusLabel(item.status)}</span></div>
-            <div className="shop-returns-action-cell"><Link to={`/merchant/returns/${item.id}`} state={detailState} className={`shop-returns-open${awaiting ? ' shop-returns-open-primary' : ''}`}>{awaiting ? 'Xử lý yêu cầu' : 'Xem hồ sơ'}<ChevronRight size={14} aria-hidden="true" /></Link></div>
+            <div className="shop-returns-action-cell"><Link to={`/merchant/returns/${item.id}`} state={detailState}
+              title={awaiting ? 'Xử lý yêu cầu' : 'Xem hồ sơ'}
+              aria-label={`${awaiting ? 'Xử lý yêu cầu' : 'Xem hồ sơ'} · ${item.order.externalOrderSn}`}
+              className={`shop-returns-open${awaiting ? ' shop-returns-open-primary' : ''}`}><Eye size={17} aria-hidden="true" /></Link></div>
           </article>;
         })}
       </section>}

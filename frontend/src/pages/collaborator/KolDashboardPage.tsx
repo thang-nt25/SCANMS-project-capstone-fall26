@@ -69,7 +69,7 @@ export default function KolDashboardPage() {
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState('7');
   const [metric, setMetric] = useState<'clicks' | 'orders' | 'revenue' | 'commission'>('clicks');
-  const [errors, setErrors] = useState<Partial<Record<'wallet' | 'ledger' | 'overview' | 'series' | 'tier', string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<'wallet' | 'ledger' | 'overview' | 'series', string>>>({});
 
   // TanStack Query Hooks with 3-minute stale cache and seamless keepPreviousData
   const { data: wallet, isFetching: isFetchingWallet } = useQuery<WalletSummary | null>({
@@ -121,13 +121,15 @@ export default function KolDashboardPage() {
     placeholderData: keepPreviousData,
   });
 
-  const { data: tierStatus } = useQuery<TierStatus | null>({
+  const { data: tierStatus, isPending: tierLoading, isError: tierError } = useQuery<TierStatus | null>({
     queryKey: ['kol-tier-status'],
-    queryFn: () => tierService.getMyTierStatus().catch(() => null),
+    queryFn: () => tierService.getMyTierStatus(),
     staleTime: 1000 * 60 * 5,
   });
 
   const loading = isFetchingOverview || isFetchingWallet;
+  const nextTier = tierStatus?.nextTier;
+  const tierProgress = Math.min(100, Math.max(0, Number(tierStatus?.progressPercentage) || 0));
 
   const handleRefresh = async () => {
     await Promise.all([
@@ -139,6 +141,7 @@ export default function KolDashboardPage() {
       queryClient.invalidateQueries({ queryKey: ['kol-recent-referral-orders'] }),
       queryClient.invalidateQueries({ queryKey: ['kol-top-products'] }),
       queryClient.invalidateQueries({ queryKey: ['kol-live-summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['kol-tier-status'] }),
     ]);
   };
 
@@ -196,7 +199,7 @@ export default function KolDashboardPage() {
               onClick={() => navigate('/collaborator/marketing?tab=links')}
             >
               <PlusCircle size={15} aria-hidden="true" />
-              <span>Tạo link tiếp thị</span>
+              <span>Link tiếp thị</span>
             </button>
           </div>
       </section>
@@ -410,32 +413,46 @@ export default function KolDashboardPage() {
             )}
           </div>
 
-          {/* Cấp bậc thực tế */}
-          <div className="grid gap-1 p-3 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB]">
-            <div className="flex items-center gap-1.5">
-              <Crown className="w-4 h-4 text-[#B88E4F] shrink-0" />
-              <strong className="text-xs font-semibold text-[#1A1612]">
-                {loading ? 'Đang tải cấp bậc…' : errors.tier ? 'Chưa tải được cấp bậc' : tierStatus?.currentTier
-                  ? `${tierStatus.assessmentIncomplete ? 'Hạng đang lưu' : 'Hạng'} ${tierStatus.currentTier.name} · Tiêu chuẩn ${10 + Number(tierStatus.currentTier.extraBonusPercentage || 0)}%`
-                  : 'Cấp bậc khởi đầu (Hạng Đồng)'}
-              </strong>
-            </div>
-            <p className="text-[11px] text-[#7D715E] leading-relaxed m-0">
-              {tierStatus?.assessmentIncomplete ? (
-                <>Chờ đối soát {tierStatus.unassignedCompletedOrdersCount} đơn thiếu ngày hoàn tất. Chưa đủ dữ liệu xác nhận cấp bậc; hệ thống không tự hạ hạng.</>
-              ) : tierStatus?.nextTier ? (
-                <>
-                  Bạn cần thêm{' '}
-                  <strong className="text-[#B88E4F]">
-                    {Number(tierStatus.revenueNeeded || 0).toLocaleString('vi-VN')} ₫
-                  </strong>{' '}
-                  doanh số sạch để đạt ngưỡng hạng {tierStatus.nextTier.name} (tích lũy các kỳ đã đóng).
-                </>
-              ) : (
-                'Tích cực chia sẻ link tiếp thị để gia tăng hoa hồng và mở khóa đặc quyền tài khoản!'
+          <section aria-label="Cấp bậc KOL" aria-busy={tierLoading} className="overflow-hidden rounded-xl border border-[#EEDFC6] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-[#FBF5EB] px-3 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-white text-[#8A642C]">
+                  <Crown size={16} aria-hidden="true" />
+                </span>
+                <strong className="text-sm font-semibold text-[#1A1612]">
+                  {tierStatus?.currentTier
+                    ? `${tierStatus.assessmentIncomplete ? 'Hạng đang lưu' : 'Hạng'} ${tierStatus.currentTier.name}`
+                    : tierLoading ? 'Đang tải cấp bậc…' : tierError ? 'Chưa tải được cấp bậc' : 'Hạng Đồng'}
+                </strong>
+              </div>
+              {tierStatus?.currentTier && (
+                <div className="flex items-baseline gap-1.5 text-[11px] text-[#715126]">
+                  <span>Thù lao tiêu chuẩn</span>
+                  <strong className="text-sm font-semibold tabular-nums">{10 + Number(tierStatus.currentTier.extraBonusPercentage || 0)}%</strong>
+                </div>
               )}
-            </p>
-          </div>
+            </div>
+            {tierStatus?.assessmentIncomplete ? (
+              <p className="border-t border-[#EEDFC6] px-3 py-2.5 text-xs leading-relaxed text-[#7D715E]">
+                Chờ đối soát {tierStatus.unassignedCompletedOrdersCount} đơn thiếu ngày hoàn tất. Hệ thống giữ hạng hiện tại trong lúc xác minh.
+              </p>
+            ) : nextTier ? (
+              <div className="grid gap-2 border-t border-[#EEDFC6] px-3 py-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
+                  <span className="font-medium text-[#1A1612]">Mốc hạng {nextTier.name}</span>
+                  <span className="text-[#7D715E]">Còn thiếu <strong className="font-semibold text-[#715126] tabular-nums">{Number(tierStatus?.revenueNeeded || 0).toLocaleString('vi-VN')} ₫</strong></span>
+                </div>
+                <div role="progressbar" aria-label={`Tiến độ lên hạng ${nextTier.name}`} aria-valuenow={tierProgress} className="h-1.5 overflow-hidden rounded-full bg-[#F3EFE6]">
+                  <div className="h-full rounded-full bg-[#B88E4F]" style={{ width: `${tierProgress}%` }} />
+                </div>
+                <p className="text-[11px] text-[#7D715E]">
+                  Doanh số sạch {tierStatus?.revenueBasis === 'PREVIOUS_MONTH_VIETNAM' ? 'tháng trước' : 'lũy kế qua các kỳ đã đóng'}
+                </p>
+              </div>
+            ) : tierStatus?.currentTier && (
+              <p className="border-t border-[#EEDFC6] px-3 py-2.5 text-xs text-[#7D715E]">Đã đạt hạng cao nhất</p>
+            )}
+          </section>
         </div>
       </div>
 

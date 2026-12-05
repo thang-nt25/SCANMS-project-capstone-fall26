@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { normalizeSearch } from "../../utils/marketplace.utils";
+import { useQuery } from "@tanstack/react-query";
+import { personnelService } from "../../services/personnel.service";
 import {
   RefreshCw,
   Search,
@@ -63,6 +66,11 @@ export default function VipExceptionsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStore, setSelectedStore] = useState<string>("ALL");
   const [selectedRateRange, setSelectedRateRange] = useState<string>("ALL");
+  const keyword = normalizeSearch(searchQuery);
+  const filtersActive = Boolean(keyword) || selectedStore !== "ALL" || selectedRateRange !== "ALL";
+  const serverPage = filtersActive ? undefined : page;
+  const requestId = useRef(0);
+  const stores = useQuery({ queryKey: ["vip-exception-store-options"], queryFn: () => personnelService.getAdminStores(false) });
   const [showPolicyModal, setShowPolicyModal] = useState(false);
   const [detailItem, setDetailItem] = useState<any>(null);
 
@@ -75,40 +83,48 @@ export default function VipExceptionsPage() {
   const [previewProduct, setPreviewProduct] = useState<any | null>(null);
 
   const loadData = useCallback(async (tab: TabType = activeTab) => {
+    const id = ++requestId.current;
     setLoading(true);
     setError("");
     try {
       const response: any = unwrap(
         await api.get("/affiliate-deals/exceptions", {
-          params: { tab, page },
+          params: { tab, page: serverPage },
           headers: { "x-skip-cache": "1" },
         })
       );
 
+      if (id !== requestId.current) return;
       if (response && typeof response === "object" && !Array.isArray(response)) {
         setItems(Array.isArray(response.items) ? response.items : []);
         setTotal(Number(response.total) || 0);
-        if (!response.items?.length && page > 1) setPage(value => value - 1);
+        if (!response.items?.length && serverPage && serverPage > 1) {
+          setPage(Math.max(1, Math.ceil(Number(response.total || 0) / 50)));
+        }
         if (response.stats) {
           setStats(response.stats);
         }
       } else if (Array.isArray(response)) {
         setItems(response);
+        setTotal(response.length);
       } else {
         setItems([]);
+        setTotal(0);
       }
     } catch (caught) {
-      setError(requestError(caught));
+      if (id === requestId.current) setError(requestError(caught));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [activeTab, page]);
+  }, [activeTab, serverPage]);
 
   useEffect(() => {
     void loadData(activeTab);
+    return () => { requestId.current += 1; };
   }, [activeTab, loadData]);
 
   const clearFilters = () => {
+    setPage(1);
     setSearchQuery("");
     setSelectedStore("ALL");
     setSelectedRateRange("ALL");
@@ -123,17 +139,13 @@ export default function VipExceptionsPage() {
   // Filtered items
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      const q = searchQuery.toLowerCase().trim();
       const matchSearch =
-        !q ||
-        item.store?.name?.toLowerCase().includes(q) ||
-        item.collaborator?.fullName?.toLowerCase().includes(q) ||
-        item.product?.title?.toLowerCase().includes(q) ||
-        item.salesCommitment?.toLowerCase().includes(q);
+        !keyword || [item.store?.name, item.collaborator?.fullName, item.collaborator?.email, item.product?.title, item.product?.sku, item.salesCommitment]
+          .some(value => normalizeSearch(value ?? "").includes(keyword));
 
       const matchStore =
         selectedStore === "ALL" ||
-        item.store?.name?.toLowerCase().includes(selectedStore.toLowerCase());
+        item.store?.id === selectedStore;
 
       const rate = Number(item.proposedCommissionRate || 0);
       let matchRate = true;
@@ -147,16 +159,16 @@ export default function VipExceptionsPage() {
 
       return matchSearch && matchStore && matchRate;
     });
-  }, [items, searchQuery, selectedStore, selectedRateRange]);
+  }, [items, keyword, selectedStore, selectedRateRange]);
 
   // Unique stores for filter
   const storeOptions = useMemo(() => {
-    const names = new Set<string>();
+    const names = new Map(stores.data?.map(store => [store.id, store.name] as const));
     items.forEach((item) => {
-      if (item.store?.name) names.add(item.store.name);
+      if (item.store?.id && item.store?.name) names.set(item.store.id, item.store.name);
     });
     return Array.from(names);
-  }, [items]);
+  }, [items, stores.data]);
 
 
   async function handleDecisionSubmit(event: FormEvent) {
@@ -194,7 +206,9 @@ export default function VipExceptionsPage() {
     }
   }
 
-  const filtersActive = Boolean(searchQuery.trim()) || selectedStore !== "ALL" || selectedRateRange !== "ALL";
+  const resultCount = filtersActive ? filteredItems.length : total;
+  const displayPage = filtersActive ? Math.min(page, Math.max(1, Math.ceil(resultCount / 50))) : page;
+  const visibleItems = filtersActive ? filteredItems.slice((displayPage - 1) * 50, displayPage * 50) : filteredItems;
   const commitment = formatCommitment(Number(stats?.totalTargetOrders ?? 0), Number(stats?.totalTargetRevenue ?? 0));
   const hasProposals = Boolean(commitment) || exceptionTabs.some(({ count }) => (stats?.[count] ?? 0) > 0);
   const averageRate = hasProposals && stats && Number.isFinite(stats.avgRate) ? `${numberFormat.format(stats.avgRate)}%` : "—";
@@ -227,18 +241,18 @@ export default function VipExceptionsPage() {
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-2 border-b border-line px-3 py-[11px] @min-[560px]/exceptions:grid-cols-[minmax(0,1fr)_160px_150px_36px] @min-[560px]/exceptions:px-4">
         <div className="relative col-span-full min-w-0 @min-[560px]/exceptions:col-span-1">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Tìm KOL, nhãn hàng, sản phẩm" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
+          <input type="search" aria-label="Tìm KOL, nhãn hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
             placeholder="Tìm KOL, nhãn hàng, sản phẩm…" className={`${filterControl} pl-9`} />
         </div>
         <div className="relative min-w-0">
-        <select aria-label="Nhãn hàng" value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className={filterSelect}>
+        <select aria-label="Nhãn hàng" value={selectedStore} onChange={(event) => { setSelectedStore(event.target.value); setPage(1); }} className={filterSelect}>
           <option value="ALL">Nhãn hàng</option>
-          {storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          {storeOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
         <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
         </div>
         <div className="relative min-w-0">
-        <select aria-label="Mức thù lao" value={selectedRateRange} onChange={(event) => setSelectedRateRange(event.target.value)} className={filterSelect}>
+        <select aria-label="Mức thù lao" value={selectedRateRange} onChange={(event) => { setSelectedRateRange(event.target.value); setPage(1); }} className={filterSelect}>
           <option value="ALL">Mức thù lao</option>
           <option value="16-18">Trên 16% đến 18%</option>
           <option value="18-21">Trên 18% đến 21%</option>
@@ -266,7 +280,7 @@ export default function VipExceptionsPage() {
         <div className="flex min-h-[112px] flex-col items-center justify-center gap-2 px-4 py-5 text-center text-sm">
           <FileCheck2 size={22} className="text-brand-strong" aria-hidden="true" />
           <p role="status" className="m-0 font-medium text-muted">
-            {filtersActive ? (total > 50 ? "Không có kết quả phù hợp trên trang này" : "Không có kết quả phù hợp") : emptyMessage}
+            {filtersActive ? "Không có kết quả phù hợp" : emptyMessage}
           </p>
           {filtersActive && <button type="button" onClick={clearFilters} className="cursor-pointer font-semibold text-[#805B27] underline underline-offset-2">Xóa bộ lọc</button>}
         </div>
@@ -276,7 +290,7 @@ export default function VipExceptionsPage() {
             <span>KOL / Nhãn hàng</span><span>Sản phẩm</span><span className="text-right">Thù lao</span><span className="text-right">KPI cam kết</span><span className="text-right">Ngày gửi</span><span className="text-right">Thao tác</span>
           </div>
           <ul aria-label="Danh sách thỏa thuận đặc cách" className="m-0 list-none divide-y divide-line p-0 @min-[850px]/exceptions:border-t @min-[850px]/exceptions:border-line">
-            {filteredItems.map((item) => {
+            {visibleItems.map((item) => {
               const products = dealProducts(item);
               const product = products[0];
               const storeWide = item.scopeType === "STORE_WIDE";
@@ -326,10 +340,10 @@ export default function VipExceptionsPage() {
         </div>
       )}
 
-      {total > 50 && <nav aria-label="Phân trang ngoại lệ VIP" className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-canvas px-3 py-2.5 text-xs @min-[560px]/exceptions:px-4">
-        <span className="mr-auto text-muted">Trang {page}/{Math.ceil(total / 50)} · {total} đề xuất</span>
-        <button type="button" disabled={loading || busy || page <= 1} onClick={() => setPage(value => value - 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang trước</button>
-        <button type="button" disabled={loading || busy || page * 50 >= total} onClick={() => setPage(value => value + 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang sau</button>
+      {resultCount > 50 && <nav aria-label="Phân trang ngoại lệ VIP" className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-canvas px-3 py-2.5 text-xs @min-[560px]/exceptions:px-4">
+        <span className="mr-auto text-muted">Trang {displayPage}/{Math.ceil(resultCount / 50)} · {resultCount} đề xuất</span>
+        <button type="button" disabled={loading || busy || displayPage <= 1} onClick={() => setPage(displayPage - 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang trước</button>
+        <button type="button" disabled={loading || busy || displayPage * 50 >= resultCount} onClick={() => setPage(displayPage + 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang sau</button>
       </nav>}
 
       {detailItem && !selected && !previewProduct && (() => {

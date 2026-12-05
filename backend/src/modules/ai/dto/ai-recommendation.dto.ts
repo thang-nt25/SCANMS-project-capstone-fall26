@@ -7,6 +7,7 @@ import {
   Max,
   IsUUID,
   IsNumber,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
@@ -42,6 +43,12 @@ export class RecommendKolsQueryDto {
   @IsOptional()
   @IsString()
   category?: string;
+
+  @ApiPropertyOptional({ description: 'Tìm KOL theo tên, email, kênh, cấp bậc hoặc lĩnh vực' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
 
   @ApiPropertyOptional({
     description: 'Lọc theo phân khúc giá sản phẩm',
@@ -233,6 +240,9 @@ export class KolMatchResultDto {
 
   @ApiPropertyOptional({ description: 'Ngành hàng đang được đối sánh.' })
   matchedCategory?: string;
+
+  @ApiPropertyOptional({ description: 'Lĩnh vực KOL đã khai trong hồ sơ', type: [String] })
+  specialtyCategories?: string[];
 
   @ApiProperty({
     description: 'Chi tiết điểm số 4 tiêu chí',

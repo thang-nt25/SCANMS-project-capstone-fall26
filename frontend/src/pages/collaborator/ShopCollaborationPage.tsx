@@ -18,6 +18,7 @@ import { format, isToday, isYesterday } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { GhnTrackingTimeline } from '../../components/shipping/GhnTrackingTimeline';
 import { SampleSandboxWaybills, SampleSandboxStatus, isSandboxShipment, sampleDisplayStatus } from '../../components/shipping/SampleGhnEnvironmentPicker';
+import { useSandboxSampleStates } from '../../components/shipping/useSandboxSampleState';
 import { isSamplePhoneValid, normalizeSamplePhone, SAMPLE_PHONE_ERROR } from '../../utils/sample-phone';
 import {
   Store,
@@ -186,6 +187,11 @@ export default function ShopCollaborationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shopParam = searchParams.get('shop') || searchParams.get('storeId');
   const tabParam = searchParams.get('tab') || 'messages';
+  const approvedPartnerIds = useMemo(
+    () => new Set(cooperations.filter((relation) => relation.status === 'APPROVED').map((relation) => relation.storeId)),
+    [cooperations],
+  );
+  const sampleLinkShopApproved = Boolean(shopParam && approvedPartnerIds.has(shopParam));
 
   // Product context from query params
   const productId = searchParams.get('productId');
@@ -233,7 +239,7 @@ export default function ShopCollaborationPage() {
   }, []);
 
   const [searchShopQuery, setSearchShopQuery] = useState('');
-  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'CLOSED'>('ALL');
+  const [shopFilter, setShopFilter] = useState<'ALL' | 'CHAT' | 'INVITATIONS' | 'SAMPLES' | 'HIGH_COMM' | 'NEEDS_ACTION' | 'HANDLED' | 'CLOSED'>('ALL');
   const [terminateOpen, setTerminateOpen] = useState(false);
   const [dealStoreIdsState, setDealStoreIdsState] = useState<Set<string>>(() => new Set());
   const [sampleStoreIdsState, setSampleStoreIdsState] = useState<Set<string>>(() => new Set());
@@ -456,15 +462,20 @@ export default function ShopCollaborationPage() {
   const isKycVerified = kycProfile?.kycStatus === 'VERIFIED';
   const hasSocialChannel = socialChannels.length > 0;
   const canRequestSample = Boolean(sampleEligibility?.canRequest ?? (isKycVerified && hasSocialChannel));
+  const sandboxStates = useSandboxSampleStates(samples.flatMap(sample => isSandboxShipment(sample)
+    ? [sample.shippingCharges.find((charge: any) => charge.environment === 'TEST').trackingNumber] : []));
+  const displaySampleStatus = useCallback((sample: any) => sampleDisplayStatus(sample,
+    sandboxStates[sample.shippingCharges?.find((charge: any) => charge.environment === 'TEST')?.trackingNumber || '']?.state,
+  ), [sandboxStates]);
   const visibleSamples = useMemo(() => {
     if (sampleStatusFilter === 'ALL') return samples;
     const group = SAMPLE_FILTER_GROUPS.find((g) => g.id === sampleStatusFilter);
     if (!group || !group.statuses) return samples;
     return samples.filter((sample) => {
-      const status = sampleDisplayStatus(sample) || 'PENDING';
+      const status = displaySampleStatus(sample) || 'PENDING';
       return group.statuses!.includes(status);
     });
-  }, [samples, sampleStatusFilter]);
+  }, [samples, sampleStatusFilter, displaySampleStatus]);
 
   const groupCounts = useMemo(() => {
     const counts: Record<SampleFilterGroup, number> = {
@@ -476,7 +487,7 @@ export default function ShopCollaborationPage() {
       CLOSED: 0,
     };
     samples.forEach((sample) => {
-      const status = sampleDisplayStatus(sample) || 'PENDING';
+      const status = displaySampleStatus(sample) || 'PENDING';
       SAMPLE_FILTER_GROUPS.forEach((group) => {
         if (group.statuses && group.statuses.includes(status)) {
           counts[group.id]++;
@@ -484,7 +495,7 @@ export default function ShopCollaborationPage() {
       });
     });
     return counts;
-  }, [samples]);
+  }, [samples, displaySampleStatus]);
 
   const overdueSamplesCount = useMemo(() => {
     return samples.filter((s: any) => {
@@ -537,10 +548,11 @@ export default function ShopCollaborationPage() {
   };
 
   useEffect(() => {
-    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext) return;
+    if (searchParams.get('sampleRequest') !== '1' || !initialProductContext || !sampleLinkShopApproved) return;
     setRequestSampleModalProduct({
       ...initialProductContext,
       imageUrl: initialProductContext.image,
+      sampleStoreId: shopParam,
     });
     setSampleTermsAccepted(false);
     setSampleRecipientName('');
@@ -548,7 +560,7 @@ export default function ShopCollaborationPage() {
     setSampleRecipientPhoneConfirmed(false);
     setShippingAddress('');
     setActiveTab('products');
-  }, [initialProductContext, searchParams]);
+  }, [initialProductContext, sampleLinkShopApproved, searchParams, shopParam]);
 
   // Load conversations & stores (Tối ưu hóa: Bỏ quét toàn sàn /stores/marketplace, dùng targeted single-store fetch và sync module cache)
   const loadConversationsAndStores = useCallback(async () => {
@@ -626,15 +638,22 @@ export default function ShopCollaborationPage() {
             defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
             unreadCount: 0,
             lastMessageText: '🤝 Đã gửi đề xuất deal độc quyền',
-            lastMessageAt: d.createdAt || d.updatedAt,
+            lastMessageAt: d.updatedAt || d.createdAt,
           });
         }
       });
 
+      for (const contact of mappedStores) {
+        const activity = dealsList.reduce((latest, deal) => deal.storeId === contact.id
+          ? Math.max(latest, Date.parse(deal.updatedAt || deal.createdAt || '') || 0) : latest,
+        Date.parse(contact.lastMessageAt || '') || 0);
+        if (activity) contact.lastActivityAt = new Date(activity).toISOString();
+      }
+
       // Sắp xếp hội thoại có tin nhắn / liên hệ mới nhất lên đầu
       mappedStores.sort((a, b) => {
-        const timeA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
-        const timeB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+        const timeA = Date.parse(a.lastActivityAt || a.lastMessageAt || '') || 0;
+        const timeB = Date.parse(b.lastActivityAt || b.lastMessageAt || '') || 0;
         return timeB - timeA;
       });
 
@@ -735,6 +754,7 @@ export default function ShopCollaborationPage() {
     }
     return stores[0] || activeTargetStore || null;
   }, [stores, selectedStoreId, activeTargetStore]);
+  const sampleShopApproved = Boolean(selectedStore?.id && approvedPartnerIds.has(selectedStore.id));
   const tabScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tabScrollRef.current) tabScrollRef.current.scrollTop = 0;
@@ -985,6 +1005,7 @@ export default function ShopCollaborationPage() {
     setLinkModalProduct(prod);
     setGeneratedShortlink(''); setGeneratedQr(''); setLinkError(''); setLinkLoading(true);
     try {
+      await referralLinksService.syncCooperationLinks(selectedStore?.id);
       let existing;
       let page = 1;
       do {
@@ -994,9 +1015,8 @@ export default function ShopCollaborationPage() {
         page++;
       } while (true);
       if (ticket !== linkRequest.current) return;
-      const primaryPlatform = socialChannels.find(channel => channel.isPrimary)?.platformName?.toUpperCase();
-      const channel = primaryPlatform && ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER'].includes(primaryPlatform) ? primaryPlatform : 'OTHER';
-      const link = existing || await referralLinksService.createLink({ productId: prod.id, label: `Chia sẻ: ${prod.title}`.slice(0, 150), channel });
+      const link = existing;
+      if (!link) throw new Error("Sản phẩm này chưa có link tiếp thị đang hoạt động.");
       if (!link.shortCode) throw new Error('Chưa có mã link tiếp thị hợp lệ.');
       const url = publicWebsiteUrl(`/r/${encodeURIComponent(link.shortCode)}`);
       const qrData = await QRCode.toDataURL(`${url}?via=qr`, { width: 512, margin: 2 });
@@ -1041,6 +1061,10 @@ export default function ShopCollaborationPage() {
       return;
     }
     if (!requestSampleModalProduct) return;
+    if (!editingRequest && !approvedPartnerIds.has(requestSampleModalProduct.sampleStoreId)) {
+      toast.error('Cần được Shop duyệt hợp tác trước khi xin mẫu.');
+      return;
+    }
     const missingAddressIndex = !sampleProvinceId ? 0 : !sampleDistrictId ? 1 : !sampleWardCode ? 2 : -1;
     if (missingAddressIndex >= 0) {
       const message = `Vui lòng chọn ${['Tỉnh/Thành phố', 'Quận/Huyện', 'Phường/Xã'][missingAddressIndex]} nhận hàng trước khi gửi yêu cầu.`;
@@ -1212,6 +1236,10 @@ setActiveTab('samples');
       if (shopFilter === 'CLOSED') return closed;
       if (shopFilter === 'ALL' && closed && !storeHasHistory(s)) return false;
 
+      const pending = Boolean(s.unreadCount || s.pendingSamplesCount || s.cooperationStatus === 'PENDING'
+        || exclusiveDeals.some(deal => deal.storeId === s.id && deal.status === 'PENDING' && (deal.initiatorRole === 'SHOP_MANAGER' || Boolean(deal.initiatedById))));
+      if (shopFilter === 'NEEDS_ACTION') return pending;
+      if (shopFilter === 'HANDLED') return !pending;
       if (shopFilter === 'CHAT') return Boolean(s.unreadCount);
       if (shopFilter === 'INVITATIONS') return s.cooperationStatus === 'PENDING' && !s.requestedByKol;
       if (shopFilter === 'SAMPLES') return Boolean(s.pendingSamplesCount);
@@ -1219,7 +1247,7 @@ setActiveTab('samples');
         return Number(s.defaultCommissionRate || 0) >= 15;
       return true;
     });
-  }, [stores, searchShopQuery, shopFilter, storeHasHistory]);
+  }, [stores, searchShopQuery, shopFilter, storeHasHistory, exclusiveDeals]);
 
   const filteredProducts = products;
 
@@ -1356,7 +1384,8 @@ setActiveTab('samples');
                 <div className="collaboration-directory-filters" aria-label="Lọc danh sách gian hàng">
                   {[
                     { id: 'ALL', label: 'Tất cả' },
-                    { id: 'CHAT', label: 'Tin mới' },
+                    { id: 'NEEDS_ACTION', label: 'Cần xử lý' },
+                    { id: 'HANDLED', label: 'Đã xử lý' },
                     { id: 'INVITATIONS', label: `Lời mời (${stores.filter(store => store.cooperationStatus === 'PENDING' && !store.requestedByKol).length})` },
                     { id: 'SAMPLES', label: 'Mẫu thử' },
                     ...((closedStoresCount > 0 || shopFilter === 'CLOSED')
@@ -1368,7 +1397,7 @@ setActiveTab('samples');
                       type="button"
                       aria-pressed={shopFilter === f.id}
                       onClick={() => setShopFilter(f.id as any)}
-                      className={`pb-1 text-[11px] font-bold transition cursor-pointer ${
+                      className={`relative pb-1 text-[11px] font-bold transition cursor-pointer not-last:after:pointer-events-none not-last:after:absolute not-last:after:-right-[3px] not-last:after:top-1/2 not-last:after:h-3.5 not-last:after:w-px not-last:after:-translate-y-1/2 not-last:after:bg-[#EAE4D7] not-last:after:content-[''] ${
                         shopFilter === f.id
                           ? 'text-[#B88E4F] border-b-2 border-[#B88E4F]'
                           : 'text-[#7D715E] hover:text-[#1A1612] border-b-2 border-transparent'
@@ -1564,23 +1593,16 @@ setActiveTab('samples');
                         </button>
                       </div>
                       <div className="collaboration-shop-status">
-                      <div className="collaboration-cooperation-inline">
-                        <StoreCooperationPanel
-                          mode="kol"
-                          storeId={selectedStoreId || undefined}
-                          onChanged={() => {
-                            void reloadCooperations();
-                            void loadConversationsAndStores();
-                          }}
-                        />
-                      </div>
                         <span className="collaboration-shop-verified"><CheckCircle2 size={13} aria-hidden="true" />Đã xác minh</span>
+                        {selectedStore.cooperationStatus === 'APPROVED' && (
+                          <span className="text-[11px] font-medium text-[#795A2D]">Đang hợp tác</span>
+                        )}
                         {selectedStore.cooperationStatus === 'APPROVED' && (
                           <button
                             type="button"
                             id="btn-kol-terminate-collab"
                             onClick={() => setTerminateOpen(true)}
-                            className="ml-2 inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#7D715E] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#DC2626] transition cursor-pointer"
+                            className="ml-2 inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] transition-colors cursor-pointer"
                             title="Kiểm tra điều kiện & yêu cầu chấm dứt hợp tác với cửa hàng"
                           >
                             Chấm dứt hợp tác
@@ -1600,33 +1622,53 @@ setActiveTab('samples');
                         : isClosedRelation(selectedStore.cooperationStatus)
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
                           : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
+                    const actionClass = 'inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-medium text-[#855F2D] hover:bg-[#F3EFE6] focus-visible:ring-2 focus-visible:ring-[#C59B58] disabled:cursor-not-allowed disabled:opacity-45 [&>span]:truncate [&>svg]:shrink-0';
                     return (
-                      <div className="collaboration-heading-actions flex items-center gap-2 shrink-0">
+                      <div data-collaboration-heading-actions className="grid max-w-full grid-cols-2 gap-2 min-[480px]:grid-cols-[repeat(3,minmax(0,1fr))_2.5rem] min-[1101px]:shrink-0">
+                        <button type="button"
+                          disabled={isCoopLocked}
+                          title={isCoopLocked ? coopLockTitle : 'Link tiếp thị của cửa hàng'}
+                          onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
+                          className={`${actionClass} bg-[#FBF5EB]`}>
+                          <Link2 size={14} aria-hidden="true" /> <span>Link tiếp thị</span>
+                        </button>
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setDealPickerStoreId(selectedStore.id)}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất Deal độc quyền với ${selectedStore.name}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E] text-xs font-semibold cursor-pointer hover:bg-[#F3EFE6] disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                         >
-                          <Plus size={13} aria-hidden="true" /> Đề xuất Deal
+                          <Plus size={13} aria-hidden="true" /> <span>Đề xuất Deal</span>
                         </button>
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setCouponProposalStore({ id: selectedStore.id, name: selectedStore.name })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer shrink-0 select-none disabled:opacity-45 disabled:cursor-not-allowed"
+                          className={`${actionClass} bg-white`}
                           aria-label={`Xin mã ưu đãi từ ${selectedStore.name}`}
                           title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOC toàn shop ${selectedStore.name}`}
                         >
                           <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
                           <span>Xin mã ưu đãi</span>
                         </button>
-                        <button type="button" className="collaboration-search-messages" aria-label="Tìm tin nhắn và tệp trong hội thoại" title="Tìm tin nhắn và tệp" onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}><Search size={17} /></button>
+                        <button type="button" className={`${actionClass} w-10 justify-self-end bg-white`} aria-label="Tìm tin nhắn và tệp trong hội thoại" title="Tìm tin nhắn và tệp" onClick={() => { setActiveTab('messages'); setChatSearchRequest(value => value + 1); }}><Search size={17} aria-hidden="true" /></button>
                       </div>
                     );
                   })()}
                 </div>
+
+                {selectedStore.cooperationStatus !== 'APPROVED' && (
+                  <StoreCooperationPanel
+                    key={selectedStore.id}
+                    mode="kol"
+                    storeId={selectedStore.id}
+                    onChanged={() => {
+                      void reloadCooperations();
+                      void loadConversationsAndStores();
+                    }}
+                  />
+                )}
 
 {/* Sub-Tabs Bar: Cố định 3 Tab (Tin nhắn, Sản phẩm, Hàng mẫu) */}
                 <div
@@ -1678,7 +1720,7 @@ setActiveTab('samples');
           {/* SUB-TAB CONTENTS */}
           <div data-collaboration-content className="flex-1 min-h-0 relative overflow-hidden flex flex-col bg-white">
             {/* 1. CHAT TAB - Mounted persistently to retain conversation state, socket listeners, and scroll */}
-            <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'messages' ? 'flex' : 'hidden'}`}>
+            <div className={`min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'messages' ? 'flex' : 'hidden'}`}>
               <div className="collaboration-chat-section flex-1 min-h-0 min-w-0 overflow-hidden">
                 <ChatBoxPage
                   embedded
@@ -1783,7 +1825,7 @@ setActiveTab('samples');
                             const displayedSample = activeSample || productSamples[0];
                             const hasCompletedSample = Boolean(productSamples.some((s) => s.status === 'COMPLETED'));
                             const canRequestThisProduct = Boolean(
-                              selectedStore.cooperationStatus === 'APPROVED' && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
+                              sampleShopApproved && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
                             );
                             const isSelectedForBundle = selectedProductIds.includes(prod.id);
                             const activeDeal = exclusiveDeals.find(
@@ -1800,6 +1842,8 @@ setActiveTab('samples');
                               ? 'Đã xin'
                               : hasCompletedSample
                               ? 'Đã nhận'
+                              : !sampleShopApproved
+                              ? 'Cần duyệt hợp tác'
                               : !canRequestSample
                               ? 'Khóa'
                               : canRequestThisProduct
@@ -1908,11 +1952,11 @@ setActiveTab('samples');
                                         setSampleRecipientPhone('');
                                         setSampleRecipientPhoneConfirmed(false);
                                         setShippingAddress('');
-                                        setRequestSampleModalProduct(prod);
+                                        setRequestSampleModalProduct({ ...prod, sampleStoreId: selectedStore?.id });
                                       }}
                                       disabled={!canRequestThisProduct}
                                       className="inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-bold hover:bg-[#FAF8F5] hover:border-[#C59B58] transition cursor-pointer disabled:bg-[#FAF8F5] disabled:text-[#9A8E7C] disabled:cursor-not-allowed whitespace-nowrap"
-                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
+                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !sampleShopApproved ? 'Cần được Shop duyệt hợp tác trước khi xin mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
                                     >
                                       <Package className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                       <span className="whitespace-nowrap truncate">{sampleButtonText}</span>
@@ -2033,10 +2077,10 @@ setActiveTab('samples');
                       <div className="grid gap-2.5 min-w-0">
                         {visibleSamples.map((samp: any) => {
                           const sandboxShipment = isSandboxShipment(samp);
-                          const status = sampleDisplayStatus(samp) || 'PENDING';
+                          const status = displaySampleStatus(samp) || 'PENDING';
                           const isShipped = !sandboxShipment && status === 'SHIPPED';
                           const awaitingReceipt = isShipped || status === 'DELIVERY_ISSUE';
-                          const canSubmitVideo = ['RECEIVED', 'OVERDUE', 'REVISION_REQUIRED'].includes(status);
+                          const canSubmitVideo = !sandboxShipment && ['RECEIVED', 'OVERDUE', 'REVISION_REQUIRED'].includes(status);
                           const activeDeadline = ['PENDING', 'APPROVED', 'SHIPPED', 'DELIVERY_ISSUE'].includes(status) ? null : samp.revisionDeadlineAt && ['REVISION_REQUIRED', 'OVERDUE'].includes(status)
                             ? samp.revisionDeadlineAt
                             : samp.deadlineAt;

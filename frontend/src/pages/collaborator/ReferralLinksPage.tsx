@@ -109,16 +109,31 @@ function useQrDataUrl(value?: string | null) {
 }
 
 export default function ReferralLinksPage({
-  modalOnly = false,
   view = 'all',
-  onCreateClose,
 }: {
-  modalOnly?: boolean;
   view?: 'all' | 'links' | 'deals';
-  onCreateClose?: () => void;
 } = {}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedLinkStore, setLinkStoreFilter] = useState(searchParams.get('storeId') || '');
+  const requestedLinkStore = searchParams.get('storeId');
+  useEffect(() => {
+    setLinkStoreFilter(requestedLinkStore || '');
+    setPage(1);
+  }, [requestedLinkStore]);
+  const [linkStores, setLinkStores] = useState<Array<{ id: string; name: string }>>([]);
+  const linkStoreFilter = selectedLinkStore;
+  const selectLinkStore = (storeId: string) => {
+    setLinkStoreFilter(storeId);
+    setPage(1);
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      if (storeId) next.set('storeId', storeId);
+      else next.delete('storeId');
+      return next;
+    });
+  };
+  const syncAt = useRef(0);
   const [links, setLinks] = useState<ReferralLinkItem[]>([]);
   const [totalLinks, setTotalLinks] = useState(0);
   const [linkSummary, setLinkSummary] = useState<{ totalClicks: number; uniqueClicks: number; totalOrders: number } | null>(null);
@@ -143,12 +158,9 @@ export default function ReferralLinksPage({
   }, [searchQuery]);
 
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(modalOnly);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const closeCreateModal = () => {
     setIsCreateModalOpen(false);
-    if (modalOnly) {
-      onCreateClose?.();
-    }
   };
   const [createLinkStep, setCreateLinkStep] = useState<1 | 2>(1);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -166,6 +178,7 @@ export default function ReferralLinksPage({
 
 
   const [eligibleProducts, setEligibleProducts] = useState<EligibleProduct[]>([]);
+  const [approvedDealStoreIds, setApprovedDealStoreIds] = useState<Set<string>>(new Set());
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const [eligibleProductsPage, setEligibleProductsPage] = useState(1);
@@ -480,7 +493,19 @@ export default function ReferralLinksPage({
       setErrorMsg(null);
     }
     try {
+      if (view !== 'deals' && Date.now() - syncAt.current > 60_000) {
+        const cooperation = await api.get('/store-collaborators/my-invitations');
+        const stores = cooperation?.data?.data ?? cooperation?.data ?? cooperation;
+        if (Array.isArray(stores) && version === requestVersion.current) {
+          setLinkStores(stores.filter(item => item.status === 'APPROVED').map(item => ({
+            id: item.storeId, name: item.store?.name || 'Cửa hàng đối tác',
+          })));
+        }
+        await referralLinksService.syncCooperationLinks();
+        syncAt.current = Date.now();
+      }
       const res = await referralLinksService.getMyLinks({
+        storeId: linkStoreFilter || undefined,
         page,
         limit,
         status: selectedStatus || undefined,
@@ -499,7 +524,7 @@ export default function ReferralLinksPage({
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [page, limit, selectedStatus, selectedChannel, selectedRemuneration, appliedSearch]);
+  }, [page, limit, selectedStatus, selectedChannel, selectedRemuneration, appliedSearch, linkStoreFilter, view]);
 
   useEffect(() => {
     fetchLinks();
@@ -548,9 +573,22 @@ export default function ReferralLinksPage({
     setHasMoreEligibleProducts(false);
     setLoadProductsError(null);
     try {
-      const [prodsRes] = await Promise.allSettled([
+      const [prodsRes, cooperationsRes] = await Promise.allSettled([
         referralLinksService.getEligibleProducts({ page: 1, limit: 100 }),
+        api.get('/store-collaborators/my-invitations', { headers: { 'x-skip-cache': '1' } }),
       ]);
+
+      if (cooperationsRes.status === 'fulfilled') {
+        const body: any = cooperationsRes.value?.data ?? cooperationsRes.value;
+        setApprovedDealStoreIds(new Set(
+          (Array.isArray(body) ? body : [])
+            .filter((relation: any) => relation.status === 'APPROVED')
+            .map((relation: any) => relation.storeId),
+        ));
+      } else {
+        setApprovedDealStoreIds(new Set());
+        setLoadProductsError('Không thể kiểm tra trạng thái hợp tác. Vui lòng thử lại.');
+      }
 
       if (prodsRes.status === 'fulfilled') {
         setEligibleProducts(prodsRes.value || []);
@@ -570,38 +608,15 @@ export default function ReferralLinksPage({
   };
 
 
-  const handleOpenCreateModal = async () => {
-    setCreateFromDealId(null);
-    setCreateLinkStep(1);
-    setIsCreateModalOpen(true);
-    setCreatedSuccessLink(null);
-    setSelectedProduct(null);
-    setIsChangingProduct(false);
-    setCustomExpiresAt('');
-    setModalProductSearch('');
-    setModalShopFilter('ALL');
-    setModalCategoryFilter('ALL');
-    setFormLabel('');
-    setUtmCampaign('');
-    setUtmContent('');
-    setFormTouched({});
-    await loadEligibleProductsAndCampaigns();
-  };
-
   useEffect(() => {
-    const handleOpenCreateLinkEvent = () => {
-      handleOpenCreateModal();
-    };
     const handleOpenSubmitVideoEvent = () => {
       setSelectedProductForVideo(null);
       setIsSubmitVideoModalOpen(true);
     };
 
-    window.addEventListener('scanms_open_create_link', handleOpenCreateLinkEvent);
     window.addEventListener('scanms_open_submit_video', handleOpenSubmitVideoEvent);
 
     return () => {
-      window.removeEventListener('scanms_open_create_link', handleOpenCreateLinkEvent);
       window.removeEventListener('scanms_open_submit_video', handleOpenSubmitVideoEvent);
     };
   }, []);
@@ -609,7 +624,7 @@ export default function ReferralLinksPage({
   useEffect(() => {
     const campId = searchParams.get('campaignId');
     const storeId = searchParams.get('storeId');
-    const shouldCreate = searchParams.get('create') === '1' || Boolean(campId);
+    const shouldCreate = Boolean(campId);
 
     if (shouldCreate) {
       const openWithContext = async () => {
@@ -679,27 +694,6 @@ export default function ReferralLinksPage({
   };
 
   const openExclusiveDealDialog = (product: EligibleProduct) => { setDealProposalProduct(product); };
-
-  const handleCreateFromDeal = async (deal: any) => {
-    await handleOpenCreateModal();
-    try {
-      const products = await referralLinksService.getEligibleProducts({ storeId: deal.storeId, search: deal.product?.title, page: 1, limit: 100 });
-      const product = products.find((item) => item.id === deal.productId);
-      if (!product) {
-        setLoadProductsError('Sản phẩm của deal chưa đủ điều kiện tạo link. Vui lòng kiểm tra với Shop.');
-        return;
-      }
-      const dealRate = Number(deal.approvedCommissionRate);
-      setSelectedProduct({ ...product,
-        estimatedCommissionRate: Number.isFinite(dealRate) && dealRate > 0 ? dealRate : product.estimatedCommissionRate,
-      });
-      setCreateFromDealId(deal.id);
-        setFormLabel(`VIP: ${product.title}`);
-      setCreateLinkStep(2);
-    } catch {
-      setLoadProductsError('Chưa tải được sản phẩm của deal. Vui lòng thử lại.');
-    }
-  };
 
   const openDealRevision = (deal: any) => {
     const existingProduct = eligibleProducts.find((product) => product.id === deal.productId);
@@ -925,12 +919,12 @@ export default function ReferralLinksPage({
   };
 
   return (
-    <div className={modalOnly ? "contents" : "kol-referral-page space-y-4"}>
-      {!modalOnly && (<>
+    <div className="kol-referral-page space-y-4">
+      {<>
       {/* 4 Thẻ Thống Kê Chuẩn Warm Sand & Brand Gold */}
 
       {view !== 'deals' && <>
-      <div className="kol-link-metrics grid grid-cols-2 lg:grid-cols-4 gap-3.5" aria-label="Thống kê liên kết tiếp thị">
+      <div className="kol-link-metrics" aria-label="Thống kê liên kết tiếp thị">
         {[
           { label: 'Liên kết tiếp thị', value: totalLinks, icon: Layers, suffix: 'liên kết' },
           { label: 'Lượt nhấp ghi nhận', value: totalClicks, icon: MousePointerClick, suffix: 'lượt' },
@@ -983,34 +977,21 @@ export default function ReferralLinksPage({
             </button>
         </div>
         {dealStoreOptions.length > 1 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5]/60 p-2.5" role="group" aria-label="Lọc Deal theo cửa hàng">
-            <span className="text-[11px] font-semibold text-[#7D715E] mr-1">Cửa hàng:</span>
-            <button
-              type="button"
-              onClick={() => setDealStoreFilter('ALL')}
-              aria-pressed={dealStoreFilter === 'ALL'}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-                dealStoreFilter === 'ALL'
-                  ? 'border-[#C59B58] bg-[#FBF5EB] text-[#855F2D] font-semibold'
-                  : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58] hover:text-[#1A1612]'
-              }`}
-            >
-              Tất cả cửa hàng
-            </button>
-            {dealStoreOptions.map(st => (
+          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2.5 rounded-2xl border border-[#EAE4D7] bg-white p-2.5" role="group" aria-label="Lọc Deal theo cửa hàng">
+            <span className="inline-flex items-center gap-1.5 px-2 text-xs font-semibold text-[#7D715E]"><Store size={15} className="text-[#B88E4F]" aria-hidden="true" />Cửa hàng</span>
+            {[{ id: 'ALL', name: 'Tất cả cửa hàng' }, ...dealStoreOptions].map(st => (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => setDealStoreFilter(st.id)}
                 aria-pressed={dealStoreFilter === st.id}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                className={`min-h-9 min-w-0 rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                   dealStoreFilter === st.id
-                    ? 'border-[#C59B58] bg-[#FBF5EB] text-[#855F2D] font-semibold'
-                    : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58] hover:text-[#1A1612]'
+                    ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126] font-semibold'
+                    : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58] hover:bg-[#FAF8F5] hover:text-[#1A1612]'
                 }`}
               >
-                <Store className="h-3 w-3 text-[#B88E4F]" />
-                <span>{st.name}</span>
+                {st.name}
               </button>
             ))}
           </div>
@@ -1035,20 +1016,19 @@ export default function ReferralLinksPage({
                   const activeCount = group.items.filter((d) => d.status === 'APPROVED' && d.isCurrentDeal && !d.closedAt).length;
                   return (
                     <section key={group.storeId} className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-[#FAF8F5]/60 p-4">
-                      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] pb-3">
+                      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#EAE4D7] pb-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#EAE4D7] bg-white text-[#B88E4F]">
-                            <Store className="h-4 w-4" />
+                            <Store className="h-4 w-4" aria-hidden="true" />
                           </span>
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-bold text-[#1A1612] truncate m-0">{group.storeName}</h3>
-                            <p className="text-[11px] text-[#7D715E] m-0">
-                              {group.items.length} deal · {activeCount} đang áp dụng
-                            </p>
-                          </div>
+                          <h3 className="m-0 min-w-0 text-sm font-semibold text-[#1A1612] [overflow-wrap:anywhere]">{group.storeName}</h3>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-[#7D715E]">
+                          <span>{group.items.length} Deal</span>
+                          <span className="rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[#715126]">{activeCount} đang áp dụng</span>
                         </div>
                       </header>
-                      <div className="kol-deal-grid grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
                         {group.items.map((deal) => (
                   <div
                     key={deal.id}
@@ -1186,7 +1166,7 @@ export default function ReferralLinksPage({
                       ) : deal.status === 'APPROVED' ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           {deal.isCurrentDeal && !deal.closedAt && (
-                            <button type="button" onClick={() => void handleCreateFromDeal(deal)} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] hover:border-[#C59B58] cursor-pointer"><Plus className="h-3.5 w-3.5 text-[#B88E4F]" />Tạo link từ deal</button>
+                            <button type="button" onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${deal.storeId}`) } className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] hover:border-[#C59B58] cursor-pointer"><Plus className="h-3.5 w-3.5 text-[#B88E4F]" />Xem link tiếp thị</button>
                           )}
                           {deal.isCurrentDeal && !dealProposals.some((item) => item.productId === deal.productId && item.status === 'PENDING') ? (
                             <button
@@ -1240,9 +1220,6 @@ export default function ReferralLinksPage({
                         </div>
                       ) : deal.status === 'REJECTED' ? (
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] text-[#7D715E] italic">
-                            Shop không chấp thuận đề xuất này.
-                          </span>
                           <button
                             type="button"
                             onClick={() => handleDeleteDeal(deal)}
@@ -1336,13 +1313,13 @@ export default function ReferralLinksPage({
             </Select>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="kol-create-link-button"
-          >
-            <Plus size={16} /> Tạo link
-          </button>
+          <div className="flex-1 sm:w-48">
+            <Select value={linkStoreFilter} aria-label="Lọc liên kết theo cửa hàng"
+              onChange={event => selectLinkStore(event.target.value)}>
+              <option value="">Tất cả cửa hàng</option>
+              {linkStores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
+            </Select>
+          </div>
         </div>
       </form>
 
@@ -1369,24 +1346,23 @@ export default function ReferralLinksPage({
             <div className="w-16 h-16 bg-[#ECE1CD] rounded-2xl flex items-center justify-center mx-auto mb-4 text-[#B88E4F]">
               <Link2 className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-bold text-[#1A1612] mb-1">{appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Bạn chưa tạo liên kết tiếp thị nào'}</h3>
+            <h3 className="text-base font-bold text-[#1A1612] mb-1">{linkStoreFilter || appliedSearch || selectedStatus || selectedChannel || selectedRemuneration !== 'ALL' ? 'Không có liên kết khớp bộ lọc' : 'Chưa có liên kết tiếp thị'}</h3>
             <p className="text-sm text-[#7D715E] max-w-md mx-auto mb-6">
-              Thử thay đổi bộ lọc hoặc tạo liên kết tiếp thị mới.
+              {linkStoreFilter
+                ? `Chưa có link phù hợp tại ${linkStores.find(store => store.id === linkStoreFilter)?.name || 'cửa hàng đang chọn'}. Bạn có thể xem link từ các cửa hàng khác.`
+                : 'Link được cấp khi bạn hợp tác với cửa hàng có sản phẩm đủ điều kiện tiếp thị.'}
             </p>
-            <button
-              onClick={handleOpenCreateModal}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-white font-bold text-sm shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Tạo link đầu tiên ngay
-            </button>
+            {linkStoreFilter && <button type="button" onClick={() => selectLinkStore('')}
+              className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-sm font-semibold text-[#231D15]">
+              Xem link của tất cả cửa hàng
+            </button>}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] table-fixed text-left border-collapse">
               <thead>
                 <tr className="bg-white border-b border-[#EAE4D7] text-xs font-semibold text-[#7D715E]">
-                  <th className="w-[26%] py-3 px-2.5">
+                  <th scope="col" className="w-[26%] py-3 pr-3 pl-4">
                     Sản phẩm &amp; Cửa hàng
                   </th>
                   <th className="w-[18%] py-3 px-2">Link &amp; Kênh</th>
@@ -1404,27 +1380,27 @@ export default function ReferralLinksPage({
                   return (
                     <tr key={link.id} data-link-id={link.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
 
-                      <td data-label="Sản phẩm & Cửa hàng" className="py-2.5 px-3 overflow-hidden">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                      <td data-label="Sản phẩm & Cửa hàng" className="py-2.5 pr-3 pl-4">
+                        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
                           <img
                             src={getSafeProductImageUrl(link.product?.imageUrl)}
                             onError={handleProductImageError}
                             alt={link.product?.title}
-                            className="w-14 h-14 rounded-xl object-contain p-1 border border-[#EAE4D7] flex-shrink-0 bg-white"
+                            className="size-12 rounded-[10px] border border-[#EAE4D7] bg-[#FAF8F5] object-contain p-0.5 xl:size-14"
                           />
-                          <div className="min-w-0">
-                            <Link to={`/products/${link.product?.id || link.productId}`} className="kol-link-product-name font-semibold text-[#1A1612] text-xs line-clamp-2" title={link.product?.title}>
+                          <div className="grid min-w-0 gap-1">
+                            <Link to={`/products/${link.product?.id || link.productId}`} className="w-fit max-w-full rounded-sm text-[13px] leading-[1.4] font-semibold text-[#1A1612] [overflow-wrap:anywhere] hover:text-[#805B27] hover:underline focus-visible:outline-2 focus-visible:outline-[#C59B58]" title={link.product?.title}>
                               {link.product?.title}
                             </Link>
-                            <div className="flex items-center gap-1 text-[11px] text-[#7D715E] mt-0.5 min-w-0">
-                              <Store className="w-3 h-3 text-[#7D715E] flex-shrink-0" />
-                              <span className="truncate">{link.store?.name}</span>
+                            <div className="flex min-w-0 items-start gap-1.5 text-[11px] leading-4 text-[#7D715E]">
+                              <Store size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                              <span className="[overflow-wrap:anywhere]">{link.store?.name}</span>
                             </div>
-                            <div className="kol-link-price text-xs font-bold text-[#1A1612] mt-0.5 flex items-center gap-1.5">
-                              <span>{Number(link.product?.price || 0).toLocaleString('vi-VN')} đ</span>
-                              <span aria-hidden="true" className="kol-link-price-dot">·</span>
-                              <span className={`kol-link-rate ${link.exclusiveDealId ? 'is-deal' : ''}`}>
-                                {link.exclusiveDealId ? 'Deal' : link.campaignId ? 'Chiến dịch cũ' : 'Theo bậc'}{link.commissionRate != null ? ` ${link.commissionRate}%` : ''}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="text-sm leading-5 font-semibold whitespace-nowrap text-[#1A1612] tabular-nums">{Number(link.product?.price || 0).toLocaleString('vi-VN')} đ</span>
+                              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] leading-3 font-medium whitespace-nowrap ${link.exclusiveDealId ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]'}`}>
+                                {link.exclusiveDealId ? 'Deal' : link.campaignId ? 'Chiến dịch cũ' : 'Theo bậc'}
+                                {link.commissionRate != null && <strong className="font-semibold tabular-nums">{link.commissionRate}%</strong>}
                               </span>
                             </div>
                           </div>
@@ -1507,14 +1483,13 @@ export default function ReferralLinksPage({
           </div>
         )}
       {totalLinks > 0 && <nav aria-label="Phân trang liên kết" className="kol-link-pagination">
-        <span>{(page - 1) * limit + 1}–{Math.min(page * limit, totalLinks)} / {totalLinks.toLocaleString('vi-VN')} liên kết</span>
         <div><button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Trước</button>
           <span>Trang {page} / {Math.max(1, Math.ceil(totalLinks / limit))}</span>
           <button type="button" disabled={page * limit >= totalLinks} onClick={() => setPage(p => p + 1)}>Sau</button></div>
       </nav>}
       </div>
       </section>}
-      </>)}
+      </>}
 
       <Modal isOpen={!!linkDetails} onClose={() => setLinkDetails(null)} title="Chi tiết liên kết" maxWidth="xl">
         {linkDetails && <div className="kol-link-detail">
@@ -2070,7 +2045,7 @@ export default function ReferralLinksPage({
       <Modal isOpen={dealPickerOpen} onClose={() => setDealPickerOpen(false)} title="Chọn sản phẩm đề xuất Deal" stickyHeader maxWidth="2xl" className="kol-deal-product-picker">
         <input aria-label="Tìm sản phẩm đề xuất Deal" placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={dealProductSearch} onChange={e => setDealProductSearch(e.target.value)} className="w-full h-11 px-3 mb-3 rounded-xl border border-[#EAE4D7] text-sm outline-none focus:border-[#C59B58]" />
         {loadingProducts ? <p className="text-sm text-[#7D715E] py-6 text-center">Đang tải sản phẩm…</p> : loadProductsError ? <p role="alert" className="text-sm text-red-600">{loadProductsError}</p> : <div className="kol-deal-picker-list overflow-y-auto rounded-xl border border-[#EAE4D7] divide-y divide-[#EAE4D7]">
-          {eligibleProducts.filter(product => `${product.title} ${product.sku} ${product.store.name}`.toLocaleLowerCase('vi-VN').includes(dealProductSearch.trim().toLocaleLowerCase('vi-VN'))).map(product => {
+          {eligibleProducts.filter(product => approvedDealStoreIds.has(product.store.id) && `${product.title} ${product.sku} ${product.store.name}`.toLocaleLowerCase('vi-VN').includes(dealProductSearch.trim().toLocaleLowerCase('vi-VN'))).map(product => {
             const nowMs = Date.now();
             const activeOrPendingDeal = dealProposals.find((d) => {
               if (d.closedAt) return false;
@@ -2107,7 +2082,7 @@ export default function ReferralLinksPage({
               </button>
             );
           })}
-          {!eligibleProducts.length && <p className="text-sm text-[#7D715E] p-6 text-center">Chưa có sản phẩm phù hợp.</p>}
+          {!eligibleProducts.some(product => approvedDealStoreIds.has(product.store.id)) && <p className="text-sm text-[#7D715E] p-6 text-center">Hãy hoàn tất hợp tác với Shop trước khi đề xuất Deal.</p>}
         </div>}
         {hasMoreEligibleProducts && <button type="button" disabled={loadingMoreProducts} onClick={() => void loadMoreEligibleProducts()} className="kol-create-link-button mt-3 w-full">{loadingMoreProducts ? 'Đang tải…' : 'Tải thêm sản phẩm'}</button>}
       </Modal>

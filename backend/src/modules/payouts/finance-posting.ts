@@ -33,7 +33,7 @@ export async function postFinance(
 
 export async function postPayoutCompletion(
   tx: Prisma.TransactionClient,
-  payout: { id: string; netAmount: Prisma.Decimal; taxAmount: Prisma.Decimal },
+  payout: { id: string; netAmount: Prisma.Decimal; taxAmount: Prisma.Decimal; operatingFeeAmount?: Prisma.Decimal },
   sandbox = false,
 ) {
   await postFinance(
@@ -54,4 +54,15 @@ export async function postPayoutCompletion(
     payout.taxAmount,
     sandbox ? 'PAYOUT_SANDBOX' : undefined,
   );
+  if (payout.operatingFeeAmount?.gt(0)) {
+    await postFinance(
+      tx,
+      payout.id,
+      'PAYOUT_OPERATING_FEE',
+      'PAYOUT_RESERVED',
+      sandbox ? 'SANDBOX_OPERATING_FEE_REVENUE' : 'OPERATING_FEE_REVENUE',
+      payout.operatingFeeAmount,
+      sandbox ? 'PAYOUT_SANDBOX' : undefined,
+    );
+  }
 }

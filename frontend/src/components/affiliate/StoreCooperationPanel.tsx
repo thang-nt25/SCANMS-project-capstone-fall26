@@ -71,7 +71,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
     const pending = items.filter(item => item.status === 'PENDING' && item.requestedByKol && (!collaboratorId || (item.collaboratorId || item.collaborator?.id) === collaboratorId));
     if (!error && pending.length === 0) return null;
     return (
-      <section className="shrink-0 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3" aria-label="Yêu cầu hợp tác từ KOL">
+      <section className="kol-cooperation-request shrink-0 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3" aria-label="Yêu cầu hợp tác từ KOL">
         {error ? <div role="alert" className="flex items-center justify-between gap-3 text-xs text-[#DC2626]"><p>Chưa tải được yêu cầu.</p><button type="button" className={buttonClass} onClick={() => void refresh()}>Thử lại</button></div> : !loaded ? <p className="text-xs text-[#7D715E]">Đang tải…</p> : pending.length === 0 ? <p className="text-xs text-[#7D715E]">Chưa có yêu cầu đang chờ Shop duyệt.</p> : (
           <div className="max-h-40 space-y-2 overflow-y-auto">
             {pending.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE4D7] bg-white p-3">
@@ -103,7 +103,7 @@ export function StoreCooperationPanel({ mode, storeId, collaboratorId, onChanged
                 ? 'Cửa hàng đã khóa hợp tác'
                 : 'Chưa liên kết hợp tác';
   return <><div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-2 text-xs">
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 flex-1 basis-36">
       <span className={`font-semibold ${current?.status === 'REJECTED' || current?.status === 'BLOCKED' ? 'text-[#DC2626]' : current?.status === 'TERMINATED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}>{statusLabel}</span>
       {loaded && current?.status === 'PENDING' && !current.requestedByKol && current.note && (
         <p className="mt-0.5 text-[11px] text-[#7D715E] truncate" title={current.note}>Lời nhắn từ Shop: {current.note}</p>

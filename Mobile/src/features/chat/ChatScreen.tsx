@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   FlatList,
   Image,
@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { randomUUID } from "expo-crypto";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { MessageSchema, type Message } from "../../types/contracts";
 import { useOperation } from "../../hooks/useOperation";
@@ -27,6 +27,7 @@ import { api } from "../../services/api";
 import { useChat } from "../../services/realtime/ChatProvider";
 import { mergeMessages } from "../../services/realtime/messages";
 import { useAuth } from "../auth/AuthProvider";
+import { useCooperations } from "../cooperation/useCooperations";
 import {
   Button,
   Caption,
@@ -36,7 +37,16 @@ import {
 import { colors } from "../../theme/tokens";
 import { Avatar, Icon } from "../../components/commerce";
 import { AttachmentPicker, type Attachment } from "./AttachmentPicker";
+import { parseCouponCard, parseDealCard } from "./deal-card";
+import { CouponMessageCard } from "./CouponMessageCard";
 import { DealMessageCard } from "./DealMessageCard";
+import { ChatExplorerSheet } from "./ChatExplorerSheet";
+import { usePartnerActivity } from "../cooperation/use-partner-activity";
+import { KolShopWorkspace } from "../cooperation/KolShopWorkspace";
+import { partnershipStatus } from "../cooperation/partner-presentation";
+import { ChatPinnedDeals } from "./ChatPinnedDeals";
+import { canRespondToCooperation } from "../cooperation/cooperation-policy";
+import { useCommand } from "../common/shared";
 interface Ack {
   ok: boolean;
   error?: string;
@@ -47,12 +57,21 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   const { session } = useAuth(),
     { socket, ready, error: socketError } = useChat();
   const id = route.params.conversation.id;
+  const userId = session!.user.id;
+  const client = useQueryClient();
+  const markRead = useCallback(() => {
+    void api.request(`/chat/conversations/${id}/read`, { method: "PATCH" })
+      .then(() => client.invalidateQueries({ queryKey: [userId, "conversations"] }))
+      .catch(() => {});
+  }, [client, id, userId]);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [showAttachments, setShowAttachments] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showExplorer, setShowExplorer] = useState(false);
   const [original, setOriginal] = useState<Message | null>(null);
   const reactionOperation = useOperation();
   const originalOperation = useOperation();
+  const invitation = useCommand();
   const [reply, setReply] = useState<Message | null>(null);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -80,13 +99,24 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => messages(id, pageParam, signal),
     getNextPageParam: (page) => (page.length >= 30 ? page[0]?.id : undefined),
+    gcTime: 5 * 60_000,
   });
   const rows = useMemo(
     () => mergeMessages(result.data?.pages || [], id).reverse(),
     [result.data, id],
   );
   const conversation = route.params.conversation;
+  const partnerActivity = usePartnerActivity();
+  const relationship = partnerActivity.result.data?.find(item => item.storeId === conversation.store.id);
+  const currentConversation = partnerActivity.inbox.data?.find(item => item.id === conversation.id) || conversation;
   const shop = session!.user.role === "SHOP_MANAGER";
+  const partnerId = conversation.collaboratorId ?? conversation.collaborator?.id;
+  const relations = useCooperations(conversation.store.id, Boolean(partnerId && !conversation.customer));
+  const cooperation = relations.data?.find((row) =>
+    row.storeId === conversation.store.id && row.collaboratorId === partnerId,
+  );
+  const blocked = cooperation?.status === "BLOCKED";
+  const incoming = shop ? cooperation : relationship;
   const partnerName = shop ? conversation.customer?.fullName || conversation.collaborator?.fullName || "Đối tác" : conversation.store.name;
   const summary = (message: { messageText?: string | null; mediaName?: string | null }) =>
     message.messageText?.startsWith("{") ? "Thông tin hợp tác" : message.messageText || message.mediaName || "Tệp đính kèm";
@@ -119,8 +149,8 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
   }, [socket, ready, id, session?.user.id]);
   useEffect(() => {
     if (ready && rows.some(message => message.senderId !== session!.user.id && message.isRead === false))
-      void api.request(`/chat/conversations/${id}/read`, { method: "PATCH" }).catch(() => {});
-  }, [rows, ready, id, session?.user.id]);
+      markRead();
+  }, [rows, ready, userId, markRead]);
   const changeText = (value: string) => {
     setText(value);
     if (!socket || !ready) return;
@@ -158,17 +188,15 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
     const warning = (payload: { message?: string }) =>
       setError(payload.message || "Không thể tham gia hội thoại.");
     socket.on("chat_warning", warning);
-    void api
-      .request(`/chat/conversations/${id}/read`, { method: "PATCH" })
-      .catch(() => {});
+    markRead();
     return () => {
       socket.off("chat_warning", warning);
       if (socket.connected)
         socket.emit("leave_conversation", { conversationId: id });
     };
-  }, [socket, ready, id]);
+  }, [socket, ready, id, markRead]);
   const send = () => {
-    if (lock.current || !socket || !ready || (!text.trim() && !attachment))
+    if (blocked || lock.current || !socket || !ready || (!text.trim() && !attachment))
       return;
     if (text.trim().length > 4000) {
       setError("Tin nhắn tối đa 4.000 ký tự.");
@@ -243,10 +271,31 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           <Text style={styles.partnerName} numberOfLines={2}>{partnerName}</Text>
           <Text style={styles.connection}>{partnerTyping ? "Đối tác đang nhập…" : ready ? "Tin nhắn đã kết nối" : "Đang kết nối lại…"}</Text>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tìm tin nhắn và tệp" onPress={() => setShowExplorer(true)} style={styles.iconButton}>
+          <Icon name="search" size={18} color={colors.strong} />
+        </Pressable>
         {!shop && <Pressable accessibilityRole="button" accessibilityLabel="Xem gian hàng" onPress={() => navigation.navigate("Business", { feature: "storefront", storeId: conversation.store.id })} style={styles.iconButton}>
           <Icon name="external-link" size={18} color={colors.strong} />
         </Pressable>}
       </View>
+      {session!.user.role === "COLLABORATOR" && <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{relationship ? partnershipStatus(relationship) : partnerActivity.result.isLoading ? "Đang tải trạng thái hợp tác…" : "Chưa liên kết hợp tác"}</Text>
+        <KolShopWorkspace storeId={conversation.store.id} name={conversation.store.name} relationship={relationship}
+          conversation={currentConversation} deals={partnerActivity.proposals.data} showDeals={false} />
+        <ChatPinnedDeals key={id} messages={rows} deals={partnerActivity.proposals.data} storeId={conversation.store.id} />
+        <ErrorNotice error={partnerActivity.result.error || partnerActivity.proposals.error} retry={() => { void partnerActivity.result.refetch(); void partnerActivity.proposals.refetch(); }} />
+      </View>}
+      {incoming && canRespondToCooperation(incoming, shop) && (
+        <View style={{ gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.soft }}>
+          <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "600" }}>{shop ? "KOL gửi yêu cầu hợp tác" : "Shop đã gửi lời mời hợp tác"}</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}><Button title="Từ chối" secondary disabled={invitation.busy} onPress={() => void invitation.execute(`/store-collaborators/${incoming.id}/reject`)} /></View>
+            <View style={{ flex: 1 }}><Button title="Chấp nhận" loading={invitation.busy} onPress={() => void invitation.execute(`/store-collaborators/${incoming.id}/accept`)} /></View>
+          </View>
+          <ErrorNotice error={invitation.error} />
+        </View>
+      )}
+      {showExplorer && <ChatExplorerSheet key={id} conversationId={id} close={() => setShowExplorer(false)} />}
       <ErrorNotice
         error={error || reactionOperation.error || originalOperation.error || socketError || result.error}
         retry={() => {
@@ -258,6 +307,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
         <Loading />
       ) : (
         <FlatList
+          style={{ flex: 1 }}
           inverted={rows.length > 0}
           data={rows}
           keyExtractor={(row) => row.id}
@@ -274,10 +324,10 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           </View> : undefined}
           ListFooterComponent={result.isFetchingNextPage ? <Loading /> : undefined}
           renderItem={({ item }) => {
-            const own = item.senderId === session!.user.id,
-              structured =
-                item.messageText?.startsWith("{") &&
-                item.messageText.includes("EXCLUSIVE_DEAL");
+            const own = item.senderId === session!.user.id;
+            const dealCard = parseDealCard(item.messageText);
+            const couponCard = parseCouponCard(item.messageText);
+            const deal = dealCard && partnerActivity.proposals.data?.find(row => row.id === dealCard.proposalId);
             return (
               <View style={{ maxWidth: "88%", alignSelf: own ? "flex-end" : "flex-start", gap: 3 }}><Pressable
                 onLongPress={() => setSelectedMessage(item)}
@@ -301,8 +351,10 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
                   <Text style={styles.quoteName}>{item.replyTo.sender?.fullName || "Đối tác"}</Text>
                   <Text numberOfLines={2} style={styles.quoteText}>{summary(item.replyTo)}</Text>
                 </Pressable>}
-                {structured ? (
-                  session!.user.role !== "CUSTOMER" ? <DealMessageCard text={item.messageText || ""} /> : <Text>Thông tin thỏa thuận</Text>
+                {dealCard || couponCard ? (
+                  session!.user.role === "CUSTOMER" ? <Text>Thông tin thỏa thuận</Text> :
+                    dealCard ? <DealMessageCard card={dealCard} deal={deal || undefined} /> :
+                      <CouponMessageCard text={item.messageText || ""} />
                 ) : (
                   <Text selectable style={{ fontSize: 14, lineHeight: 21, color: colors.ink }}>
                     {item.messageText}
@@ -342,7 +394,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
                 {own && <Text style={styles.connection}>{item.isRead ? "Đã xem" : "Đã gửi"}</Text>}
               </Pressable>
               <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4, justifyContent: own ? "flex-end" : "flex-start" }}>
-                {capabilities.data?.messageReplies && <Pressable accessibilityRole="button" accessibilityLabel="Trả lời tin nhắn này" disabled={sending} onPress={() => beginReply(item)} style={styles.messageAction}><Icon name="corner-up-left" size={13} color={colors.muted} /><Text style={styles.actionText}>Trả lời</Text></Pressable>}
+                {!blocked && capabilities.data?.messageReplies && <Pressable accessibilityRole="button" accessibilityLabel="Trả lời tin nhắn này" disabled={sending} onPress={() => beginReply(item)} style={styles.messageAction}><Icon name="corner-up-left" size={13} color={colors.muted} /><Text style={styles.actionText}>Trả lời</Text></Pressable>}
                 {capabilities.data?.messageReactions && <Pressable accessibilityRole="button" accessibilityLabel="Thả cảm xúc" onPress={() => setSelectedMessage(item)} style={styles.messageAction}><Icon name="smile" size={14} color={colors.muted} /><Text style={styles.actionText}>Cảm xúc</Text></Pressable>}
               </View>
               {Boolean(item.reactions?.length) && <View style={{ flexDirection: "row", gap: 5, flexWrap: "wrap", justifyContent: own ? "flex-end" : "flex-start" }}>
@@ -353,7 +405,9 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           }}
         />
       )}
-      <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
+      {blocked ? <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
+        <Caption>Quan hệ hợp tác đang bị khóa. Bạn vẫn có thể xem lịch sử hội thoại.</Caption>
+      </View> : <View style={[styles.composer, { paddingBottom: Math.max(10, insets.bottom) }]}>
         {reply && <View style={[styles.quote, { flexDirection: "row", alignItems: "center" }]}>
           <View style={{ flex: 1 }}><Text style={styles.quoteName}>Trả lời {reply.sender?.fullName || "đối tác"}</Text><Text numberOfLines={1} style={styles.quoteText}>{summary(reply)}</Text></View>
           <Pressable accessibilityLabel="Hủy trả lời" accessibilityRole="button" onPress={() => setReply(null)} style={styles.iconButton}><Icon name="x" size={18} /></Pressable>
@@ -395,7 +449,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
           <Icon name={sending ? "clock" : "send"} size={19} color={colors.ink} />
         </Pressable>
         </View>
-      </View>
+      </View>}
       <Modal transparent visible={Boolean(selectedMessage)} animationType="fade" onRequestClose={() => setSelectedMessage(null)}>
         <Pressable style={styles.overlay} onPress={() => setSelectedMessage(null)}>
           <Pressable style={styles.menu} onPress={() => {}}>
@@ -406,7 +460,7 @@ export function ChatScreen({ route, navigation }: ScreenProps<"Chat">) {
             </View>}
             {reactionOperation.busy && <Caption>Đang lưu cảm xúc…</Caption>}
             <ErrorNotice error={reactionOperation.error} />
-            {capabilities.data?.messageReplies && <Button title="Trả lời trích dẫn" secondary disabled={sending} onPress={() => { if (selectedMessage) beginReply(selectedMessage); }} />}
+            {!blocked && capabilities.data?.messageReplies && <Button title="Trả lời trích dẫn" secondary disabled={sending} onPress={() => { if (selectedMessage) beginReply(selectedMessage); }} />}
             {selectedMessage?.messageText && !selectedMessage.messageText.startsWith("{") && <Button title="Sao chép nội dung" secondary onPress={() => {
               const value = selectedMessage.messageText!;
               setSelectedMessage(null);

@@ -1,3 +1,4 @@
+import { payoutDeductionText } from './payout-operating-fee';
 import {
   BadRequestException,
   ConflictException,
@@ -269,7 +270,7 @@ export class MerchantPayoutsService {
         await tx.notification.create({ data: {
           userId: request.collaboratorId, type: 'PAYOUT_COMPLETED',
           title: 'Đã chi trả thu nhập đối tác',
-          message: `Đã chuyển ${request.netAmount.toFixed(2)} VND; thuế khấu trừ ${request.taxAmount.toFixed(2)} VND.`,
+          message: `Đã chuyển ${request.netAmount.toFixed(2)} VND; ${payoutDeductionText(request)}`,
           data: { payoutId, actionUrl: '/collaborator/wallet' },
         } });
         // Gross was debited at request creation; approval NEVER debits again.
@@ -401,6 +402,7 @@ export class MerchantPayoutsService {
       collaboratorId: request.collaboratorId,
       amount: request.amount.toFixed(2),
       taxAmount: request.taxAmount.toFixed(2),
+      operatingFeeAmount: request.operatingFeeAmount?.toFixed(2) ?? '0.00',
       netAmount: request.netAmount.toFixed(2),
       taxContext: request.taxContext,
       status: request.status,

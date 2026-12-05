@@ -12,13 +12,14 @@ import {
   UploadedFile,
   UseInterceptors,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { createHash } from 'crypto';
 import { PrismaService } from '../../core/database/prisma.service';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -69,8 +70,11 @@ export class FinanceReportController {
   }
   @Get('admin/payouts/tax-report')
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
-  taxReport(@Query('yearMonth') month: string) {
-    return this.reports.monthlyTax(month);
+  taxReport(
+    @Query('yearMonth') month: string,
+    @Query('includeCertificates') includeCertificates?: string,
+  ) {
+    return this.reports.monthlyTax(month, includeCertificates === 'true');
   }
   @Get('admin/payouts/ledger-reconciliation')
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
@@ -144,6 +148,10 @@ export class FinanceReportController {
         },
       });
       return certificate;
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        throw new ConflictException('Khoản chi đã có chứng từ hoặc số chứng từ đã được sử dụng.');
+      throw error;
     });
   }
 

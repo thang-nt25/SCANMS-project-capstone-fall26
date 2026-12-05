@@ -33,6 +33,7 @@ describe('AffiliateDealsService', () => {
       },
       chatMessage: { create: jest.fn() },
       conversation: { update: jest.fn() },
+      storeCollaborator: { findUnique: jest.fn().mockResolvedValue({ status: 'APPROVED' }) },
     };
     const productFindMock = jest.fn();
     prisma = {
@@ -57,6 +58,7 @@ describe('AffiliateDealsService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       referralLink: { update: jest.fn() },
+      storeCollaborator: { findUnique: jest.fn().mockResolvedValue({ status: 'APPROVED' }), findMany: jest.fn().mockResolvedValue([{ storeId }]) },
       conversation: {
         findFirst: jest.fn().mockResolvedValue({ id: conversationId }),
         create: jest.fn(),
@@ -145,6 +147,35 @@ describe('AffiliateDealsService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(tx.exclusiveDealProposal.create).not.toHaveBeenCalled();
   });
+
+  it.each([null, 'PENDING', 'REJECTED'])(
+    'refuses a KOL deal when cooperation is %s',
+    async (status) => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: collaboratorId,
+        role: 'COLLABORATOR',
+        isActive: true,
+        isDeleted: false,
+        collaboratorProfile: { kycStatus: 'VERIFIED' },
+      });
+      prisma.product.findUnique.mockResolvedValue({
+        id: productId,
+        storeId,
+        store: { id: storeId, isActive: true, isDeleted: false },
+      });
+      tx.storeCollaborator.findUnique.mockResolvedValue(status ? { status } : null);
+
+      await expect(service.createProposal(collaboratorId, {
+        productId,
+        targetOrders: 30,
+        commitmentDays: 14,
+        proposedCommissionRate: 16,
+        salesCommitment: 'Review video và bán hàng',
+        videoReviewCommitment: true,
+      })).rejects.toThrow('hợp tác');
+      expect(tx.exclusiveDealProposal.create).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [{ targetRevenue: 10000000, targetOrders: 80 }, { targetRevenue: 10000000, targetOrders: null }],

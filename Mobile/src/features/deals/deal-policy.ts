@@ -11,15 +11,24 @@ export function canRespondToDeal(
       (role === "SHOP_MANAGER" && initiatorRole === "COLLABORATOR"))
   );
 }
+export const DEAL_COMMITMENT_MIN_LENGTH = 5;
+export const DEAL_COMMITMENT_MAX_LENGTH = 1000;
+
+export const DealCommitmentSchema = z
+  .string()
+  .trim()
+  .min(DEAL_COMMITMENT_MIN_LENGTH, `Nhập ít nhất ${DEAL_COMMITMENT_MIN_LENGTH} ký tự cho kế hoạch hợp tác.`)
+  .max(DEAL_COMMITMENT_MAX_LENGTH, `Kế hoạch hợp tác tối đa ${DEAL_COMMITMENT_MAX_LENGTH} ký tự.`);
+
 export const DealInputSchema = z
   .object({
     productId: z.string().uuid("Chọn sản phẩm hợp lệ."),
-    proposedCommissionRate: z.coerce.number().min(10).max(25),
-    targetOrders: z.coerce.number().int().min(1).max(1000000),
-    commitmentDays: z.coerce.number().int().min(1).max(366),
-    salesCommitment: z.string().trim().min(5).max(1000),
+    proposedCommissionRate: z.coerce.number().min(10, "Nhập tỷ lệ VIP từ 10 đến 25%.").max(25, "Nhập tỷ lệ VIP từ 10 đến 25%."),
+    targetOrders: z.coerce.number().int("KPI số đơn phải là số nguyên.").min(1, "Nhập KPI từ 1 đến 1.000.000 đơn.").max(1000000, "Nhập KPI từ 1 đến 1.000.000 đơn."),
+    commitmentDays: z.coerce.number().int("Số ngày cam kết phải là số nguyên.").min(1, "Nhập từ 1 đến 366 ngày cam kết.").max(366, "Nhập từ 1 đến 366 ngày cam kết."),
+    salesCommitment: DealCommitmentSchema,
     videoReviewCommitment: z.literal(true),
-    scopeType: z.enum(["SINGLE_PRODUCT", "SELECTED_PRODUCTS", "STORE_WIDE"]),
+    scopeType: z.enum(["SINGLE_PRODUCT", "SELECTED_PRODUCTS"]),
     productIds: z.array(z.string().uuid()).max(100).optional(),
   })
   .superRefine((input, context) => {

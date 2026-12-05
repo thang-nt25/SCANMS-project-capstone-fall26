@@ -1,12 +1,15 @@
 import { validateInput } from "../../utils/validate-input";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { parseDecimalInput } from "../../utils/decimal-input";
+import { useRef, useState, type ComponentRef } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomSheet } from "../../components/BottomSheet";
 import { Avatar, Icon } from "../../components/commerce";
 import { d, DealProduct } from "./deal-presentation";
 import type { ScreenProps } from "../../navigation/router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { products } from "../../services/scanms";
+import { useCooperations } from "../cooperation/useCooperations";
 import { api } from "../../services/api";
 import {
   Button,
@@ -19,8 +22,14 @@ import { colors } from "../../theme/tokens";
 import { useAuth } from "../auth/AuthProvider";
 import { useStoreScope } from "../auth/StoreScope";
 import { useOperation } from "../../hooks/useOperation";
-import { DealInputSchema } from "./deal-policy";
+import {
+  DEAL_COMMITMENT_MAX_LENGTH,
+  DEAL_COMMITMENT_MIN_LENGTH,
+  DealCommitmentSchema,
+  DealInputSchema,
+} from "./deal-policy";
 import type { Product } from "../../types/contracts";
+import { validDealCouponTerms } from "./deal-coupon-policy";
 
 export function DealEditorScreen({
   route,
@@ -31,9 +40,10 @@ export function DealEditorScreen({
     operation = useOperation(),
     client = useQueryClient();
   const role = session!.user.role,
-    shop = role === "SHOP_MANAGER";
+    shop = role === "SHOP_MANAGER",
+    userId = session!.user.id;
   const [product, setProduct] = useState<Product | undefined>(
-      route.params?.product,
+      route.params?.product || route.params?.products?.[0],
     ),
     [page, setPage] = useState(1);
   const [picker, setPicker] = useState(false),
@@ -42,29 +52,51 @@ export function DealEditorScreen({
     [targetOrders, setTargetOrders] = useState("30"),
     [days, setDays] = useState("14"),
     [plan, setPlan] = useState("");
+  const [planError, setPlanError] = useState<string>();
+  const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const planSectionY = useRef(0);
   const [scope, setScope] = useState<
-    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS" | "STORE_WIDE"
-  >("SINGLE_PRODUCT");
-  const [selected, setSelected] = useState<Product[]>([]),
+    "SINGLE_PRODUCT" | "SELECTED_PRODUCTS"
+  >((route.params?.products?.length || 0) > 1 ? "SELECTED_PRODUCTS" : "SINGLE_PRODUCT");
+  const [selected, setSelected] = useState<Product[]>(route.params?.products?.slice(1) || []),
     [commit, setCommit] = useState(false),
     [budget, setBudget] = useState("1000000"),
     [discount, setDiscount] = useState("5");
+  const partnerships = useCooperations(store?.id);
+  const collaboratorId = shop ? route.params?.collaboratorId : userId;
+  const dealStoreId = product?.storeId ?? product?.store?.id;
+  const approvedPartner = Boolean(dealStoreId && partnerships.isSuccess && partnerships.data.some((relation) =>
+    relation.status === "APPROVED" &&
+    relation.storeId === dealStoreId &&
+    (!shop || relation.collaboratorId === collaboratorId),
+  ));
+  const submissionProductId = product?.id;
   const catalogStoreId = shop
     ? store?.id
-    : scope === "SELECTED_PRODUCTS"
+    : route.params?.storeId || (scope === "SELECTED_PRODUCTS"
       ? product?.storeId || product?.store?.id
-      : undefined;
+      : undefined);
   const result = useQuery({
-    queryKey: [session!.user.id, "deal-products", catalogStoreId, page, search],
+    queryKey: [userId, "deal-products", catalogStoreId, page, search],
     queryFn: ({ signal }) =>
       products(role, page, search.trim(), catalogStoreId, signal),
-    enabled: !shop || Boolean(store),
+    enabled: picker && (!shop || Boolean(store)),
   });
   const sameStore = (item: Product) =>
     (item.storeId || item.store?.id) ===
     (product?.storeId || product?.store?.id);
-  const submit = () =>
-    operation.run(
+  const commissionRate = parseDecimalInput(rate);
+  const submit = () => {
+    if (!submissionProductId || !approvedPartner) return;
+    const commitment = DealCommitmentSchema.safeParse(plan);
+    if (!commitment.success) {
+      operation.clearError();
+      setPlanError(commitment.error.issues[0].message);
+      formScroll.current?.scrollTo({ y: Math.max(0, planSectionY.current - 12) });
+      return;
+    }
+
+    return operation.run(
       async () => {
         if (!commit)
           throw new Error(
@@ -74,7 +106,7 @@ export function DealEditorScreen({
           );
         if (shop && !route.params?.collaboratorId)
           throw new Error(
-            "Mở đề nghị từ KOC trong AI Matching hoặc quan hệ hợp tác.",
+            "Mở đề nghị từ hồ sơ đối tác trong mục Gợi ý KOL hoặc Hợp tác.",
           );
         if (shop && route.params?.storeId && route.params.storeId !== store?.id)
           throw new Error(
@@ -82,12 +114,14 @@ export function DealEditorScreen({
           );
         if (shop && (product?.storeId || product?.store?.id) !== store?.id)
           throw new Error("Chọn sản phẩm thuộc gian hàng đang quản lý.");
+        if (!shop && route.params?.storeId && (product?.storeId || product?.store?.id) !== route.params.storeId)
+          throw new Error("Chọn sản phẩm thuộc gian hàng đang đề xuất Deal.");
         const body = validateInput(DealInputSchema, {
-          productId: product?.id,
-          proposedCommissionRate: rate,
+          productId: submissionProductId,
+          proposedCommissionRate: commissionRate,
           targetOrders,
           commitmentDays: days,
-          salesCommitment: plan,
+          salesCommitment: commitment.data,
           videoReviewCommitment: true,
           scopeType: scope,
           ...(scope === "SELECTED_PRODUCTS"
@@ -106,11 +140,7 @@ export function DealEditorScreen({
           throw new Error("Các sản phẩm phải thuộc cùng một gian hàng.");
         if (
           shop &&
-          (!Number.isInteger(Number(discount)) ||
-            Number(discount) < 1 ||
-            Number(discount) > 20 ||
-            !Number.isInteger(Number(budget)) ||
-            Number(budget) <= 0)
+          !validDealCouponTerms(discount, budget)
         )
           throw new Error("Kiểm tra giảm giá và ngân sách coupon.");
         await api.request(
@@ -140,12 +170,15 @@ export function DealEditorScreen({
         navigation.replace("Deals");
       },
     );
+  };
   return (
     <Screen>
       <ScrollView
+        ref={formScroll}
+        style={styles.form}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 24 }}
+        contentContainerStyle={{ padding: 12, gap: 12 }}
       >
         {shop && (
           <View style={d.section}>
@@ -177,42 +210,17 @@ export function DealEditorScreen({
         <View style={d.section}>
           <View style={d.row}>
             <Icon name="package" size={19} color={colors.strong} />
-            <Text style={d.name}>Sản phẩm áp dụng</Text>
+            <Text style={d.name}>Phạm vi áp dụng</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Chọn sản phẩm cho đề nghị VIP"
-            disabled={operation.busy}
-            onPress={() => setPicker(true)}
-            style={[d.row, { minHeight: 70 }]}
-          >
-            <View style={d.flex}>
-              {product ? (
-                <DealProduct
-                  title={product.title}
-                  imageUrl={product.imageUrl}
-                  store={product.store?.name || store?.name}
-                />
-              ) : (
-                <View style={d.row}>
-                  <Icon name="package" size={24} color={colors.strong} />
-                  <View style={d.flex}>
-                    <Text style={d.name}>Chọn sản phẩm</Text>
-                    <Text style={d.tiny}>Sản phẩm chính của thỏa thuận</Text>
-                  </View>
-                </View>
-              )}
-            </View>
-            <Icon name="chevron-down" size={18} color={colors.muted} />
-          </Pressable>
           <View style={{ flexDirection: "row", gap: 6 }}>
-            {(["SINGLE_PRODUCT", "STORE_WIDE"] as const).map((value, index) => (
+            {(["SINGLE_PRODUCT", "SELECTED_PRODUCTS"] as const).map((value, index) => (
               <Pressable
                 key={value}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: scope === value }}
                 disabled={operation.busy}
                 onPress={() => {
+                  operation.clearError();
                   setScope(value);
                   setSelected([]);
                 }}
@@ -234,11 +242,34 @@ export function DealEditorScreen({
                     { textAlign: "center", fontSize: 11, lineHeight: 16 },
                   ]}
                 >
-                  {["Một sản phẩm", "Toàn gian hàng"][index]}
+                  {["Một sản phẩm", "Nhóm sản phẩm"][index]}
                 </Text>
               </Pressable>
             ))}
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Chọn sản phẩm cho đề nghị VIP"
+            disabled={operation.busy}
+            onPress={() => setPicker(true)}
+            style={[d.row, { minHeight: 70 }]}
+          >
+            <View style={d.flex}>
+              {product ? (
+                <DealProduct
+                  title={product.title}
+                  imageUrl={product.imageUrl}
+                  store={product.store?.name || store?.name}
+                />
+              ) : (
+                <View style={d.row}>
+                  <Icon name="package" size={24} color={colors.strong} />
+                  <Text style={d.name}>Chọn sản phẩm</Text>
+                </View>
+              )}
+            </View>
+            <Icon name="chevron-down" size={18} color={colors.muted} />
+          </Pressable>
           {scope === "SELECTED_PRODUCTS" && (
             <>
               <Pressable
@@ -281,11 +312,6 @@ export function DealEditorScreen({
                 giữ.
               </Text>
             </>
-          )}
-          {scope === "STORE_WIDE" && (
-            <Text style={d.tiny}>
-              Áp dụng cho gian hàng của sản phẩm chính đã chọn.
-            </Text>
           )}
         </View>
         <View style={d.section}>
@@ -354,7 +380,7 @@ export function DealEditorScreen({
                 Mục tiêu: {Number(targetOrders).toLocaleString("vi-VN")} đơn
               </Text>
             )}
-          {Number(rate) > 16 && (
+          {commissionRate !== null && commissionRate > 16 && (
             <View style={d.soft}>
               <Text style={d.note}>
                 Trên 16% cần Admin duyệt sau khi đối tác chấp thuận. Gửi đề nghị
@@ -363,7 +389,10 @@ export function DealEditorScreen({
             </View>
           )}
         </View>
-        <View style={d.section}>
+        <View
+          style={d.section}
+          onLayout={(event) => { planSectionY.current = event.nativeEvent.layout.y; }}
+        >
           <View style={d.row}>
             <Icon name="file-text" size={19} color={colors.strong} />
             <Text style={d.name}>Kế hoạch hợp tác</Text>
@@ -373,16 +402,29 @@ export function DealEditorScreen({
               shop ? "Yêu cầu nội dung & video *" : "Nội dung & video dự kiến *"
             }
             value={plan}
-            onChangeText={setPlan}
+            onChangeText={(value) => {
+              setPlan(value);
+              setPlanError(undefined);
+            }}
             multiline
-            maxLength={1000}
+            maxLength={DEAL_COMMITMENT_MAX_LENGTH}
             editable={!operation.busy}
             placeholder="Nội dung review, kênh đăng, số video và kế hoạch đạt mục tiêu…"
-            style={{ minHeight: 94, fontSize: 13, lineHeight: 19 }}
+            style={[
+              { minHeight: 94, fontSize: 13, lineHeight: 19 },
+              planError ? { borderColor: colors.danger } : undefined,
+            ]}
           />
-          <Text style={[d.tiny, { textAlign: "right" }]}>
-            {plan.length}/1000 ký tự · Tối thiểu 5 ký tự
-          </Text>
+          <View style={[d.row, { alignItems: "flex-start" }]}>
+            {planError ? (
+              <Text accessibilityLiveRegion="polite" style={[d.tiny, d.flex, { color: colors.danger }]}>
+                {planError}
+              </Text>
+            ) : (
+              <Text style={[d.tiny, d.flex]}>Tối thiểu {DEAL_COMMITMENT_MIN_LENGTH} ký tự</Text>
+            )}
+            <Text style={d.tiny}>{plan.length}/{DEAL_COMMITMENT_MAX_LENGTH}</Text>
+          </View>
           {shop && (
             <>
               <Text style={d.name}>Mã ưu đãi đi kèm</Text>
@@ -440,17 +482,23 @@ export function DealEditorScreen({
             </Text>
           </Pressable>
         </View>
+      </ScrollView>
+      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+        {dealStoreId && partnerships.isSuccess && !approvedPartner && (
+          <Text style={d.note}>Shop và KOL cần xác nhận hợp tác trước khi gửi thỏa thuận VIP.</Text>
+        )}
+        <ErrorNotice error={partnerships.error} retry={() => void partnerships.refetch()} />
         <ErrorNotice error={operation.error} />
         <Button
           title={shop ? "Gửi lời mời VIP" : "Gửi đề xuất đến Shop"}
           soft
           loading={operation.busy}
           disabled={
-            !product || !commit || (shop && !route.params?.collaboratorId)
+            !submissionProductId || !commit || !collaboratorId || !approvedPartner
           }
           onPress={() => void submit()}
         />
-      </ScrollView>
+      </SafeAreaView>
       {picker && (
         <BottomSheet
           title={
@@ -588,3 +636,16 @@ export function DealEditorScreen({
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  form: { flex: 1 },
+  footer: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 8,
+    backgroundColor: colors.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+});

@@ -1,4 +1,13 @@
 import { z } from "zod";
+
+export function normalizeVariantAttributes(name: string, values: Record<string, string>, primaryKey: string) {
+  const attributes = Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => value.trim() ? [[key, value.trim()]] : []),
+  );
+  if (!attributes[primaryKey] && name.trim()) attributes[primaryKey] = name.trim();
+  return attributes;
+}
+
 export function validEan13(value: string): boolean {
   if (!/^\d{13}$/.test(value)) return false;
   const sum = value
@@ -24,8 +33,8 @@ export const ProductInputSchema = z
     labelInfo: text,
     imageUrl: z.string().url(),
     subImages: z.array(z.string().url()).max(4),
-    originProofLinks: z.array(z.string().url()).min(1),
-    labelProofLinks: z.array(z.string().url()).min(1),
+    originProofLinks: z.array(z.string().url()),
+    labelProofLinks: z.array(z.string().url()),
     barcode: z
       .string()
       .refine(validEan13, "Barcode EAN-13 sai định dạng hoặc số kiểm tra."),
@@ -34,6 +43,7 @@ export const ProductInputSchema = z
     packageWidth: dimension,
     packageHeight: dimension,
     price: z.coerce.number().positive(),
+    floorPrice: z.coerce.number().positive("Nhập giá sàn chung lớn hơn 0."),
     stockQuantity: z.number().int().nonnegative(),
     isAffiliateEnabled: z.boolean(),
     sampleEnabled: z.boolean(),
@@ -44,6 +54,7 @@ export const ProductInputSchema = z
           name: text,
           sku: text,
           price: z.coerce.number().positive(),
+          floorPrice: z.coerce.number().positive("Nhập giá sàn SKU lớn hơn 0."),
           stockQuantity: z.coerce.number().int().nonnegative(),
           imageUrl: z.string().url(),
           attributes: z.record(z.string(), z.string().trim().min(1)),
@@ -53,6 +64,18 @@ export const ProductInputSchema = z
       .max(100),
   })
   .superRefine((input, context) => {
+    if (input.floorPrice > input.price)
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Giá sàn chung không được cao hơn giá bán chung.", path: ["floorPrice"] });
+    input.variants.forEach((variant, index) => {
+      if (variant.floorPrice > variant.price)
+        context.addIssue({ code: z.ZodIssueCode.custom, message: `Giá sàn SKU ${variant.sku} không được cao hơn giá bán.`, path: ["variants", index, "floorPrice"] });
+    });
+    if (input.originProofLinks.length + input.labelProofLinks.length === 0)
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Thêm ít nhất một đường dẫn minh chứng nguồn gốc hoặc nhãn mác.",
+        path: ["originProofLinks"],
+      });
     if (input.sampleEnabled && input.sampleQuota < 1)
       context.addIssue({
         code: z.ZodIssueCode.custom,

@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
-import { Package, ShieldCheck, Tag } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { Flag, Package, ShieldCheck, Tag } from 'lucide-react';
 import { HubTabs, type HubTabItem } from '../../components/common/HubTabs';
 import { authService } from '../../services/auth.service';
 import { useControlledTab } from '../../hooks/useControlledTab';
 import ProductModerationPage from './ProductModerationPage';
 import ProductPricingPage from '../shared/ProductPricingPage';
+import ProductReportsPanel from './ProductReportsPanel';
 
-const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions'] as const;
+const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions', 'reports'] as const;
 type ProductPricingTab = (typeof PRODUCT_PRICING_TABS)[number];
 
 export default function AdminProductPricingHubPage() {
@@ -48,6 +49,7 @@ export default function AdminProductPricingHubPage() {
       icon: Tag,
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
+    { id: 'reports', label: 'Báo cáo sản phẩm', icon: Flag },
   ];
 
   return (
@@ -56,18 +58,27 @@ export default function AdminProductPricingHubPage() {
         className="mb-0"
         variant="framed"
         stretchTabs
-        stretchTabColumns={3}
+        stretchTabColumns={4}
         tone="white"
         tabs={tabs}
         activeTab={activeTab}
         onChange={(tabId) => setActiveTab(tabId as ProductPricingTab)}
       />
 
+      {activeTab === 'promotions' && user.role === 'SYSTEM_MANAGER' && (
+        <Link
+          to="/admin/affiliate-oversight?tab=coupons"
+          className="self-start rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-2 text-sm font-semibold text-[#8C6226] hover:bg-[#F3EFE6]"
+        >
+          Duyệt mã ưu đãi KOC trong Giám sát tiếp thị →
+        </Link>
+      )}
+
       <div className="w-full min-w-0">
         <div role="tabpanel" aria-labelledby="hub-tab-moderation" hidden={activeTab !== 'moderation'}>
           {visitedTabs['moderation'] && <ProductModerationPage />}
         </div>
-        <div hidden={activeTab === 'moderation'}>
+        <div hidden={activeTab !== 'pricing' && activeTab !== 'promotions'}>
           {(visitedTabs.pricing || visitedTabs.promotions) && (
             <ProductPricingPage
               reviewer
@@ -76,6 +87,11 @@ export default function AdminProductPricingHubPage() {
             />
           )}
         </div>
+        {activeTab === 'reports' && (
+          <div role="tabpanel" aria-labelledby="hub-tab-reports">
+            <ProductReportsPanel admin={user.role === 'SYSTEM_ADMIN'} />
+          </div>
+        )}
       </div>
     </div>
   );

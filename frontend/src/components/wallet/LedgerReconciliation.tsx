@@ -7,6 +7,7 @@ import { PayoutEvidenceDialog } from './PayoutEvidenceDialog';
 export const accountLabels: Record<string, string> = {
   PARTNER_EARNINGS_PAYABLE: 'Thu nhập khả dụng', AFFILIATE_ESCROW: 'Thu nhập bảo chứng',
   CUSTOMER_FUNDS: 'Tiền mua hàng', PAYOUT_RESERVED: 'Tiền giữ chi trả KOL',
+  OPERATING_FEE_REVENUE: 'Doanh thu phí vận hành', SANDBOX_OPERATING_FEE_REVENUE: 'Phí vận hành thử nghiệm',
   CORPORATE_BANK: 'Thực chi KOL + Customer', PIT_TAX_PAYABLE: 'Thuế TNCN phải nộp',
   BIDV_SANDBOX_BANK: 'Chi trả thử nghiệm cũ', SANDBOX_PIT_PAYABLE: 'Thuế thử nghiệm cũ',
 };
