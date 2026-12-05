@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, ShieldCheck, Users, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { adminAccountsService, type AccountRole, type ManagedAccount } from '../../services/admin-accounts.service';
 import { toast } from '../../utils/toast';
 import { CustomSelect } from '../../components/ui/CustomSelect';
@@ -10,9 +10,9 @@ const money = (value?: string | null) => Number(value || 0).toLocaleString('vi-V
 const date = (value: string) => new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const surface = 'rounded-2xl border border-[#EAE4D7] bg-white';
 
-export default function AdminAccountsPage() {
+export default function AdminAccountsPage({ accountRole = 'COLLABORATOR', navigation }: { accountRole?: AccountRole; navigation?: ReactNode }) {
   const queryClient = useQueryClient();
-  const [role, setRole] = useState<AccountRole>('COLLABORATOR');
+  const role = accountRole;
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
@@ -20,6 +20,7 @@ export default function AdminAccountsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<ManagedAccount | null>(null);
   const [reason, setReason] = useState('');
+  useEffect(() => { setPage(1); setSelectedId(null); setPendingAction(null); setReason(''); setSearchInput(''); setSearch(''); setStatus('ALL'); }, [role]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
@@ -50,20 +51,10 @@ export default function AdminAccountsPage() {
   });
   const totalPages = Math.max(1, Math.ceil((list.data?.total || 0) / 20));
 
-  return <main className="w-full min-w-0 space-y-6 text-[#1A1612]">
-    <header>
-      <h1 className="text-xl font-bold leading-7 sm:text-2xl">Tài khoản KOL & Khách hàng</h1>
-      <p className="mt-1 text-[13px] text-[#7D715E]">Tra cứu tài khoản, xem hoạt động và quản lý quyền truy cập.</p>
-    </header>
-
-    <section className={`${surface} overflow-hidden rounded-xl`} aria-label="Bộ lọc tài khoản">
-      <div className="grid grid-cols-2 gap-2.5 p-3" role="tablist" aria-label="Loại tài khoản">
-        {([{ value: 'COLLABORATOR', label: 'KOL / Cộng tác viên', icon: ShieldCheck }, { value: 'CUSTOMER', label: 'Khách hàng', icon: Users }] as const).map(tab => <button key={tab.value} type="button" role="tab" aria-selected={role === tab.value}
-          onClick={() => { setRole(tab.value); setPage(1); setSelectedId(null); }}
-          className={`flex h-[60px] min-w-0 items-center justify-center gap-2 rounded-[10px] border px-2 text-center text-[13px] font-medium sm:px-4 ${role === tab.value ? 'border-[#EEDFC6] bg-[#FBF5EB] font-semibold text-[#8F682E]' : 'border-[#EAE4D7] bg-white text-[#655A49]'}`}>
-          <tab.icon size={17} className="shrink-0" /><span className="leading-4">{tab.label}</span></button>)}
-      </div>
-      <div className="flex flex-col gap-3 border-t border-[#EAE4D7] p-3 sm:flex-row sm:items-center">
+  return <main className="w-full min-w-0 space-y-3 text-[#1A1612]">
+    <section className="directory-toolbar" aria-label="Bộ lọc tài khoản">
+      {navigation}
+      <div className="directory-filters flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" size={18} />
           <span className="sr-only">Tìm tài khoản</span>

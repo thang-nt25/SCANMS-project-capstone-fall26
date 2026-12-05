@@ -1062,12 +1062,14 @@ export class ChatService {
     };
   }
 
-  async countUnread(userId: string) {
+  async countUnread(userId: string, scope?: string) {
+    if (scope && scope !== 'customer') throw new BadRequestException('Invalid chat unread scope.');
     return this.prisma.chatMessage.count({
       where: {
         isRead: false,
         senderId: { not: userId },
         conversation: {
+          ...(scope === 'customer' ? { customerId: { not: null } } : {}),
           OR: [
             { collaboratorId: userId },
             { customerId: userId },

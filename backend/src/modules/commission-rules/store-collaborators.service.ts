@@ -19,6 +19,7 @@ import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { ReferralLinksService } from '../referral-links/referral-links.service';
 
 const CLOSED_COOPERATION_STATUSES: StoreCollaboratorStatus[] = [
+  StoreCollaboratorStatus.CANCELLED,
   StoreCollaboratorStatus.REJECTED,
   StoreCollaboratorStatus.TERMINATED,
   StoreCollaboratorStatus.BLOCKED,
@@ -275,6 +276,7 @@ export class StoreCollaboratorsService {
           id: existing.id,
           status: {
             in: [
+              StoreCollaboratorStatus.CANCELLED,
               StoreCollaboratorStatus.REJECTED,
               StoreCollaboratorStatus.TERMINATED,
             ],
@@ -646,6 +648,7 @@ export class StoreCollaboratorsService {
           id: existing.id,
           status: {
             in: [
+              StoreCollaboratorStatus.CANCELLED,
               StoreCollaboratorStatus.REJECTED,
               StoreCollaboratorStatus.TERMINATED,
             ],
@@ -715,6 +718,38 @@ export class StoreCollaboratorsService {
       ...row,
       hasHistory: historyKeys.has(`${row.storeId}:${collaboratorId}`),
     }));
+  }
+
+  async withdrawPending(actorId: string, role: UserRole, id: string) {
+    const invitation = await this.prisma.storeCollaborator.findUnique({
+      where: { id },
+      include: { store: { select: { id: true, name: true, ownerId: true } } },
+    });
+    if (!invitation) throw new NotFoundException('Lời mời không tồn tại');
+    const kolWithdrawal = role === UserRole.COLLABORATOR;
+    const isSender = kolWithdrawal
+      ? invitation.collaboratorId === actorId && invitation.requestedByKol
+      : role === UserRole.SHOP_MANAGER && invitation.store.ownerId === actorId && !invitation.requestedByKol;
+    if (!isSender) throw new ForbiddenException('Chỉ bên gửi mới được thu hồi lời mời hoặc rút yêu cầu.');
+    if (invitation.status !== StoreCollaboratorStatus.PENDING)
+      throw new BadRequestException('Lời mời đã được xử lý. Vui lòng tải lại trạng thái.');
+    // Competes atomically with accept/reject: the first pending-state transition wins.
+    const changed = await this.prisma.storeCollaborator.updateMany({
+      where: { id, status: StoreCollaboratorStatus.PENDING, requestedByKol: kolWithdrawal },
+      data: { status: StoreCollaboratorStatus.CANCELLED, approvedAt: null },
+    });
+    if (!changed.count) throw new BadRequestException('Lời mời vừa được xử lý. Vui lòng tải lại trạng thái.');
+    await this.invalidateStoreTeamCache(invitation.storeId);
+    await this.notifyCooperation(
+      kolWithdrawal ? invitation.store.ownerId : invitation.collaboratorId,
+      kolWithdrawal ? 'KOL đã rút yêu cầu hợp tác' : `${invitation.store.name} đã thu hồi lời mời hợp tác`,
+      'Lời mời không còn chờ phản hồi. Lịch sử tin nhắn giữa hai bên vẫn được giữ nguyên.',
+      'STORE_COOPERATION_CANCELLED',
+      { storeId: invitation.storeId, collaboratorId: invitation.collaboratorId, cooperationId: id,
+        actionUrl: kolWithdrawal ? `/merchant/kol-hub?kol=${encodeURIComponent(invitation.collaboratorId)}&tab=messages`
+          : `/collaborator/collaboration?shop=${encodeURIComponent(invitation.storeId)}` },
+    );
+    return { id, status: StoreCollaboratorStatus.CANCELLED };
   }
 
   async respond(collaboratorId: string, invitationId: string, accept: boolean) {

@@ -117,7 +117,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
   });
 
   describe('Automatic cooperation links', () => {
-    it('only selects eligible products from approved partnerships and reuses a stable row ID', async () => {
+    it('provisions standard links for pending or approved cooperation and reuses a stable row ID', async () => {
       const product = { id: 'product-1', storeId: 'shop-1', title: 'Sản phẩm mẫu' };
       mockPrismaService.product.findMany.mockResolvedValue([product]);
       mockPrismaService.referralLink.createMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
@@ -131,7 +131,10 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
           moderationStatus: 'APPROVED',
           isAffiliateEnabled: true,
           store: expect.objectContaining({
-            storeCollaborators: { some: expect.objectContaining({ collaboratorId: 'kol-1', status: 'APPROVED' }) },
+            storeCollaborators: { some: expect.objectContaining({
+              collaboratorId: 'kol-1', status: { in: ['PENDING', 'APPROVED'] },
+              collaborator: expect.objectContaining({ isActive: true, isDeleted: false, role: 'COLLABORATOR', collaboratorProfile: { kycStatus: 'VERIFIED' } }),
+            }) },
           }),
         }),
       }));
@@ -139,6 +142,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
       expect(first.skipDuplicates).toBe(true);
       expect(first.data[0].id).toBe(second.data[0].id);
       expect(first.data[0].destinationPath).toBe('/products/product-1');
+      expect(first.data[0].exclusiveDealId).toBeUndefined();
       expect(isValidShortCode(first.data[0].shortCode)).toBe(true);
     });
 

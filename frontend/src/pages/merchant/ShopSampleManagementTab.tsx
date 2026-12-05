@@ -1,4 +1,3 @@
-import { ShopWorkspaceToolbar } from '../../components/affiliate/ShopWorkspaceToolbar';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { SampleRequestDetails } from '../../components/orders/SampleRequestDetails';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -27,25 +26,34 @@ import { toast } from '../../utils/toast';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, Handshake, PackageCheck } from 'lucide-react';
 import { InviteKolModal } from '../../components/affiliate/InviteKolModal';
-import { ShopPartnerDataTab, useShopPartnerTeam } from '../../components/affiliate/ShopPartnerDataTabs';
+import { ShopPartnerDataTab } from '../../components/affiliate/ShopPartnerDataTabs';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 import { Select } from '../../components/ui/Select';
+import { sampleFreightSummary, sampleFreightLabel } from '../../utils/sample-freight';
 
-const otherSampleStatuses = [
+const sampleStatuses = [
+  { value: 'PENDING', label: 'Chờ duyệt mẫu' },
+  { value: 'APPROVED', label: 'Chờ gửi' },
   { value: 'SHIPPED', label: 'Đang giao' },
   { value: 'RECEIVED', label: 'Đã nhận' },
+  { value: 'VIDEO_SUBMITTED', label: 'Chờ duyệt video' },
+  { value: 'REVISION_REQUIRED', label: 'Cần sửa video' },
   { value: 'OVERDUE', label: 'Quá hạn' },
   { value: 'COMPLETED', label: 'Hoàn tất' },
+  { value: 'DELIVERY_ISSUE', label: 'Sự cố giao hàng' },
+  { value: 'APPEALED', label: 'Đang khiếu nại' },
+  { value: 'REJECTED', label: 'Đã từ chối' },
+  { value: 'CANCELLED', label: 'Đã hủy' },
 ] as const;
+type SampleStatusFilter = 'ALL' | typeof sampleStatuses[number]['value'];
 
-function recordedSampleFreight(charges: NonNullable<SampleRequestItem['shippingCharges']>) {
-  const amounts = charges.flatMap(charge => {
-    if (charge.environment === 'TEST' || charge.amount == null || String(charge.amount).trim() === '') return [];
-    const amount = Number(charge.amount);
-    return Number.isFinite(amount) && amount >= 0 ? [amount] : [];
-  });
-  return amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null;
+function matchesSampleStatus(sample: SampleRequestItem, status: SampleStatusFilter, now: number) {
+  if (status === 'ALL') return true;
+  if (status === 'APPROVED' || status === 'SHIPPED') return sampleDisplayStatus(sample) === status;
+  if (status === 'OVERDUE') return sample.status === 'OVERDUE' || (sample.status === 'RECEIVED' && Boolean(sample.deadlineAt && new Date(sample.deadlineAt).getTime() <= now));
+  return sample.status === status;
 }
+
 
 export interface SampleRequestItem {
   id: string;
@@ -118,7 +126,6 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
 } = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const partnerTeam = useShopPartnerTeam();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [storeTab, setStoreTab] = useState<'SAMPLES_QUEUE' | 'LEADERBOARD' | 'DEALS'>(() => searchParams.get('section') === 'deals' ? 'DEALS' : 'SAMPLES_QUEUE');
   const [detailSampleId, setDetailSampleId] = useState<string | null>(null);
@@ -127,10 +134,14 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
   useEffect(() => { onLoadingChange?.(loading); }, [loading, onLoadingChange]);
   const [samples, setSamples] = useState<SampleRequestItem[]>([]);
   const [sampleLoadError,setSampleLoadError] = useState('');
+  const [sampleRefreshError, setSampleRefreshError] = useState('');
   const sampleLoadSequence = useRef(0);
+  const sampleHasLoaded = useRef(false);
+  const sampleFetchPending = useRef(false);
+  const sampleLastFetch = useRef(0);
   const [selectedSampleIds, setSelectedSampleIds] = useState<string[]>([]);
   const [bulkApproving, setBulkApproving] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'SHIPPED' | 'RECEIVED' | 'VIDEO_SUBMITTED' | 'OVERDUE' | 'COMPLETED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<SampleStatusFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [samplePage, setSamplePage] = useState(1);
   useEffect(() => { setSamplePage(1); }, [statusFilter, searchQuery]);
@@ -158,8 +169,11 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
   // Load data from Backend
   const loadData = useCallback(async () => {
     const sequence = ++sampleLoadSequence.current;
-    setLoading(true);
+    sampleFetchPending.current = true;
+    sampleLastFetch.current = Date.now();
+    if (!sampleHasLoaded.current) setLoading(true);
     setSampleLoadError('');
+    setSampleRefreshError('');
     try {
       const res: any = await api.get('/sample-requests/shop', { headers: { 'x-skip-cache': 'true' } });
       const data = res?.data || res;
@@ -226,19 +240,28 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
           };
         });
         setSamples(transformed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        sampleHasLoaded.current = true;
       }
     } catch (err: any) {
       if (sequence !== sampleLoadSequence.current) return;
-      setSampleLoadError(err instanceof Error ? err.message : 'Kh?ng t?i ???c danh s?ch h?ng m?u.');
-      toast.error('Chưa tải được thông tin nhận hàng mới nhất. Vui lòng làm mới danh sách mẫu.');
+      if (sampleHasLoaded.current) {
+        setSampleRefreshError('Chưa cập nhật được dữ liệu mới. Đang hiển thị dữ liệu đã tải.');
+      } else {
+        setSampleLoadError(err instanceof Error ? err.message : 'Không tải được danh sách hàng mẫu.');
+      }
     } finally {
-      if (sequence === sampleLoadSequence.current) setLoading(false);
+      if (sequence === sampleLoadSequence.current) {
+        sampleFetchPending.current = false;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadData();
-    const refresh = () => { if (!document.hidden) void loadData(); };
+    const refresh = () => {
+      if (!document.hidden && !sampleFetchPending.current && Date.now() - sampleLastFetch.current >= 5000) void loadData();
+    };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -278,19 +301,20 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
     };
   }, [samples]);
 
+  const statusOptions = [
+    { value: 'ALL', label: `Tất cả trạng thái (${samples.length})` },
+    ...sampleStatuses.map(option => ({ value: option.value, label: `${option.label} (${samples.filter(sample => matchesSampleStatus(sample, option.value, deadlineNow)).length})` })),
+  ];
+  const actionableSamples = samples.filter(sample =>
+    ['PENDING', 'VIDEO_SUBMITTED', 'DELIVERY_ISSUE', 'APPEALED'].includes(sample.status)
+    || matchesSampleStatus(sample, 'APPROVED', deadlineNow)
+    || matchesSampleStatus(sample, 'OVERDUE', deadlineNow),
+  ).length;
+
   // Filtered samples
   const filteredSamples = useMemo(() => {
     return samples.filter((s) => {
-      if (statusFilter === 'PENDING' && s.status !== 'PENDING') return false;
-      if (statusFilter === 'APPROVED' && sampleDisplayStatus(s) !== 'APPROVED') return false;
-      if (statusFilter === 'SHIPPED' && sampleDisplayStatus(s) !== 'SHIPPED') return false;
-      if (statusFilter === 'RECEIVED' && s.status !== 'RECEIVED') return false;
-      if (statusFilter === 'VIDEO_SUBMITTED' && s.status !== 'VIDEO_SUBMITTED') return false;
-      if (statusFilter === 'COMPLETED' && s.status !== 'COMPLETED') return false;
-      if (statusFilter === 'OVERDUE') {
-        const pastDeadline = s.status === 'RECEIVED' && Boolean(s.deadlineAt && new Date(s.deadlineAt).getTime() <= Date.now());
-        if (s.status !== 'OVERDUE' && !pastDeadline) return false;
-      }
+      if (!matchesSampleStatus(s, statusFilter, deadlineNow)) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
@@ -303,12 +327,13 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
 
       return true;
     });
-  }, [samples, statusFilter, searchQuery]);
+  }, [samples, statusFilter, searchQuery, deadlineNow]);
 
   const samplePageCount = Math.max(1, Math.ceil(filteredSamples.length / 20));
   const currentSamplePage = Math.min(samplePage, samplePageCount);
   const pageSamples = filteredSamples.slice((currentSamplePage - 1) * 20, currentSamplePage * 20);
-  const recordedFreight = recordedSampleFreight(samples.flatMap(sample => sample.shippingCharges || []));
+  const freightCharges = samples.flatMap(sample => sample.shippingCharges || []);
+  const testFreight = sampleFreightSummary(freightCharges,'TEST');
 
   // Handlers
 
@@ -439,19 +464,19 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
   return (
     <div className="shop-samples-page w-full flex flex-col space-y-4">
       {/* STORE TABS CONTAINER */}
-      <div className="sample-data-container bg-white border border-[#EAE4D7] rounded-2xl overflow-hidden shadow-2xs">
-        <div className="flex items-center gap-2 border-b border-[#EAE4D7] p-1.5 sm:px-4">
+      <div className="sample-data-container sample-workspace-layout">
+        <div className="sample-workspace-tabs flex items-center gap-2">
           <div className="grid min-w-0 flex-1 grid-cols-3 divide-x divide-[#EAE4D7]" role="group" aria-label="Quản lý hàng mẫu và hợp tác">
             {([
-              { key: 'SAMPLES_QUEUE', label: 'Hàng mẫu', Icon: PackageCheck, count: samples.length },
-              { key: 'LEADERBOARD', label: 'Hiệu quả KOL', Icon: Award, count: partnerTeam.data?.members.length },
+              { key: 'SAMPLES_QUEUE', label: 'Hàng mẫu', Icon: PackageCheck, count: actionableSamples },
+              { key: 'LEADERBOARD', label: 'Hiệu quả KOL', Icon: Award },
               { key: 'DEALS', label: 'Deal độc quyền', Icon: Handshake },
             ] as const).map(({ key, label, Icon, ...tab }) => <div key={key} className="min-w-0 px-0.5 sm:px-1.5">
               <button type="button" aria-pressed={storeTab === key} onClick={() => setStoreTab(key)}
                 className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-transparent px-1 text-center text-[11px] font-semibold text-[#655A49] hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:outline-[#C59B58] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#231D15] sm:gap-2 sm:text-xs">
                 <Icon size={16} className="hidden shrink-0 text-[#B88E4F] sm:block" aria-hidden="true" />
                 {label}
-                {'count' in tab && tab.count !== undefined && <span className="rounded-md bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] tabular-nums">{tab.count}</span>}
+                {'count' in tab && tab.count > 0 && !loading && !sampleLoadError && <span title={`${tab.count} yêu cầu cần xử lý`} aria-label={`${tab.count} yêu cầu cần xử lý`} className="rounded-[3px] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] tabular-nums">{tab.count}</span>}
               </button>
             </div>)}
           </div>
@@ -470,33 +495,20 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
 
         {/* TAB 1: CENTRAL SAMPLE QUEUE (HÀNG ĐỢI HÀNG MẪU TOÀN SHOP) */}
         {storeTab === 'SAMPLES_QUEUE' && (
-          <div className="p-3 space-y-3">
-            <div data-sample-toolbar>
-              <ShopWorkspaceToolbar label="Công cụ hàng mẫu"
-                search={<label className="relative block min-w-0">
-                  <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]" />
-                  <input type="search" placeholder="Tìm KOL, sản phẩm, vận đơn…" aria-label="Tìm hàng mẫu theo KOL, sản phẩm hoặc mã vận đơn"
-                    value={searchQuery} onChange={event => setSearchQuery(event.target.value)}
-                    className="w-full border border-[#EAE4D7] bg-white pl-9 pr-3 text-xs text-[#1A1612] outline-none focus:border-[#C59B58]" />
-                </label>}
-                filters={<div className="grid grid-cols-3 divide-x divide-[#EAE4D7]" role="group" aria-label="Lọc trạng thái hàng mẫu">
-                  {([
-                    { key: 'ALL', label: 'Tất cả', count: samples.length },
-                    { key: 'PENDING', label: 'Chờ duyệt', count: storeStats.pending },
-                    { key: 'APPROVED', label: 'Chờ gửi', count: storeStats.readyToShip },
-                  ] as const).map(({ key, label, count }) => <div key={key} className="min-w-0 px-1">
-                    <button type="button" onClick={() => setStatusFilter(key)} aria-pressed={statusFilter === key}
-                      className="flex w-full min-w-0 items-center justify-center gap-1 whitespace-nowrap border border-transparent px-1 text-xs text-[#655A49] transition-colors hover:bg-[#FAF8F5] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:font-semibold aria-pressed:text-[#79592C]">
-                      {label}{(key === 'ALL' || count > 0) && <span className="tabular-nums">{count}</span>}
-                    </button>
-                  </div>)}
-                </div>}
-                action={<Select aria-label="Lọc theo trạng thái khác" portal
-                  value={['VIDEO_SUBMITTED', ...otherSampleStatuses.map(option => option.value)].includes(statusFilter) ? statusFilter : ''}
-                  options={[{ value: '', label: 'Trạng thái' }, { value: 'VIDEO_SUBMITTED', label: 'Chờ video' }, ...otherSampleStatuses]}
-                  onChange={event => setStatusFilter((event.target.value || 'ALL') as typeof statusFilter)}
-                  className="min-h-10 w-full py-0 text-xs shadow-none" />} />
+          <div className="sample-queue-content">
+            <div data-sample-toolbar className="sample-queue-toolbar" role="group" aria-label="Công cụ hàng mẫu">
+              <label className="sample-queue-search">
+                <Search aria-hidden="true" size={17} />
+                <input type="search" placeholder="Tìm KOL, sản phẩm, vận đơn…" aria-label="Tìm hàng mẫu theo KOL, sản phẩm hoặc mã vận đơn"
+                  value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
+              </label>
+              <Select aria-label="Lọc trạng thái hàng mẫu" portal searchable={false}
+                value={statusFilter} options={statusOptions}
+                onChange={event => setStatusFilter(event.target.value as SampleStatusFilter)}
+                className="sample-queue-status w-full" menuClassName="sample-queue-status-menu" />
             </div>
+
+            {sampleRefreshError && <p role="status" className="flex flex-wrap items-center gap-2 text-[11px] text-[#7D715E]">{sampleRefreshError}<button type="button" onClick={() => void loadData()} className="font-medium text-[#90682F] underline">Thử lại</button></p>}
 
             {storeStats.overdue > 0 && <button type="button" onClick={() => setStatusFilter('OVERDUE')}
               aria-pressed={statusFilter === 'OVERDUE'}
@@ -534,7 +546,7 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
                 </div>
               </div>
             )}
-            <div className="overflow-x-auto rounded-2xl border border-[#EAE4D7] bg-white shadow-[0_2px_10px_rgb(35_29_21_/_2%)]">
+            <div className="sample-queue-list overflow-x-auto rounded-[4px] border border-[#EAE4D7] bg-white">
               <table className="sample-queue-table w-full table-fixed border-collapse text-left text-xs">
                 <colgroup><col className="w-[5%]" /><col className="w-[17%]" /><col className="w-[23%]" /><col className="w-[19%]" /><col className="w-[18%]" /><col className="w-[18%]" /></colgroup>
                 <thead>
@@ -569,7 +581,8 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
                       const tracking = s.trackingCode || testCharge?.trackingNumber;
                       const isTestTracking = Boolean(tracking && s.shippingCharges?.some(charge => charge.trackingNumber === tracking && charge.environment === 'TEST'));
                       const liveCharges = s.shippingCharges?.filter(charge => charge.trackingNumber === tracking) || [];
-                      const freight = recordedSampleFreight(liveCharges);
+                      const freight = sampleFreightSummary(liveCharges,isTestTracking ? 'TEST' : 'LIVE');
+                      const cod = liveCharges.filter(charge => (charge.environment === 'TEST') === isTestTracking).map(charge=>Number(charge.codAmount)).filter(value=>Number.isFinite(value) && value>=0);
                       return (
                         <tr key={s.id} data-sample-row={s.id} className="bg-white align-middle transition-colors hover:bg-[#FBF5EB]/30 [&>td]:px-3 [&>td]:py-3.5">
                           {/* Column 0: Checkbox */}
@@ -682,7 +695,7 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
 
                           {/* Column 4: Mã vận đơn */}
                           <td className="py-3.5 px-4 align-middle text-xs">
-                            {tracking ? <>
+                            {tracking ? <div className="sample-shipping-cell">
                               <div className="flex min-h-7 w-full min-w-0 flex-nowrap items-center gap-1.5" data-sample-tracking>
                                 <span className="shrink-0 whitespace-nowrap text-xs text-[#7D715E]">
                                   {isTestTracking ? 'GHN thử nghiệm' : s.carrier || 'GHN'}
@@ -695,16 +708,17 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
                                   {copiedTracking === tracking ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                                 </button>
                               </div>
-                              <p className="text-[11px] leading-relaxed text-[#7D715E]">
-                                {isTestTracking ? 'Cước thử nghiệm' : freight == null ? 'Cước chưa ghi nhận' : `Cước Shop ${freight.toLocaleString('vi-VN')} ₫`} · COD <strong className="font-semibold text-[#1A1612]">0 ₫</strong>
-                              </p>
-                            </> : <span className="text-[11px] text-[#7D715E]">Chưa có vận đơn</span>}
+                              <dl className="sample-shipping-facts">
+                                <div><dt>{isTestTracking ? 'Cước thử nghiệm' : 'Cước Shop'}</dt><dd>{sampleFreightLabel(freight)}</dd></div>
+                                <div><dt>COD</dt><dd>{cod.length ? `${Math.max(...cod).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</dd></div>
+                              </dl>
+                            </div> : <span className="text-[11px] text-[#7D715E]">Chưa có vận đơn</span>}
 
                           </td>
 
                           {/* Column 5: Thao tác */}
                           <td className="py-3.5 px-4 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <div className="sample-row-actions flex flex-wrap items-center justify-end gap-1.5">
 
                               {/* Chờ duyệt */}
                               {s.status === 'PENDING' && (
@@ -782,17 +796,16 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
                                 </div>
                               )}
 
-                              <div className="ml-auto flex shrink-0 gap-1.5">
-                              <button type="button" onClick={() => setDetailSampleId(s.id)} aria-label={`Chi tiết hàng mẫu ${s.product.title}`} title="Chi tiết hàng mẫu" className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58] hover:bg-[#FBF5EB]"><Eye size={15} /></button>
+                              <div className="sample-secondary-actions">
+                              <button type="button" onClick={() => setDetailSampleId(s.id)} aria-label={`Chi tiết hàng mẫu ${s.product.title}`} title="Chi tiết hàng mẫu"><Eye size={14} /><span>Chi tiết</span></button>
                               {/* Nút Chat 1-1 */}
                               <button
                                 type="button"
                                 onClick={() => navigate(`/merchant/kol-hub?kol=${s.collaboratorId}`)}
-                                className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58] hover:bg-[#FBF5EB]"
                                 aria-label="Nhắn tin với KOL"
                                 title="Nhắn tin với KOL"
                               >
-                                <MessageSquare className="size-4" aria-hidden="true" />
+                                <MessageSquare size={14} aria-hidden="true" /><span>Nhắn tin</span>
                               </button>
                               </div>
                             </div>
@@ -805,7 +818,7 @@ export default function ShopSampleManagementTab({ refreshKey = 0, showRefreshBut
               </table>
             </div>
             <footer className="sample-table-footer">
-              <span>Cước Shop đã ghi nhận: <strong>{loading || sampleLoadError || recordedFreight == null ? '—' : `${recordedFreight.toLocaleString('vi-VN')} ₫`}</strong></span>
+              <div className="sample-freight-totals" aria-label="Cước thử nghiệm"><div><span>Cước thử nghiệm</span><strong>{loading ? 'Đang tải…' : sampleLoadError ? 'Chưa tải được' : sampleFreightLabel(testFreight)}</strong></div></div>
               <nav aria-label="Phân trang hàng mẫu">
                 <button type="button" disabled={loading || !!sampleLoadError || currentSamplePage <= 1} onClick={() => setSamplePage(currentSamplePage - 1)}>Trang trước</button>
                 <span aria-live="polite">{currentSamplePage}/{samplePageCount}</span>

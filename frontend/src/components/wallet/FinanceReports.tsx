@@ -118,9 +118,6 @@ interface Executive {
   holdDays: number;
 }
 const executiveSummaryCache = new Map<string, Executive>();
-const financeGroupRow = "grid @min-[800px]/executive-finance:grid-cols-[140px_minmax(0,1fr)]";
-const financeGroupHeading = "m-0 flex items-center border-b border-line bg-canvas px-4 py-2.5 text-sm font-semibold text-ink @min-[800px]/executive-finance:border-r @min-[800px]/executive-finance:border-b-0";
-const financeMetricGrid = "m-0 grid min-w-0 divide-y divide-line @min-[560px]/executive-finance:grid-cols-3 @min-[560px]/executive-finance:divide-x @min-[560px]/executive-finance:divide-y-0";
 const financeFooterButton = "min-h-9 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#715126] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]";
 
 interface MetricDefinition {
@@ -258,8 +255,8 @@ export function ExecutiveFinanceReport() {
   ) {
     return (
       <div key={key} className="flex min-h-[88px] min-w-0 flex-col justify-center gap-2 px-4 py-3 @min-[1000px]/executive-finance:px-5">
-        <dt className="flex items-center gap-1.5 text-[13px] font-medium leading-5 text-muted">
-          <span>{label}</span>
+        <dt className="flex items-start justify-between gap-2 text-[13px] font-medium leading-5 text-muted">
+          <span className="min-w-0">{label}</span>
           <button
             type="button"
             onClick={() => setSelectedMetric(METRIC_DEFINITIONS[key])}
@@ -284,8 +281,8 @@ export function ExecutiveFinanceReport() {
 
   return (
     <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612]" aria-label="Báo cáo tài chính" aria-busy={loading}>
-      <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5">
-        <span className="text-[13px] font-medium text-[#7D715E]">Kỳ báo cáo</span>
+      <div className="flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <span className="text-sm font-semibold text-ink">Báo cáo tài chính</span>
         <VietnamMonthPicker
           value={month}
           min={`${currentYear - 5}-01`}
@@ -301,31 +298,31 @@ export function ExecutiveFinanceReport() {
 
       {data && (
         <>
-          <div className="@container/executive-finance divide-y divide-line border-t border-line bg-white">
-            <section aria-labelledby="finance-metric-revenue" className={financeGroupRow}>
-              <h3 id="finance-metric-revenue" className={financeGroupHeading}>Doanh thu</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
-                {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
-                {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
-              </dl>
-            </section>
-            <section aria-labelledby="finance-metric-commission" className={financeGroupRow}>
-              <h3 id="finance-metric-commission" className={financeGroupHeading}>Thù lao</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
-                {renderMetric("escrowPending", `Thù lao đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
-                {renderMetric("unrecognizedCommissions", "Thù lao chưa ghi nhận", formatAmount(data.unrecognizedCommissions))}
-              </dl>
-            </section>
-            <section aria-labelledby="finance-metric-payouts" className={financeGroupRow}>
-              <h3 id="finance-metric-payouts" className={financeGroupHeading}>Ví &amp; chi trả</h3>
-              <dl className={financeMetricGrid}>
-                {renderMetric("availableEarnings", "Số dư khả dụng hiện tại", money(data.availableEarnings))}
-                {renderMetric("netPaid", "Chi trả sau phí trong kỳ", money(data.netPaid))}
-                {renderMetric("taxWithheld", "Doanh thu phí vận hành trong kỳ", money(data.operatingFeeRevenue ?? data.taxWithheld))}
-              </dl>
-            </section>
+          <div className="finance-overview @container/executive-finance grid gap-5 bg-white p-4 sm:p-5">
+            <dl className="finance-report-highlights">
+              {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
+              {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
+              {renderMetric("taxWithheld", "Doanh thu phí vận hành", money(data.operatingFeeRevenue ?? data.taxWithheld))}
+            </dl>
+            <div className="finance-report-details">
+              <section aria-labelledby="finance-period-detail">
+                <header><h3 id="finance-period-detail">Đối soát trong kỳ</h3><span>{period}</span></header>
+                <dl className="finance-report-ledger">
+                  {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
+                  {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
+                  {renderMetric("unrecognizedCommissions", "Thù lao chưa ghi nhận", formatAmount(data.unrecognizedCommissions))}
+                  {renderMetric("netPaid", "Chi trả sau phí", money(data.netPaid))}
+                </dl>
+              </section>
+              <section aria-labelledby="finance-current-balances">
+                <header><h3 id="finance-current-balances">Số dư ví hiện tại</h3><span>Tại lần cập nhật</span></header>
+                <dl className="finance-report-ledger">
+                  {renderMetric("availableEarnings", "Khả dụng của KOL", money(data.availableEarnings))}
+                  {renderMetric("escrowPending", `Thù lao đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
+                </dl>
+                <p className="finance-report-scope">Số dư toàn bộ ví KOL, không giới hạn theo kỳ báo cáo.</p>
+              </section>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 bg-canvas px-4 py-2.5 @min-[1000px]/executive-finance:px-5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="m-0 text-xs font-medium text-muted">

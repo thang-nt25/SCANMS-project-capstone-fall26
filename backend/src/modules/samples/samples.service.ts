@@ -1988,6 +1988,7 @@ export class SamplesService {
       await Promise.all([
         this.cacheService?.delPrefix?.('samples:shop:'),
         this.cacheService?.delPrefix?.('samples:admin:'),
+        this.cacheService?.delPrefix?.('media:list:'),
       ]);
     } catch {
       // ignore cache errors

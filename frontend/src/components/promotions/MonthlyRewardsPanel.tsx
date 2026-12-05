@@ -268,8 +268,9 @@ export function MonthlyRewardsPanel({
               {member.error && <p role="status" className="monthly-reward-queue-error">{member.error}</p>}
             </div>)}
           </section>}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] px-4 py-3 text-xs text-[#7D715E]">
-            <span className="font-medium text-[#715126]">{policy.members.filter(member => member.grant?.status === 'PAID').length} KOL đã cộng ví · {policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length} KOL đạt chỉ tiêu chưa cộng ví</span>
+          <div className="reward-roster-summary">
+            <span>Kết quả thưởng</span>
+            <div><span><strong>{policy.members.filter(member => member.grant?.status === 'PAID').length}</strong> Đã cộng ví</span><span><strong>{policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length}</strong> Đạt chỉ tiêu · Chưa cộng ví</span></div>
           </div>
           <div className="overflow-x-auto">
             <table className="monthly-reward-table monthly-reward-team-table w-full text-left text-sm">

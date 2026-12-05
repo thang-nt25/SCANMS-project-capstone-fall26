@@ -26,6 +26,7 @@ function fixture(queue, withRecords = false) {
     if (name.endsWith('auth.service')) return { authService: { getCurrentUser: () => ({ id: 'manager-1' }) } };
     if (name.endsWith('ReturnCaseProducts')) return { caseProducts: () => [], CaseProductImage: () => null, claimLabels: {}, returnDate: () => '', returnMoney: value => String(value) };
     if (name.endsWith('return-status.utils')) return { returnStatusLabel: value => value };
+    if (name.endsWith('ui/CustomSelect')) return { CustomSelect: ({ value, options = [] }) => React.createElement('select', { value, readOnly: true }, options.map(option => React.createElement('option', { key: option.value, value: option.value }, option.label))) };
     if (name.startsWith('@/') || name.endsWith('.css')) return {};
     return require(name);
   } });

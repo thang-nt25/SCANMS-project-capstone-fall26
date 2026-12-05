@@ -250,6 +250,7 @@ enum PricePromotionStatus {
 
 enum StoreCollaboratorStatus {
   PENDING
+  CANCELLED
   APPROVED
   REJECTED
   BLOCKED

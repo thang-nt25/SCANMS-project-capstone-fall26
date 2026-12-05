@@ -27,6 +27,8 @@ test('merged account management filters roles, validates reasons and updates lis
         if (request.method() === 'OPTIONS') return request.respond({ status: 204, headers });
         let data = { items: [], total: 0 };
         if (url.pathname.endsWith('/auth/me')) data = { id: 'admin-fixture', role: 'SYSTEM_ADMIN', fullName: 'Admin kiểm tra' };
+        if (url.pathname.endsWith('/users/staff')) data = [];
+        if (url.pathname.endsWith('/stores/all-admin')) data = [];
         if (url.pathname.endsWith('/users/accounts')) data = { items: [account(url.searchParams.get('role'))], total: 1, page: 1, pageSize: 20 };
         if (/\/users\/accounts\/[^/]+$/.test(url.pathname)) data = account('COLLABORATOR');
         if (url.pathname.endsWith('/status') && request.method() === 'PATCH') { const body = JSON.parse(request.postData()); changes.push(body); active = body.isActive; data = account('COLLABORATOR'); }
@@ -34,8 +36,11 @@ test('merged account management filters roles, validates reasons and updates lis
       });
       await page.goto(origin + '/admin/accounts', { waitUntil: 'networkidle0' });
       await page.waitForFunction(() => document.body.innerText.includes('KOL kiểm tra'));
+      assert.ok(page.url().includes('/admin/personnel?tab=kol'));
+      assert.equal(await page.$$eval('h1', elements => elements.length), 0);
+      assert.equal(await page.$$eval('[role="tablist"][aria-label="Tài khoản và cửa hàng"] [role="tab"]', elements => elements.length), 4);
       const clickText = async (selector, text) => {
-        const clicked = await page.$$eval(selector, (elements, text) => { const element = elements.find(element => element.textContent.trim() === text && element.getBoundingClientRect().width > 0); element?.click(); return !!element; }, text);
+        const clicked = await page.$$eval(selector, (elements, text, selector) => { const element = elements.find(element => (element.textContent.trim() === text || (selector.includes('tab') && element.textContent.trim().startsWith(text))) && element.getBoundingClientRect().width > 0); element?.click(); return !!element; }, text, selector);
         assert.ok(clicked, 'Missing visible control: ' + text);
       };
       await clickText('button[role="tab"]', 'Khách hàng');
@@ -56,6 +61,16 @@ test('merged account management filters roles, validates reasons and updates lis
       const overflow = await page.$eval('body', body => body.scrollWidth > innerWidth);
       assert.equal(overflow, false, `Page overflow at ${width}px`);
       assert.deepEqual(errors, []);
+      await clickText('button[role="tab"]', 'Nhân sự nội bộ');
+      await page.waitForSelector('#staff-role-filter');
+      await clickText('button', 'Bổ nhiệm nhân sự');
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('button[aria-label="Đóng cửa sổ"]');
+      await clickText('button[role="tab"]', 'Cửa hàng & Kho');
+      await page.waitForFunction(() => !document.querySelector('#staff-role-filter'));
+      await clickText('button', 'Thêm cửa hàng');
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('button[aria-label="Đóng cửa sổ"]');
       await page.screenshot({ path: `../.dev-runtime/quy-accounts-${width}.png`, fullPage: false });
       await page.close();
     }

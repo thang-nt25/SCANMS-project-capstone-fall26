@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from '../../components/ui/Modal';
 import { SampleRequestSummary } from '../../components/returns/SampleRequestSummary';
-import { sampleHistoryEvents, sampleEventLabel } from '../../components/returns/SampleHistoryDialog';
+import { sampleHistoryEvents, sampleEventLabel, sampleHistoryHasDateConflict } from '../../components/returns/SampleHistoryDialog';
 import { DealProductPicker } from '@/components/affiliate/DealProductPicker';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AddressLocationPicker, type AddressLocationResult } from '../../components/customer/AddressLocationPicker';
@@ -954,6 +954,18 @@ export default function ShopCollaborationPage() {
 
   useEffect(() => {
     const storeId = selectedStore?.id;
+    if (activeTab !== 'products' || !storeId || !['PENDING', 'APPROVED'].includes(selectedStore?.cooperationStatus || '')) return;
+    let current = true;
+    // Provision missing standard links as soon as the product tab opens.
+    // The Link dialog retries this idempotent sync before reading the result.
+    void referralLinksService.syncCooperationLinks(storeId).catch((error: any) => {
+      if (current) toast.error(error?.response?.data?.message || 'Chưa tạo được link sản phẩm. Bấm Lấy link để thử lại.');
+    });
+    return () => { current = false; };
+  }, [activeTab, selectedStore?.id, selectedStore?.cooperationStatus]);
+
+  useEffect(() => {
+    const storeId = selectedStore?.id;
     if (activeTab !== 'samples' || !storeId) return;
     const refresh = () => { if (!document.hidden) void loadStoreSamples(storeId, true); };
     const timer = window.setInterval(refresh, 15000);
@@ -1006,6 +1018,7 @@ export default function ShopCollaborationPage() {
   // Mở modal Đề xuất Deal hoa hồng riêng (Đơn lẻ hoặc Gói nhiều sản phẩm)
   const handleOpenDealModal = (singleProduct?: any, bulkProducts?: any[]) => {
     if (
+      selectedStore?.cooperationStatus === 'CANCELLED' ||
       selectedStore?.cooperationStatus === 'REJECTED' ||
       selectedStore?.cooperationStatus === 'TERMINATED' ||
       selectedStore?.cooperationStatus === 'BLOCKED'
@@ -1237,7 +1250,7 @@ setActiveTab('samples');
   );
 
   const isClosedRelation = (status?: string) =>
-    status === 'REJECTED' || status === 'TERMINATED' || status === 'BLOCKED';
+    status === 'CANCELLED' || status === 'REJECTED' || status === 'TERMINATED' || status === 'BLOCKED';
 
   const handledClosedDeepLinkRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1272,7 +1285,7 @@ setActiveTab('samples');
       if (shopFilter === 'CLOSED') return closed;
       if (shopFilter === 'ALL' && closed && !storeHasHistory(s)) return false;
 
-      const pending = Boolean(s.unreadCount || s.pendingSamplesCount || s.cooperationStatus === 'PENDING'
+      const pending = Boolean(s.unreadCount || s.pendingSamplesCount || (s.cooperationStatus === 'PENDING' && !s.requestedByKol)
         || exclusiveDeals.some(deal => deal.storeId === s.id && deal.status === 'PENDING' && (deal.initiatorRole === 'SHOP_MANAGER' || Boolean(deal.initiatedById))));
       if (shopFilter === 'NEEDS_ACTION') return pending;
       if (shopFilter === 'HANDLED') return !pending;
@@ -1540,6 +1553,7 @@ setActiveTab('samples');
                             ? <span className="mt-1 inline-flex rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6226]">Chờ Shop duyệt</span>
                             : <span className="collaboration-invitation-notice" title="Lời mời hợp tác từ Shop"><Handshake size={13} /><span>Lời mời</span><ChevronRight size={12} aria-hidden="true" /></span>)}
                           {st.cooperationStatus === 'REJECTED' && <span className="mt-1 inline-flex rounded-md border border-[#FECACA] bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">Đã từ chối</span>}
+                          {st.cooperationStatus === 'CANCELLED' && <span className="mt-1 inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">{st.requestedByKol ? 'Đã rút yêu cầu' : 'Shop đã thu hồi lời mời'}</span>}
                           {st.cooperationStatus === 'TERMINATED' && <span className="mt-1 inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">Đã chấm dứt</span>}
                           {st.cooperationStatus === 'BLOCKED' && <span className="mt-1 inline-flex rounded-md border border-[#FECACA] bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">Đã khóa</span>}
 
@@ -2281,7 +2295,7 @@ setActiveTab('samples');
 
                                 <SampleSandboxWaybills charges={samp.shippingCharges} primary={sandboxShipment} productId={samp.product?.id} productTitle={samp.product?.title} sampleRequestId={samp.id} />
                                 {samp.trackingNumber && samp.carrier?.toUpperCase().includes('GHN') && !sandboxShipment && <GhnTrackingTimeline orderCode={samp.trackingNumber} environment="LIVE" sampleRequestId={awaitingReceipt ? samp.id : undefined} onSampleDelivered={() => loadStoreSamples(selectedStore.id)} />}
-                                <section className="sample-request-history"><header><h3>Lịch sử xử lý</h3><span>{sampleHistoryEvents(samp).length} mốc</span></header><div className="sample-request-history-scroll" role="region" aria-label="Lịch sử xử lý yêu cầu mẫu" tabIndex={0}>{sampleHistoryEvents(samp).map(event => <div key={event.id}><span>{sampleEventLabel(event.action)}</span><time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})} · {new Date(event.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>)}</div></section>
+                                {sampleHistoryHasDateConflict(samp) && <p className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#79592C]">Mốc nhận mẫu hoặc nộp video sớm hơn ngày tạo yêu cầu; cần đối chiếu dữ liệu hồ sơ.</p>}<section className="sample-request-history"><header><h3>Lịch sử xử lý</h3><span>{sampleHistoryEvents(samp).length} mốc</span></header><div className="sample-request-history-scroll" role="region" aria-label="Lịch sử xử lý yêu cầu mẫu" tabIndex={0}>{sampleHistoryEvents(samp).map(event => <div key={event.id}><span>{sampleEventLabel(event.action)}</span><time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})} · {new Date(event.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>)}</div></section>
                               </Modal>, document.body)}
                             </div>
                           );
@@ -2795,7 +2809,7 @@ setActiveTab('samples');
                     const coopRel = cooperations.find((c) => c.storeId === ms.id);
                     const coopState = coopRel?.status;
                     const isActiveOrPending = coopState === 'APPROVED' || coopState === 'PENDING' || (!coopState && stores.some((st) => st.id === ms.id));
-                    const isClosedRel = coopState === 'REJECTED' || coopState === 'TERMINATED';
+                    const isClosedRel = coopState === 'CANCELLED' || coopState === 'REJECTED' || coopState === 'TERMINATED';
                     const isBlockedRel = coopState === 'BLOCKED';
                     return (
                       <div

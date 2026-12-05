@@ -342,7 +342,7 @@ export function AuditScreen() {
     [keyword, setKeyword] = useState("");
   const result = useResource(
     "audit",
-    `/audit-logs?page=${page}&limit=20&search=${encodeURIComponent(keyword)}`,
+    `/audit-logs?page=${page}&limit=20${keyword ? `&keyword=${encodeURIComponent(keyword.slice(0, 200))}` : ""}`,
     Audit,
   );
   return (

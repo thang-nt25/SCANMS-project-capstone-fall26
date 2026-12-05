@@ -33,6 +33,7 @@ function cooperationPreviewText(relation: StoreCooperation): string {
       : 'Lời mời hợp tác từ Shop';
   }
   if (relation.status === 'APPROVED') return 'Đã liên kết hợp tác';
+  if (relation.status === 'CANCELLED') return relation.requestedByKol ? 'Đã rút yêu cầu hợp tác' : 'Shop đã thu hồi lời mời';
   if (relation.status === 'TERMINATED') return 'Hợp tác đã chấm dứt';
   if (relation.status === 'BLOCKED') return 'Cửa hàng đã khóa hợp tác';
   return 'Hợp tác đã bị từ chối';

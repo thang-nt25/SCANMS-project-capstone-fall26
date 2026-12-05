@@ -262,7 +262,7 @@ export default function AdminReferralLinksPage() {
                           </div>
                         </td>
                         <td data-label="Nguồn" className="p-3 text-xs align-middle">
-                          <span className="inline-block max-w-full px-1.5 py-0.5 border border-[#EAE4D7] rounded bg-white text-[#7D715E] text-[10px] leading-normal">{({ TIKTOK: 'TikTok', FACEBOOK: 'Facebook', YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', ZALO: 'Zalo', OTHER: 'Khác' } as Record<string, string>)[link.channel || ''] || link.channel || 'Chưa xác định'}</span>
+                          <span className={`referral-source-label${link.channel ? '' : ' is-unspecified'}`} title={link.channel ? undefined : 'Liên kết chưa được gắn kênh chia sẻ'}>{({ TIKTOK: 'TikTok', FACEBOOK: 'Facebook', YOUTUBE: 'YouTube', INSTAGRAM: 'Instagram', ZALO: 'Zalo', OTHER: 'Khác' } as Record<string, string>)[link.channel || ''] || link.channel || 'Chưa gắn kênh'}</span>
                           {link.utmSource && <p className="mt-0.5 truncate text-[#7D715E] text-[10px]" title={link.utmSource}>Nguồn: {link.utmSource}</p>}
                         </td>
                         <td data-label="Lượt nhấp" className="p-3 text-xs align-middle text-right tabular-nums">
@@ -290,8 +290,7 @@ export default function AdminReferralLinksPage() {
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap justify-between items-center gap-2.5 p-3 border-t border-[#EAE4D7] text-[#7D715E] text-xs">
-              <span>{links.length} / {totalLinks.toLocaleString('vi-VN')} liên kết · Trang {page}</span>
+            <div className="flex flex-wrap justify-end items-center gap-2.5 p-3 border-t border-[#EAE4D7] text-[#7D715E] text-xs">
               {totalPages > 1 && <div className="flex items-center gap-2.5">
                 <button type="button" aria-label="Trang trước" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)} className="grid place-items-center w-7 h-7 border border-[#EAE4D7] rounded bg-white text-[#7D715E] hover:border-[#C59B58] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"><ChevronLeft size={14} /></button>
                 <span>{page} / {totalPages}</span>

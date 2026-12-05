@@ -32,7 +32,6 @@ import {
   Check,
   Package,
   FlaskConical,
-  Handshake,
 } from "lucide-react";
 import { toast } from "../../utils/toast";
 import api from '../../services/api';
@@ -160,8 +159,6 @@ export default function OrdersManagementPage({
       ? 'SAMPLES'
       : 'COMMERCIAL'
   );
-  const [sampleRefreshKey, setSampleRefreshKey] = useState(0);
-  const [sampleLoading, setSampleLoading] = useState(false);
 
   useEffect(() => {
     const paramView =
@@ -206,7 +203,6 @@ export default function OrdersManagementPage({
     error: boolean;
     message: string;
   } | null>(null);
-  const [orderCode, setOrderCode] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -1028,7 +1024,6 @@ export default function OrdersManagementPage({
       const response = await orderService.createManualOrder({
         storeId,
         requestId: requestId.current,
-        externalOrderSn: orderCode.trim() || undefined,
         customer: {
           name: name.trim(),
           phone,
@@ -1058,7 +1053,6 @@ export default function OrdersManagementPage({
       setAction(null);
       window.setTimeout(() => setManualPaymentOrder(response.order), 0);
       requestId.current = crypto.randomUUID();
-      setOrderCode("");
       setName("");
       setPhone("");
       setEmail("");
@@ -1189,7 +1183,7 @@ export default function OrdersManagementPage({
                 <span>Hàng mẫu KOL</span>
               </button>
             </div>
-            {activeOrderView === "COMMERCIAL" ? (
+            {activeOrderView === "COMMERCIAL" && (
               <div className="merchant-orders-toolbar-actions">
                 <button
                   type="button"
@@ -1214,36 +1208,12 @@ export default function OrdersManagementPage({
                   <span>Hợp tác</span>
                 </Link>
               </div>
-            ) : (
-              <div className="merchant-orders-toolbar-actions">
-                <button
-                  type="button"
-                  onClick={() => setSampleRefreshKey((prev) => prev + 1)}
-                  disabled={sampleLoading}
-                  title="Làm mới danh sách hàng mẫu"
-                  aria-label="Làm mới danh sách hàng mẫu"
-                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 shrink-0 text-[#B88E4F] ${sampleLoading ? "animate-spin" : ""}`} />
-                  <span>Làm mới</span>
-                </button>
-                <Link to="/merchant/kol-hub?tab=deals" title="Thỏa thuận độc quyền" aria-label="Thỏa thuận độc quyền" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]">
-                  <Handshake className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                  <span>Deal độc quyền</span>
-                </Link>
-                <Link to="/merchant/kol-hub" title="Quản lý hợp tác" aria-label="Quản lý hợp tác" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]">
-                  <Users className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                  <span>Hợp tác</span>
-                </Link>
-              </div>
             )}
           </div>
 
           {activeOrderView === "SAMPLES" ? (
             <ShopSampleManagementTab
-              refreshKey={sampleRefreshKey}
               showRefreshButton={false}
-              onLoadingChange={setSampleLoading}
             />
           ) : (
             <>
@@ -1281,42 +1251,10 @@ export default function OrdersManagementPage({
 
           {/* Filter & Search Bar */}
           <div className="merchant-orders-filters">
-            <div data-order-filter-row className="merchant-orders-filter-layout">
-            {/* Status Tabs */}
-            <div className="min-w-0" role="group" aria-label="Lọc đơn hàng theo trạng thái">
-              <div className="merchant-orders-status-tabs">
-              {[
-                { id: "ALL", label: "Tất cả" },
-                { id: "UNPAID", label: "Chờ thanh toán" },
-                { id: "PENDING", label: "Chờ xử lý" },
-                { id: "SHIPPING", label: "Đang giao" },
-                { id: "DELIVERED", label: "Đã giao" },
-                { id: "RETURNS", label: "Trả hàng / Hoàn tiền" },
-                { id: "CANCELLED", label: "Đã hủy" },
-              ].map((tab) => {
-                const active = statusFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setStatusFilter(tab.id);
-                      setOrdersPage(1);
-                    }}
-                    className={`flex h-11 w-full cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-center text-[11px] font-semibold leading-snug transition-all ${
-                      active
-                        ? "bg-white text-[#B88E4F] font-black shadow-2xs border border-[#EEDFC6]"
-                        : "text-[#7D715E] hover:text-[#1A1612] border border-transparent"
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-              </div>
-            </div>
-
+            <div data-order-filter-row className="merchant-orders-filter-layout merchant-orders-search-layout">
+            <div className="merchant-orders-status-select-wrap"><Select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setOrdersPage(1);}} searchable={false} portal aria-label="Lọc trạng thái đơn hàng" className="merchant-orders-status-select w-full" options={[
+              {value:'ALL',label:'Tất cả trạng thái'}, {value:'UNPAID',label:'Chờ thanh toán'}, {value:'PENDING',label:'Chờ xử lý'}, {value:'SHIPPING',label:'Đang giao'}, {value:'DELIVERED',label:'Đã giao'}, {value:'RETURNS',label:'Trả hàng / Hoàn tiền'}, {value:'CANCELLED',label:'Đã hủy'},
+            ]}/></div>
             <div role="search" aria-label="Tìm kiếm đơn hàng của Shop" className="flex min-w-0">
                 {/* Text Input */}
                 <div className="merchant-orders-search relative flex min-w-0 flex-1 items-center">
@@ -1353,24 +1291,7 @@ export default function OrdersManagementPage({
           </div>
 
           {/* Orders Table */}
-          <div className="merchant-orders-table @container/order-list bg-white border border-[#EAE4D7] rounded-2xl overflow-hidden">
-            <div className="merchant-orders-table-heading flex items-center justify-between flex-wrap gap-2 p-3.5 sm:p-[14px_18px] border-b border-[#EAE4D7]">
-              <div className="flex items-center gap-2">
-                <span className="merchant-orders-heading-icon"><ShoppingBag size={17} aria-hidden="true" /></span>
-                <h2 className="text-[14px] font-bold text-[#1A1612]">
-                  Danh sách đơn hàng
-                </h2>
-                <span className="px-2 py-0.5 rounded-full bg-[#FBF5EB] border border-[#EEDFC6] text-[11px] font-bold text-[#8A642C]">
-                  {displayedOrders.length !== ordersTotal ? `${displayedOrders.length} / ${ordersTotal} đơn` : `${ordersTotal} đơn`}
-                </span>
-                {isBackgroundRefreshing && (
-                  <span className="text-[11px] text-[#B88E4F] flex items-center gap-1 font-medium animate-pulse ml-1">
-                    <RefreshCw className="w-3 h-3 animate-spin text-[#B88E4F]" />
-                    <span>Đang đồng bộ...</span>
-                  </span>
-                )}
-              </div>
-            </div>
+          <div aria-busy={isBackgroundRefreshing} className="merchant-orders-table @container/order-list bg-white border border-[#EAE4D7] rounded-2xl overflow-hidden">
             {ordersLoading && orders.length === 0 ? (
               <div className="p-12 text-center text-xs font-semibold text-[#7D715E] flex items-center justify-center gap-2">
                 <RefreshCw className="w-4 h-4 animate-spin text-[#B88E4F]" />
@@ -2362,12 +2283,12 @@ export default function OrdersManagementPage({
             <div className={action === 'excel' ? 'space-y-4 p-4 sm:p-6' : 'flex min-h-0 flex-1 flex-col'}>
               {action === "manual" ? (
                 <form onSubmit={submitManual} noValidate className="flex min-h-0 flex-1 flex-col">
-                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+                  <div className="manual-order-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
                     {orderFeedback}
-                    <fieldset disabled={locked} className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-0">
-                      <div className="min-w-0 space-y-4 lg:pr-6">
-                        <section className="space-y-3" aria-labelledby="manual-delivery-heading">
-                          <h3 id="manual-delivery-heading" className="text-sm font-bold">Khách hàng & giao hàng</h3>
+                    <fieldset disabled={locked} className="manual-order-columns grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-0">
+                      <div className="manual-order-left min-w-0 space-y-4 lg:pr-6">
+                        <section className="manual-order-section space-y-3" aria-labelledby="manual-delivery-heading">
+                          <h3 id="manual-delivery-heading" data-step="01" className="text-sm font-bold">Khách hàng & giao hàng</h3>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <label className="min-w-0 text-[13px]">
                               Họ tên *
@@ -2382,15 +2303,11 @@ export default function OrdersManagementPage({
                               {fieldError('manual-phone')}
                             </label>
                           </div>
-                          <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="grid gap-3">
                             <label className="text-[13px]">Email
                               <input id="manual-email" type="email" maxLength={255} className={inputClass} value={email}
                                 onChange={e => setEmail(e.target.value)} autoComplete="email" {...invalidProps('manual-email')} />
                               {fieldError('manual-email')}
-                            </label>
-                            <label className="text-[13px]">Mã đơn
-                              <input maxLength={100} className={inputClass} value={orderCode}
-                                onChange={e => setOrderCode(e.target.value)} placeholder="Tự sinh khi để trống" />
                             </label>
                           </div>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -2423,8 +2340,8 @@ export default function OrdersManagementPage({
                             <button type="button" onClick={() => setAddressReload(n => n + 1)} className="font-semibold underline">Tải lại địa chỉ</button>
                           </p>}
                         </section>
-                        <section className="space-y-2.5 border-t border-line pt-4" aria-labelledby="manual-payment-heading">
-                          <h3 id="manual-payment-heading" className="text-sm font-bold">Thông tin đơn</h3>
+                        <section className="manual-order-section space-y-2.5 border-t border-line pt-4" aria-labelledby="manual-payment-heading">
+                          <h3 id="manual-payment-heading" data-step="02" className="text-sm font-bold">Thanh toán & ghi chú</h3>
                           <div className="flex items-center justify-between gap-2 text-[13px]">
                             <span>Thanh toán</span>
                             <span className="inline-flex items-center gap-1 rounded-md bg-brand-soft px-2 py-1 text-xs text-[#79592C]"><Clock size={13} aria-hidden="true" />Chưa thanh toán</span>
@@ -2450,16 +2367,16 @@ export default function OrdersManagementPage({
                         </section>
                       </div>
 
-                      <div className="min-w-0 space-y-4 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-                        <section className="space-y-2.5" aria-labelledby="manual-products-heading">
-                          <h3 id="manual-products-heading" className="text-sm font-bold">Sản phẩm</h3>
+                      <div className="manual-order-right min-w-0 space-y-4 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+                        <section className="manual-order-section space-y-2.5" aria-labelledby="manual-products-heading">
+                          <h3 id="manual-products-heading" data-step="03" className="text-sm font-bold">Sản phẩm trong đơn</h3>
                           {loadingProducts && <p role="status" className="text-xs text-muted">Đang tải sản phẩm…</p>}
                           {!loadingProducts && !products.length && !productError && <p className="text-xs text-muted">Shop chưa có sản phẩm đang bán.</p>}
                           <div className="divide-y divide-line">
                             {items.map((item, index) => {
                               const product = products.find(p => p.id === item.productId);
                               const rowId = `manual-item-${item.id}`;
-                              return <div key={item.id} className="space-y-2 py-2.5">
+                              return <div key={item.id} className="manual-order-product-line space-y-2 py-2.5">
                                 <div className="flex items-start gap-2">
                                   <div className="min-w-0 flex-1">
                                     <Select id={`${rowId}-productId`} required portal searchable aria-label={`Sản phẩm dòng ${index + 1}`}
@@ -2494,11 +2411,11 @@ export default function OrdersManagementPage({
                                       onChange={e => updateItem(item.id, { quantity: e.target.value })} {...invalidProps(`${rowId}-quantity`)} />
                                     {fieldError(`${rowId}-quantity`)}
                                   </label>
-                                  <label className="text-xs text-muted">Đơn giá *
-                                    <input id={`${rowId}-unitPrice`} required aria-label={`Đơn giá dòng ${index + 1}`} type="number" min="0.01" step="0.01"
-                                      className={inputClass} value={item.unitPrice} onChange={e => updateItem(item.id, { unitPrice: e.target.value })} {...invalidProps(`${rowId}-unitPrice`)} />
+                                  <div className="text-xs text-muted">Đơn giá
+                                    <output id={`${rowId}-unitPrice`} aria-label={`Đơn giá dòng ${index + 1}`}
+                                      className="pointer-events-none mt-1 flex h-10 w-full min-w-0 select-none items-center rounded-[5px] border border-line bg-surface-sand px-[11px] text-xs tabular-nums text-ink">{item.unitPrice ? currency(moneyInCents(item.unitPrice) ?? 0) : '—'}</output>
                                     {fieldError(`${rowId}-unitPrice`)}
-                                  </label>
+                                  </div>
                                   <div className="min-w-0 text-right text-xs text-muted">
                                     Thành tiền
                                     <strong className="mt-1 flex min-h-[42px] items-center justify-end break-all text-sm tabular-nums text-ink">
@@ -2512,7 +2429,7 @@ export default function OrdersManagementPage({
                           <button type="button" disabled={items.length >= 500} className={manualButtonClass}
                             onClick={() => setItems(current => [...current, newItem()])}><Plus size={16} aria-hidden="true" />Thêm sản phẩm</button>
                         </section>
-                        <section data-manual-order-map className="space-y-2 border-t border-line pt-4" aria-label="Vị trí giao hàng">
+                        <section data-manual-order-map className="manual-order-map-section space-y-2 border-t border-line pt-4" aria-label="Vị trí giao hàng">
                           <div className="[&_.address-location-map]:h-[210px] [&_.address-location-picker]:rounded-lg [&_.address-location-picker]:bg-white [&_.address-location-header]:p-3 [&_.address-location-toolbar]:flex-row [&_.address-location-toolbar]:items-center [&_.address-location-status]:px-3 [&_.address-location-status]:py-2 [&_.address-location-actions_button]:rounded-lg!">
                             <Suspense fallback={<p role="status" className="py-4 text-xs text-muted">Đang tải bản đồ…</p>}>
                               <ManualOrderAddressMap
@@ -2556,7 +2473,7 @@ export default function OrdersManagementPage({
                       </section>
                     </fieldset>
                   </div>
-                  <footer className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-white px-4 py-3 sm:px-6">
+                  <footer className="manual-order-footer flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-white px-4 py-3 sm:px-6">
                     <div className="hidden min-w-0 flex-1 lg:block">{orderAmounts(true)}</div>
                     <div className="min-w-0 max-w-full border-l-2 border-brand pl-3 lg:pl-4">
                       <dl>
@@ -2575,14 +2492,14 @@ export default function OrdersManagementPage({
                   </footer>
                 </form>
               ) : (
-                <div className="space-y-4">
+                <div className="excel-import-content space-y-4">
                   {orderFeedback}
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="excel-import-file-heading flex items-center justify-between gap-3">
                   <h3 className="text-sm font-semibold">File đơn hàng</h3>
                   <button
                     type="button"
                     disabled={locked}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#8C6B32] hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+                    className="excel-import-template inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#8C6B32] hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
                     onClick={() => {
                       void orderService
                         .downloadExcelTemplate()
@@ -2614,7 +2531,7 @@ export default function OrdersManagementPage({
                         else selectFile(e.dataTransfer.files[0]);
                       }
                     }}
-                    className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-brand-border bg-brand-soft/60 transition-colors hover:border-brand hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${file ? 'min-h-20 px-4 py-4 pr-12 text-left' : 'min-h-[152px] flex-col justify-center px-4 py-5 text-center'}`}
+                    className={`excel-import-upload flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-brand-border bg-brand-soft/60 transition-colors hover:border-brand hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 ${file ? 'min-h-20 px-4 py-4 pr-12 text-left' : 'min-h-[152px] flex-col justify-center px-4 py-5 text-center'}`}
                   >
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-border bg-white text-brand-strong">{file ? <FileSpreadsheet size={20} /> : <Upload size={20} />}</span>
                     <span className="min-w-0">
@@ -2641,10 +2558,9 @@ export default function OrdersManagementPage({
                       e.target.value = "";
                     }}
                   />
-                  <div className="rounded-xl border border-line bg-[#FAF8F5] p-3 text-xs flex flex-wrap items-center justify-between gap-2 text-muted">
-                    <span className="flex items-center gap-1.5"><Info size={14} className="text-brand-strong shrink-0" /> Định dạng cột bắt buộc: <code className="text-ink font-semibold">order_code, customer_name, customer_phone, shipping_address, sku, quantity</code></span>
-                    <span className="text-[11px] text-[#7D715E]">Cột số điện thoại định dạng Text để giữ số 0</span>
-                  </div>
+                  <section className="excel-import-guide" aria-label="Cấu trúc file nhập đơn"><h3><Info size={14} aria-hidden="true"/>Thông tin cần có trong file</h3><div>{[
+                    ['order_code','Mã đơn hàng'],['customer_name','Tên khách hàng'],['customer_phone','Số điện thoại'],['shipping_address','Địa chỉ giao hàng'],['sku','Mã sản phẩm (SKU)'],['quantity','Số lượng'],
+                  ].map(([column,label])=><span key={column} title={`Tên cột trong file mẫu: ${column}`}>{label}</span>)}</div><p>Dùng file mẫu và giữ nguyên tên cột. Đặt số điện thoại ở dạng <strong>Văn bản (Text)</strong> để giữ số 0 đầu.</p></section>
                   {result && (
                     <section className="space-y-4">
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

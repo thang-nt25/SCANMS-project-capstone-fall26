@@ -1602,6 +1602,7 @@ export default function ChatBoxPage({
     lastReadPatchAtRef.current.set(conversationId, now);
     try {
       await api.patch(`/chat/conversations/${conversationId}/read`);
+      window.dispatchEvent(new Event('scanms_chat_read'));
       setConversations(previous => {
         const updated = previous.map(item => item.id === conversationId
           ? { ...item, _count: { chatMessages: 0 }, chatMessages: item.chatMessages?.map(message => ({ ...message, isRead: true })) }

@@ -16,7 +16,7 @@ function fixture(fail=false){
     setStores:update=>{state.stores=update(state.stores);},
     setSearchQuery:value=>{state.query=value;},setStoreStatusFilter:value=>{state.status=value;},
     setRoleFilter:value=>{state.tab=value;},setIsStoreModalOpen:value=>{state.open=value;},
-    loadData:()=>{state.reloads++;},
+    loadData:()=>{state.reloads++;}, onStoresCreated:()=>{},
   };
   const run=new Function(...Object.keys(context),`let cachedStoresList=[];${handler};return handleCreateStore({preventDefault(){}});`);
   return {state,run:()=>run(...Object.values(context))};

@@ -354,35 +354,7 @@ export default function AdminSampleRequestsPage() {
         </div>
 
         {/* Toolbar: Tabs, Search & Status Dropdown */}
-        <div className={`sample-toolbar ${view==='blocked'?'sample-toolbar-blocked':''} grid grid-cols-1 xl:grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-6 rounded-xl border border-[#EAE4D7] bg-white p-3`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-pressed={view === 'requests'}
-              onClick={() => setView('requests')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition flex items-center gap-2 cursor-pointer ${view === 'requests' ? 'bg-[#FBF5EB] text-[#8C6226] ring-1 ring-[#EEDFC6]' : 'text-[#7D715E] hover:bg-[#FAF8F5]'}`}
-            >
-              <Package className="h-4 w-4" />
-              <span>Yêu cầu hàng mẫu</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-extrabold ${view === 'requests' ? 'bg-white text-[#8C6226]' : 'bg-[#F3EFE6] text-[#7D715E]'}`}>
-                {requests.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === 'blocked'}
-              title="Xem KOL bị khóa quyền nhận hàng mẫu và xử lý mở khóa"
-              onClick={() => setView('blocked')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition flex items-center gap-2 cursor-pointer ${view === 'blocked' ? 'bg-[#FBF5EB] text-[#8C6226] ring-1 ring-[#EEDFC6]' : 'text-[#7D715E] hover:bg-[#FAF8F5]'}`}
-            >
-              <ShieldAlert className="h-4 w-4" />
-              <span>KOL bị khóa nhận mẫu</span>
-                <span className="sample-blocked-count">
-                  {blockedCreators.length}
-                </span>
-            </button>
-          </div>
-
+        {view === 'requests' && <div className="sample-toolbar sample-toolbar-compact rounded-xl border border-[#EAE4D7] bg-white p-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 min-w-0">
             {view === 'requests' && (
               <>
@@ -414,13 +386,12 @@ export default function AdminSampleRequestsPage() {
                     searchable={false}
                     portal={false}
                     value={statusFilter}
+                    selectedLabel={statusFilter === 'IN_PROGRESS' ? `Đang xử lý (${stats.shipping})` : statusFilter === 'RISK_GROUP' ? `Cần xử lý (${stats.risk})` : undefined}
                     onChange={(event) => setStatusFilter(event.target.value)}
                     aria-label="Lọc trạng thái hàng mẫu" className="h-9 w-full text-xs font-medium"
                   >
                     <option value="ALL">Tất cả trạng thái ({requests.length})</option>
-                    <option value="IN_PROGRESS">Đang xử lý ({stats.shipping})</option>
                     <option value="VIDEO_SUBMITTED">Chờ duyệt video ({stats.videoReview})</option>
-                    <option value="RISK_GROUP">Cần xử lý ({stats.risk})</option>
                     <option value="REPORTS">Chờ xét báo cáo ({requests.filter(r => getPendingSampleReport(r)).length})</option>
                     {Object.entries(STATUS_CONFIGS)
                       .filter(([status]) => status !== 'VIDEO_SUBMITTED')
@@ -435,8 +406,8 @@ export default function AdminSampleRequestsPage() {
             )}
 
           </div>
-          <p className="sample-auto-block-note"><ShieldAlert size={14} aria-hidden="true" />Shop báo cáo · Manager/Admin xét duyệt</p>
-        </div>
+
+        </div>}
 
         {/* Content View */}
         {loading ? (

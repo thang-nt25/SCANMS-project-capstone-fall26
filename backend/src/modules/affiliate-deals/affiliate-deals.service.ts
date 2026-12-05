@@ -1254,13 +1254,7 @@ export class AffiliateDealsService {
           },
         }),
         this.prisma.exclusiveDealProposal.findMany({
-          where: {
-            OR: [
-              { status: 'PENDING_ADMIN_APPROVAL' },
-              { proposedCommissionRate: { gt: 16 } },
-              { adminApprovedById: { not: null } },
-            ],
-          },
+          where: whereCondition,
           select: {
             targetOrders: true,
             targetRevenue: true,
@@ -1283,10 +1277,10 @@ export class AffiliateDealsService {
         ? escalatedProposals.reduce(
             (sum, p) =>
               sum +
-              Number(p.approvedCommissionRate || p.proposedCommissionRate || 0),
+              Number(p.approvedCommissionRate ?? p.proposedCommissionRate ?? 0),
             0,
           ) / escalatedProposals.length
-        : 18.5;
+        : 0;
 
     return {
       items,
@@ -1299,7 +1293,7 @@ export class AffiliateDealsService {
         rejectedCount,
         totalTargetOrders,
         totalTargetRevenue,
-        avgRate: Math.round(avgRate * 10) / 10,
+        avgRate: Math.round(avgRate * 100) / 100,
       },
     };
   }

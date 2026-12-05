@@ -14,6 +14,7 @@ describe('KYC HTTP authorization (real RolesGuard)', () => {
     getPendingKycList: jest.fn(),
     getUpgradeApplications: jest.fn(),
     getKolReviewHistory: jest.fn(),
+    getKolReviewDetail: jest.fn(),
     reviewKyc: jest.fn(),
     reviewKolApplication: jest.fn(),
     reviewShopApplication: jest.fn(),
@@ -23,6 +24,7 @@ describe('KYC HTTP authorization (real RolesGuard)', () => {
     ['get', '/kyc/admin/pending', 'getPendingKycList'],
     ['get', '/kyc/admin/applications', 'getUpgradeApplications'],
     ['get', '/kyc/admin/review-history', 'getKolReviewHistory'],
+    ['get', '/kyc/admin/review-history/event-id', 'getKolReviewDetail'],
     ['patch', '/kyc/admin/profile-id/review', 'reviewKyc'],
     ['patch', '/kyc/admin/kol/profile-id/review', 'reviewKolApplication'],
   ] as const;

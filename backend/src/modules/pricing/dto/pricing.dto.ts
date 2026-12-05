@@ -48,6 +48,8 @@ export class CreatePricePromotionDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(1000000000000)
   budgetTotal?: number;
   @Type(() => Date) @IsDate() startsAt!: Date;
   @Type(() => Date) @IsDate() endsAt!: Date;
@@ -78,6 +80,8 @@ export class BatchCreatePricePromotionDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(1000000000000)
   budgetTotal?: number;
 
   @Type(() => Date) @IsDate() startsAt!: Date;

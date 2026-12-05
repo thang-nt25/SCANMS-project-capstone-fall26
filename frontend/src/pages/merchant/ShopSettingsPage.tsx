@@ -1,7 +1,8 @@
 import { SponsoredPlacementsPanel } from '../../components/stores/SponsoredPlacementsPanel';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, FileText, Loader2, MapPin, Pencil, Percent, Save, ShieldAlert, Store, Upload } from 'lucide-react';
+import { Building2, FileText, Loader2, MapPin, Pencil, Percent, Save, Settings2, ShieldAlert, ShieldCheck, Store, Upload, RotateCcw, Truck } from 'lucide-react';
+import { handleStoreImageError } from '@/utils/image-fallback.utils';
 import { publicWebsiteUrl } from '@/utils/public-url';
 import { storeService, type StoreSettings } from '../../services/store.service';
 import { authService } from '../../services/auth.service';
@@ -9,6 +10,7 @@ import { uploadService } from '../../services/upload.service';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Select } from '../../components/ui/Select';
+import { Modal } from '../../components/ui/Modal';
 import { StorefrontSettingsSection } from '../../components/stores/StorefrontSettingsSection';
 
 const tabs = [
@@ -20,9 +22,9 @@ type SettingsTab = typeof tabs[number]['id'];
 
 const emptyProfile = { name: '', description: '', logoUrl: '', policyReturn: '', policyWarranty: '', policyShipping: '' };
 const policies = [
-  { key: 'policyReturn', label: 'Đổi trả & hoàn tiền' },
-  { key: 'policyWarranty', label: 'Bảo hành & chất lượng' },
-  { key: 'policyShipping', label: 'Giao nhận & đồng kiểm' },
+  { key: 'policyReturn', label: 'Đổi trả & hoàn tiền', icon: RotateCcw, placeholder: 'Điều kiện đổi trả và cách yêu cầu hoàn tiền…' },
+  { key: 'policyWarranty', label: 'Bảo hành & chất lượng', icon: ShieldCheck, placeholder: 'Cam kết chất lượng và điều kiện bảo hành…' },
+  { key: 'policyShipping', label: 'Giao nhận & đồng kiểm', icon: Truck, placeholder: 'Thời gian giao nhận và quy định đồng kiểm…' },
 ] as const;
 
 const businessTypes = [
@@ -117,6 +119,9 @@ export default function ShopSettingsPage() {
   const [sameReturnAddress, setSameReturnAddress] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [hasVisitedAffiliate, setHasVisitedAffiliate] = useState(Boolean(sponsorshipId));
+  const [affiliateConfigOpen, setAffiliateConfigOpen] = useState(false);
+  const contentViewport = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (contentViewport.current) contentViewport.current.scrollTop = 0; }, [tab]);
 
   useEffect(() => {
     if (!sponsorshipId) return;
@@ -231,7 +236,7 @@ export default function ShopSettingsPage() {
   const saveAffiliate = (event: FormEvent) => {
     event.preventDefault();
     if (!affiliateChanged) return;
-    void save('affiliate', { attributionWindowDays: attributionDays }, () => setSavedAttributionDays(attributionDays));
+    void save('affiliate', { attributionWindowDays: attributionDays }, () => { setSavedAttributionDays(attributionDays); setAffiliateConfigOpen(false); });
   };
 
   const saveOwner = (event: FormEvent) => {
@@ -322,38 +327,39 @@ export default function ShopSettingsPage() {
             Chưa tải được cài đặt. <Button type="button" variant="outline" size="sm" onClick={() => setLoadAttempt(value => value + 1)}>Thử lại</Button>
           </div>
         ) : (
-          <>
+          <div ref={contentViewport} className="settings-content-viewport">
             <section id="store-settings-panel-profile" role="tabpanel" aria-labelledby="store-settings-tab-profile" hidden={tab !== 'profile'}>
               <form onSubmit={saveProfile}>
-                <fieldset disabled={saving !== null} className="min-w-0 space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-                  <div className="grid min-w-0 grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                    <div className="min-w-0 space-y-3.5 pb-4 md:pr-6 md:pb-0">
+                <fieldset disabled={saving !== null} className="settings-profile-fields min-w-0 space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+                  <div className="settings-profile-overview">
+                    <div className="settings-profile-identity">
                       <label className={`${labelClass} gap-2`}><span>Tên gian hàng <span className="text-[#DC2626]" aria-hidden="true">*</span></span>
                         <input value={profile.name} required onChange={event => setProfile(values => ({ ...values, name: event.target.value }))} className={inputClass} />
                       </label>
-                      <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-semibold text-[#765629] hover:bg-[#FBF5EB] focus-within:ring-2 focus-within:ring-[#C59B58]/30">
+                      <div className="settings-logo-upload"><span className="settings-logo-preview">{profile.logoUrl ? <img src={profile.logoUrl} onError={handleStoreImageError} alt="Logo gian hàng"/> : <Store size={23}/>}</span><div><span className="settings-logo-label">Logo gian hàng</span><label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-semibold text-[#765629] hover:bg-[#FBF5EB] focus-within:ring-2 focus-within:ring-[#C59B58]/30">
                         {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} aria-hidden="true" />}
                         {uploading ? 'Đang tải…' : profile.logoUrl ? 'Đổi logo' : 'Tải logo'}
                         {!profile.logoUrl && <span className="text-[#DC2626]" aria-hidden="true">*</span>}
                         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={event => void uploadLogo(event)} className="sr-only" />
                       </label>
+                      </div></div>
                     </div>
-                    <label className={`${labelClass} gap-2 border-t border-[#EAE4D7] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6`}>
+                    <label className={`${labelClass} settings-profile-description`}>
                       <span className="flex items-center justify-between gap-2">
                         Giới thiệu gian hàng <span className="shrink-0 font-normal tabular-nums text-[#7D715E]">{profile.description.length.toLocaleString('vi-VN')} ký tự</span>
                       </span>
                       <textarea value={profile.description} rows={3} onChange={event => setProfile(values => ({ ...values, description: event.target.value }))} className={`${textareaClass} px-3.5 py-3 font-normal leading-relaxed`} />
                     </label>
                   </div>
-                  <section aria-labelledby="store-public-policies" className="border-t border-[#EAE4D7] pt-4">
+                  <section aria-labelledby="store-public-policies" className="settings-policy-section">
                     <h2 id="store-public-policies" className={sectionHeading}><FileText size={16} aria-hidden="true" className="text-[#B88E4F]" /> Chính sách công khai</h2>
-                    <div className="mt-4 grid divide-y divide-[#EAE4D7] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-                      {policies.map(({ key, label }) => (
-                        <label key={key} className={`${labelClass} grid-rows-[auto_1fr] gap-2 py-4 first:pt-0 last:pb-0 lg:px-5 lg:py-0 lg:first:pl-0 lg:last:pr-0`}>
-                          {label}
+                    <div className="settings-policy-grid">
+                      {policies.map(({ key, label, icon: Icon, placeholder }) => (
+                        <label key={key} className={`${labelClass} settings-policy-card`}>
+                          <span className="settings-policy-title"><Icon size={16} aria-hidden="true"/>{label}</span>
                           <span className="grid min-w-0">
                             <span aria-hidden="true" className={`${policyTextArea} invisible col-start-1 row-start-1 border-transparent whitespace-pre-wrap [overflow-wrap:anywhere]`}>{profile[key]}&nbsp;</span>
-                            <textarea value={profile[key]} maxLength={500} rows={2} onChange={event => setProfile(values => ({ ...values, [key]: event.target.value }))} className={`${policyTextArea} col-start-1 row-start-1 h-full resize-none overflow-hidden border-[#EAE4D7] bg-white text-[#1A1612] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#C59B58]/15`} />
+                            <textarea value={profile[key]} placeholder={placeholder} maxLength={500} rows={2} onChange={event => setProfile(values => ({ ...values, [key]: event.target.value }))} className={`${policyTextArea} col-start-1 row-start-1 h-full resize-none overflow-hidden border-[#EAE4D7] bg-white text-[#1A1612] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#C59B58]/15`} />
                           </span>
                         </label>
                       ))}
@@ -365,35 +371,14 @@ export default function ShopSettingsPage() {
             </section>
 
             <section id="store-settings-panel-affiliate" role="tabpanel" aria-labelledby="store-settings-tab-affiliate" hidden={tab !== 'affiliate'}>
-              <form onSubmit={saveAffiliate}>
-                <fieldset disabled={saving !== null} className="grid min-w-0 divide-y divide-[#EAE4D7] px-4 py-2 sm:px-6 md:grid-cols-2 md:divide-x md:divide-y-0 md:py-4">
-                  <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2 py-2.5 md:py-0 md:pr-5">
-                    <span className="text-sm font-medium text-[#1A1612]">Thù lao cơ sở SCANMS</span>
-                    <span className="inline-flex items-center gap-2"><strong className="tabular-nums text-[#765629]">10%</strong><span className="rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-xs text-[#765629]">Cố định</span></span>
-                  </div>
-                  <div className="flex min-h-[54px] min-w-0 flex-wrap items-center justify-between gap-2 py-2.5 md:py-0 md:pl-5">
-                    <label htmlFor="store-attribution-window" className="text-sm font-medium text-[#1A1612]">Thời hạn ghi nhận qua link</label>
-                    <div className="w-48 max-w-full">
-                      <Select id="store-attribution-window" aria-label="Thời hạn ghi nhận qua link" value={String(attributionDays)} disabled={saving !== null} onChange={event => setAttributionDays(Number(event.target.value))} className={inputClass}>
-                        <option value="7">7 ngày</option>
-                        <option value="14">14 ngày</option>
-                        <option value="30">30 ngày (Tiêu chuẩn)</option>
-                        <option value="60">60 ngày</option>
-                        {![7, 14, 30, 60].includes(savedAttributionDays) && <option value={savedAttributionDays}>{savedAttributionDays} ngày</option>}
-                      </Select>
-                    </div>
-                  </div>
-                </fieldset>
-                {affiliateChanged && <SaveBar saving={saving === 'affiliate'} disabled={saving !== null && saving !== 'affiliate'} onCancel={() => setAttributionDays(savedAttributionDays)} />}
-              </form>
-              <section aria-label="Quảng bá gian hàng" className="border-t border-[#EAE4D7] px-4 py-4 sm:px-6">
-                {hasVisitedAffiliate && <SponsoredPlacementsPanel key={sponsorshipId ?? 'bookings'} embedded storefront={savedProfile} storeId={storeId} paymentReturnId={sponsorshipId} />}
+              <section aria-label="Quảng bá gian hàng" className="px-4 py-4 sm:px-6">
+                {hasVisitedAffiliate && <SponsoredPlacementsPanel key={sponsorshipId ?? 'bookings'} embedded storefront={savedProfile} storeId={storeId} paymentReturnId={sponsorshipId} onConfigure={() => setAffiliateConfigOpen(true)} />}
               </section>
             </section>
 
             <section id="store-settings-panel-owner" role="tabpanel" aria-labelledby="store-settings-tab-owner" hidden={tab !== 'owner'}>
               {owner && !ownerDraft && (
-                <div className="space-y-3 px-4 py-4 sm:px-6">
+                <div className="settings-owner-summary space-y-3 px-4 py-4 sm:px-6">
                   <header className="flex items-center justify-between gap-2 border-b border-[#EAE4D7] pb-2.5">
                     <h2 className="text-sm font-semibold">Thông tin chủ Shop</h2>
                     <Button type="button" size="sm" variant="outline" className="h-9 rounded-lg shadow-none" icon={<Pencil size={14} aria-hidden="true" />} disabled={saving !== null} onClick={() => {
@@ -401,7 +386,7 @@ export default function ShopSettingsPage() {
                       setSameReturnAddress(owner.warehouseAddress === owner.returnWarehouseAddress);
                     }}>Sửa thông tin</Button>
                   </header>
-                  <div className="grid gap-3 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#EAE4D7]">
+                  <div className="settings-owner-columns">
                     <div className="md:pr-4">
                       <h3 className="text-xs font-semibold text-[#765629]">Liên hệ</h3>
                       <dl>{contactFields.map(({ key, label }) => <OwnerValue key={key} label={label} value={owner[key]} />)}</dl>
@@ -411,7 +396,7 @@ export default function ShopSettingsPage() {
                       <dl>{legalFields.map(({ key, label }) => <OwnerValue key={key} label={label} value={key === 'businessType' ? businessTypes.find(item => item.value === owner.businessType)?.label ?? owner.businessType : owner[key]} />)}</dl>
                     </div>
                   </div>
-                  <div className="border-t border-[#EAE4D7] pt-3">
+                  <div className="settings-owner-warehouse">
                     <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#765629]"><MapPin size={14} aria-hidden="true" /> Kho hàng</h3>
                     <dl>
                       <OwnerValue label="Kho lấy hàng (GHN)" value={owner.warehouseAddress} />
@@ -467,9 +452,22 @@ export default function ShopSettingsPage() {
                 </form>
               )}
             </section>
-          </>
+          </div>
         )}
       </div>
+      <Modal isOpen={affiliateConfigOpen} title="Cấu hình tiếp thị" subtitle="Thiết lập ghi nhận đơn hàng qua liên kết KOL" icon={<Settings2 size={22}/>} maxWidth="xl" stickyHeader className="affiliate-config-dialog" bodyClassName="affiliate-config-body" onClose={() => { if (saving !== null) return; setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false); }} footer={<div className="affiliate-config-actions"><Button type="button" variant="outline" disabled={saving !== null} onClick={() => {setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false);}}>Hủy</Button><Button type="submit" form="store-affiliate-config-form" variant="gold" loading={saving === 'affiliate'} disabled={!affiliateChanged || saving !== null} icon={<Save size={15}/>}>Lưu thay đổi</Button></div>}>
+        <form id="store-affiliate-config-form" onSubmit={saveAffiliate}>
+          <fieldset disabled={saving !== null} className="affiliate-config-fields">
+            <div className="affiliate-config-base"><div><span>Thù lao cơ sở SCANMS</span><small>Cố định theo hệ thống</small></div><strong>10%</strong></div>
+            <label htmlFor="store-attribution-window" className={labelClass}>Thời hạn ghi nhận qua link
+              <Select id="store-attribution-window" aria-label="Thời hạn ghi nhận qua link" value={String(attributionDays)} disabled={saving !== null} onChange={event => setAttributionDays(Number(event.target.value))} searchable={false} className={inputClass}>
+                <option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày (Tiêu chuẩn)</option><option value="60">60 ngày</option>
+                {![7,14,30,60].includes(savedAttributionDays) && <option value={savedAttributionDays}>{savedAttributionDays} ngày</option>}
+              </Select>
+            </label>
+          </fieldset>
+        </form>
+      </Modal>
     </div>
   );
 }

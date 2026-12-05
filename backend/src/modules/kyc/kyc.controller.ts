@@ -85,6 +85,13 @@ export class KycController {
     return this.kycService.getKolReviewHistory();
   }
 
+  @Get('admin/review-history/:id')
+  @Roles(UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER)
+  @ApiOperation({ summary: 'Xem hồ sơ và minh chứng liên kết với lượt thẩm định' })
+  async getKolReviewDetail(@Param('id') id: string) {
+    return this.kycService.getKolReviewDetail(id);
+  }
+
   @Patch('admin/:id/review')
   @Roles(UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER)
   @ApiOperation({ summary: 'Admin duyệt hoặc từ chối hồ sơ KYC cũ' })

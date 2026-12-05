@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, Clock3, Copy, Eye, Search, ShieldAlert, Store, Tag, UserRound, X, ChevronLeft, ChevronRight } from "lucide-react";
 import api from "@/services/api";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { authService } from "@/services/auth.service";
 import {
   couponService,
@@ -11,17 +12,17 @@ import {
   type ApproveCouponPayload,
 } from "@/services/coupon.service";
 import { formatMoney } from "@/utils/marketplace.utils";
-import { CouponOversightDetails, couponDate, couponExpiry, couponLimit } from "./CouponOversightDetails";
+import { CouponOversightDetails, couponDate, couponExpiry, couponLimit, couponScope } from "./CouponOversightDetails";
 
 const labels: Record<string, string> = {
-  PENDING_APPROVAL: "Chờ Shop thiết lập điều kiện",
-  PENDING_ADMIN_APPROVAL: "Chờ System Manager duyệt",
-  PENDING_BLOCK_APPROVAL: "Chờ duyệt hủy",
+  PENDING_APPROVAL: "Chờ Shop thiết lập",
+  PENDING_ADMIN_APPROVAL: "Chờ duyệt mã",
+  PENDING_BLOCK_APPROVAL: "Chờ duyệt ngừng mã",
   ACTIVE: "Đang áp dụng",
   PAUSED: "Tạm dừng",
   BLOCKED: "Đã khóa",
   EXPIRED: "Hết hạn",
-  REJECTED: "Từ chối",
+  REJECTED: "Đã từ chối",
   DELETED: "Đã xóa",
 };
 const unwrap = (response: any) =>
@@ -68,6 +69,10 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
   const list = useQuery({
     queryKey: [user?.id, "kol-coupons", storeId, shop, page, status, search],
     enabled: !shop || Boolean(storeId),
+    refetchInterval: busy ? false : 5_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
     queryFn: () =>
       shop
         ? couponService.getStoreCoupons(storeId!, {
@@ -87,6 +92,9 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
   const pendingBlockCountQuery = useQuery({
     queryKey: [user?.id, "kol-coupons-pending-block-count"],
     enabled: !shop,
+    refetchInterval: busy ? false : 5_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
     queryFn: () =>
       couponService.getAdminCoupons({
         page: 1,
@@ -254,7 +262,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
   const editing = action?.kind === "APPROVE" || action?.kind === "POLICY";
   return (
     <main className="space-y-5 text-[#1A1612]">
-      <section aria-label="Bộ lọc mã ưu đãi KOL" className={`kol-coupon-filters grid w-full grid-cols-1 items-stretch gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3 ${shop ? 'sm:grid-cols-3' : 'sm:grid-cols-[minmax(0,1fr)_250px]'}`}>
+      <section aria-label="Bộ lọc mã ưu đãi KOL" className={`kol-coupon-filters coupon-filter-toolbar grid w-full grid-cols-1 items-stretch gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3 ${shop ? 'sm:grid-cols-3' : 'sm:grid-cols-[minmax(0,1fr)_275px]'}`}>
         {shop && (
           <select
             aria-label="Gian hàng phụ trách"
@@ -276,7 +284,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
         <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7D715E]"/>
         <input
           aria-label="Tìm mã KOL"
-          className={input + " h-11 min-w-0 !pl-10 outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"}
+          className={input + " coupon-search-input h-[52px] min-w-0 !pl-10 outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"}
           placeholder="Tìm mã độc quyền…"
           value={search}
           onChange={(event) => {
@@ -285,32 +293,27 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
           }}
         />
         </div>
-        <select
-          aria-label="Trạng thái mã"
-          className={input + " coupon-status-select h-11 min-w-0 outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"}
+        <CustomSelect
+          id="kol-coupon-status-filter"
           value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">Tất cả trạng thái</option>
-          {manager && <option value="POLICY_PENDING">Chỉnh sửa chờ duyệt</option>}
-          {Object.entries(labels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => { setStatus(value); setPage(1); }}
+          placeholder="Tất cả trạng thái"
+          options={[
+            { value: "", label: "Tất cả trạng thái" },
+            ...(manager ? [{ value: "POLICY_PENDING", label: "Chỉnh sửa chờ duyệt" }] : []),
+            ...Object.entries(labels).map(([value, label]) => ({ value, label: value === "DELETED" ? "Lưu trữ · Đã xóa" : label })),
+          ]}
+          allowClear={false}
+          searchable={false}
+          compact
+          placement="bottom"
+          className="coupon-status-picker"
+        />
       </section>
-      {!shop && (
-        <div role="group" aria-label="Lọc trạng thái mã ưu đãi" className="mb-4 grid grid-cols-2 gap-2 rounded-xl border border-[#EAE4D7] bg-white p-2.5 sm:grid-cols-5 sm:p-3">
+      {!shop && pendingBlockCount > 0 && (
+        <div role="group" aria-label="Yêu cầu hủy mã cần xử lý" className="flex">
           {[
-            { value: "", label: "Tất cả" },
             { value: "PENDING_BLOCK_APPROVAL", label: labels.PENDING_BLOCK_APPROVAL, count: pendingBlockCount },
-            { value: "ACTIVE", label: "Đang áp dụng" },
-            { value: "BLOCKED", label: "Đã khóa" },
-            { value: "EXPIRED", label: "Hết hạn" },
           ].map((pill) => {
             const active = status === pill.value;
             return (
@@ -319,10 +322,10 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  setStatus(pill.value);
+                  setStatus(active ? "" : pill.value);
                   setPage(1);
                 }}
-                className={`inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
                   active
                     ? "border-[#C59B58] bg-[#FBF5EB] text-[#231D15] font-semibold"
                     : "border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#C59B58]/60 hover:text-[#1A1612]"
@@ -385,10 +388,10 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
               <div><dt>Lượt sử dụng</dt><dd>{item.usageCount} <span>/ {item.usageLimitTotal ?? 'Không giới hạn'}</span></dd>{item.usageLimitTotal != null && <small>Còn {Math.max(0, item.usageLimitTotal - item.usageCount)} lượt</small>}</div>
               <div><dt>Ngân sách đã dùng</dt><dd>{formatMoney(Number(item.budgetUsed))} <span>/ {couponLimit(item.budgetTotal)}</span></dd>{item.budgetTotal != null && <small>Còn {formatMoney(Math.max(0, Number(item.budgetTotal) - Number(item.budgetUsed)))}</small>}</div>
             </dl>
-            <div className="kol-coupon-card-actions">
+            <div className={`kol-coupon-card-actions${manager && item.status === "PENDING_ADMIN_APPROVAL" ? " coupon-approval-actions" : ""}`}>
               <button
                 type="button"
-                className={button}
+                className={button + " coupon-detail-action"}
                 onClick={() => open({ item, kind: "DETAIL" })}
               >
                 <Eye size={14} aria-hidden="true"/> Xem chi tiết
@@ -433,17 +436,17 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                 <>
                   <button
                     type="button"
-                    className={button + " !bg-[#C59B58] !text-[#231D15] font-semibold"}
+                    className={button + " coupon-approve-action"}
                     onClick={() => open({ item, kind: "ADMIN_APPROVE" })}
                   >
-                    Duyệt mã
+                    <Check size={15} aria-hidden="true"/> Duyệt mã
                   </button>
                   <button
                     type="button"
-                    className={button}
+                    className={button + " coupon-reject-action"}
                     onClick={() => open({ item, kind: "ADMIN_REJECT" })}
                   >
-                    Từ chối
+                    <X size={15} aria-hidden="true"/> Từ chối
                   </button>
                 </>
               )}
@@ -511,7 +514,7 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="kol-coupon-dialog"
-            className={`coupon-action-dialog max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white ${action.kind === "REVIEW_BLOCK" ? "coupon-cancel-dialog" : ""}`}
+            className={`coupon-action-dialog max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white ${action.kind === "DETAIL" ? "coupon-inspection-dialog" : action.kind === "REVIEW_BLOCK" ? "coupon-cancel-dialog" : ["ADMIN_APPROVE", "POLICY_APPROVE", "POLICY_REJECT"].includes(action.kind) ? "coupon-confirm-dialog" : ""}`}
           >
             <header className="mb-4 flex items-center justify-between">
               {action.kind === "REVIEW_BLOCK" ? (
@@ -522,10 +525,15 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                     <span>Chờ System Manager quyết định</span>
                   </div>
                 </div>
-              ) : <h2 id="kol-coupon-dialog" className="font-bold">
-                {action.kind === "DETAIL"
-                  ? "Chi tiết mã KOL"
-                  : "Xác nhận cập nhật mã"}{" "}
+              ) : action.kind === "DETAIL" ? <div className="coupon-inspection-title">
+                <span className="coupon-oversight-icon"><Tag size={22} aria-hidden="true"/></span>
+                <div><h2 id="kol-coupon-dialog">Chi tiết mã ưu đãi KOL</h2><p>{action.item.displayCode}</p></div>
+                <span className="coupon-inspection-status">{labels[action.item.status] || action.item.status}</span>
+              </div> : ["ADMIN_APPROVE", "POLICY_APPROVE", "POLICY_REJECT"].includes(action.kind) ? <div className="coupon-confirm-title">
+                <span><Tag size={23} aria-hidden="true"/></span>
+                <div><h2 id="kol-coupon-dialog">{action.kind === "ADMIN_APPROVE" ? "Duyệt mã ưu đãi KOL" : action.kind === "POLICY_REJECT" ? "Từ chối điều chỉnh mã" : "Duyệt điều chỉnh mã"}</h2><p>{action.item.displayCode}</p></div>
+              </div> : <h2 id="kol-coupon-dialog" className="font-bold">
+                Xác nhận cập nhật mã{" "}
                 · {action.item.displayCode}
               </h2>}
               <button
@@ -694,25 +702,38 @@ export function KolCouponManagement({ shop }: { shop: boolean }) {
                   const cap = change?.maximumDiscountAmount ?? action.item.maximumDiscountAmount;
                   const floor = change?.minimumOrderAmount ?? action.item.minimumOrderAmount;
                   const expiry = change?.expiresAt ?? action.item.expiresAt;
-                  return <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[#FAF8F5] p-4 text-sm">
+                  return <div className="coupon-confirm-content">
+                    <dl className="coupon-confirm-parties">
+                      <div><dt><UserRound size={15} aria-hidden="true"/> KOL</dt><dd>{action.item.collaborator?.fullName || "Chưa có thông tin"}</dd></div>
+                      <div><dt><Store size={15} aria-hidden="true"/> Cửa hàng</dt><dd>{action.item.store?.name || "Chưa có thông tin"}</dd></div>
+                    </dl>
+                    <h3>Điều kiện áp dụng</h3>
+                    <dl className="coupon-confirm-terms">
                     <div><dt>Mức giảm</dt><dd>{type === "PERCENTAGE" ? `${rate}%` : formatMoney(Number(rate))}</dd></div>
-                    <div><dt>Giảm tối đa / đơn</dt><dd>{formatMoney(Number(cap || 0))}</dd></div>
-                    <div><dt>Đơn tối thiểu</dt><dd>{floor ? formatMoney(Number(floor)) : "Không yêu cầu"}</dd></div>
+                    <div><dt>Giảm tối đa / đơn</dt><dd>{couponLimit(cap)}</dd></div>
+                    <div><dt>Đơn tối thiểu</dt><dd>{Number(floor || 0) > 0 ? formatMoney(Number(floor)) : "Không yêu cầu"}</dd></div>
+                    <div><dt>Phạm vi</dt><dd>{couponScope[action.item.scopeType] || "Theo thỏa thuận"}</dd></div>
+                    <div><dt>Bắt đầu</dt><dd>{action.item.startsAt ? new Date(action.item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Không ấn định"}</dd></div>
                     <div><dt>Hạn dùng</dt><dd>{expiry ? new Date(expiry).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Không giới hạn"}</dd></div>
-                  </dl>;
+                    </dl>
+                    <p className="coupon-confirm-note">Giờ Việt Nam · Shop chịu chi phí ưu đãi.</p>
+                  </div>;
                 })()}
                 {error && (
                   <p role="alert" className="text-sm text-[#DC2626]">
                     {error}
                   </p>
                 )}
+                <div className="coupon-confirm-footer">
+                {["ADMIN_APPROVE", "POLICY_APPROVE", "POLICY_REJECT"].includes(action.kind) && <button type="button" className={button} disabled={busy} onClick={() => setAction(null)}>Hủy</button>}
                 <button
                   type="submit"
                   disabled={busy}
                   className={button + " bg-[#C59B58]"}
                 >
-                  {busy ? "Đang xử lý…" : "Xác nhận"}
+                  {busy ? "Đang xử lý…" : action.kind === "ADMIN_APPROVE" ? <><Check size={16} aria-hidden="true"/> Duyệt mã</> : "Xác nhận"}
                 </button>
+                </div>
               </form>
             )}
           </section>

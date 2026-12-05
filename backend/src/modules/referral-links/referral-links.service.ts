@@ -105,9 +105,13 @@ export class ReferralLinksService {
           storeCollaborators: {
             some: {
               collaboratorId,
-              status: 'APPROVED',
+              // Standard product links are Open Offers: a pending cooperation
+              // request must not wait for the shop's approval. Deal/sample
+              // permissions are enforced separately in their own workflows.
+              status: { in: ['PENDING', 'APPROVED'] },
               collaborator: {
                 isActive: true,
+                isDeleted: false,
                 deletedAt: null,
                 role: 'COLLABORATOR',
                 collaboratorProfile: { kycStatus: 'VERIFIED' },
@@ -1384,6 +1388,7 @@ export class ReferralLinksService {
       this.prisma.referralLink.findMany({
         where,
         include: {
+          _count: { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } },
           collaborator: { select: { id: true, fullName: true, email: true } },
           store: { select: { id: true, name: true } },
           product: {
@@ -1400,6 +1405,7 @@ export class ReferralLinksService {
     return {
       data: items.map((item) => ({
         ...item,
+        totalOrders: item._count.orders,
         shortUrl: `${publicAppUrl}/r/${item.shortCode}`,
       })),
       meta: {

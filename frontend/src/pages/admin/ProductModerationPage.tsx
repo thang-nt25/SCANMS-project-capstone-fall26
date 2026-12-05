@@ -1,6 +1,7 @@
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgeCheck, ClipboardCheck, ExternalLink, Eye, Image as ImageIcon, Package, Search, Store, XCircle } from 'lucide-react';
+import { BadgeCheck, Calendar, ClipboardCheck, ExternalLink, Eye, FileText, Image as ImageIcon, Package, Search, Store, XCircle } from 'lucide-react';
+import { CustomSelect } from '../../components/ui/CustomSelect';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { productService, type Product } from '../../services/product.service';
@@ -22,7 +23,7 @@ type ModerationProduct = Product & {
     owner?: { id: string; fullName?: string | null; email?: string | null };
   };
   mediaAssets?: Array<{ id: string; urlOrContent: string; title?: string | null }>;
-  variants?: Array<{ id: string; name: string; sku: string; price: number | string | null; imageUrl?: string | null; stockQuantity: number }>;
+  variants?: Array<{ id: string; name: string; sku: string; price: number | string | null; floorPrice?: number | null; listPrice?: number | null; attributes?: Record<string, string>; imageUrl?: string | null; stockQuantity: number }>;
 };
 
 type FilterStatus = 'DRAFT' | 'APPROVED' | 'REJECTED' | 'ALL';
@@ -48,7 +49,7 @@ function imageUrl(product: ModerationProduct) {
   return product.imageUrl || product.mediaAssets?.[0]?.urlOrContent || '';
 }
 
-export default function ProductModerationPage() {
+export default function ProductModerationPage({ onQueueChange }: { onQueueChange?: () => void } = {}) {
   const actorId = authService.getCurrentUser()?.id;
   const [filter, setFilter] = useState<FilterStatus>('DRAFT');
   const [search, setSearch] = useState('');
@@ -96,6 +97,7 @@ export default function ProductModerationPage() {
     setSavingId(product.id);
     try {
       await productService.moderateProduct(product.id, status, reason);
+      onQueueChange?.();
       toast.success(status === 'APPROVED' ? 'Đã duyệt sản phẩm và đưa lên sàn.' : 'Đã từ chối sản phẩm và gửi lý do cho Shop.');
       setSelected(null);
       setRejectionTarget(null);
@@ -122,20 +124,15 @@ export default function ProductModerationPage() {
   return (
     <div id="product-moderation-page" className="w-full min-w-0 text-[#1A1612] pb-6 space-y-3.5">
       <div className="space-y-3">
-        <section className="moderation-toolbar rounded-2xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5">
-          <div className="moderation-toolbar-row grid grid-cols-2 items-stretch gap-2.5 sm:grid-cols-5">
-            <div className="moderation-tabs contents" role="group" aria-label="Lọc trạng thái kiểm duyệt">
-              {FILTERS.map((item) => (
-                <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)} className="flex h-11 min-w-0 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-xl border border-[#EAE4D7] bg-white px-2 py-2 text-xs font-medium text-[#7D715E] transition hover:bg-[#FAF8F5] hover:text-[#1A1612] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#8C6226] max-sm:text-[11px]">
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="moderation-filter-controls col-span-2 flex min-w-0 items-center gap-2.5 sm:col-span-1">
-              <label className="moderation-search relative block min-w-0 flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7D715E]" />
-                <input aria-label="Tìm sản phẩm, SKU hoặc Shop" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm sản phẩm, SKU, Shop…" className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] py-2 pl-9 pr-3 text-xs outline-none focus:border-[#C59B58]" />
-              </label>
+        <section className="moderation-toolbar product-review-filters admin-product-filter-bar rounded-xl border border-[#EAE4D7] bg-white p-3">
+          <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+            <label className="relative block min-w-0">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7D715E]" />
+              <input aria-label="Tìm sản phẩm, SKU hoặc Shop" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm sản phẩm, SKU, cửa hàng…" className="h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-3 text-[13px] outline-none focus:border-[#C59B58]" />
+            </label>
+            <div className="min-w-0">
+              <label htmlFor="product-review-status" className="sr-only">Trạng thái kiểm duyệt</label>
+              <CustomSelect id="product-review-status" compact value={filter} onChange={value => setFilter((value || 'ALL') as FilterStatus)} placeholder="Tất cả trạng thái" options={FILTERS.filter(item => item.value !== 'ALL')} />
             </div>
           </div>
         </section>
@@ -154,7 +151,7 @@ export default function ProductModerationPage() {
               const pending = product.moderationStatus === 'DRAFT';
               const rejected = product.moderationStatus === 'REJECTED';
               return (
-                <article key={product.id} data-moderation-product={product.id} className="moderation-product-card">
+                <article key={product.id} data-moderation-product={product.id} className="moderation-product-card moderation-product-card-detailed">
                   <header className="moderation-card-header">
                     <div className="moderation-card-image">
                       {imageUrl(product) ? <img src={imageUrl(product)} onError={handleProductImageError} alt={product.title}/> : <ImageIcon size={25}/>}
@@ -165,14 +162,14 @@ export default function ProductModerationPage() {
                         <span className={`moderation-card-status ${rejected ? 'is-rejected' : ''}`}>{pending ? <ClipboardCheck size={12}/> : rejected ? <XCircle size={12}/> : <BadgeCheck size={12}/>} {pending ? 'Chờ duyệt' : rejected ? 'Đã từ chối' : 'Đã duyệt'}</span>
                       </div>
                       <p className="moderation-card-store" title={product.store?.name}><Store size={13}/><span>{product.store?.name || 'Chưa có thông tin Shop'}</span></p>
-                      <p className="moderation-card-sku">SKU: {product.sku || '—'}{product.variants?.length ? ` · ${product.variants.length} phân loại` : ''}</p>
+                      <p className="moderation-card-sku">SKU: {product.sku || '—'}</p>
                     </div>
                   </header>
-                  <dl className="moderation-card-metrics">
-                    <div><dt>Giá bán</dt><dd>{money(product.price)}</dd></div>
-                    <div><dt>Tồn kho</dt><dd>{Number(product.stockQuantity || 0).toLocaleString('vi-VN')}</dd></div>
-                    <div><dt>Ngày gửi</dt><dd>{product.createdAt ? new Date(product.createdAt).toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa có thông tin'}</dd></div>
-                  </dl>
+                  <div className="moderation-card-detail-body">
+                    <section className="moderation-card-price-section"><h3>Giá bán</h3><strong className="moderation-card-price-value">{money(product.price)}</strong><dl><div><dt>Giá sàn MAP</dt><dd>{Number(product.floorPrice || 0) > 0 ? money(Number(product.floorPrice)) : 'Chưa thiết lập'}</dd></div><div><dt>Tồn kho</dt><dd>{Number(product.stockQuantity || 0).toLocaleString('vi-VN')}</dd></div></dl></section>
+                    <section className="moderation-card-submission-section"><h3><Calendar size={15}/>Thông tin hồ sơ</h3><dl><div><dt>Ngày gửi</dt><dd>{product.createdAt ? new Date(product.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa ghi nhận'}</dd></div><div><dt>Phân loại</dt><dd>{product.variants?.length ? `${product.variants.length} phân loại` : 'Sản phẩm đơn'}</dd></div></dl><span className="moderation-card-timezone">Giờ Việt Nam</span></section>
+                    {product.categoryName && <div className="moderation-card-category"><span>Ngành hàng</span><strong>{product.categoryName}</strong></div>}
+                  </div>
                   {Number(product.floorPrice || 0) > 0 && Number(product.price) < calculateMinSafePrice(Number(product.floorPrice)) && (
                     <p className="mx-4 mb-3 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7]/50 px-3 py-2 text-xs font-semibold text-[#92400E]">
                       Biên mỏng: Giá dưới ngưỡng an toàn ({calculateMinSafePrice(Number(product.floorPrice)).toLocaleString('vi-VN')} ₫) · Rủi ro hụt tối đa {estimateMaxLossPerUnit(Number(product.price), Number(product.floorPrice)).toLocaleString('vi-VN')} ₫/sp
@@ -202,7 +199,7 @@ export default function ProductModerationPage() {
         icon={<ClipboardCheck className="size-4" />}
         maxWidth="3xl"
         stickyHeader
-        className="moderation-review-modal max-w-[1020px] [&>.modal-header]:py-2.5 [&>.modal-header_h3]:text-base"
+        className="moderation-review-modal moderation-review-redesign max-w-[1020px] [&>.modal-header]:py-2.5 [&>.modal-header_h3]:text-base"
         bodyClassName="pt-3 [scrollbar-gutter:stable] sm:pt-3.5"
         footer={selected && <div className="moderation-review-footer flex flex-wrap items-center justify-between gap-3.5 py-1 [&>p]:max-w-[340px] [&>p]:text-[11px] [&>p]:leading-7 [&>p]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>div]:max-sm:w-full [&_button]:min-h-10 [&_button]:max-sm:flex-[1_1_150px]"><p>{isOwnProductSubmission(selected, actorId) ? 'Hồ sơ do bạn tạo/gửi. Cần người kiểm duyệt khác.' : isPending ? 'Sản phẩm chỉ lên sàn sau khi được duyệt.' : selected.moderationStatus === 'REJECTED' ? 'Hồ sơ đã bị từ chối.' : 'Hồ sơ đã được phê duyệt.'}</p>{isPending && <div><Button variant="outline" className="moderation-review-reject" disabled={savingId === selected.id || isOwnProductSubmission(selected, actorId)} icon={<XCircle size={14} />} onClick={() => { setRejectionTarget(selected); setRejectionReason(''); }}>Từ chối có lý do</Button><Button variant="gold" icon={<BadgeCheck size={14} />} loading={savingId === selected.id} disabled={isOwnProductSubmission(selected, actorId)} onClick={() => void moderate(selected, 'APPROVED')}>Phê duyệt sản phẩm</Button></div>}</div>}>
         {selected && <div className="moderation-review-content flex flex-col gap-4">
@@ -255,20 +252,19 @@ export default function ProductModerationPage() {
             ))}
           </div>
           <div id="moderation-review-tab-content" className="moderation-review-tab-content relative min-h-[150px] w-full min-w-0" role="region" aria-label={reviewTab === 'INFO' ? 'Thông tin sản phẩm và gian hàng' : reviewTab === 'EVIDENCE' ? 'Tài liệu minh chứng' : reviewTab === 'DESCRIPTION' ? 'Mô tả sản phẩm' : 'Phân loại sản phẩm'}>
-            {/* Keep the information panel in flow so its height stays the reference for every tab. */}
-            <div
-              className={`moderation-review-info-grid grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] ${reviewTab !== 'INFO' ? 'invisible' : ''}`}
-              inert={reviewTab !== 'INFO'}
-              aria-hidden={reviewTab !== 'INFO'}
-            >
+            {reviewTab === 'INFO' && <div className="moderation-review-info-grid grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
               <section className="moderation-review-declarations [&>h3]:mb-3.5 [&>h3]:text-[13px] [&>h3]:font-bold [&>div]:grid [&>div]:gap-3.5"><h3>Thông tin công bố</h3><div><ReviewField title="Xuất xứ" value={selected.origin} /><ReviewField title="Thành phần" value={selected.ingredients} /><ReviewField title="Nhãn mác" value={selected.labelInfo} /></div></section>
-              <div className="moderation-review-shop-card self-start rounded-2xl border border-[#EAE4D7] bg-[#FAF8F5] p-4 [&>span]:mb-3 [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&>span]:text-[11px] [&>span]:text-[#7D715E] [&>strong]:text-[13px] [&>strong]:leading-7 [&_dl]:mt-4 [&_dl]:grid [&_dl]:gap-3 [&_dt]:mb-1 [&_dt]:text-[10px] [&_dt]:text-[#7D715E] [&_dd]:text-xs [&_dd]:wrap-anywhere [&>p]:mt-4 [&>p]:border-t [&>p]:border-[#EAE4D7] [&>p]:pt-3 [&>p]:text-[10px] [&>p]:text-[#7D715E]"><span><Store size={16} />Gian hàng cung cấp</span><strong>{selected.store?.name || 'Chưa cung cấp'}</strong><dl><div><dt>Chủ gian hàng</dt><dd>{selected.store?.owner?.fullName || 'Chưa cung cấp'}</dd></div>{selected.store?.owner?.email && <div><dt>Email liên hệ</dt><dd>{selected.store.owner.email}</dd></div>}</dl><p>{selected.createdAt ? 'Gửi ngày ' + new Date(selected.createdAt).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' }) : 'Chưa có ngày gửi hồ sơ'}</p></div>
-            </div>
+              <section className="product-review-supplier">
+                <header><Store size={18}/><h3>Gian hàng cung cấp</h3></header>
+                <div className="product-review-supplier-identity"><span>{selected.store?.logoUrl ? <img src={selected.store.logoUrl} alt="Logo gian hàng" onError={handleProductImageError}/> : <Store size={23}/>}</span><div><strong>{selected.store?.name || 'Chưa cung cấp'}</strong><span>{selected.categoryName || 'Chưa có ngành hàng'}</span></div></div>
+                <dl><div><dt>Quản lý phụ trách</dt><dd>{selected.store?.owner?.fullName || 'Chưa cung cấp'}</dd></div><div><dt>Email liên hệ</dt><dd>{selected.store?.owner?.email ? <a href={`mailto:${selected.store.owner.email}`}>{selected.store.owner.email}</a> : 'Chưa cung cấp'}</dd></div><div><dt>Ngày tạo hồ sơ</dt><dd>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' }) : 'Chưa ghi nhận'}</dd></div></dl>
+              </section>
+            </div>}
             {reviewTab !== 'INFO' && (
-              <div key={reviewTab} tabIndex={0} className="absolute inset-0 min-w-0 overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#C59B58]">
+              <div key={reviewTab} className="min-w-0">
             {reviewTab === 'EVIDENCE' && <div className="moderation-review-evidence grid grid-cols-1 gap-4 sm:grid-cols-2"><ProofReviewField title="Nguồn gốc / xuất xứ" links={selected.originProofLinks} images={selected.originProofImages} /><ProofReviewField title="Nhãn mác / thông tin công bố" links={selected.labelProofLinks} images={selected.labelProofImages} /></div>}
-            {reviewTab === 'DESCRIPTION' && <ReviewField title="Nội dung mô tả sản phẩm" value={selected.description} />}
-            {reviewTab === 'VARIANTS' && (selected.variants?.length ? <div className="moderation-review-variants grid gap-2.5 [&>div]:flex [&>div]:items-center [&>div]:gap-3 [&>div]:rounded-xl [&>div]:border [&>div]:border-[#EAE4D7] [&>div]:p-3 [&>div>div]:min-w-0 [&>div>div]:flex-1 [&_strong]:text-xs [&_p]:mt-1 [&_p]:text-[10px] [&_p]:text-[#7D715E] [&>div>span:last-child]:text-xs [&>div>span:last-child]:font-semibold">{selected.variants.map(variant => <div key={variant.id}><span className="moderation-review-variant-image grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-[#EAE4D7] text-[#B88E4F] [&>img]:size-full [&>img]:object-contain">{variant.imageUrl ? <img src={variant.imageUrl} alt={variant.name} /> : <ImageIcon size={20} />}</span><div><strong>{variant.name}</strong><p>SKU: {variant.sku} · Tồn: {Number(variant.stockQuantity || 0).toLocaleString('vi-VN')}</p></div><span>{money(Number(variant.price ?? selected.price))}</span></div>)}</div> : <div className="moderation-review-no-variants grid justify-items-center gap-3 rounded-2xl border border-dashed border-[#EEDFC6] bg-[#FBF5EB] p-6 text-center text-xs [&>p]:leading-7 [&>p]:text-[#7D715E]"><Package size={24} /><strong>Không có phân loại riêng</strong><p>Sản phẩm sử dụng SKU, giá bán và tồn kho trong phần tóm tắt.</p></div>)}
+            {reviewTab === 'DESCRIPTION' && <section className="product-review-description"><header><FileText size={18}/><h3>Mô tả sản phẩm</h3><span>{(selected.description || '').length.toLocaleString('vi-VN')} ký tự</span></header><p>{selected.description?.trim() || 'Chưa cung cấp mô tả sản phẩm.'}</p></section>}
+            {reviewTab === 'VARIANTS' && (selected.variants?.length ? <section className="product-review-variant-panel"><header><Package size={18}/><h3>Phân loại sản phẩm</h3><span>{selected.variants.length} phân loại</span></header><div className="product-review-variant-list">{selected.variants.map(variant => <article key={variant.id}><div className="product-review-variant-name"><span>{variant.imageUrl ? <img src={variant.imageUrl} alt={variant.name} onError={handleProductImageError}/> : <ImageIcon size={22}/>}</span><div><strong>{variant.name}</strong><span>SKU: {variant.sku || 'Chưa cung cấp'}</span>{Object.keys(variant.attributes || {}).length > 0 && <p>{Object.entries(variant.attributes || {}).map(([key,value]) => `${key}: ${value}`).join(' · ')}</p>}</div></div><dl><div><dt>Giá bán</dt><dd>{money(Number(variant.price ?? selected.price))}</dd></div><div><dt>Giá sàn</dt><dd>{Number(variant.floorPrice) > 0 ? money(Number(variant.floorPrice)) : 'Chưa đặt'}</dd></div><div><dt>Tồn kho</dt><dd>{Number(variant.stockQuantity || 0).toLocaleString('vi-VN')} <small>sp</small></dd></div></dl></article>)}</div></section> : <div className="moderation-review-no-variants grid justify-items-center gap-3 rounded-2xl border border-dashed border-[#EEDFC6] bg-[#FBF5EB] p-6 text-center text-xs [&>p]:leading-7 [&>p]:text-[#7D715E]"><Package size={24} /><strong>Không có phân loại riêng</strong><p>Sản phẩm sử dụng SKU, giá bán và tồn kho trong phần tóm tắt.</p></div>)}
               </div>
             )}
           </div>
@@ -302,18 +298,17 @@ function ReviewField({ title, value }: { title: string; value?: string | null })
 }
 
 function ProofReviewField({ title, links = [], images = [] }: { title: string; links?: string[]; images?: string[] }) {
-  const hasEvidence = links.length > 0 || images.length > 0;
+  const resources = [...new Set([...images, ...links])].filter(url => /^(https?:\/\/|\/(?!\/))/.test(url)).map(url => ({
+    url, isImage: images.includes(url) || /\.(png|jpe?g|webp|gif)(?:[?#]|$)|\/image\/upload\//i.test(url),
+  }));
+  const domain = (url: string) => { try { return new URL(url, window.location.origin).hostname; } catch { return 'Tài liệu đính kèm'; } };
   return (
-    <div className="min-w-0 rounded-lg border border-[#EAE4D7] bg-white p-3">
-      <h4 className="text-xs font-semibold text-[#1A1612]">{title}</h4>
-      {!hasEvidence ? (
-        <p className="mt-2 text-xs italic text-[#9A8E7C]">Shop chưa gửi minh chứng.</p>
-      ) : (
-        <>
-          {links.length > 0 && <ul className="mt-2 space-y-1.5">{links.map((url, index) => <li key={`${url}-${index}`} className="truncate text-xs"><a href={url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 text-[#8C6226] underline underline-offset-2"><ExternalLink className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{url}</span></a></li>)}</ul>}
-          {images.length > 0 && <div className="mt-2 grid grid-cols-4 gap-2">{images.map((url, index) => <a key={`${url}-${index}`} href={url} target="_blank" rel="noreferrer" aria-label={`Mở ảnh minh chứng ${index + 1}`} className="aspect-square overflow-hidden rounded-md border border-[#EAE4D7]"><img src={url} alt={`${title} ${index + 1}`} className="h-full w-full object-cover" /></a>)}</div>}
-        </>
-      )}
-    </div>
+    <section className="product-review-proof">
+      <header><span className="product-review-section-icon"><ClipboardCheck size={18}/></span><h4>{title}</h4><span className="product-review-count">{resources.length ? `${resources.length} tài liệu` : 'Chưa có'}</span></header>
+      {resources.length ? <div className="product-review-proof-resources">{resources.map((resource,index) => <a key={resource.url} href={resource.url} target="_blank" rel="noopener noreferrer" title={resource.url} className={resource.isImage ? 'product-review-proof-image' : 'product-review-proof-link'}>
+        {resource.isImage ? <img src={resource.url} alt={`${title} · Minh chứng ${index + 1}`} loading="lazy"/> : <FileText size={22}/>}
+        <div><strong>{resource.isImage ? `Ảnh minh chứng ${index + 1}` : `Tài liệu ${index + 1}`}</strong><span>{domain(resource.url)}</span></div><ExternalLink size={15}/>
+      </a>)}</div> : <div className="product-review-proof-empty"><FileText size={28}/><strong>Chưa gửi minh chứng</strong><span>Không có ảnh hoặc liên kết trong hồ sơ này.</span></div>}
+    </section>
   );
 }

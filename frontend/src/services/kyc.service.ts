@@ -3,6 +3,7 @@ import api from './api';
 export interface KycProfile {
   id: string;
   userId: string;
+  avatarUrl?: string | null;
   idCardNumber?: string;
   taxCode?: string;
   bankName?: string;
@@ -214,6 +215,11 @@ export const kycService = {
 
   async getKolReviewHistory(): Promise<KycReviewEvent[]> {
     const res = await api.get('/kyc/admin/review-history');
+    return res.data;
+  },
+
+  async getKolReviewDetail(id: string): Promise<{ profile: (KycProfile & { updatedAt?: string }) | null; source: 'CURRENT_PROFILE' }> {
+    const res = await api.get(`/kyc/admin/review-history/${encodeURIComponent(id)}`);
     return res.data;
   },
 

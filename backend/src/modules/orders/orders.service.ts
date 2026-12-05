@@ -4406,6 +4406,7 @@ export class OrdersService {
               ? raw.customer.email
               : null),
           note: typeof raw.note === 'string' ? raw.note : null,
+          referenceCode: typeof raw.referenceCode === 'string' ? raw.referenceCode : null,
           isManualOrder: Boolean(raw.requestFingerprint),
           deliveryLocation:
             typeof raw.customer?.latitude === 'number' &&

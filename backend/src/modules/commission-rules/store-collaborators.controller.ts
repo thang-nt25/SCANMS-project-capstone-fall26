@@ -79,6 +79,12 @@ export class StoreCollaboratorsController {
     return this.service.getMyInvitations(req.user!.id);
   }
 
+  @Patch(':id/withdraw')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.COLLABORATOR)
+  withdraw(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.withdrawPending(req.user!.id, req.user!.role, id);
+  }
+
   @Patch(':id/accept')
   @Roles(UserRole.COLLABORATOR)
   accept(@Req() req: AuthenticatedRequest, @Param('id') id: string) {

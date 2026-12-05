@@ -1,4 +1,5 @@
 import { ProductRowActions } from '../../components/product/ProductRowActions';
+import { mergeSampleVideoRecords } from '../../utils/sample-video-records';
 import { ProductPreviewDialog } from '../../components/product/ProductPreviewDialog';
 import { ProductAiMatchDrawer } from '../../components/product/ProductAiMatchDrawer';
 import { productGroupsForCategory } from '../../utils/product-groups';
@@ -53,7 +54,7 @@ import { isOwnProductSubmission } from '../../utils/product-moderation.policy';
 import { MAX_PRODUCT_GALLERY_IMAGES, validateProductCoverFile, validateProductCoverUrl } from '../../utils/product-image.policy';
 import { authService } from '../../services/auth.service';
 import { toast } from '../../utils/toast';
-import { getSafeProductImageUrl } from '@/utils/marketplace.utils';
+import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketplace.utils';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -1082,12 +1083,26 @@ export default function ProductManagementPage() {
 
     try {
       const res = await api.get('/media', {
-        params: { assetType: 'VIDEO', limit: 100 },
+        params: { assetType: 'VIDEO', limit: 100, storeId:currentStoreId || undefined },
         headers: { 'x-skip-cache': 'true' },
       });
       const body = res.data?.data ?? res.data ?? res;
       if (!Array.isArray(body.items)) throw new Error('Không đọc được danh sách video.');
-      const merged = [...body.items];
+      const assets = [...body.items];
+      for (let page = 2; page <= Number(body.pagination?.totalPages || 1); page++) {
+        const response = await api.get('/media', {params:{assetType:'VIDEO',limit:100,page,storeId:currentStoreId || undefined},headers:{'x-skip-cache':'true'}});
+        const next = response.data?.data ?? response.data ?? response;
+        if (!Array.isArray(next.items)) throw new Error('Chưa tải đủ danh sách video.');
+        assets.push(...next.items);
+      }
+      let samples: any[] = [];
+      if (!isAdminOrManager && !isKol) {
+        const response = await api.get('/sample-requests/shop',{params:{storeId:currentStoreId || undefined},headers:{'x-skip-cache':'true'}});
+        const rows = response.data?.data ?? response.data ?? response;
+        if (!Array.isArray(rows)) throw new Error('Chưa tải được video từ hồ sơ hàng mẫu.');
+        samples = rows;
+      }
+      const merged = mergeSampleVideoRecords(assets,samples);
       merged.sort((a: any, b: any) => {
         if (a.status === 'PENDING' && b.status !== 'PENDING') return -1;
         if (a.status !== 'PENDING' && b.status === 'PENDING') return 1;
@@ -2504,31 +2519,31 @@ export default function ProductManagementPage() {
 
       {/* Bulk Action Bar khi chọn nhiều sản phẩm để giảm giá hàng loạt */}
       {selectedIds.length > 0 && !isKol && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 mb-3 rounded-2xl bg-[#FBF5EB] border border-[#EEDFC6] text-xs shadow-xs animate-in fade-in duration-150">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-[#C59B58] text-[#1A1612] font-bold text-[11px]">
+        <div className="product-bulk-selection" role="region" aria-label="Thao tác với sản phẩm đã chọn">
+          <div className="product-bulk-summary" role="status" aria-live="polite">
+            <span className="product-bulk-count">
               {selectedIds.length}
             </span>
             <span className="font-semibold text-[#1A1612]">
-              Đã chọn {selectedIds.length} sản phẩm
+              Sản phẩm đã chọn
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="product-bulk-actions">
             <button
               type="button"
               onClick={() => {
                 const selected = products.filter((p: any) => selectedIds.includes(p.id));
                 setBulkDiscountProducts(selected);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition cursor-pointer shadow-xs"
+              className="product-bulk-discount"
             >
               <Percent className="w-3.5 h-3.5 text-[#1A1612]" />
-              <span>Đề xuất giảm giá hàng loạt ({selectedIds.length})</span>
+              <span>Đề xuất giảm giá</span>
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds([])}
-              className="px-3 py-1.5 rounded-xl border border-[#EAE4D7] bg-white text-xs text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#1A1612] transition cursor-pointer"
+              className="product-bulk-clear"
             >
               Bỏ chọn
             </button>
@@ -4473,7 +4488,14 @@ export default function ProductManagementPage() {
               </button>
             </div>
 
-            {productVideos.length > 0 && <div className="kol-video-review-tools"><nav className="kol-video-status-filters" aria-label="Lọc video KOL">{[['ALL','Tất cả'],['PENDING','Chờ duyệt'],['APPROVED','Đã duyệt'],['REJECTED','Đã từ chối'],['HIDDEN','Đã ẩn']].map(([value,label])=><button type="button" key={value} aria-pressed={videoFilter===value} onClick={()=>setVideoFilter(value)}>{label} <span>{value==='ALL'?productVideos.length:productVideos.filter(video=>video.status===value).length}</span></button>)}</nav><div className="kol-video-search-row"><input value={videoSearch} onChange={event=>setVideoSearch(event.target.value)} placeholder="Tìm KOL, sản phẩm…" aria-label="Tìm video KOL"/><select value={videoProductFilter} onChange={event=>setVideoProductFilter(event.target.value)} aria-label="Lọc video theo sản phẩm"><option value="ALL">Tất cả sản phẩm</option>{videoProducts.map(product=><option key={product.id} value={product.id}>{product.title}</option>)}</select></div></div>}
+            {productVideos.length > 0 && <div className="kol-video-review-tools kol-video-tools-compact">
+              <label className="kol-video-search-field"><Search size={16} aria-hidden="true"/><input value={videoSearch} onChange={event=>setVideoSearch(event.target.value)} placeholder="Tìm KOL, sản phẩm…" aria-label="Tìm video KOL"/></label>
+              <Select value={videoProductFilter} onChange={event=>setVideoProductFilter(event.target.value)} searchable={false} portal aria-label="Lọc video theo sản phẩm" options={[{value:'ALL',label:'Tất cả sản phẩm'},...videoProducts.map(item=>({value:item.id,label:item.title}))]}/>
+              <Select value={videoFilter} onChange={event=>setVideoFilter(event.target.value)} searchable={false} portal aria-label="Lọc trạng thái video" options={[
+                {value:'ALL',label:`Tất cả trạng thái (${productVideos.length})`},
+                ...[['PENDING','Chờ duyệt'],['APPROVED','Đã duyệt'],['REJECTED','Đã từ chối'],['HIDDEN','Đã ẩn'],['SAMPLE_RECORD','Hồ sơ mẫu cũ']].map(([value,label])=>({value,label:`${label} (${productVideos.filter(item=>item.status===value).length})`}))
+              ]}/>
+            </div>}
             <div className="kol-video-review-list flex-1 overflow-y-auto p-3 sm:p-[14px_16px] space-y-3 overscroll-contain [scrollbar-color:#EEDFC6_#FFFFFF]">
               {loadingVideos ? (
                 <div className="text-center py-10 text-xs text-[#7D715E]">
@@ -4487,8 +4509,8 @@ export default function ProductManagementPage() {
                     <p className="kol-video-picker-count"><span>Danh sách video</span><strong>{shownVideos.length}</strong></p>
                     {shownVideos.map((video: any, index: number) => (
                       <button key={video.id} type="button" className="kol-video-picker-item" data-status={video.status} aria-pressed={activeReviewVideo?.id === video.id} onClick={() => setActiveVideoId(video.id)}>
-                        <span className="kol-video-picker-thumb">{video.posterUrl ? <img src={video.posterUrl} alt="" /> : <Video size={18} />}<span>{index + 1}</span></span>
-                        <span className="kol-video-picker-text"><strong>{video.title || 'Video review sản phẩm'}</strong><span>{video.collaborator?.fullName || 'Nhà sáng tạo'}</span><small>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn' } as Record<string, string>)[video.status] || video.status}{video.isFeatured ? ' · Đã ghim' : ''}</small></span>
+                        <span className="kol-video-picker-thumb">{video.posterUrl || video.product?.imageUrl ? <img src={video.posterUrl || video.product.imageUrl} onError={handleProductImageError} alt="" /> : <Video size={18} />}<span>{index + 1}</span></span>
+                        <span className="kol-video-picker-text"><strong>{video.title || 'Video review sản phẩm'}</strong><span>{video.collaborator?.fullName || 'Nhà sáng tạo'}</span><small>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn', SAMPLE_RECORD:'Đã nộp qua hàng mẫu' } as Record<string, string>)[video.status] || video.status}{video.isFeatured ? ' · Đã ghim' : ''}</small></span>
                       </button>
                     ))}
                   </nav>
@@ -4506,7 +4528,7 @@ export default function ProductManagementPage() {
                     >
                       <div className="kol-video-review-layout grid grid-cols-1 sm:grid-cols-[224px_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
                         <div className="kol-video-player overflow-hidden border border-[#EAE4D7] rounded-[10px] bg-[#FAF8F5] max-sm:w-full max-sm:max-w-[280px] max-sm:justify-self-center">
-                          <video
+                          {/^https:\/\/([^/]+\.)?(tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com)\//i.test(v.urlOrContent) ? <a href={v.urlOrContent} target="_blank" rel="noopener noreferrer" className="flex min-h-36 flex-col items-center justify-center gap-3 p-4 text-center text-[#79592C]"><Video size={28}/><strong>Xem video trên kênh KOL</strong><span className="text-[11px]">Mở liên kết gốc <ExternalLink size={12} className="inline"/></span></a> : <video
                             src={v.urlOrContent}
                             poster={v.posterUrl || undefined}
                             controls
@@ -4516,7 +4538,7 @@ export default function ProductManagementPage() {
                             aria-label={`Video review ${v.title || 'của KOL'}`}
                           >
                             Trình duyệt của bạn không hỗ trợ phát video này.
-                          </video>
+                          </video>}
                         </div>
 
                         <div className="kol-video-info flex flex-col min-w-0">
@@ -4529,6 +4551,7 @@ export default function ProductManagementPage() {
                           {isApproved && <Badge variant="neutral" className="kol-video-status"><CheckCircle2 className="h-3 w-3 text-[#059669]" />Đã duyệt</Badge>}
                           {isRejected && <Badge variant="danger">Bị từ chối</Badge>}
                           {isHidden && <Badge variant="neutral">Đã ẩn</Badge>}
+                          {v.legacySample && <Badge variant="neutral">Đã nộp qua hàng mẫu</Badge>}
                           {v.isFeatured && (
                             <span className="kol-video-featured inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px]">
                               <Star className="w-2.5 h-2.5" /> Đã ghim
@@ -4536,7 +4559,7 @@ export default function ProductManagementPage() {
                           )}
                         </div>
 
-                        <details open className="kol-video-details"><summary>Thông tin video & sản phẩm</summary>
+                        <section className="kol-video-details" aria-label="Thông tin video và sản phẩm">
                         <div className="kol-video-metadata text-[11px] text-[#7D715E]">
                           <p>KOL: <strong>{v.collaborator?.fullName || 'Nhà sáng tạo'}</strong></p>
                           <p>
@@ -4546,22 +4569,17 @@ export default function ProductManagementPage() {
                             </strong>
                             {v.product?.sku ? ` (${v.product.sku})` : ''}
                           </p>
-                          <a
-                            href={v.urlOrContent}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#B88E4F] hover:underline flex items-center gap-1 font-semibold"
-                          >
-                            <ExternalLink className="w-3 h-3" /> Mở video
-                          </a>
+                          <p>Ngày nộp: <strong>{v.createdAt && Number.isFinite(Date.parse(v.createdAt)) ? new Date(v.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa ghi nhận'}</strong></p>
+                          {v.legacySample && <p>Hồ sơ mẫu: <strong>{({COMPLETED:'Đã hoàn tất',VIDEO_SUBMITTED:'Chờ nghiệm thu',REVISION_REQUIRED:'Cần chỉnh sửa',OVERDUE:'Quá hạn'} as Record<string,string>)[v.sampleStatus] || 'Cần đối chiếu'}</strong></p>}
                         </div>
 
+                        {v.legacySample && <div className="kol-video-source-note">Nguồn: hồ sơ mẫu cũ · Chưa ghi nhận duyệt đăng công khai.{v.timelineWarning && <p>Ngày nhận/nộp sớm hơn ngày tạo yêu cầu. Cần đối chiếu hồ sơ.</p>}</div>}
                         {v.caption && (
                           <p className="kol-video-caption text-[11px] text-[#7D715E] m-0">
                             {v.caption}
                           </p>
                         )}
-                        </details>
+                        </section>
 
                         {v.rejectionReason && (
                           <p className="text-[11px] text-rose-600 font-semibold m-0">
@@ -4571,6 +4589,8 @@ export default function ProductManagementPage() {
                       </div>
 
                       <div className="kol-video-actions flex flex-wrap items-center gap-2 shrink-0">
+                        <a href={v.urlOrContent} target="_blank" rel="noopener noreferrer" className="kol-video-original-link"><ExternalLink size={14}/>Mở video gốc</a>
+                        {v.legacySample && <button type="button" onClick={()=>navigate(`/merchant/kol-hub?kol=${encodeURIComponent(v.collaboratorId || v.collaborator?.id || '')}&tab=samples`)} className="rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-[#79592C]">Xem hồ sơ hàng mẫu</button>}
                         {isPending && (
                           <>
                             <button

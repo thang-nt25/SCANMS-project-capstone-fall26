@@ -970,13 +970,23 @@ export class ProductsService {
     const productIds = [...new Set(events.flatMap(event => event.productId ? [event.productId] : []))];
     const products = productIds.length ? await this.prisma.product.findMany({
       where: { id: { in: productIds } },
-      select: { id: true, title: true },
+      select: { id: true, title: true, imageUrl: true, sku: true, store: { select: { name: true } } },
     }) : [];
-    const titles = new Map(products.map(product => [product.id, product.title]));
+    const productDetails = new Map(products.map(product => [product.id, product]));
+    const reviewIds = [...new Set(events.flatMap(event => event.reviewId && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(event.reviewId) ? [event.reviewId] : []))];
+    const reviews = reviewIds.length ? await this.prisma.productReview.findMany({
+      where: { id: { in: reviewIds } },
+      select: { id: true, customerName: true, rating: true, comment: true },
+    }) : [];
+    const reviewDetails = new Map(reviews.map(review => [review.id, review]));
     return {
       items: events.map(event => ({
         ...event,
-        productTitle: event.productId ? titles.get(event.productId) ?? null : null,
+        productTitle: event.productId ? productDetails.get(event.productId)?.title ?? null : null,
+        productImageUrl: event.productId ? productDetails.get(event.productId)?.imageUrl ?? null : null,
+        productSku: event.productId ? productDetails.get(event.productId)?.sku ?? null : null,
+        storeName: event.productId ? productDetails.get(event.productId)?.store?.name ?? null : null,
+        review: event.reviewId ? reviewDetails.get(event.reviewId) ?? null : null,
       })),
       hasMore: logs.length > pageSize,
     };

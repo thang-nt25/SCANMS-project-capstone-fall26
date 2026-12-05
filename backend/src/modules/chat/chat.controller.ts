@@ -149,8 +149,8 @@ export class ChatController {
 
   @Get('unread-count')
   @ApiOperation({ summary: 'Đếm tổng số tin nhắn chưa đọc của user hiện tại' })
-  getUnreadCount(@CurrentUser() user: any) {
-    return this.chatService.countUnread(user.id);
+  getUnreadCount(@CurrentUser() user: any, @Query('scope') scope?: string) {
+    return this.chatService.countUnread(user.id, scope);
   }
 
   @Patch('conversations/:conversationId/messages/:messageId/reaction')

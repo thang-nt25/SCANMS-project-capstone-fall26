@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Info, Search, X } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import api from '@/services/api';
 import { authService } from '@/services/auth.service';
 import { returnService, type ReturnDetail, type ReturnDisputeRecord } from '@/services/return.service';
 import { returnStatusLabel } from '@/utils/return-status.utils';
 import { caseProducts, CaseProductImage, claimLabels, returnDate, returnMoney } from '@/components/returns/ReturnCaseProducts';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 const groups = [
   { id:'rejected', label:'Shop từ chối', key:'rejected-return-reviews', help:'Xem hồ sơ và bằng chứng trước khi mở phân xử. Mở phân xử chưa phải kết luận Shop hay GHN có lỗi.' },
@@ -43,7 +44,7 @@ export default function AdminReturnOversightPage() {
   },[group,pages,query,storeId,params,setParams]);
   const stores=useQuery({queryKey:['return-oversight-stores',actor?.id],queryFn:async()=>{const response=await api.get('/stores/all-admin');const body=response.data??response;return (body.data??body) as {id:string;name:string}[];},staleTime:60000});
   const queues=useQueries({queries:groups.map(item=>({
-    queryKey:[item.key,actor?.id,pages[item.id],query,storeId],
+    queryKey:[item.key,actor?.id,pages[item.id],query,storeId,'page-size-10'],
     queryFn:async():Promise<QueueData>=>{
       const result=item.id==='history'
         ? await returnService.getAdminHistory(pages.history,query,storeId||undefined)
@@ -53,21 +54,20 @@ export default function AdminReturnOversightPage() {
     refetchInterval:item.id==='history' ? false as const : 30000,
     staleTime:10000,
   }))});
-  const index=groups.findIndex(item=>item.id===group), selectedGroup=groups[index], active=queues[index];
-  const total=active.data?.total??0,page=pages[group],pageSize=active.data?.pageSize??20;
+  const index=groups.findIndex(item=>item.id===group), active=queues[index];
+  const total=active.data?.total??0,page=pages[group],pageSize=active.data?.pageSize??10;
   function clearFilters(){setSearch('');setQuery('');setStoreId('');setPages(initialPages);}
   return <div id="return-oversight-page">
     <section className="return-search-toolbar" aria-label="Tìm và lọc hồ sơ đổi trả">
       <label className="return-search-field"><Search size={17}/><span className="sr-only">Tìm hồ sơ đổi trả</span><input id="return-case-search" maxLength={80} value={search} onChange={event=>setSearch(event.target.value)} placeholder="Mã đơn, khách, cửa hàng, vận đơn…"/>{search&&<button type="button" aria-label="Xóa tìm kiếm" onClick={()=>setSearch('')}><X size={15}/></button>}</label>
-      <label className="return-store-filter"><span className="sr-only">Cửa hàng</span><select aria-label="Lọc cửa hàng đổi trả" value={storeId} disabled={stores.isPending} onChange={event=>{setStoreId(event.target.value);setPages(initialPages);}}><option value="">{stores.isPending?'Đang tải cửa hàng…':'Tất cả cửa hàng'}</option>{stores.data?.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}</select></label>
+      <CustomSelect id="return-store-filter" value={storeId} disabled={stores.isPending} onChange={value=>{setStoreId(value);setPages(initialPages);}} placeholder={stores.isPending?'Đang tải cửa hàng…':'Tất cả cửa hàng'} options={(stores.data||[]).map(store=>({value:store.id,label:store.name}))} searchable compact placement="bottom" className="return-store-picker"/>
       {stores.isError && <p className="return-filter-error" role="alert">Không tải được bộ lọc cửa hàng. <button type="button" onClick={()=>void stores.refetch()}>Thử lại</button></p>}
     </section>
     <nav className="return-group-tabs admin-stat-grid" aria-label="Nhóm hồ sơ đổi trả">{groups.map((item,i)=><button type="button" key={item.id} aria-pressed={group===item.id} onClick={()=>setGroup(item.id)}><span>{item.label}</span><strong>{queues[i].isPending?'…':queues[i].isError?'—':queues[i].data?.total??0}</strong></button>)}</nav>
     <section className="return-unified-list" aria-label="Danh sách hồ sơ đổi trả">
-      <header className="return-list-header"><div><h2>{selectedGroup.label}</h2><span>{active.isPending?'Đang tải hồ sơ…':active.isError?'Chưa tải được dữ liệu':`${total} hồ sơ`}</span></div><details className="return-process-help"><summary><Info size={15}/>Quy trình</summary><p>{selectedGroup.help}</p><p>Một hồ sơ có thể thuộc nhiều nhóm; số lượng giữa các nhóm không cộng dồn.</p></details></header>
       {(query||storeId)&&<div className="return-filter-summary"><span>Đang lọc {query&&`“${query}”`}{storeId&&` · ${stores.data?.find(store=>store.id===storeId)?.name||'Cửa hàng đã chọn'}`}</span><button type="button" onClick={clearFilters}>Xóa bộ lọc</button></div>}
       {active.isPending ? <div className="return-empty" role="status">Đang tải hồ sơ…</div> : active.isError ? <div className="return-empty" role="alert"><p>Không tải được hồ sơ trong nhóm này.</p><button type="button" onClick={()=>void active.refetch()}>Thử lại</button></div> : !active.data?.items.length ? <div className="return-empty"><span>Chưa có hồ sơ {query||storeId?'phù hợp bộ lọc':'trong nhóm này'}.</span>{(query||storeId)&&<button type="button" onClick={clearFilters}>Xóa bộ lọc</button>}</div> : <>
-        <div className="return-list-table-wrapper"><table className="return-list-table"><colgroup><col style={{width:'32%'}}/><col style={{width:'19%'}}/><col style={{width:'18%'}}/><col style={{width:'12%'}}/><col style={{width:'10%'}}/><col style={{width:'9%'}}/></colgroup><thead><tr><th>Đơn & sản phẩm</th><th>Khách / Cửa hàng</th><th>Trạng thái</th><th>Ngày gửi</th><th>Tiền hoàn</th><th>Thao tác</th></tr></thead><tbody>{active.data.items.map(({request,dispute})=>{
+        <div className="return-list-table-wrapper"><table className="return-list-table"><colgroup><col style={{width:'30%'}}/><col style={{width:'18%'}}/><col style={{width:'17%'}}/><col style={{width:'12%'}}/><col style={{width:'11%'}}/><col style={{width:'12%'}}/></colgroup><thead><tr><th>Đơn & sản phẩm</th><th>Khách / Cửa hàng</th><th>Trạng thái</th><th>Ngày gửi</th><th>Tiền hoàn</th><th>Thao tác</th></tr></thead><tbody>{active.data.items.map(({request,dispute})=>{
           const products=caseProducts(request),first=products[0];
           return <tr key={request.id} data-return-case={request.id}>
             <td data-label="Đơn & sản phẩm"><div className="return-product-cell"><CaseProductImage product={first}/><div><strong>{request.order.externalOrderSn}</strong><p title={first?.title}>{first?.title||'Chưa có sản phẩm liên kết'}</p><span>{products.length>1?`+${products.length-1} sản phẩm`:first?.variantName||''}{!request.items?.length&&products.length>0?' · Sản phẩm đơn gốc':''}</span></div></div></td>
@@ -78,7 +78,7 @@ export default function AdminReturnOversightPage() {
             <td data-label="Thao tác"><Link className="return-row-action" to={`/admin/returns/${request.id}${dispute?'?panel=handling':''}`} state={{returnTo:location.pathname+location.search}}>{dispute?'Phân xử':'Xem hồ sơ'}<ArrowRight size={13}/></Link></td>
           </tr>;
         })}</tbody></table></div>
-        <footer className="return-list-pagination"><span>{active.data.items.length} / {total} hồ sơ · Trang {page}/{Math.max(1,Math.ceil(total/pageSize))}</span><div><button type="button" disabled={page<=1||active.isFetching} onClick={()=>setPages(current=>({...current,[group]:page-1}))}>Trước</button><button type="button" disabled={page*pageSize>=total||active.isFetching} onClick={()=>setPages(current=>({...current,[group]:page+1}))}>Sau</button></div></footer>
+        <footer className="return-list-pagination"><nav aria-label="Chuyển trang hồ sơ đổi trả"><button type="button" disabled={page<=1||active.isFetching} onClick={()=>setPages(current=>({...current,[group]:page-1}))}><ChevronLeft size={15} aria-hidden="true"/>Trước</button><span aria-live="polite">{page} / {Math.max(1,Math.ceil(total/pageSize))}</span><button type="button" disabled={page*pageSize>=total||active.isFetching} onClick={()=>setPages(current=>({...current,[group]:page+1}))}>Sau<ChevronRight size={15} aria-hidden="true"/></button></nav></footer>
       </>}
     </section>
   </div>;

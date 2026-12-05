@@ -32,7 +32,7 @@ test('effect dependencies can render before any store is selected', () => {
   assert.ok(checked >= 2, 'exercise store-dependent hooks from the real component');
 });
 
-const polling = effects.find((effect) => effect.arguments[0].getText(file).includes('productLoadSequence.current++'));
+const polling = effects.find((effect) => effect.arguments[0].getText(file).includes('productLoadSequence.current++') && effect.arguments[0].getText(file).includes('setInterval'));
 assert.ok(polling, 'find the product polling effect');
 const createEffect = new Function('selectedStore', 'activeTab', 'loadStoreProducts', 'document', 'window', 'productLoadSequence', compile(polling.arguments[0].getText(file)));
 

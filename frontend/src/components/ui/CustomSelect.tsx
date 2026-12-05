@@ -18,6 +18,7 @@ export interface CustomSelectProps {
   searchable?: boolean;
   placement?: 'auto' | 'top' | 'bottom';
   compact?: boolean;
+  allowClear?: boolean;
 }
 
 export const CustomSelect: React.FC<CustomSelectProps> = ({
@@ -32,6 +33,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   searchable,
   placement = 'auto',
   compact = false,
+  allowClear = true,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -220,7 +222,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           {/* Options Scrollable Container */}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-0.5 pr-0.5">
             {/* Default Placeholder Option (e.g. unselect or default) */}
-            <button
+            {allowClear && <button
               type="button"
               onClick={() => {
                 onChange('');
@@ -235,7 +237,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             >
               <span>{placeholder}</span>
               {value === '' && <Check className="w-3.5 h-3.5 text-[#B88E4F]" />}
-            </button>
+            </button>}
 
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-[#7D715E]">
