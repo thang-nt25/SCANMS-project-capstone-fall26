@@ -38,20 +38,20 @@ export function LedgerReconciliation({ report, month }: { report: Reconciliation
   const selected = report.items.find(row => row.account === account);
   return <div className="reconciliation-panel">
     <button type="button" className={`reconciliation-status ${differences.length ? 'has-differences' : ''}`} onClick={() => open(differences[0]?.account ?? report.items[0].account)}>
-      {differences.length ? <AlertCircle size={19}/> : <CheckCircle2 size={19}/>}
+      {differences.length ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
       <span><strong>{differences.length ? `${differences.length}/${report.items.length} tài khoản cần đối soát` : 'Các tài khoản đã khớp trong kỳ'}</strong><small>Tháng {month.split('-').reverse().join('/')} · Chênh lệch = Sổ cái − Nghiệp vụ</small></span>
-      <span className="reconciliation-status-action">Xem phát sinh <ArrowRight size={16}/></span>
+      <span className="reconciliation-status-action">Xem phát sinh <ArrowRight size={16} /></span>
     </button>
-    <div className="reconciliation-table-scroll"><table className="reconciliation-table"><thead><tr><th>Tài khoản</th><th>Nghiệp vụ</th><th>Sổ cái</th><th>Chênh lệch</th><th aria-label="Xem phát sinh"/></tr></thead><tbody>
+    <div className="reconciliation-table-scroll"><table className="reconciliation-table"><thead><tr><th>Tài khoản</th><th>Nghiệp vụ</th><th>Sổ cái</th><th>Chênh lệch</th><th aria-label="Xem phát sinh" /></tr></thead><tbody>
       {report.items.map(row => <tr key={row.account}>
         <td><button type="button" onClick={() => open(row.account)}>{accountLabels[row.account] ?? row.account}</button></td>
         <td>{money(row.walletAmount)}</td><td>{money(row.bookAmount)}</td>
         <td><button type="button" className={Number(row.difference) !== 0 ? 'reconciliation-difference' : 'reconciliation-matched'} onClick={() => open(row.account)}>{money(row.difference)}</button></td>
-        <td><button type="button" aria-label={`Xem phát sinh ${accountLabels[row.account]}`} onClick={() => open(row.account)}><ArrowRight size={16}/></button></td>
+        <td><button type="button" aria-label={`Xem phát sinh ${accountLabels[row.account]}`} onClick={() => open(row.account)}><ArrowRight size={16} /></button></td>
       </tr>)}
     </tbody></table></div>
     <p className="reconciliation-caption">Theo ngày ghi nhận, giờ Việt Nam · Giữ riêng các tài khoản thử nghiệm cũ.</p>
-    {account && <Modal isOpen title="Chi tiết đối soát" subtitle={`Tháng ${month.split('-').reverse().join('/')} · ${accountLabels[account]}`} onClose={() => setAccount(null)} maxWidth="4xl" stickyHeader footer={<div className="reconciliation-pagination"><span>Trang {page}</span><button type="button" disabled={page === 1 || !details} onClick={() => setPage(value => value - 1)}><ChevronLeft size={16}/>Trước</button><button type="button" disabled={!details?.hasMore} onClick={() => setPage(value => value + 1)}>Sau<ChevronRight size={16}/></button></div>}>
+    {account && <Modal isOpen title="Chi tiết đối soát" subtitle={`Tháng ${month.split('-').reverse().join('/')} · ${accountLabels[account]}`} onClose={() => setAccount(null)} maxWidth="4xl" stickyHeader footer={<div className="reconciliation-pagination"><span>Trang {page}</span><button type="button" disabled={page === 1 || !details} onClick={() => setPage(value => value - 1)}><ChevronLeft size={16} />Trước</button><button type="button" disabled={!details?.hasMore} onClick={() => setPage(value => value + 1)}>Sau<ChevronRight size={16} /></button></div>}>
       <div className="reconciliation-detail">
         <label>Tài khoản<select aria-label="Tài khoản đối soát" value={account} onChange={event => open(event.target.value)}>{report.items.map(row => <option key={row.account} value={row.account}>{accountLabels[row.account]}</option>)}</select></label>
         {selected && <dl className="reconciliation-detail-totals">{[['Nghiệp vụ', selected.walletAmount], ['Sổ cái', selected.bookAmount], ['Chênh lệch', selected.difference]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>}
@@ -60,15 +60,15 @@ export function LedgerReconciliation({ report, month }: { report: Reconciliation
           {([{ title: 'Chứng từ nghiệp vụ', rows: details.source, count: details.sourceCount, book: false }, { title: 'Bút toán sổ cái', rows: details.book, count: details.bookCount, book: true }]).map(group => <section key={group.title}><h4>{group.title}<span>{group.count}</span></h4>
             {!group.rows.length && <p className="reconciliation-empty">Không có phát sinh trên trang này trong kỳ.</p>}
             {group.rows.map(row => <article key={row.id} className="reconciliation-evidence-row"><div><strong>{referenceLabels[row.referenceType] ?? row.referenceType}</strong><b>{money(row.signedAmount ?? row.amount)}</b></div><time>{date(row.createdAt)}</time>
-              {group.book && <p>Nợ: {accountLabels[row.debitAccount!] ?? row.debitAccount}<br/>Có: {accountLabels[row.creditAccount!] ?? row.creditAccount}</p>}
+              {group.book && <p>Nợ: {accountLabels[row.debitAccount!] ?? row.debitAccount}<br />Có: {accountLabels[row.creditAccount!] ?? row.creditAccount}</p>}
               <code title={row.referenceId ?? row.id}>{row.referenceId ?? row.id}</code>
-              {row.payout && <p className="reconciliation-origin">Lệnh tạo: {date(row.payout.createdAt)}<br/>{row.payout.processedAt ? `Lệnh xử lý: ${date(row.payout.processedAt)}` : 'Lệnh chưa có ngày xử lý'}</p>}
-              {row.referenceId && ['PAYOUT_REQUEST', 'PAYOUT_SANDBOX'].includes(row.referenceType) && <button type="button" onClick={() => setPayoutId(row.referenceId)}>Xem hồ sơ chi trả <ArrowRight size={14}/></button>}
+              {row.payout && <p className="reconciliation-origin">Lệnh tạo: {date(row.payout.createdAt)}<br />{row.payout.processedAt ? `Lệnh xử lý: ${date(row.payout.processedAt)}` : 'Lệnh chưa có ngày xử lý'}</p>}
+              {row.referenceId && ['PAYOUT_REQUEST', 'PAYOUT_SANDBOX'].includes(row.referenceType) && <button type="button" onClick={() => setPayoutId(row.referenceId)}>Xem hồ sơ chi trả <ArrowRight size={14} /></button>}
             </article>)}
           </section>)}
         </div>}
       </div>
     </Modal>}
-    {payoutId && <PayoutEvidenceDialog id={payoutId} onClose={() => setPayoutId(null)}/>}
+    {payoutId && <PayoutEvidenceDialog id={payoutId} onClose={() => setPayoutId(null)} />}
   </div>;
 }
