@@ -66,7 +66,7 @@ export function PayoutDocuments({
       ["Tài khoản nhận", row.bankAccountNumber || "—"],
       ["Ngày chi trả", financeDate(row.processedAt)],
       ["Thu nhập gộp", money(row.amount)],
-      [sandbox ? "Thuế mô phỏng" : "Thuế đã khấu trừ", money(row.taxAmount)],
+      [sandbox ? "Phí vận hành mô phỏng" : "Phí vận hành đã khấu trừ", money(row.taxAmount)],
       ["Thực nhận", money(row.netAmount)],
       ["Mã chuyển khoản", row.bankRefCode || "—"],
     ];
@@ -102,7 +102,7 @@ export function PayoutDocuments({
             title={
               certificate === null
                 ? "Tải bản tổng hợp PDF"
-                : "Tải chứng từ thuế PDF"
+                : "Tải chứng từ phí vận hành PDF"
             }
             secondary
             disabled={receipt.isLoading || !!receipt.error}
@@ -161,9 +161,9 @@ export function PayoutDocuments({
                 label="Ngày chi trả"
                 value={financeDate(statement.processedAt)}
               />
-              <DetailLine label="Trước thuế" value={money(statement.amount)} />
+              <DetailLine label="Trước phí" value={money(statement.amount)} />
               <DetailLine
-                label={sandbox ? "Thuế mô phỏng" : "Thuế đã khấu trừ"}
+                label={sandbox ? "Phí vận hành mô phỏng" : "Phí vận hành đã khấu trừ"}
                 value={money(statement.taxAmount)}
               />
               <DetailLine

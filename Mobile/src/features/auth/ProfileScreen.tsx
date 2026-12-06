@@ -37,6 +37,8 @@ export function ProfileScreen() {
     navigation.navigate("Business", { feature });
   const entryOptions: { feature: BusinessFeature; title: string }[] = [
     { feature: "wallet", title: shop ? "Tài chính Shop" : collaborator ? "Ví thù lao" : "Ví & lịch sử giao dịch" },
+    { feature: "cart", title: "Giỏ hàng" },
+    { feature: "purchases", title: "Đơn mua của tôi" },
     { feature: "coupons", title: user.role === "COLLABORATOR" ? "Mã giảm giá độc quyền" : "Mã ưu đãi KOL" },
     { feature: "wishlist", title: "Sản phẩm yêu thích" },
     { feature: "addresses", title: "Sổ địa chỉ" },
@@ -44,8 +46,10 @@ export function ProfileScreen() {
     { feature: "identity", title: "Thông tin định danh" },
     { feature: "kyc", title: customer ? "Đăng ký KOL/KOC" : "Hồ sơ xác minh KYC" },
     { feature: "social", title: "Kênh xã hội & cấp bậc" },
+    { feature: "leaderboard", title: "Bảng vinh danh KOL" },
     { feature: "samples", title: "Hàng mẫu & video review" },
     { feature: "marketing", title: "Link tiếp thị & QR" },
+    { feature: "marketing-reports", title: "Báo cáo tiếp thị" },
     { feature: "bonuses", title: "Thưởng doanh số" },
     { feature: "shop", title: "Cài đặt gian hàng" },
     { feature: "staff", title: "Nhân sự & gian hàng" },
@@ -56,7 +60,7 @@ export function ProfileScreen() {
   const utilities = entries.filter((item) =>
     ["wallet", "coupons", "wishlist", "addresses"].includes(item.feature),
   );
-  const kolOrder: BusinessFeature[] = ["wallet", "marketing", "coupons", "samples", "bonuses", "profile", "kyc", "social", "addresses"];
+  const kolOrder: BusinessFeature[] = ["wallet", "marketing", "marketing-reports", "coupons", "samples", "bonuses", "leaderboard", "cart", "purchases", "profile", "kyc", "social", "addresses"];
   const accountEntries = collaborator
     ? [...entries, { feature: "profile" as BusinessFeature, title: "Hồ sơ & bảo mật" }].sort((a, b) => {
       const rank = (feature: BusinessFeature) => kolOrder.includes(feature) ? kolOrder.indexOf(feature) : kolOrder.length;
@@ -79,6 +83,13 @@ export function ProfileScreen() {
       >
         <View style={[styles.header, (collaborator || shop) && styles.kolHeader, { paddingTop: insets.top + 6 }]}>
           <View style={styles.headerActions}>
+            {collaborator && (
+              <IconButton
+                name="arrow-left"
+                label="Quay lại Tổng quan"
+                onPress={() => router.navigate("/(private)/(tabs)/workspace")}
+              />
+            )}
             <Text style={styles.headerTitle}>Tôi</Text>
             <IconButton
               name="settings"
@@ -271,6 +282,9 @@ export function ProfileScreen() {
             />
           </View>
           </View>
+          {collaborator && <View style={c.panel}>
+            <MenuRow icon="home" title="Xem trang chủ" last onPress={() => router.push("/shop")} />
+          </View>}
           <LogoutButton />
           <View style={styles.footer}>
             <Icon name="shopping-bag" color={colors.strong} size={15} />

@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { colors } from "../theme/tokens";
 import { Icon } from "./commerce";
+import { messageOf } from "./error-message";
+export { messageOf } from "./error-message";
 const PaddedScreen = createContext(false);
 
 export function Screen({
@@ -108,12 +110,6 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
     </View>
   );
 }
-export const messageOf = (error: unknown) =>
-  error instanceof Error
-    ? error.name === "ZodError"
-      ? "Phản hồi máy chủ chưa đúng cấu trúc. Hãy thử lại hoặc liên hệ nhóm phát triển."
-      : error.message
-    : "Thao tác chưa thành công.";
 export function ErrorNotice({
   error,
   retry,
@@ -125,7 +121,7 @@ export function ErrorNotice({
   return (
     <View accessibilityRole="alert" style={s.error}>
       <Text style={{ color: colors.danger, lineHeight: 21 }}>
-        {typeof error === "string" ? error : messageOf(error)}
+        {messageOf(error)}
       </Text>
       {retry && <Button title="Thử lại" onPress={retry} secondary />}
     </View>

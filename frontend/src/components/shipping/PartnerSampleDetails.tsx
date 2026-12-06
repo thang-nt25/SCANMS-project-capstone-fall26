@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { SampleRequestItem } from '../../pages/merchant/ShopKolHubPage';
 import { SampleSandboxWaybills } from './SampleGhnEnvironmentPicker';
 import { CalendarDays, CalendarX, ExternalLink, Truck, Play, Copy, Check } from 'lucide-react';
+import { sampleVideoLink } from '../../utils/sample-video';
+import { sampleFreightSummary, sampleFreightLabel } from '../../utils/sample-freight';
 
 function videoThumbnail(url: string): string | undefined {
   try {
@@ -15,7 +17,11 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
   const [copied, setCopied] = useState(false);
   const channelUrl = item.socialChannelUrlSnapshot || item.socialChannel?.channelUrl;
   const assets = item.videoAssets || [];
-  const videos = assets.length ? assets : item.reviewVideoUrl ? [{id:item.id,title:item.videoTitle || 'Video review đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}] : [];
+  // Keep the current submission first, even when its media record is delayed.
+  const current = assets.find(asset => asset.urlOrContent === item.reviewVideoUrl);
+  const videos = item.reviewVideoUrl
+    ? [current || {id:item.id,title:item.videoTitle || 'Video review đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}, ...assets.filter(asset => asset.urlOrContent !== item.reviewVideoUrl)]
+    : assets;
   const liveCharges = item.shippingCharges?.filter(charge => charge.environment !== 'TEST') || [];
   const testTracking = item.shippingCharges?.some(charge => charge.environment === 'TEST' && charge.trackingNumber === item.trackingCode);
   const copyTracking = async () => { try { await navigator.clipboard.writeText(item.trackingCode || ''); setCopied(true); setTimeout(()=>setCopied(false),2000); } catch { setCopied(false); } };
@@ -26,7 +32,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
         <SampleSandboxWaybills charges={item.shippingCharges} role="shop" compact productId={item.product.id} productTitle={item.product.title} sampleRequestId={item.id}/>
         {item.trackingCode && !testTracking && <div className="partner-live-waybill">
           <div className="flex min-w-0 items-center gap-2"><strong className="min-w-0 break-all">{item.carrier || 'Vận chuyển'} · {item.trackingCode}</strong><button type="button" title="Sao chép vận đơn" aria-label="Sao chép vận đơn" onClick={()=>void copyTracking()} className="grid size-7 shrink-0 place-items-center rounded text-[#90682F] hover:bg-[#FBF5EB]">{copied?<Check size={14}/>:<Copy size={14}/>}</button></div>
-          <dl><div><dt>Cước Shop trả</dt><dd>{liveCharges.some(charge=>charge.amount!=null) ? `${liveCharges.filter(charge=>charge.amount!=null).reduce((sum,charge)=>sum+Number(charge.amount),0).toLocaleString('vi-VN')} ₫${liveCharges.some(charge=>charge.amount==null)?' · Chưa đủ cước':''}`:'Chưa ghi nhận'}</dd></div><div><dt>Thu hộ KOL</dt><dd>{Math.max(0,...liveCharges.map(charge=>Number(charge.codAmount || 0))).toLocaleString('vi-VN')} ₫</dd></div></dl>
+          <dl><div><dt>Cước Shop đã ghi nhận</dt><dd>{sampleFreightLabel(sampleFreightSummary(liveCharges,'LIVE'))}</dd></div><div><dt>Thu hộ KOL</dt><dd>{Math.max(0,...liveCharges.map(charge=>Number(charge.codAmount || 0))).toLocaleString('vi-VN')} ₫</dd></div></dl>
         </div>}
         {!item.trackingCode && !item.shippingCharges?.some(charge=>charge.environment==='TEST') && <p className="partner-sample-muted">Chưa có vận đơn</p>}
       </section>
@@ -48,6 +54,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
         const date = submitted ? new Date(submitted) : null;
         const invalid = date && (!Number.isFinite(date.getTime()) || date.getTime()<new Date(item.createdAt).getTime());
         const poster = videoThumbnail(asset.urlOrContent);
+        const href = sampleVideoLink(asset.urlOrContent);
         const directVideo = /\.(mp4|webm|mov)(?:[?#]|$)|cloudinary\.com\/.*\/video\//i.test(asset.urlOrContent);
         const statusLabel = asset.status === 'APPROVED' ? 'Đã nghiệm thu'
           : asset.status === 'REJECTED' ? 'Cần chỉnh sửa' : 'Chờ duyệt';
@@ -80,9 +87,9 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
             </div>
             {asset.rejectionReason && <p className="text-xs text-[#DC2626]">{asset.rejectionReason}</p>}
           </div>
-          <a href={asset.urlOrContent} target="_blank" rel="noreferrer" className="partner-video-open">
+          {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Xem video ${asset.title || 'review đã nộp'}`} className="partner-video-open">
             Xem video<ExternalLink size={13} aria-hidden="true"/>
-          </a>
+          </a>}
         </div>;
       })}
     </section>}

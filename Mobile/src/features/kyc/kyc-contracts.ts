@@ -15,6 +15,8 @@ export const platforms = [
   "LEMON8",
   "OTHER",
 ] as const;
+export const parseContentStyles = (value: string) =>
+  value.split(",").map((style) => style.trim()).filter(Boolean);
 export const ChannelInput = z.object({
   platform: z.enum(platforms),
   channelName: text.min(1, "Nhập tên kênh.").max(150),
@@ -26,10 +28,10 @@ export const ChannelInput = z.object({
 export const ApplicationInput = z
   .object({
     idCardNumber: text.regex(/^\d{12}$/, "CCCD cần đủ 12 chữ số."),
-    taxCode: text.max(30),
-    bankName: text.max(100),
-    bankAccountNumber: text.max(50),
-    bankAccountName: text.max(150),
+    taxCode: text.min(1, "Nhập mã số thuế cá nhân.").max(30),
+    bankName: text.min(1, "Chọn ngân hàng nhận thù lao.").max(100),
+    bankAccountNumber: text.min(1, "Nhập số tài khoản ngân hàng.").max(50),
+    bankAccountName: text.min(1, "Nhập tên chủ tài khoản.").max(150),
     bio: text.max(1000),
     frontCardUrl: https,
     backCardUrl: https,
@@ -38,18 +40,6 @@ export const ApplicationInput = z
     contentStyles: z.array(text.min(1).max(100)).max(10).default([]),
   })
   .superRefine((input, ctx) => {
-    const bank = [
-      input.bankName,
-      input.bankAccountNumber,
-      input.bankAccountName,
-    ];
-    if (bank.some(Boolean) && !bank.every(Boolean))
-      ctx.addIssue({
-        code: "custom",
-        path: ["bankName"],
-        message:
-          "Điền đủ ngân hàng, số tài khoản và tên chủ tài khoản hoặc để trống cả ba.",
-      });
     if (input.channels.filter((ch) => ch.isPrimary).length !== 1)
       ctx.addIssue({
         code: "custom",

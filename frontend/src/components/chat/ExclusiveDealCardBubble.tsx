@@ -149,7 +149,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
       if (result?.shortUrl) setLinkUrl(publicShareUrl(result.shortUrl));
       const code = result?.vipVoucherCode || result?.referralLink?.customCouponCode;
       if (code) setVoucherCode(code);
-      toast.success(result?.status === 'PENDING_ADMIN_APPROVAL' ? 'Đã chấp thuận, chờ Admin duyệt ngoại lệ.' : approve ? 'Đã chấp thuận thỏa thuận độc quyền thành công!' : 'Đã từ chối đề xuất deal.');
+      toast.success(result?.status === 'PENDING_ADMIN_APPROVAL' ? 'Đã chấp thuận, chờ Admin duyệt ngoại lệ.' : approve ? 'Đã chấp thuận Deal. Thù lao từ đơn đủ điều kiện được đối soát sau 14 ngày kể từ khi giao hàng.' : 'Đã từ chối đề xuất deal.');
     } catch (actionError: any) {
       setError(actionError?.response?.data?.message || 'Không thể xử lý đề xuất lúc này.');
     } finally {

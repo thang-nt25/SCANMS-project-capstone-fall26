@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Copy,
   ExternalLink,
@@ -50,9 +50,11 @@ type Action = 'video' | 'issue' | 'cancel';
 const PAGE_SIZE = 10;
 
 export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: { embedded?: boolean; onSubmitVideo?: () => void } = {}) {
+  const [params] = useSearchParams();
+  const storeId = params.get("storeId");
   const { data, loading, error, refresh } = useWorkspaceResource<
     SampleRequest[]
-  >('/sample-requests/my');
+  > (storeId ? `/sample-requests/my?storeId=${encodeURIComponent(storeId)}` : "/sample-requests/my");
   const [sandboxStates, setSandboxStates] = useState<Record<string, SandboxSampleState | null>>({});
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

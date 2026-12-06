@@ -77,6 +77,17 @@ describe('return pickup booking', () => {
   };
   let gateway: { mode: jest.Mock; book: jest.Mock };
 
+  it('uses product packaging dimensions when the customer only supplies measured weight', async () => {
+    const detail = fixture();
+    Object.assign(detail.items[0].orderItem.product, { packageWeight: 250, packageLength: 15, packageWidth: 10, packageHeight: 5 });
+    prisma.returnRequest.findFirst.mockResolvedValue(detail);
+    const { length, width, height, ...weightOnly } = pickup;
+    await service.bookPickup(customerId, UserRole.CUSTOMER, id, weightOnly);
+    expect(gateway.book).toHaveBeenCalledWith(expect.objectContaining({
+      pickup: expect.objectContaining({ weight: 500, length: 15, width: 10, height: 5 }),
+    }));
+  });
+
   beforeEach(() => {
     const detail = fixture();
     tx = {
@@ -152,6 +163,21 @@ describe('return pickup booking', () => {
       service.bookPickup('other-customer', UserRole.CUSTOMER, id, pickup),
     ).rejects.toThrow(NotFoundException);
     expect(gateway.book).not.toHaveBeenCalled();
+  });
+
+  it('uses the original shipment dimensions when the customer supplies only weight', async () => {
+    const detail = fixture();
+    prisma.returnRequest.findFirst.mockResolvedValue({
+      ...detail,
+      order: { ...detail.order, rawPayload: { shippingPackage: { weight: 1700, length: 32, width: 24, height: 12 } } },
+    });
+    const { length, width, height, ...customerInput } = pickup;
+
+    await service.bookPickup(customerId, UserRole.CUSTOMER, id, customerInput);
+
+    expect(gateway.book).toHaveBeenCalledWith(expect.objectContaining({
+      pickup: { ...customerInput, length: 32, width: 24, height: 12 },
+    }));
   });
 
   it('rejects an expired booking before calling the carrier', async () => {

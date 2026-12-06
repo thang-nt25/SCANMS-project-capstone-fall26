@@ -53,6 +53,9 @@ const dealFilters = [
   ['ALL', 'Tất cả'], ['PENDING', 'Đàm phán'], ['PENDING_ADMIN_APPROVAL', 'Chờ Admin'],
   ['APPROVED', 'Hiệu lực'], ['HISTORY', 'Kết thúc'],
 ];
+function matchesDealFilter(deal: ExclusiveDealProposal, filter: string) {
+  return filter === 'ALL' || (filter === 'HISTORY' ? historyDeal(deal) : !historyDeal(deal) && deal.status === filter && (filter !== 'APPROVED' || deal.isCurrentDeal !== false));
+}
 
 function PartnerName({ member }: { member: TeamMember }) {
   const [failed, setFailed] = useState(false);
@@ -102,9 +105,7 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
       .join(' ').toLocaleLowerCase('vi-VN').includes(query);
   });
   const matchedDeals = (deals.data || []).filter(deal => {
-    const matchesFilter = filter === 'ALL'
-      || (filter === 'HISTORY' ? historyDeal(deal) : !historyDeal(deal) && deal.status === filter
-        && (filter !== 'APPROVED' || deal.isCurrentDeal !== false));
+    const matchesFilter = matchesDealFilter(deal, filter);
     return matchesFilter && [deal.collaborator?.fullName || deal.collaboratorName, deal.product?.title || deal.productTitle, voucherCode(deal)]
       .join(' ').toLocaleLowerCase('vi-VN').includes(query);
   });
@@ -119,32 +120,32 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
     }
   }
 
-  return <div className="shop-partner-data p-3!" data-kind={kind}>
+  return <div className="shop-partner-data" data-kind={kind}>
     <div className="mb-3">
-      <ShopWorkspaceToolbar label={leaderboard ? 'Công cụ hiệu quả KOL' : 'Công cụ Deal độc quyền'}
-        search={<label className="relative block min-w-0"><Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input aria-label={leaderboard ? 'Tìm KOL hợp tác' : 'Tìm Deal độc quyền'}
+      {leaderboard ? <ShopWorkspaceToolbar label="Công cụ hiệu quả KOL"
+        search={<label className="partner-tools-search relative block min-w-0"><Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input aria-label="Tìm KOL hợp tác"
             className="w-full min-w-0 border border-[#EAE4D7] bg-white pl-9 pr-3 text-xs outline-none focus:border-[#C59B58]"
-            placeholder={leaderboard ? 'Tìm tên, email, kênh…' : 'Tìm KOL, sản phẩm, mã voucher…'}
+            placeholder="Tìm tên, email, kênh…"
             value={search} onChange={event => setSearch(event.target.value)} />
         </label>}
-        filters={leaderboard ? <div className="grid grid-cols-2 gap-2">
+        filters={<div className="grid grid-cols-2 gap-2">
           <Select aria-label="Lọc cấp bậc KOL" portal value={tierFilter} onChange={event => setTierFilter(event.target.value)}
             options={[{ value: '', label: 'Cấp bậc' }, ...Array.from(new Set(members.flatMap(member => member.collaborator.collaboratorProfile?.tier?.name ? [member.collaborator.collaboratorProfile.tier.name] : []))).map(value => ({ value, label: value }))]}
             className="min-h-10 w-full py-0 text-xs" />
           <Select aria-label="Sắp xếp hiệu quả KOL" portal value={sortBy} onChange={event => setSortBy(event.target.value)}
             options={[{ value: 'revenue', label: 'Doanh số tại Shop' }, { value: 'orders', label: 'Số đơn tại Shop' }]} className="min-h-10 w-full py-0 text-xs" />
-        </div> : <nav aria-label="Lọc Deal" className="grid grid-cols-3 gap-1 @[700px]:grid-cols-5">
-          {dealFilters.map(([value, label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}
-            className="min-w-0 whitespace-nowrap border border-transparent px-1 text-xs text-[#655A49] transition-colors hover:bg-[#FAF8F5] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:font-semibold aria-pressed:text-[#79592C]">{label}</button>)}
-        </nav>}
-        action={<button type="button" className="flex items-center justify-center gap-1 whitespace-nowrap border border-[#B88E4F] bg-[#C59B58] px-2 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F]" onClick={() => {
-          if (leaderboard) { onInvite(); return; }
-          setPartnerSearch('');
-          setChoosing(true);
-        }}>
-          <Plus size={15} aria-hidden="true" />{leaderboard ? 'Mời KOL hợp tác' : 'Tạo Deal'}
-        </button>} />
+        </div>}
+        action={<button type="button" className="flex items-center justify-center gap-1 whitespace-nowrap border border-[#B88E4F] bg-[#C59B58] px-2 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F]" onClick={onInvite}>
+          <Plus size={15} aria-hidden="true" />Mời KOL hợp tác
+        </button>} /> : <div className="sample-queue-toolbar" role="group" aria-label="Công cụ Deal độc quyền">
+          <label className="sample-queue-search"><Search size={17} aria-hidden="true" />
+            <input type="search" aria-label="Tìm Deal độc quyền" placeholder="Tìm KOL, sản phẩm, mã voucher…" value={search} onChange={event => setSearch(event.target.value)} />
+          </label>
+          <Select aria-label="Lọc trạng thái Deal" portal searchable={false} value={filter}
+            options={dealFilters.map(([value, label]) => ({ value, label: `${value === 'ALL' ? 'Tất cả trạng thái' : label} (${(deals.data || []).filter(deal => matchesDealFilter(deal, value)).length})` }))}
+            onChange={event => setFilter(event.target.value)} className="sample-queue-status w-full" menuClassName="sample-queue-status-menu" />
+        </div>}
     </div>
     {activeQuery.isLoading ? <p role="status" className="partner-data-empty">Đang tải dữ liệu…</p>
       : activeQuery.isError ? <div role="alert" className="partner-data-empty">Không tải được dữ liệu.<button type="button" onClick={() => void activeQuery.refetch()}>Thử lại</button></div>
@@ -215,6 +216,7 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
         })}
         {!matchedDeals.length && <tr><td colSpan={7}><div className="partner-data-empty"><strong>{query || filter !== 'ALL' ? 'Không có Deal phù hợp bộ lọc' : 'Chưa có Deal độc quyền'}</strong></div></td></tr>}</tbody>
       </table></div>}
+    {!leaderboard && <div className="mt-3 flex justify-end"><button type="button" onClick={() => { setPartnerSearch(''); setChoosing(true); }} className="flex h-9 items-center justify-center gap-1.5 rounded-[4px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-medium text-[#79592C] hover:bg-[#F3EFE6]"><Plus size={14} aria-hidden="true" />Tạo Deal</button></div>}
     {choosing && createPortal(<Modal isOpen stickyHeader title="Chọn KOL tạo Deal" maxWidth="xl"
       className="max-w-[600px]!" bodyClassName="max-h-[307px] p-0! [scrollbar-width:thin]"
       onClose={() => setChoosing(false)}

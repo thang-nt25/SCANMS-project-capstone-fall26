@@ -25,8 +25,8 @@ describe('payout evidence', () => {
     expect(result.profile).toMatchObject({ idNumberMasked: '•••• 9012', taxCode: null, bankName: 'VCB' });
     expect(result.payout).toMatchObject({ amount: '200000.00', taxAmount: '20000.00', netAmount: '180000.00', hasBill: false });
     const tax = result.checks.find(check => check.code === 'TAX_ID')!;
-    expect(tax.passed).toBe(false);
-    expect(tax.missing).toContain('mã số thuế');
+    expect(tax.passed).toBe(true);
+    expect(tax.missing).toBeNull();
     expect(tax.detail.join(' ')).toContain('chưa xác minh');
     const kyc = result.checks.find(check => check.code === 'VERIFIED_KYC')!;
     expect(kyc.documents[0].url).toBe('https://example.test/front.png');
@@ -41,18 +41,20 @@ describe('payout evidence', () => {
     const result = await controller.evidence('payout');
     expect(result.checks.find(check => check.code === 'VERIFIED_KYC')).toMatchObject({ passed: false, documents: [{ url: null }, { url: null }] });
   });
-  it('sends missing tax information to the correct KOL and records an audit without changing payout money', async () => {
+  it('sends missing bank information to the correct KOL without changing payout money', async () => {
     const { controller, prisma, request } = setup();
-    await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['TAX_ID'] });
-    expect(prisma.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'kol', type: 'PAYOUT_INFORMATION_REQUESTED', data: expect.objectContaining({ actionUrl: '/collaborator/profile?tab=kyc&section=identity&required=TAX_ID', codes: ['TAX_ID'] }) }) });
-    expect(prisma.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'operator', details: expect.objectContaining({ payoutId: 'payout', codes: ['TAX_ID'] }) }) });
+    request.collaborator.collaboratorProfile.bankAccountNumber = 'other';
+    await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['BENEFICIARY_MATCH'] });
+    expect(prisma.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'kol', type: 'PAYOUT_INFORMATION_REQUESTED', data: expect.objectContaining({ actionUrl: '/collaborator/profile?tab=kyc&section=bank&required=BENEFICIARY_MATCH', codes: ['BENEFICIARY_MATCH'] }) }) });
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'operator', details: expect.objectContaining({ payoutId: 'payout', codes: ['BENEFICIARY_MATCH'] }) }) });
     expect(request.status).toBe('PENDING');
     expect(request.amount.toNumber()).toBe(200000);
   });
   it('does not resend the same items within 24 hours', async () => {
-    const { controller, prisma } = setup();
+    const { controller, prisma, request } = setup();
+    request.collaborator.collaboratorProfile.bankAccountNumber = 'other';
     prisma.notification.findFirst.mockResolvedValue({ createdAt: new Date('2026-11-15') } as never);
-    expect(await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['TAX_ID'] })).toMatchObject({ alreadySent: true });
+    expect(await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['BENEFICIARY_MATCH'] })).toMatchObject({ alreadySent: true });
     expect(prisma.notification.create).not.toHaveBeenCalled();
     expect(prisma.auditLog.create).not.toHaveBeenCalled();
   });
@@ -61,7 +63,7 @@ describe('payout evidence', () => {
     request.status = 'APPROVED';
     request.collaborator.collaboratorProfile.bankAccountNumber = 'other';
     await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['BENEFICIARY_MATCH'] });
-    await controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['TAX_ID'] });
+    await expect(controller.requestInformation('payout', { id: 'operator' } as never, { codes: ['TAX_ID'] })).rejects.toThrow();
     expect(prisma.notification.create).toHaveBeenCalledWith({ data: expect.objectContaining({ title: 'Cần kiểm tra hồ sơ chi trả', userId: 'kol' }) });
     expect(request.status).toBe('APPROVED');
   });

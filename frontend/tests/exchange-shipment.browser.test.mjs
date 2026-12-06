@@ -57,6 +57,7 @@ test('exchange shipment resolves saved localities, edits in a modal and reconcil
     await page.goto(origin+'/exchange-fixture',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!document.querySelector('.exchange-create-shipment')?.disabled);
     assert.equal(await page.$('.exchange-card select'),null);
+    assert.equal(await page.$$eval('.exchange-parcel input',els=>els.length),1);
     await page.waitForFunction(()=>document.querySelector('.exchange-freight')?.textContent.includes('32.500'));
     assert.match(await page.$eval('.exchange-freight',el=>el.textContent),/Cước tạm tính.*32.500.*GHN/);
     assert.equal(await page.$eval('.exchange-freight small',el=>el.textContent),'GHN');
@@ -111,7 +112,8 @@ test('exchange shipment resolves saved localities, edits in a modal and reconcil
     await page.waitForSelector('[aria-label="Vận đơn giao hàng đổi"]');
     assert.match(await page.$eval('.pickup-success-addresses',el=>el.textContent),/25 Lê Duẩn/);
     await page.waitForFunction(()=>document.querySelector('.exchange-freight')?.textContent.includes('32.500'));
-    assert.match(await page.$eval('.exchange-shipment-summary',el=>el.textContent),/250 g.*15 × 10 × 5 cm.*Cước tạm tính.*32.500/);
+    assert.match(await page.$eval('.exchange-shipment-summary',el=>el.textContent),/250 g.*Cước tạm tính.*32.500/);
+    assert.doesNotMatch(await page.$eval('.exchange-shipment-summary',el=>el.textContent),/15 × 10 × 5 cm/);
     assert.ok(quotes.some(input=>input.weight===750));
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}

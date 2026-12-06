@@ -50,6 +50,7 @@ async function bootstrap() {
       'X-Idempotency-Key',
       'X-Skip-Cache',
       'x-skip-cache',
+      'x-refresh-recommendations',
     ],
   });
 

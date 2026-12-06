@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Info, Pencil, Truck } from 'lucide-react';
+import { Check, Copy, Info, Package, Pencil, Truck } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { VietnamAddressSelects } from './VietnamAddressSelects';
 import { ReturnWarehouseCard } from './ReturnWarehouseCard';
@@ -74,7 +74,7 @@ export function ExchangeShipmentPanel({ request }: { request: ReturnDetail }) {
       <div className="pickup-waybill"><p><strong>{shipment.provider === 'MOCK' && /SCANMS Demo/i.test(shipment.carrierName) ? 'Vận chuyển SCANMS' : shipment.carrierName}</strong> · <code>{shipment.trackingNumber}</code></p><button type="button" className="pickup-copy" onClick={() => { void navigator.clipboard.writeText(shipment.trackingNumber).then(() => { setCopiedCode(shipment.trackingNumber); setCopyFailed(false); }).catch(() => setCopyFailed(true)); }}>{copiedCode === shipment.trackingNumber ? <Check size={15} /> : <Copy size={15} />}{copiedCode === shipment.trackingNumber ? 'Đã sao chép' : 'Sao chép'}</button></div>
       {copyFailed && <p role="alert" className="exchange-error">Chưa sao chép được mã vận đơn.</p>}
       <div className="pickup-success-addresses"><section><h4>Gửi từ</h4><p className="pickup-contact">{sender?.name || 'Kho Shop'}{sender?.phone ? ` · ${sender.phone}` : ''}</p><p className="pickup-address-text">{sender ? returnFullAddress(sender) : 'Chưa có địa chỉ kho gửi'}</p></section><section><h4>Giao đến</h4><p className="pickup-contact">{recipient.name} · {recipient.phone}</p><p className="pickup-address-text">{returnFullAddress(recipient)}</p></section></div>
-      <div className="exchange-shipment-summary"><span>Kiện hàng: <strong>{recipient.weight ? `${recipient.weight.toLocaleString('vi-VN')} g · ${recipient.length} × ${recipient.width} × ${recipient.height} cm` : 'Chưa có thông số xác nhận'}</strong></span><ExchangeFreightQuote id={request.id} recipient={recipient} sender={sender} feeAmount={shipment.feeAmount} enabled={!!snapshot.exchangeDelivery && snapshot.pickupProviderMode !== 'disabled'} /></div>
+      <div className="exchange-shipment-summary"><span>Kiện hàng: <strong>{recipient.weight ? `${recipient.weight.toLocaleString('vi-VN')} g` : 'Chưa có khối lượng'}</strong></span><ExchangeFreightQuote id={request.id} recipient={recipient} sender={sender} feeAmount={shipment.feeAmount} enabled={!!snapshot.exchangeDelivery && snapshot.pickupProviderMode !== 'disabled'} /></div>
       {delivered ? <footer className="exchange-delivery-status" role="status">
         <div className="exchange-delivery-copy"><span className="exchange-delivery-icon" aria-hidden="true"><Check size={18} /></span><div><strong>{shipment.receivedAt ? 'Khách đã nhận hàng đổi' : 'Đã giao hàng đổi'}</strong><p>Không thu thêm tiền hàng</p></div></div>
         <div className="exchange-delivery-actions"><span className="exchange-delivery-badge">{shipment.receivedAt ? 'Khách đã xác nhận' : 'Chờ khách xác nhận'}</span>
@@ -100,7 +100,14 @@ export function ExchangeShipmentPanel({ request }: { request: ReturnDetail }) {
       </fieldset>
     </div>
     <form onSubmit={submit}>
-      <fieldset className="exchange-parcel" disabled={busy || locked}><legend>Kiện hàng</legend>{([['weight', 'Khối lượng (g)'], ['length', 'Dài (cm)'], ['width', 'Rộng (cm)'], ['height', 'Cao (cm)']] as const).map(([key, label]) => <label key={key}>{label}<input type="number" required min={1} max={key === 'weight' ? 19999 : 150} step={1} value={form[key] || ''} onChange={event => setForm(current => ({ ...current, [key]: Number(event.target.value) }))} className="pickup-input" /></label>)}</fieldset>
+      <fieldset className="exchange-parcel exchange-parcel-compact" disabled={busy || locked}><legend className="sr-only">Kiện hàng</legend>
+        <div className="exchange-parcel-heading"><span className="exchange-parcel-icon"><Package size={20} aria-hidden="true" /></span><strong>Kiện hàng</strong></div>
+        <div className="exchange-weight-field">
+          <label htmlFor={`exchange-weight-${request.id}`}>Khối lượng</label>
+          <span className="exchange-weight-input"><input id={`exchange-weight-${request.id}`} aria-label="Khối lượng (g)" type="number" required min={1} max={19999} step={1} value={form.weight || ''} onChange={event => setForm(current => ({ ...current, weight: Number(event.target.value) }))} className="pickup-input" /><span aria-hidden="true">g</span></span>
+        </div>
+        <p className="exchange-parcel-note">Cân sau khi đóng gói.</p>
+      </fieldset>
       {locked && <p role="status" className="exchange-notice"><Info size={16} />Đang đối chiếu lần tạo trước. Thử lại để lấy đúng vận đơn đã giữ hàng.</p>}
       {snapshot.pickupProviderMode === 'disabled' && <p role="status" className="exchange-notice"><Info size={16} />Chưa thể tạo vận đơn lúc này.</p>}
       <ActionError error={booking.error} />

@@ -269,6 +269,7 @@ export class ManualOrdersService {
               customerPhone,
               rawPayload: {
                 requestFingerprint: fingerprint,
+                ...(dto.referenceCode?.trim() ? { referenceCode: dto.referenceCode.trim() } : {}),
                 paymentStatus: 'UNPAID',
                 ...(dto.customer ? { customer: { ...dto.customer } } : {}),
                 ...(dto.paymentMethod
@@ -534,7 +535,12 @@ export class ManualOrdersService {
         throw new BadRequestException(
           `SKU không khớp sản phẩm ở dòng ${index + 1}`,
         );
-      if (Number(item.unitPrice ?? product.price) <= 0)
+      if (item.unitPrice !== undefined && !new Prisma.Decimal(item.unitPrice).equals(product.price)) {
+        throw new BadRequestException(
+          `Đơn giá ở dòng ${index + 1} phải theo giá sản phẩm hiện hành. Vui lòng tải lại sản phẩm`,
+        );
+      }
+      if (Number(product.price) <= 0)
         throw new BadRequestException(
           `Đơn giá phải lớn hơn 0 ở dòng ${index + 1}`,
         );
@@ -544,7 +550,7 @@ export class ManualOrdersService {
         sku: product.sku,
         catalogPrice: product.price,
         quantity: item.quantity,
-        unitPrice: item.unitPrice ?? Number(product.price),
+        unitPrice: Number(product.price),
       };
     });
   }

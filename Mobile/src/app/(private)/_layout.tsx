@@ -5,6 +5,7 @@ import { RoutePayloadProvider } from "../../navigation/router";
 import { ChatProvider } from "../../services/realtime/ChatProvider";
 import { colors } from "../../theme/tokens";
 import { ChatBackButton } from "../../features/chat/ChatBackButton";
+import { canShop } from "../../features/catalog/public-shop-intent";
 
 export default function PrivateLayout() {
   const { session } = useAuth();
@@ -54,8 +55,11 @@ export default function PrivateLayout() {
                 options={{ title: "Ngoại lệ VIP" }}
               />
             </Stack.Protected>
-            <Stack.Protected guard={role === "CUSTOMER"}>
+            <Stack.Protected guard={canShop(role)}>
               <Stack.Screen name="checkout" options={{ title: "Thanh toán" }} />
+              <Stack.Screen name="customer-product" options={{ title: "Sản phẩm" }} />
+              <Stack.Screen name="shopping-cart" options={{ title: "Giỏ hàng" }} />
+              <Stack.Screen name="shopping-orders" options={{ title: "Đơn mua" }} />
             </Stack.Protected>
             <Stack.Protected guard={!reviewer}>
               <Stack.Screen
@@ -63,9 +67,7 @@ export default function PrivateLayout() {
                 options={{ title: "Thông tin sản phẩm" }}
               />
             </Stack.Protected>
-            <Stack.Protected guard={role !== "COLLABORATOR"}>
-              <Stack.Screen name="order" options={{ title: "Chi tiết đơn" }} />
-            </Stack.Protected>
+            <Stack.Screen name="order" options={{ title: "Chi tiết đơn" }} />
             <Stack.Protected
               guard={session.bootstrap.capabilities.includes("chat")}
             >
@@ -84,7 +86,7 @@ export default function PrivateLayout() {
               />
               <Stack.Screen
                 name="ai-matching"
-                options={{ title: "AI Matchmaker" }}
+                options={{ title: "Gợi ý KOL" }}
               />
             </Stack.Protected>
             <Stack.Protected guard={partner}>

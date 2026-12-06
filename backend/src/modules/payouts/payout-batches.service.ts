@@ -183,7 +183,7 @@ export class PayoutBatchesService {
       { header: 'Số tài khoản', key: 'accountNumber', width: 25 },
       { header: 'Tên người thụ hưởng', key: 'accountName', width: 30 },
       { header: 'Số tiền yêu cầu', key: 'grossAmount', width: 22 },
-      { header: 'Thuế TNCN', key: 'taxAmount', width: 20 },
+      { header: 'Phí vận hành hệ thống', key: 'taxAmount', width: 20 },
       { header: 'Số tiền chuyển khoản', key: 'netAmount', width: 25 },
       { header: 'Loại tiền', key: 'currency', width: 12 },
       { header: 'Nội dung chuyển khoản', key: 'description', width: 45 },

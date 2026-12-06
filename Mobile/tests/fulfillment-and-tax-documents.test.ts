@@ -21,7 +21,8 @@ test("only confirmed pending orders can create a GHN waybill", () => {
     fulfillmentStage({ ...confirmed, trackingNumber: "GHN123456" }),
     "manual",
   );
-  for (const status of ["UNPAID", "SHIPPING", "DELIVERED", "CANCELLED"])
+  assert.equal(fulfillmentStage({ ...confirmed, status: "SHIPPING" }), "delivered");
+  for (const status of ["UNPAID", "DELIVERED", "CANCELLED"])
     assert.equal(fulfillmentStage({ ...confirmed, status }), null);
 });
 

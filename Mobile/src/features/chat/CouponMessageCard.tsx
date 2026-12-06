@@ -18,6 +18,6 @@ export function CouponMessageCard({ text }: { text: string }) {
     {card.storeName && <Caption>{card.storeName}</Caption>}
     <Caption>{card.productNames?.join(" · ") || (card.scopeType === "STORE_WIDE" ? "Toàn cửa hàng" : "Sản phẩm theo đề xuất")}</Caption>
     {card.status && <Caption>Lúc gửi · {couponStatusText(card.status)}</Caption>}
-    <Button title="Xem mã ưu đãi" secondary onPress={() => navigation.navigate("Business", { feature: "coupons" })} />
+    <Button title="Xem mã ưu đãi" secondary onPress={() => navigation.navigate("Business", { feature: "coupons", storeId: card.storeId })} />
   </View>;
 }

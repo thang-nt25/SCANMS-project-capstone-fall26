@@ -30,25 +30,30 @@ import {
   useResource,
   type CommandFormSpec,
 } from "../common/shared";
+import { useCooperations } from "../cooperation/useCooperations";
 import { SelectField } from "../common/SelectField";
 import { ShopSampleProducts } from "./ShopSampleProducts";
 import type { BusinessParams } from "../workspace/policy";
 import { SandboxSamplePanel } from "./SandboxSamplePanel";
 import { canReviewVideo, sampleDeadline } from "./sample-policy";
-import { confirmAction } from "../common/shared";
-export function SamplesScreen({ params }: { params: BusinessParams }) {
+import { PartnerStoreFilter, usePartnerStoreSelection, type PartnerStoreSelection } from "../marketing/PartnerStoreFilter";
+import { groupByStore } from "../marketing/store-groups";
+export function SamplesScreen({ params, storeSelection }: { params: BusinessParams; storeSelection?: PartnerStoreSelection }) {
   const [shopTab, setShopTab] = useState<"requests" | "products">("requests");
   const { user, store, reviewer } = useActor(),
     koc = user.role === "COLLABORATOR",
     shop = user.role === "SHOP_MANAGER";
+  const { value: storeId, onChange: setStoreId } = usePartnerStoreSelection(storeSelection, params.storeId);
   const [form, setForm] = useState<CommandFormSpec | null>(null),
     [create, setCreate] = useState(Boolean(params.productId)),
     [editing, setEditing] = useState<z.infer<typeof Sample> | null>(null),
     [status, setStatus] = useState("");
-  const [selected, setSelected] = useState<string | null>(null),
+  const [selected, setSelected] = useState<string | null>(params.id || null),
     command = useCommand();
+  const partnerships = useCooperations(store?.id, !reviewer);
+  const [partnerFilter, setPartnerFilter] = useState("");
   const path = koc
-    ? "/sample-requests/my"
+    ? `/sample-requests/my${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`
     : reviewer
       ? "/sample-requests/admin"
       : `/sample-requests/shop?storeId=${store?.id || ""}`;
@@ -66,7 +71,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
   );
   const row = result.data?.find((item) => item.id === selected);
   const visible = (result.data || []).filter(
-    (item) =>
+    (item) => (!(params.collaboratorId || (shop && partnerFilter)) || item.collaboratorId === (params.collaboratorId || partnerFilter)) && (
       !status ||
       (status === "processing"
         ? ["PENDING", "APPROVED", "SHIPPED", "DELIVERY_ISSUE"].includes(
@@ -82,8 +87,11 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
             ].includes(item.status)
           : status === "closed"
             ? ["CANCELLED", "REJECTED"].includes(item.status)
-            : item.status === status),
+            : item.status === status)),
   );
+  const groups = koc ? groupByStore(visible, item => item.product.store) : shop
+    ? groupByStore(visible, item => ({ id: item.collaboratorId, name: item.collaborator?.fullName || "KOL/KOC" }))
+    : [{ id: "all", name: "", items: visible }];
   const reasonForm = (
     id: string,
     suffix: string,
@@ -116,6 +124,15 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
   );
   return (
     <Screen scroll>
+      {shop && !params.collaboratorId && Boolean(partnerships.data?.length) && <SelectField
+        label={shop ? "KOL/KOC" : "Cửa hàng"} value={partnerFilter}
+        options={[{ value: "", label: "Tất cả đối tác" }, ...(partnerships.data || []).map(item => ({
+          value: shop ? item.collaboratorId : item.storeId,
+          label: shop ? item.collaborator?.fullName || item.collaborator?.email || "KOL/KOC" : item.store?.name || "Cửa hàng đối tác",
+        }))]}
+        onChange={value => { setSelected(null); setPartnerFilter(value); }}
+      />}
+      {koc && <PartnerStoreFilter value={storeId} onChange={setStoreId} />}
       {shop && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {[
@@ -349,7 +366,9 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
                 </View>
               </View>
             )}
-          {visible.map((item) => (
+          {groups.map(group => <View key={group.id} style={{ gap: 8 }}>
+            {!!group.name && <Text style={ss.heading}>{group.name}</Text>}
+            {group.items.map((item) => (
             <View key={item.id} style={ss.card}>
               <View style={ss.row}>
                 <ProductPhoto
@@ -416,7 +435,8 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
                 <Icon name="chevron-right" size={17} color={colors.strong} />
               </Pressable>
             </View>
-          ))}
+            ))}
+          </View>)}
           {row && (
             <Sheet
               title={row.product.title}
@@ -638,23 +658,6 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
                       )
                     }
                   />
-                  <Button
-                    title="Gửi hàng mẫu qua GHN thật"
-                    secondary
-                    loading={command.busy}
-                    onPress={() =>
-                      confirmAction(
-                        "Tạo vận đơn giao hàng thật?",
-                        "GHN sẽ nhận địa chỉ và thông tin người nhận để xử lý lấy hàng thực tế.",
-                        () =>
-                          void command.execute(
-                            `/shipping/ghn/create-sample/${row.id}`,
-                            "POST",
-                            { environment: "LIVE" },
-                          ),
-                      )
-                    }
-                  />
                 </>
               )}
               {shop &&
@@ -841,6 +844,7 @@ export function SamplesScreen({ params }: { params: BusinessParams }) {
           {form && <CommandForm spec={form} close={() => setForm(null)} />}
           {(create || editing) && koc && (
             <SampleRequestForm
+              storeId={storeId}
               initialProductId={editing?.product.id || params.productId}
               initialSample={editing || undefined}
               eligibility={eligibility.data}

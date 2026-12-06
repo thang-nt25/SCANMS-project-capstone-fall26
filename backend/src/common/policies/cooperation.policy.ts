@@ -54,6 +54,22 @@ export async function assertCooperationOpen(
   }
 }
 
+export async function assertApprovedCooperation(
+  db: any,
+  storeId: string,
+  collaboratorId: string,
+): Promise<void> {
+  const relation = await db.storeCollaborator.findUnique({
+    where: { storeId_collaboratorId: { storeId, collaboratorId } },
+    select: { status: true },
+  });
+  if (relation?.status !== 'APPROVED') {
+    throw new ForbiddenException(
+      'Shop và KOL phải chấp nhận hợp tác trước khi đề xuất Deal.',
+    );
+  }
+}
+
 /**
  * Cho phép Shop và KOL tiếp tục nhắn tin đàm phán lại khi REJECTED/TERMINATED,
  * chỉ chặn hoàn toàn khi quan hệ ở trạng thái BLOCKED.

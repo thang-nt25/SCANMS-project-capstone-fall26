@@ -7,7 +7,7 @@ import {
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { authService } from "../../services/auth.service";
-import { ArrowLeft, Check, ChevronDown, ClipboardList, Clock3, Megaphone, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ClipboardList, Clock3, Megaphone, Search, Settings2, ShieldCheck, X } from 'lucide-react';
 import { SponsoredBookingForm, sponsorshipMoney } from './SponsoredBookingForm';
 import { SponsoredReviewDetails } from './SponsoredReviewDetails';
 import { handleStoreImageError } from '@/utils/image-fallback.utils';
@@ -136,17 +136,25 @@ export function SponsoredPlacementsPanel({
   storefront,
   storeId = '',
   paymentReturnId,
+  onConfigure,
 }: {
   admin?: boolean;
   embedded?: boolean;
   storefront?: { name: string; logoUrl: string };
   storeId?: string;
   paymentReturnId?: string | null;
+  onConfigure?: () => void;
 }) {
   const cache = useQueryClient();
   const user = authService.getCurrentUser();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState(admin ? 'REQUESTED' : '');
+  const [search, setSearch] = useState('');
+  const [keyword, setKeyword] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setKeyword(search.trim()); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [selected, setSelected] = useState<Sponsorship | null>(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [renewal, setRenewal] = useState<(Sponsorship & { formStartsAt: string; formEndsAt: string }) | null>(null);
@@ -171,8 +179,8 @@ export function SponsoredPlacementsPanel({
     if (historyOpen) historyHeading.current?.focus();
   }, [historyOpen]);
   const query = useQuery({
-    queryKey: ["sponsorships", user?.id, admin, page, status],
-    queryFn: () => sponsorshipService.list(page, status),
+    queryKey: ["sponsorships", user?.id, admin, page, status, keyword],
+    queryFn: () => sponsorshipService.list(page, status, keyword),
     enabled: !!user && ['SHOP_MANAGER', 'SYSTEM_ADMIN', 'SYSTEM_MANAGER'].includes(user.role),
     refetchInterval: 15000,
   });
@@ -321,15 +329,16 @@ export function SponsoredPlacementsPanel({
   const history = (
     <>
       {(!separateHistory || !!status || (historyTotal ?? query.data?.total ?? 0) > 0) && (
-      <div className="sp-history-toolbar relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-2.5">
-        <div className="sp-history-heading flex min-w-0 items-center gap-2 [&>svg]:shrink-0 [&>svg]:text-[#B88E4F] [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
+      <div className={`sp-history-toolbar ${admin ? "sp-admin-toolbar" : ""} relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-2.5`}>
+        {admin ? <label className="sp-admin-search"><Search size={17} aria-hidden="true"/><span className="sr-only">Tìm đăng ký quảng bá</span><input maxLength={200} value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm gian hàng, sản phẩm, nội dung quảng bá…"/></label> : <div className="sp-history-heading flex min-w-0 items-center gap-2 [&>svg]:shrink-0 [&>svg]:text-[#B88E4F] [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
           {!separateHistory && <><ClipboardList size={18} aria-hidden="true" /><h3>{admin ? 'Đăng ký quảng bá' : 'Lịch sử đăng ký'}</h3></>}
           {query.data && <span className="sp-history-count text-xs tabular-nums text-[#7D715E]">{query.data.total} đăng ký</span>}
-        </div>
+        </div>}
         <div className="sp-history-controls flex flex-wrap items-center gap-2 [&_label]:flex [&_label]:items-center [&_label]:gap-2 [&_label]:text-xs [&_label]:text-[#7D715E]">
         <label>
-          <span>Trạng thái</span>
+          <span className="sr-only">Trạng thái</span>
           <Select
+            searchable={false}
             portal
             aria-label="Lọc trạng thái tài trợ"
             value={status}
@@ -341,7 +350,7 @@ export function SponsoredPlacementsPanel({
               setSelected(null);
             }}
           >
-            <option value="">Tất cả</option>
+            <option value="">Tất cả trạng thái</option>
             {Object.entries(labels).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -352,7 +361,7 @@ export function SponsoredPlacementsPanel({
         </div>
       </div>
       )}
-      <div>
+      <div className={admin ? "overflow-hidden rounded-xl border border-[#EAE4D7] bg-white" : undefined}>
       {query.isError && <div role="alert" className="flex items-center justify-between gap-3 px-4 py-4 text-sm text-[#DC2626]">
         Không tải được lịch sử đăng ký.
         <Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button>
@@ -371,12 +380,12 @@ export function SponsoredPlacementsPanel({
             className={admin ? 'min-w-0 rounded-xl border border-[#EAE4D7] bg-white text-xs shadow-2xs' : 'border-b border-[#EAE4D7] p-4 text-xs last:rounded-b-xl'}
           >
             <details open={!separateHistory || row.id === paymentReturnId || row.status === 'AWAITING_PAYMENT' || undefined} className="group">
-              <summary className={`flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden ${admin ? 'flex-wrap rounded-t-xl bg-[#FBF5EB]/65 px-4 py-3 sm:items-center' : ''}`}>
+              <summary className={`flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden ${admin ? 'flex-wrap rounded-t-xl bg-white px-4 py-3 sm:items-center' : ''}`}>
                 <span className={admin ? 'flex min-w-0 items-center gap-3' : 'block min-w-0'}>
-                  {admin && row.store.logoUrl && <img src={row.store.logoUrl} onError={handleStoreImageError} alt="" className="size-9 shrink-0 rounded-lg border border-[#EEDFC6] bg-white object-contain" />}
+                  {admin && row.store.logoUrl && <img src={row.store.logoUrl} onError={handleStoreImageError} alt="" className="size-11 shrink-0 rounded-lg border border-[#EEDFC6] bg-white object-contain" />}
                   <span className="min-w-0">
-                    {admin && <span className="mb-1 block text-xs text-[#7D715E]">{row.store.name}</span>}
                     <span className={`block wrap-anywhere font-semibold ${admin ? 'text-base' : 'text-sm'}`}>{row.headline}</span>
+                    {admin && <span className="mt-1 block text-xs text-[#7D715E]">{row.store.name}</span>}
                     {!admin && <span className="mt-1 block text-xs leading-relaxed text-[#7D715E]">{when(row.startsAt)} → {when(row.endsAt)}</span>}
                     {!admin && row.fundingType === 'PAID' && <span className="mt-1 block text-xs font-medium tabular-nums">{row.amount == null ? 'Chưa ghi nhận phí' : sponsorshipMoney(Number(row.amount))}</span>}
                   </span>
@@ -388,20 +397,20 @@ export function SponsoredPlacementsPanel({
               </summary>
               <div className={admin ? 'space-y-3 border-t border-[#EAE4D7] p-4' : 'mt-3 space-y-2 border-t border-[#EAE4D7] pt-3'}>
             {admin && <SponsoredReviewDetails booking={row} />}
-            {(row.fundingType === "PLATFORM_GRANT" || row.paymentReference) && (
+            {!admin && (row.fundingType === "PLATFORM_GRANT" || row.paymentReference) && (
               <p className="mt-2 text-xs">
                 {row.fundingType === "PLATFORM_GRANT"
                   ? "Gói miễn phí cũ — không đủ điều kiện hiển thị quảng cáo"
                   : `Mã đối soát: ${row.paymentReference}`}
               </p>
             )}
-            {row.paymentProofUrl?.startsWith('https://') && <a href={row.paymentProofUrl} target="_blank" rel="noreferrer" className="inline-flex text-[#795A2D] underline">Xem chứng từ thanh toán</a>}
-            {row.reviewNote && (
+            {!admin && row.paymentProofUrl?.startsWith('https://') && <a href={row.paymentProofUrl} target="_blank" rel="noreferrer" className="inline-flex text-[#795A2D] underline">Xem chứng từ thanh toán</a>}
+            {!admin && row.reviewNote && (
               <p className="mt-2 break-words text-xs leading-relaxed text-[#7D715E]">
                 Phản hồi: {row.reviewNote}
               </p>
             )}
-            {row.status === 'EXPIRED' && <div className="sp-expired-notice mt-[12px] py-[12px] px-[14px] border border-[#EEDFC6] rounded-[10px] bg-[#FBF5EB] text-[12px] leading-[1.6] [&_strong]:text-[#795A2D] [&_strong]:text-[12px] [&_p]:mt-[3px] [&_p]:mb-0 [&_p]:mx-0 [&_p]:text-[#7D715E]"><strong>Gói đã hết hạn lúc {when(row.endsAt)}</strong><p>Gói này không còn hiển thị trên trang chủ.{!admin && ' Bạn có muốn gia hạn để tiếp tục quảng bá gian hàng?'}</p></div>}
+            {!admin && row.status === 'EXPIRED' && <div className="sp-expired-notice mt-[12px] py-[12px] px-[14px] border border-[#EEDFC6] rounded-[10px] bg-[#FBF5EB] text-[12px] leading-[1.6] [&_strong]:text-[#795A2D] [&_strong]:text-[12px] [&_p]:mt-[3px] [&_p]:mb-0 [&_p]:mx-0 [&_p]:text-[#7D715E]"><strong>Gói đã hết hạn lúc {when(row.endsAt)}</strong><p>Gói này không còn hiển thị trên trang chủ.{!admin && ' Bạn có muốn gia hạn để tiếp tục quảng bá gian hàng?'}</p></div>}
             <div className={`mt-3 flex flex-wrap gap-2 ${admin ? 'border-t border-[#EAE4D7] pt-3' : ''}`}>
               {row.status === 'AWAITING_PAYMENT' && row.paymentDeadline && (
                 <p className="w-full text-xs text-[#795A2D]">Giữ chỗ đến {when(row.paymentDeadline)}</p>
@@ -411,9 +420,6 @@ export function SponsoredPlacementsPanel({
                   {row.receivedAmount != null && <>Đã nhận {sponsorshipMoney(Number(row.receivedAmount))}. </>}
                   {row.paymentIssue || 'Khoản chuyển cần kiểm tra trước khi xử lý.'}
                 </p>
-              )}
-              {admin && row.payosOrderCode && row.paymentStartedAt && (
-                <p className="w-full text-xs text-[#7D715E]">Mã payOS <span className="font-mono">{row.payosOrderCode}</span></p>
               )}
               {!admin && row.status === 'AWAITING_PAYMENT' && row.amount != null && (
                 <Button variant="gold" loading={paymentLink.isPending && paymentLink.variables === row.id}
@@ -485,10 +491,12 @@ export function SponsoredPlacementsPanel({
     window.requestAnimationFrame(() => historyButton.current?.focus());
   }
   return (
-    <Card className={`sp-workspace @container min-w-0 bg-white text-[#1A1612] shadow-none ${embedded ? 'rounded-none border-0' : 'p-4 sm:p-5'}`}>
+    <Card className={`sp-workspace @container min-w-0 bg-white text-[#1A1612] shadow-none ${admin ? 'border-0 bg-transparent p-0 shadow-none' : embedded ? 'rounded-none border-0' : 'p-4 sm:p-5'}`}>
       <div hidden={historyOpen}>
-        <div className="sp-heading mb-3 flex min-w-0 items-center justify-between gap-2">
+        {(!admin || separateHistory) && <div className="sp-heading mb-3 flex min-w-0 items-center justify-between gap-2">
           <h2 className="m-0 flex items-center gap-2 text-sm font-semibold"><Megaphone size={18} className="shrink-0 text-[#B88E4F]" aria-hidden="true" /> Quảng bá gian hàng</h2>
+          <div className="sp-heading-actions">
+          {onConfigure && <button type="button" onClick={onConfigure} aria-haspopup="dialog" className="sp-configure-button"><Settings2 size={15} aria-hidden="true"/>Cấu hình tiếp thị</button>}
           {separateHistory && <button ref={historyButton} type="button" onClick={() => {
             setPage(1);
             setStatus('');
@@ -496,7 +504,8 @@ export function SponsoredPlacementsPanel({
           }} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-semibold text-[#795A2D] hover:bg-[#FBF5EB]">
             <ClipboardList size={15} aria-hidden="true" /> Lịch sử{historyTotal ? ` · ${historyTotal}` : ''}
           </button>}
-        </div>
+          </div>
+        </div>}
         {feedback}
         {bookingError && !selected && <p role="alert" className="my-3 rounded-lg border border-red-200 px-3 py-2 text-sm text-[#DC2626]">{bookingError}</p>}
         {!admin && <div ref={bookingSection}><SponsoredBookingForm key={renewal?.id ?? 'new'} pricing={pricing.data} pending={mutation.isPending} storefront={storefront}
@@ -536,7 +545,7 @@ export function SponsoredPlacementsPanel({
           {successMessage && <div className="px-4">{feedback}</div>}
           {history}
         </section>
-      ) : <div className="mt-4 overflow-hidden rounded-xl border border-[#EAE4D7]">{history}</div>}
+      ) : <div className={admin ? "min-w-0" : "mt-4 overflow-hidden rounded-xl border border-[#EAE4D7]"}>{history}</div>}
     </Card>
   );
 }

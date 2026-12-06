@@ -90,6 +90,64 @@ import { ClickQueueService } from './click-queue.service';
 
 @Injectable()
 export class ReferralLinksService {
+  async syncCooperationLinks(collaboratorId: string, storeId?: string) {
+    const products = await this.prisma.product.findMany({
+      where: {
+        storeId,
+        isActive: true,
+        isAffiliateEnabled: true,
+        moderationStatus: 'APPROVED',
+        deletedAt: null,
+        store: {
+          isActive: true,
+          isDeleted: false,
+          deletedAt: null,
+          storeCollaborators: {
+            some: {
+              collaboratorId,
+              // Standard product links are Open Offers: a pending cooperation
+              // request must not wait for the shop's approval. Deal/sample
+              // permissions are enforced separately in their own workflows.
+              status: { in: ['PENDING', 'APPROVED'] },
+              collaborator: {
+                isActive: true,
+                isDeleted: false,
+                deletedAt: null,
+                role: 'COLLABORATOR',
+                collaboratorProfile: { kycStatus: 'VERIFIED' },
+              },
+            },
+          },
+        },
+        // Reuse existing standard links, including paused ones.
+        referralLinks: { none: { collaboratorId, campaignId: null, exclusiveDealId: null, dealResource: null } },
+      },
+      select: { id: true, storeId: true, title: true },
+    });
+    if (!products.length) return { created: 0 };
+
+    // A stable row ID keeps provisioning idempotent across app instances.
+    const result = await this.prisma.referralLink.createMany({
+      data: products.map((product) => {
+        const hash = crypto.createHash('sha256')
+          .update(`cooperation-link:${collaboratorId}:${product.id}`).digest('hex');
+        const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+        return {
+          id,
+          collaboratorId,
+          storeId: product.storeId,
+          productId: product.id,
+          shortCode: generateShortCode(),
+          label: product.title.slice(0, 150),
+          destinationPath: `/products/${product.id}`,
+        };
+      }),
+      skipDuplicates: true,
+    });
+    await this.cacheService?.delPrefix?.(`ref:kol:${collaboratorId}:`);
+    return { created: result.count };
+  }
+
   private readonly logger = new Logger(ReferralLinksService.name);
 
   constructor(
@@ -632,6 +690,11 @@ export class ReferralLinksService {
       }
     }
 
+    // The list can be cached when the KOL opens the create form.
+    // A caller-owned transaction must be committed before clearing its list cache.
+    if (!transaction) {
+      await this.cacheService?.delPrefix?.(`ref:kol:${collaboratorId}:`);
+    }
     return {
       ...createdLink,
       shortUrl: `${publicAppUrl}/r/${createdLink.shortCode}`,
@@ -1325,6 +1388,7 @@ export class ReferralLinksService {
       this.prisma.referralLink.findMany({
         where,
         include: {
+          _count: { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } },
           collaborator: { select: { id: true, fullName: true, email: true } },
           store: { select: { id: true, name: true } },
           product: {
@@ -1341,6 +1405,7 @@ export class ReferralLinksService {
     return {
       data: items.map((item) => ({
         ...item,
+        totalOrders: item._count.orders,
         shortUrl: `${publicAppUrl}/r/${item.shortCode}`,
       })),
       meta: {

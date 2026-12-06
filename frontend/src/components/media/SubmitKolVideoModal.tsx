@@ -386,7 +386,7 @@ export function SubmitKolVideoModal({
         : await mediaService.submitKolVideo(payload);
 
       setSuccessMsg(
-        sandboxOrderCode ? 'Đã lưu video kiểm thử. Không gửi duyệt hoặc đăng công khai.' : res?.message ||
+        sandboxOrderCode ? 'Đã gửi video kiểm thử. Shop có thể nghiệm thu trong hồ sơ sandbox.' : res?.message ||
           'Video review đã được nộp thành công! Gian hàng sẽ kiểm duyệt trước khi hiển thị trên landing page.',
       );
 
@@ -631,7 +631,7 @@ export function SubmitKolVideoModal({
             )}
             {sampleRequestId ? (
               <p className="text-[11px] text-[#7D715E] mt-1 m-0">
-                {sandboxOrderCode ? 'Video chỉ được lưu cho vận đơn sandbox này, không gửi Shop duyệt.' : 'Video sẽ được gắn trực tiếp với yêu cầu nhận mẫu thử này để Shop kiểm duyệt.'}
+                {sandboxOrderCode ? 'Video được gửi cho Shop nghiệm thu kiểm thử trên vận đơn sandbox này.' : 'Video sẽ được gắn trực tiếp với yêu cầu nhận mẫu thử này để Shop kiểm duyệt.'}
               </p>
             ) : (
               <p className="text-[11px] text-[#7D715E] mt-1 m-0">
@@ -811,8 +811,8 @@ export function SubmitKolVideoModal({
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-[#1A1612]">
-                Ảnh bìa
+              <label htmlFor="kol-video-cover-input" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#1A1612]">
+                Ảnh bìa video <span className="text-[11px] font-normal text-[#7D715E]">· Không bắt buộc</span>
               </label>
               {posterPreview && (
                 <button
@@ -826,6 +826,7 @@ export function SubmitKolVideoModal({
             </div>
 
             <input
+              id="kol-video-cover-input"
               ref={fileInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
@@ -834,35 +835,30 @@ export function SubmitKolVideoModal({
             />
 
             {!posterPreview ? (
-              <div
+              <button
+                type="button"
+                aria-label="Chọn ảnh bìa video, không bắt buộc"
                 onClick={() => fileInputRef.current?.click()}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`border border-dashed rounded-xl px-3.5 py-2.5 flex items-center gap-3 cursor-pointer transition-all duration-150 ${
+                className={`w-full border border-dashed rounded-lg px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer transition-all duration-150 ${
                   isDragging
                     ? 'border-[#B88E4F] bg-[#F3EFE6]'
                     : 'border-[#EAE4D7] bg-[#FAF8F5] hover:border-[#B88E4F] hover:bg-[#FBF5EB]'
                 }`}
               >
-                <div className="w-8 h-8 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] flex items-center justify-center text-[#B88E4F] shrink-0">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-[#1A1612] m-0 truncate">
-                    Bấm để chọn ảnh từ máy tính
-                  </p>
-                </div>
+                <Upload className="w-4 h-4 shrink-0 text-[#B88E4F]" aria-hidden="true" />
                 <span className="px-2.5 py-1 text-[11px] font-bold text-[#B88E4F] bg-white border border-[#EEDFC6] rounded-lg shrink-0 hover:bg-[#FAF8F5]">
-                  Chọn ảnh
+                  Chọn ảnh bìa
                 </span>
-              </div>
+              </button>
             ) : (
-              <div className="bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl p-3 flex items-center gap-3.5">
-                <div className="relative w-16 h-20 rounded-lg overflow-hidden bg-black/5 border border-[#EAE4D7] shrink-0">
+              <div className="bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl p-2.5 flex items-center gap-3">
+                <div className="relative w-14 h-16 rounded-lg overflow-hidden bg-black/5 border border-[#EAE4D7] shrink-0">
                   <img
                     src={posterPreview}
-                    alt="Poster preview"
+                    alt="Ảnh bìa video đã chọn"
                     className="w-full h-full object-cover"
                   />
                   {isUploadingPoster && (
@@ -875,7 +871,7 @@ export function SubmitKolVideoModal({
                   <div className="flex items-center gap-1.5 mb-0.5">
                     {isUploadingPoster ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B88E4F]">
-                        <Loader2 className="w-3 h-3 animate-spin" /> Đang tải ảnh lên Cloudinary...
+                        <Loader2 className="w-3 h-3 animate-spin" /> Đang tải ảnh bìa…
                       </span>
                     ) : posterUploadError ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600">
@@ -894,7 +890,7 @@ export function SubmitKolVideoModal({
                     <p className="text-[11px] text-rose-600 mt-0.5 m-0">{posterUploadError}</p>
                   ) : (
                     <p className="text-[11px] text-[#7D715E] mt-0.5 m-0">
-                      Ảnh bìa sẽ hiển thị trên khung video review ở landing page
+                      Hiển thị trước khi phát video.
                     </p>
                   )}
                   <div className="flex items-center gap-2 mt-2">

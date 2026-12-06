@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from 'react-dom';
 import { Modal } from '@/components/ui/Modal';
-import { CheckCircle, Lock } from "lucide-react";
+import { CheckCircle, Info, Lock } from "lucide-react";
 import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketplace.utils';
 import {
   referralLinksService,
@@ -22,12 +22,15 @@ const labels: Record<Progress["state"], string> = {
 
 const formatVnd = (val: number) => (val || 0).toLocaleString('vi-VN') + ' ₫';
 
-export function DealKpiProgress({ id, product, storeName, triggerLabel = 'Xem chi tiết', readOnly = false, heldAmount, standardRate, bonusRate }: { id: string; product?: { title?: string; imageUrl?: string | null }; storeName?: string; triggerLabel?: string; readOnly?: boolean; heldAmount?: number; standardRate?: number; bonusRate?: number }) {
+export function DealKpiProgress({ id, product, storeName, collaboratorName, triggerLabel = 'Xem chi tiết', readOnly = false, heldAmount, standardRate, bonusRate }: { id: string; product?: { title?: string; imageUrl?: string | null }; storeName?: string; collaboratorName?: string; triggerLabel?: string; readOnly?: boolean; heldAmount?: number; standardRate?: number; bonusRate?: number }) {
   const [open, setOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const tier = standardRate == null ? undefined : ({ 10: 'Đồng', 11: 'Bạc', 12: 'Vàng', 13: 'Kim Cương' } as Record<number, string>)[standardRate];
+  const ratesKnown = standardRate != null && bonusRate != null;
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +95,12 @@ export function DealKpiProgress({ id, product, storeName, triggerLabel = 'Xem ch
           {progress && <div className="deal-kpi-content">
             {readOnly && <section className="deal-kpi-money" aria-label="Khoản giữ trên đơn đang xem">
               <div><span>Chênh lệch đang giữ · đơn này</span><strong>{heldAmount == null ? 'Chưa có dữ liệu' : formatVnd(heldAmount)}</strong></div>
-              <div><span>Mức đã ghi nhận trên đơn</span><strong>{standardRate != null && bonusRate != null ? `Deal ${standardRate + bonusRate}%` : 'Chưa ghi nhận'}</strong><small>{standardRate != null && bonusRate != null ? `Tiêu chuẩn ${standardRate}% · Chênh lệch ${bonusRate}%` : ''}</small></div>
+              <div className="deal-kpi-agreement">
+                <div className="deal-agreement-heading"><span className="deal-tier-badge">{tier ? `Hạng ${tier}` : 'Hạng chưa xác định'}</span><span className="deal-standard-label">Tiêu chuẩn {standardRate == null ? '—' : `${standardRate}%`}</span></div>
+                <div className="deal-agreement-rate"><span>Deal thỏa thuận</span><strong>{ratesKnown ? `${standardRate + bonusRate}` : '—'}<small>%</small></strong></div>
+                <div className="deal-agreement-extra"><span>Phần thêm chờ KPI</span><b>{bonusRate == null ? '—' : `${bonusRate}%`}</b><span className="deal-extra-amount">{heldAmount == null ? 'Chưa có dữ liệu tiền' : formatVnd(heldAmount)}</span></div>
+<button type="button" className="deal-kpi-info-button" aria-label="Xem thông tin KOL và cách tính thù lao" aria-haspopup="dialog" onClick={() => setInfoOpen(true)}><Info size={18} /></button>
+              </div>
             </section>}
             <section className="deal-kpi-overview" aria-label="Tiến độ KPI">
               <div className="deal-kpi-progress-heading"><div><span>Hoàn thành KPI</span><strong>{Number(progress.percent).toLocaleString('vi-VN')}<small>%</small></strong></div>
@@ -102,8 +110,8 @@ export function DealKpiProgress({ id, product, storeName, triggerLabel = 'Xem ch
               <div className="deal-kpi-target"><span>Đã đạt <strong>{progress.targetRevenue ? formatVnd(Number(progress.validRevenue || 0)) : `${progress.completedOrders} đơn`}</strong></span><span>Mục tiêu <strong>{progress.targetRevenue ? formatVnd(Number(progress.targetRevenue)) : progress.targetOrders != null ? `${progress.targetOrders} đơn` : 'Chưa thiết lập'}</strong></span></div>
             </section>
             <section className="deal-kpi-money" aria-label="Chi tiết thù lao">
-              <div><span>{readOnly ? 'Thù lao tiêu chuẩn theo tiến độ Deal' : 'Thù lao cơ sở'}</span><strong>{formatVnd(progress.baseCommissionEarned || 0)}</strong></div>
-              <div><span>{readOnly ? 'Chênh lệch tính theo tiến độ toàn Deal' : progress.rebateStatus === 'UNLOCKED' ? 'Chênh lệch Deal đã mở khóa' : progress.rebateStatus === 'FORFEITED' ? 'Chênh lệch Deal không được mở khóa' : 'Chênh lệch Deal đang giữ'}</span><strong>{formatVnd(progress.vipRebateEscrow || 0)}</strong></div>
+              <div><span>Tiêu chuẩn đã ghi nhận · toàn Deal</span><strong>{formatVnd(progress.baseCommissionEarned || 0)}</strong></div>
+              <div><span>Chênh lệch đã ghi nhận · toàn Deal</span><strong>{formatVnd(progress.vipRebateEscrow || 0)}</strong></div>
             </section>
             <p className="deal-kpi-note"><Lock size={15} /><span>{progress.rebateStatus === 'UNLOCKED' ? 'Chênh lệch Deal đã được mở khóa.' : progress.rebateStatus === 'FORFEITED' ? 'Chênh lệch không được mở khóa do chưa đạt KPI.' : progress.state === 'PENDING' || progress.state === 'PENDING_ADMIN_APPROVAL' ? 'Thời hạn bắt đầu khi Deal được duyệt.' : 'Mở khóa chênh lệch khi đủ KPI và hoàn tất đối soát 14 ngày.'}</span></p>
             <dl className="deal-kpi-dates">
@@ -116,6 +124,20 @@ export function DealKpiProgress({ id, product, storeName, triggerLabel = 'Xem ch
               finally { setBusy(false); }
             }}><CheckCircle size={16} />Quyết toán &amp; mở khóa chênh lệch</button>}
           </div>}
+        </Modal>, document.body
+      )}
+      {open && infoOpen && createPortal(
+        <Modal isOpen onClose={() => setInfoOpen(false)} title="Thông tin thù lao KOL" subtitle="Mức áp dụng trên đơn đang xem" maxWidth="lg" stickyHeader overlayClassName="z-[60]" className="deal-kpi-info-dialog">
+          <section className="deal-kpi-explanation">
+                  <dl>
+                    <div><dt>KOL</dt><dd>{collaboratorName || 'Chưa có thông tin'}</dd></div>
+                    <div><dt>Hạng áp dụng trên đơn</dt><dd>{tier ? `${tier} · cộng ${standardRate! - 10}%` : 'Chưa xác định hạng từ mức ghi nhận'}</dd></div>
+                    <div><dt>Thù lao tiêu chuẩn</dt><dd>{tier ? `10% cơ bản + ${standardRate! - 10}% hạng = ${standardRate}%` : standardRate != null ? `${standardRate}% đã ghi nhận trên đơn` : 'Chưa có dữ liệu'}</dd></div>
+                    <div><dt>Deal đã thỏa thuận</dt><dd>{ratesKnown ? `${standardRate + bonusRate}% tổng thù lao` : 'Chưa có dữ liệu'}</dd></div>
+                    <div><dt>Phần thêm khi đạt KPI</dt><dd>{ratesKnown ? `${standardRate + bonusRate}% − ${standardRate}% = ${bonusRate}%${heldAmount == null ? '' : `, tương ứng ${formatVnd(heldAmount)} của đơn này`}` : 'Chưa có dữ liệu'}</dd></div>
+                  </dl>
+                  <p>Hạng được đối chiếu từ mức tiêu chuẩn đã ghi nhận trên đơn. Phần thêm chỉ mở khóa khi đủ KPI và hoàn tất đối soát 14 ngày.</p>
+          </section>
         </Modal>, document.body
       )}
     </div>

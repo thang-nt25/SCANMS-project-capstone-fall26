@@ -1,6 +1,7 @@
 import api from "./api";
 export const unwrap = (value: any) => value?.data?.data ?? value?.data ?? value;
 export const pricingApi = {
+  reviewCounts: () => api.get('/pricing/review-counts', { headers: { 'x-skip-cache': '1' } }).then(unwrap) as Promise<{moderation:number; pricing:number; promotions:number; reports:number}>,
   catalog: () =>
     api
       .get("/pricing/catalog", { headers: { "x-skip-cache": "1" } })

@@ -38,8 +38,11 @@ export function ChatProvider({ children }: PropsWithChildren) {
     let active = true;
     const socket = io(`${environment.socketUrl}/chat`, {
       auth: { token },
-      transports: ["websocket", "polling"],
-      reconnectionAttempts: 5,
+      transports: ["polling", "websocket"],
+      tryAllTransports: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 30000,
       timeout: 10000,
     });
     setState({ socket, ready: false, error: "" });
@@ -51,6 +54,8 @@ export function ChatProvider({ children }: PropsWithChildren) {
       }
       setState({ socket, ready: true, error: "" });
       void queryClient.invalidateQueries({ queryKey: [id, "conversations"] });
+      void queryClient.invalidateQueries({ queryKey: [id, "deals"] });
+      void queryClient.invalidateQueries({ queryKey: [id, "cooperation"] });
       void queryClient.invalidateQueries({
         queryKey: [id, "business", "notification-count"],
       });

@@ -60,8 +60,19 @@ function minimumLabel(item: Coupon): string {
     ? `Đơn từ ${money(item.minimumOrderAmount)}`
     : "Không yêu cầu đơn tối thiểu";
 }
-export function CouponsScreen({ onScrollOffset, storeSelection }: { onScrollOffset?: (offset: number) => void; storeSelection?: PartnerStoreSelection } = {}) { const { user } = useActor(); return user.role === "COLLABORATOR" ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} /> : <CouponManagementScreen />; }
-function CouponManagementScreen() {
+export function CouponsScreen({ onScrollOffset, storeSelection, storeId, initialStoreId, collaboratorId }: {
+  onScrollOffset?: (offset: number) => void;
+  storeSelection?: PartnerStoreSelection;
+  storeId?: string;
+  initialStoreId?: string;
+  collaboratorId?: string;
+} = {}) {
+  const { user } = useActor();
+  return user.role === "COLLABORATOR"
+    ? <KolCouponsScreen onScrollOffset={onScrollOffset} storeSelection={storeSelection} initialStoreId={initialStoreId || storeId} />
+    : <CouponManagementScreen collaboratorId={collaboratorId} />;
+}
+function CouponManagementScreen({ collaboratorId }: { collaboratorId?: string }) {
   const { user, store, reviewer } = useActor();
   const customer = user.role === "CUSTOMER";
   const command = useCommand();
@@ -86,7 +97,7 @@ function CouponManagementScreen() {
     : `/stores/${store?.id}/coupons`;
   const list = useResource(
     "kol-coupon-management-v2",
-    `${base}?page=${page}&limit=10${status ? `&status=${status}` : ""}`,
+    `${base}?page=${page}&limit=10${status ? `&status=${status}` : ""}${collaboratorId ? `&collaboratorId=${encodeURIComponent(collaboratorId)}` : ""}`,
     CouponPageSchema,
     !customer && (user.role !== "SHOP_MANAGER" || Boolean(store)),
   );
@@ -274,9 +285,7 @@ function CouponManagementScreen() {
               />
             )}
             {user.role === "SYSTEM_MANAGER" && item.status === "PENDING_ADMIN_APPROVAL" && <>
-              <Button title="Duyệt mã" disabled={command.busy} onPress={() =>
-                confirmAction("Duyệt mã", "Xác nhận áp dụng các điều kiện Shop đã thiết lập?", () =>
-                  void command.execute(`${base}/${item.id}/approve-exception`, "PATCH", { approve: true }))} />
+              <Button title="Duyệt mã" disabled={command.busy} onPress={() => confirmAction("Duyệt mã", "Xác nhận áp dụng các điều kiện Shop đã thiết lập?", () => void command.execute(`${base}/${item.id}/approve-exception`, "PATCH", { approve: true }))} />
               <Button title="Từ chối mức giảm" secondary disabled={command.busy} onPress={() => setForm({
                 title: "Từ chối mức giảm ngoại lệ", path: `${base}/${item.id}/approve-exception`,
                 fields: [{ key: "reason", label: "Lý do", multiline: true }],

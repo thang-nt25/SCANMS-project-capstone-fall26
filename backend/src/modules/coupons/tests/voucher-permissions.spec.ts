@@ -14,6 +14,7 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
       shopFundingRate: 100, platformFundingRate: 0, approvedBy: 'owner', approvedAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'), statusBeforeBlock: null, expiresAt: new Date('2099-01-01'), ...overrides };
     const prisma: any = {
+      user: { findMany: jest.fn().mockResolvedValue([]) },
       store: { findUnique: jest.fn().mockResolvedValue({ id: 'shop', ownerId: 'owner' }) },
       coupon: {
         findFirst: jest.fn(async ({ where }: any) => (!where.collaboratorId || where.collaboratorId === coupon.collaboratorId) ? { ...coupon } : null),
@@ -320,5 +321,11 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
     await service.adminApproveExceptionCoupon('coupon', 'manager', true);
     expect(coupon.status).toBe(CouponStatus.ACTIVE);
     expect(coupon.approvedBy).toBe('manager');
+  });
+
+  it.each([CouponStatus.PENDING_APPROVAL, CouponStatus.PENDING_ADMIN_APPROVAL])('requires Shop terms before Manager can activate %s', async status => {
+    const { service, prisma } = fixture({ status, approvedBy: null, approvedAt: null });
+    await expect(service.adminApproveExceptionCoupon('coupon', 'manager', true)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.coupon.update).not.toHaveBeenCalled();
   });
 });

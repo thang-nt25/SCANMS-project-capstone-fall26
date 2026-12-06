@@ -164,7 +164,7 @@ export interface CreateCouponPayload {
   startsAt?: string;
   expiresAt?: string;
   scopeType?: CouponScope;
-  productIds: string[];
+  productIds?: string[];
   note?: string;
 }
 
@@ -212,6 +212,7 @@ export interface ApproveCouponPayload {
 
 export interface CouponFilterParams {
   pendingPolicy?: 'true';
+  view?: 'latest';
   search?: string;
   status?: CouponStatus;
   storeId?: string;
@@ -314,7 +315,7 @@ export const couponService = {
   },
 
   getStoreCoupons: async (storeId: string, params?: CouponFilterParams) => {
-    const res = await api.get(`/stores/${storeId}/coupons`, { params });
+    const res = await api.get(`/stores/${storeId}/coupons`, { params, headers: { 'x-skip-cache': 'true' } });
     return res.data;
   },
 
@@ -361,7 +362,7 @@ export const couponService = {
 
 
   getAdminCoupons: async (params?: CouponFilterParams) => {
-    const res = await api.get('/admin/coupons', { params });
+    const res = await api.get('/admin/coupons', { params, headers: { 'x-skip-cache': 'true' } });
     return res.data;
   },
 

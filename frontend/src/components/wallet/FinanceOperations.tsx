@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Modal } from "../ui/Modal";
 import api from "../../services/api";
 import { VietnamMonthPicker } from '../ui/VietnamMonthPicker';
 import { PayoutEvidenceDialog } from './PayoutEvidenceDialog';
@@ -36,7 +37,9 @@ type CostReport = {
   samplesMissingCost: string[];
 };
 export function FinanceOperations() {
-  const [section, setSection] = useState<'tax' | 'cost' | 'certificate' | 'ledger'>('tax');
+  const [section, setSection] = useState<'tax' | 'ledger'>('tax');
+  const [costOpen, setCostOpen] = useState(false);
+  const [certificateOpen, setCertificateOpen] = useState(false);
   const [month, setMonth] = useState(
     new Date()
       .toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
@@ -61,23 +64,23 @@ export function FinanceOperations() {
   const [busy, setBusy] = useState(false);
   const [issuePayoutId, setIssuePayoutId] = useState<string | null>(null);
   const [showTaxIssues, setShowTaxIssues] = useState(false);
-  const missingTaxRows = report?.items.filter(row => !row.collaborator.collaboratorProfile?.taxCode?.trim()) ?? [];
+  const missingTaxRows: TaxRow[] = []; // Tax IDs do not gate operating-fee reconciliation.
   const loadTaxReport = useCallback(async () => {
     const requestId = ++taxRequest.current;
     setReportLoading(true); setMessage(''); setReport(null);
     try {
-      const next = data<TaxReport>(await api.get('/admin/payouts/tax-report', {
+      const next = data<TaxReport>(await api.get('/admin/payouts/operating-fee-report', {
         params: { yearMonth: month }, headers: { 'x-skip-cache': 'true' },
       }));
       if (requestId !== taxRequest.current) return;
       if (next.yearMonth !== month || !Array.isArray(next.items)) throw new Error('Báo cáo trả về chưa khớp kỳ đã chọn.');
       setReport(next);
     } catch (error) {
-      if (requestId === taxRequest.current) setMessage(error instanceof Error ? error.message : 'Không tải được báo cáo thuế.');
+      if (requestId === taxRequest.current) setMessage(error instanceof Error ? error.message : 'Không tải được báo cáo phí vận hành.');
     } finally { if (requestId === taxRequest.current) setReportLoading(false); }
   }, [month]);
   useEffect(() => {
-    if (section !== 'tax' && section !== 'certificate') return;
+    if (section !== 'tax') return;
     void loadTaxReport();
     return () => { taxRequest.current++; setReportLoading(false); };
   }, [section, loadTaxReport]);
@@ -147,7 +150,7 @@ export function FinanceOperations() {
         "Đối tác",
         "Mã số thuế",
         "Thu nhập gộp",
-        "Thuế khấu trừ",
+        "Phí vận hành",
         "Thực nhận",
         "Mã ngân hàng",
       ],
@@ -169,38 +172,39 @@ export function FinanceOperations() {
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `SCANMS-thue-${report.yearMonth}.csv`;
+    link.download = `SCANMS-phi-van-hanh-${report.yearMonth}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
     <section className="finance-operations space-y-5 rounded-2xl border border-[#EAE4D7] bg-white p-5 text-[#1A1612]">
       {issuePayoutId && <PayoutEvidenceDialog id={issuePayoutId} focusCode="TAX_ID" onClose={() => setIssuePayoutId(null)}/>}
+      <div className="finance-operation-toolbar">
       <div className="finance-operation-tabs" role="tablist" aria-label="Nghiệp vụ đối soát">
-        {([{ id: 'tax', label: 'Báo cáo thuế' }, { id: 'cost', label: 'Bổ sung giá vốn' }, { id: 'certificate', label: 'Chứng từ thuế' }, { id: 'ledger', label: 'Sổ cái' }] as const).map((tab, index) => (
-          <button key={tab.id} type="button" role="tab" aria-selected={section === tab.id} disabled={busy} onClick={() => setSection(tab.id)}>
-            <span className="finance-tab-number">{index + 1}</span>{tab.label}
-          </button>
+        {([{ id: 'tax', label: 'Doanh thu phí vận hành' }, { id: 'ledger', label: 'Sổ cái' }] as const).map(tab => (
+          <button key={tab.id} type="button" role="tab" aria-selected={section === tab.id} disabled={busy} onClick={() => setSection(tab.id)}>{tab.label}</button>
         ))}
+      </div>
+      <div className="finance-operation-actions">
+        <VietnamMonthPicker compact value={month} max={new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'}).slice(0,7)} label="Kỳ chi trả" disabled={busy} onChange={setMonth}/>
+        {section === 'tax' && <button type="button" className={button} disabled={busy || reportLoading || !report?.items.length} onClick={exportCsv} title={!report?.items.length ? 'Kỳ này chưa có khoản chi trả thực tế để xuất' : 'Tải báo cáo theo kỳ đã chọn'}>Xuất CSV</button>}
+        <button type="button" className={button} disabled={busy} onClick={() => setCostOpen(true)}>Chi phí &amp; giá vốn</button>
+      </div>
       </div>
       {message && (
         <p role="status" className="text-sm text-[#7D715E]">
           {message}
         </p>
       )}
-      {section !== 'cost' && <div className="flex flex-wrap items-center justify-between gap-3">
-        <VietnamMonthPicker value={month} max={new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'}).slice(0,7)} label="Kỳ chi trả" disabled={busy} onChange={setMonth}/>
-        {section === 'tax' && <button type="button" className={button} disabled={busy || reportLoading || !report?.items.length} onClick={exportCsv} title={!report?.items.length ? 'Kỳ này chưa có khoản chi trả thực tế để xuất' : 'Tải báo cáo theo kỳ đã chọn'}>Xuất CSV</button>}
-      </div>}
-      {(reportLoading && (section === 'tax' || section === 'certificate') || ledgerLoading && section === 'ledger') && <p role="status" className="text-sm text-[#7D715E]">Đang tải dữ liệu kỳ đã chọn…</p>}
+      {(reportLoading && section === 'tax' || ledgerLoading && section === 'ledger') && <p role="status" className="text-sm text-[#7D715E]">Đang tải dữ liệu kỳ đã chọn…</p>}
       {section === 'ledger' && ledger && <LedgerReconciliation report={ledger} month={month}/>}
       {section === 'tax' && report && (
         <div className="finance-tax-result text-sm">
           <p className="mb-3 text-xs text-[#7D715E]">Kỳ {report.yearMonth.slice(5)}/{report.yearMonth.slice(0, 4)} · {report.items.length} khoản chi trả thực tế đã hoàn tất.</p>
           <dl className="finance-tax-totals">
             {[
-              { label: 'Trước thuế', value: report.gross, icon: Wallet },
-              { label: 'Thuế khấu trừ', value: report.tax, icon: ReceiptText },
+              { label: 'Trước phí', value: report.gross, icon: Wallet },
+              { label: 'Phí vận hành', value: report.tax, icon: ReceiptText },
               { label: 'Thực nhận', value: report.net, icon: Landmark },
             ].map(item => <div key={item.label}>
               <dt><span aria-hidden="true"><item.icon size={18}/></span>{item.label}</dt>
@@ -209,17 +213,28 @@ export function FinanceOperations() {
           </dl>
           {missingTaxRows.length > 0 && <div className="finance-tax-issues">
             <button type="button" className="finance-tax-issue-trigger" aria-expanded={missingTaxRows.length > 1 ? showTaxIssues : undefined} onClick={() => missingTaxRows.length === 1 ? setIssuePayoutId(missingTaxRows[0].id) : setShowTaxIssues(value => !value)}>
-              <AlertCircle size={17}/><span>{missingTaxRows.length} khoản chi có hồ sơ thuế cần bổ sung</span><span className="finance-tax-issue-action">Xem hồ sơ <ArrowRight size={15}/></span>
+              <AlertCircle size={17}/><span>{missingTaxRows.length} khoản chi có chứng từ cần bổ sung</span><span className="finance-tax-issue-action">Xem hồ sơ <ArrowRight size={15}/></span>
             </button>
             {showTaxIssues && missingTaxRows.length > 1 && <div className="finance-tax-issue-list">{missingTaxRows.map(row => <button type="button" key={row.id} onClick={() => setIssuePayoutId(row.id)}><span>{row.collaborator.fullName}<small>Lệnh {row.id.slice(0, 8).toUpperCase()} · {Number(row.amount).toLocaleString('vi-VN')} ₫</small></span><ArrowRight size={16}/></button>)}</div>}
           </div>}
+          <div className="mt-4 overflow-x-auto rounded-xl border border-[#EAE4D7]">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#FAF8F5] text-xs text-[#7D715E]"><tr><th className="p-3">KOL</th><th className="p-3 text-right">Phí vận hành</th><th className="p-3">Chứng từ</th></tr></thead>
+              <tbody>{report.items.map(row => <tr key={row.id} className="border-t border-[#EAE4D7]">
+                <td className="p-3">{row.collaborator.fullName}<small className="mt-1 block text-[#7D715E]">{row.id.slice(0,8).toUpperCase()}</small></td>
+                <td className="p-3 text-right tabular-nums">{Number(row.taxAmount).toLocaleString('vi-VN')} ₫</td>
+                <td className="p-3">{Number(row.taxAmount) > 0 && <button type="button" className={button} disabled={busy} onClick={() => { setPayoutId(row.id); setFile(null); setNumber(''); setIssuedAt(''); setCertificateOpen(true); }}>Đính kèm PDF</button>}</td>
+              </tr>)}</tbody>
+            </table>
+            {!report.items.length && <p className="p-3 text-sm text-[#7D715E]">Chưa có khoản chi trả trong kỳ.</p>}
+          </div>
           <p className="finance-tax-caption">
             Theo ngày hoàn tất chuyển khoản, giờ Việt Nam.
           </p>
         </div>
       )}
+      {costOpen && <Modal isOpen title="Chi phí & giá vốn" maxWidth="4xl" className="finance-cost-dialog max-w-[960px]" bodyClassName="p-4 sm:p-6" stickyHeader onClose={() => { if (!busy) setCostOpen(false); }}>
       <form
-        hidden={section !== 'cost'}
         className="grid gap-3 border-t border-[#EAE4D7] pt-5 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
@@ -308,11 +323,9 @@ export function FinanceOperations() {
         <button className={`${button} finance-save-cost`} disabled={busy || !subject}>
           Ghi nhận chi phí
         </button>
-      </form>
-      {section === 'certificate' && !reportLoading && report && !report.items.some(row => Number(row.taxAmount) > 0) && <p className="rounded-xl border border-[#EAE4D7] p-4 text-sm text-[#7D715E]">Chưa có khoản chi trả thực tế đã khấu trừ thuế trong kỳ này.</p>}
-      <form
-        hidden={section !== 'certificate' || reportLoading || !report?.items.some(row => Number(row.taxAmount) > 0)}
-        className="grid gap-3 border-t border-[#EAE4D7] pt-5 sm:grid-cols-2"
+      </form></Modal>}
+      {certificateOpen && <Modal isOpen title="Chứng từ phí vận hành" maxWidth="4xl" className="finance-certificate-dialog max-w-[960px]" bodyClassName="p-4 sm:p-6" stickyHeader onClose={() => { if (!busy) setCertificateOpen(false); }}>
+      <form className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
@@ -322,24 +335,25 @@ export function FinanceOperations() {
             body.append("issuer", issuer);
             body.append("certificateNumber", number);
             body.append("issuedAt", issuedAt);
-            await api.post(`/admin/payouts/${payoutId}/tax-certificate`, body, {
+            await api.post(`/admin/payouts/${payoutId}/fee-certificate`, body, {
               headers: { "Content-Type": "multipart/form-data" },
             });
             setMessage(
               "Đã đính kèm chứng từ. KOC có thể tải PDF tại ví của mình.",
             );
             setPayoutId("");
+            setCertificateOpen(false);
           });
         }}
       >
         <h3 className="font-semibold sm:col-span-2">
-          Đính kèm chứng từ thuế đã phát hành
+          Đính kèm chứng từ phí vận hành đã phát hành
         </h3>
         <p className="text-sm text-[#7D715E] sm:col-span-2">
           Đính kèm PDF đã phát hành cho khoản chi trong kỳ đã chọn.
         </p>
         <label className="grid gap-1 text-sm">
-          Khoản chi đã khấu trừ thuế
+          Khoản chi đã khấu trừ phí vận hành
           <select
             className={input}
             required
@@ -402,7 +416,7 @@ export function FinanceOperations() {
         <button className={button} disabled={busy || reportLoading || !payoutId || !file}>
           Đính kèm chứng từ
         </button>
-      </form>
+      </form></Modal>}
     </section>
   );
 }

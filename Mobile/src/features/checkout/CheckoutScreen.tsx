@@ -185,6 +185,8 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
     z.array(AddressSchema),
   );
   const wallet = useResource("wallet", "/wallets/me", WalletSummarySchema);
+  const shoppingBalance = wallet.data?.shoppingBalance ??
+    (user.role === "CUSTOMER" ? wallet.data?.availableBalance : undefined);
   const policies = useQuery({
     queryKey: [user.id, "checkout-policies", groups.map((group) => group.id)],
     enabled: Boolean(storeId),
@@ -334,11 +336,12 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
       setAccepted(false);
       await quote.refetch();
     });
-  const viewOrders = () => router.navigate("/(private)/(tabs)/orders");
+  const orderRoute = user.role === "COLLABORATOR" ? "/(private)/shopping-orders" : "/(private)/(tabs)/orders";
+  const viewOrders = () => router.navigate(orderRoute);
   const finishCart = () =>
     void operation.run(async () => {
       await coordinator.clear();
-      router.dismissTo("/(private)/(tabs)/orders");
+      router.dismissTo(orderRoute);
     });
   if (restoring) return <Loading />;
   if (restoreError)
@@ -664,19 +667,20 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             editable={!submitting}
           />
         </CheckoutDisclosure>
+        {user.role === "COLLABORATOR" && <View style={[styles.panel, styles.inset]}>
+          <Caption>Đơn mua qua link hoặc mã của chính bạn không được tính thù lao cho bạn.</Caption>
+        </View>}
         <View style={[styles.panel, styles.inset]}>
           <Text style={styles.heading}>Phương thức thanh toán</Text>
           <CheckoutPaymentMethods
             value={method}
             onChange={setMethod}
-            balance={wallet.data?.availableBalance}
+            balance={shoppingBalance}
             total={quote.data?.total}
             walletError={!!wallet.error}
             payosAvailable={payos.data?.available}
             disabled={submitting}
-            onTopUp={() =>
-              navigation.navigate("Business", { feature: "wallet" })
-            }
+            onTopUp={user.role === "CUSTOMER" ? () => navigation.navigate("Business", { feature: "wallet" }) : undefined}
           />
           {method === "WALLET" && (
             <ErrorNotice
@@ -759,9 +763,9 @@ export function CheckoutScreen({ route, navigation }: ScreenProps<"Checkout">) {
             disabled={
               !ready ||
               (method === "WALLET" &&
-                (!wallet.data ||
+                (shoppingBalance === undefined ||
                   !!wallet.error ||
-                  Number(wallet.data.availableBalance) <
+                  Number(shoppingBalance) <
                     (quote.data?.total || 0)))
             }
             loading={submitting}

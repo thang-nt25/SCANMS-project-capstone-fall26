@@ -29,6 +29,8 @@ export function SponsorshipDateTimePicker({ name, label, value, onChange, earlie
   const trigger = useRef<HTMLButtonElement>(null);
   const optionGrid = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [opensUp, setOpensUp] = useState(false);
+  const [panelMaxHeight, setPanelMaxHeight] = useState<number>();
   const [draft, setDraft] = useState(new Date());
   const [month, setMonth] = useState(new Date());
   const [time, setTime] = useState({ hour: '', minute: '' });
@@ -101,6 +103,13 @@ export function SponsorshipDateTimePicker({ name, label, value, onChange, earlie
         aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open} aria-controls={open ? `${id}-panel` : undefined}
         onClick={() => {
           if (open) { close(); return; }
+          const bounds = trigger.current?.getBoundingClientRect();
+          const viewport = root.current?.closest('.settings-content-viewport')?.getBoundingClientRect();
+          const availableAbove = bounds ? bounds.top - Math.max(0, viewport?.top ?? 0) : 0;
+          const availableBelow = bounds ? Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight) - bounds.bottom : 0;
+          const up = availableBelow < 420 && availableAbove > availableBelow;
+          setOpensUp(up);
+          setPanelMaxHeight(window.innerWidth >= 640 ? Math.max(180, (up ? availableAbove : availableBelow) - 18) : undefined);
           const initial = selection ?? new Date();
           setDraft(initial);
           setActivePart('hour');
@@ -117,7 +126,8 @@ export function SponsorshipDateTimePicker({ name, label, value, onChange, earlie
 
       {open && (
         <section id={`${id}-panel`}
-          className="sp-date-panel @container mt-2 min-w-0 rounded-2xl border border-[#EEDFC6] bg-white text-[#1A1612] shadow-[0_12px_30px_#231D1514] sm:absolute sm:top-full sm:left-0 sm:z-30 sm:w-[580px] sm:max-w-full"
+          style={{ maxHeight: panelMaxHeight }}
+          className={`sp-date-panel ${opensUp ? 'sp-date-panel-up' : ''} @container mt-2 min-w-0 rounded-2xl border border-[#EEDFC6] bg-white text-[#1A1612] shadow-[0_12px_30px_#231D1514] sm:absolute sm:top-full sm:left-0 sm:z-30 sm:w-[580px] sm:max-w-full`}
           aria-labelledby={`${id}-title`}>
           <h3 id={`${id}-title`} className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold">Chọn thời điểm {field}</h3>
           <div className="grid @min-[500px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

@@ -282,8 +282,9 @@ export class AuditService {
       });
       conditions.push({ action: { in: actions } });
     }
-    if (query.keyword?.trim()) {
-      const contains = query.keyword.trim();
+    const keyword = query.keyword?.trim() || ('search' in query ? query.search?.trim() : '');
+    if (keyword) {
+      const contains = keyword;
       const search: Prisma.AuditLogWhereInput[] = [{ action: { contains, mode: 'insensitive' } }, { ipAddress: { contains, mode: 'insensitive' } }, { user: { fullName: { contains, mode: 'insensitive' } } }, { user: { email: { contains, mode: 'insensitive' } } }];
       if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(contains)) search.push({ id: contains }, { eventId: contains }, { userId: contains });
       conditions.push({ OR: search });

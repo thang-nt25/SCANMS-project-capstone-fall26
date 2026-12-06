@@ -27,6 +27,13 @@ describe('Customer order status filters', () => {
     }));
   });
 
+  it.each([undefined, OrderStatus.PENDING, OrderStatus.SHIPPING, OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.RETURNED])('orders %s by purchase time, with a stable tie breaker', async (status) => {
+    await service.getOrders('customer-1', { status });
+    expect(prisma.order.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }));
+  });
+
   it('groups requested, disputed, and returned orders in the return filter', async () => {
     await service.getOrders('customer-1', { status: OrderStatus.RETURNED });
 
@@ -36,6 +43,15 @@ describe('Customer order status filters', () => {
         status: { in: ['RETURN_REQUESTED', 'DISPUTED', 'RETURNED'] },
       },
     }));
+  });
+
+  it('does not return an obsolete cached order list after the shop changes fulfillment', async () => {
+    const cacheService = { get: jest.fn().mockResolvedValue({ orders: [{ status: 'PENDING' }] }), set: jest.fn() };
+    Object.assign(service, { cacheService });
+    await service.getOrders('customer-1', {});
+    expect(cacheService.get).not.toHaveBeenCalled();
+    expect(cacheService.set).not.toHaveBeenCalled();
+    expect(prisma.order.findMany).toHaveBeenCalled();
   });
 
   it.each(['0912345678', '0912 345 678', '+84 912 345 678'])('searches recipient phone %s within the customer account', async (search) => {

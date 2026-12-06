@@ -39,6 +39,7 @@ export class ReviewSponsorshipDto {
 }
 
 export class SponsorshipListDto {
+  @IsOptional() @IsString() @MaxLength(200) keyword?: string;
   @IsOptional()
   @IsIn([...Object.values(SponsoredPlacementStatus), 'EXPIRED'])
   status?: SponsoredPlacementStatus | 'EXPIRED';

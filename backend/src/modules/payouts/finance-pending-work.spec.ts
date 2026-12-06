@@ -10,7 +10,7 @@ describe('Finance pending-work badges', () => {
       payoutRequest: { count: jest.fn().mockResolvedValue(3) },
       customerWithdrawal: { count: jest.fn().mockResolvedValue(1) },
       commission: { count: jest.fn().mockResolvedValue(2), findMany: jest.fn().mockResolvedValue([]) },
-      storeMonthlyRewardPolicy: { findMany: jest.fn().mockResolvedValue([{ yearMonth: '2026-12' }, { yearMonth: '2027-01' }]) },
+      storeMonthlyRewardPolicy: { findMany: jest.fn().mockImplementation(query => Promise.resolve(query.where ? [{ yearMonth: '2026-12' }, { yearMonth: '2027-01' }] : [])) },
       storeMonthlyRewardGrant: { findMany: jest.fn().mockResolvedValue([{ policy: { yearMonth: '2026-11' } }, { policy: { yearMonth: '2026-11' } }]) },
     };
     service = new FinanceReportService(db);
@@ -43,6 +43,18 @@ describe('Finance pending-work badges', () => {
   });
   it('limits the endpoint to system manager and admin', () => {
     expect(Reflect.getMetadata(ROLES_KEY, FinanceReportController.prototype.pendingWork)).toEqual(['SYSTEM_MANAGER', 'SYSTEM_ADMIN']);
+  });
+  it('lists approved months too and does not label a partially reviewed month as approved', async () => {
+    db.storeMonthlyRewardPolicy.findMany.mockImplementation(query => Promise.resolve(query.where ? [] : [
+      { yearMonth: '2026-12', status: 'APPROVED', grants: [{ status: 'PENDING' }] },
+      { yearMonth: '2026-11', status: 'APPROVED', grants: [{ status: 'PAID' }] },
+      { yearMonth: '2027-01', status: 'REJECTED', grants: [] },
+    ]));
+    expect((await service.pendingWork('reviewer')).monthly.periods).toEqual([
+      { month: '2026-11', pending: 0, approved: 2, rejected: 0, other: 0 },
+      { month: '2026-12', pending: 1, approved: 1, rejected: 0, other: 0 },
+      { month: '2027-01', pending: 0, approved: 0, rejected: 1, other: 0 },
+    ]);
   });
   it('separates exchanges waiting for delivery from disputes or unresolved reviews', async () => {
     const row = (review: boolean, status: string, dispute: any = null) => ({ order: { rawPayload: { selfReferralReviewRequired: review }, returnRequests: [{ status, dispute }] } });

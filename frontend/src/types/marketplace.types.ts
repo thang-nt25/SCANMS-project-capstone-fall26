@@ -31,6 +31,7 @@ export interface Product {
     sku: string;
     price?: number | string | null;
     listPrice?: number | string | null;
+    imageUrl?: string | null;
     stockQuantity: number;
     isActive?: boolean;
   }>;

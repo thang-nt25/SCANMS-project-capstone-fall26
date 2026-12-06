@@ -1,0 +1,1 @@
+ALTER TYPE "StoreCollaboratorStatus" ADD VALUE IF NOT EXISTS 'CANCELLED';

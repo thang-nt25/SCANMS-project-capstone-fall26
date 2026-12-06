@@ -51,4 +51,15 @@ describe('Collaborator link list scope and pagination', () => {
     await service.getCollaboratorLinks('own-kol', { sortBy: 'totalOrders', sortOrder: 'desc', page: 2, limit: 1 } as any);
     expect(referralLink.findMany.mock.calls[1][0]).toMatchObject({ where: { id: { in: ['two'] } }, skip: 0, take: 1 });
   });
+  it('uses actual non-cancelled orders for admin rows while preserving click counters', async () => {
+    const { service, referralLink } = createService();
+    referralLink.findMany.mockResolvedValue([
+      { id: 'stale-link', shortCode: 'stale', totalOrders: 37, totalClicks: 3, uniqueClicks: 2, _count: { orders: 2 } },
+      { id: 'new-link', shortCode: 'new', totalOrders: 0, totalClicks: 0, uniqueClicks: 0, _count: { orders: 0 } },
+    ] as any);
+    const result = await service.getAdminReferralLinks({ page: 1, limit: 10 } as any);
+    expect(result.data.map(row => [row.totalClicks, row.uniqueClicks, row.totalOrders])).toEqual([[3, 2, 2], [0, 0, 0]]);
+    expect(referralLink.findMany.mock.calls[0][0].include._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
+    expect(result.meta.limit).toBe(10);
+  });
 });

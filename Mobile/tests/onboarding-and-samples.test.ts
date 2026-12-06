@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   ApplicationInput,
   applicationDraft,
+  parseContentStyles,
   canEditApplication,
   reviewStatus,
 } from "../src/features/kyc/kyc-contracts";
@@ -50,11 +51,11 @@ test("Admin exception queue accepts the real items/stats response and rejects ma
 });
 const dossier = {
   idCardNumber: "012345678901",
-  taxCode: "",
+  taxCode: "0123456789",
   bio: "Kênh review sản phẩm",
-  bankName: "",
-  bankAccountNumber: "",
-  bankAccountName: "",
+  bankName: "MB (BIN 970422)",
+  bankAccountNumber: "1234567890",
+  bankAccountName: "TEST CREATOR",
   frontCardUrl: "https://example.test/front.jpg",
   backCardUrl: "https://example.test/back.jpg",
   channels: [
@@ -125,13 +126,15 @@ test("onboarding respects draft, pending, needs-info, approved and final rejecti
   for (const kycStatus of ["VERIFIED", "REJECTED"])
     assert.equal(canEditApplication({ ...pending, kycStatus }), false);
 });
-test("KOL form validates identity, proof, optional full bank group, distinct channels and one primary", () => {
+test("KOL form validates identity, tax, bank, proof, distinct channels and one primary", () => {
   assert.equal(ApplicationInput.safeParse(dossier).success, true);
   for (const change of [
     { idCardNumber: "123" },
     { frontCardUrl: "" },
     { channels: [] },
-    { bankName: "MB" },
+    { taxCode: "" },
+    { bankName: "" },
+    { bankAccountNumber: "" },
     { channels: [dossier.channels[0], dossier.channels[0]] },
     { channels: [{ ...dossier.channels[0], channelProofUrl: "" }] },
   ])
@@ -139,6 +142,12 @@ test("KOL form validates identity, proof, optional full bank group, distinct cha
       ApplicationInput.safeParse({ ...dossier, ...change }).success,
       false,
     );
+});
+test("content style input stays editable until submission and trims only the submitted values", () => {
+  assert.deepEqual(parseContentStyles("Review chuyên sâu,  Unboxing, "), ["Review chuyên sâu", "Unboxing"]);
+  assert.deepEqual(parseContentStyles(""), []);
+  assert.equal(ApplicationInput.safeParse({ ...dossier, contentStyles: parseContentStyles("Review,  Unboxing, ") }).success, true);
+  assert.equal(ApplicationInput.safeParse({ ...dossier, channels: [{ ...dossier.channels[0], followerCount: NaN }] }).success, false);
 });
 test("resubmission restores all existing channel proofs and beneficiary, not blank data", () => {
   const draft = applicationDraft({

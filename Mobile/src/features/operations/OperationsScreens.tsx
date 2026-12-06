@@ -15,10 +15,15 @@ import {
   Caption,
   Card,
   Empty,
+  ErrorNotice,
+  Field,
   PageControls,
   Screen,
 } from "../../components/ui";
 import { money, statusText } from "../../types/contracts";
+import { sharePrivateFile } from "../../services/exports";
+import { useOperation } from "../../hooks/useOperation";
+import { shopDashboardCsv, shopDashboardRange } from "./shop-dashboard-report";
 import {
   CompactCommandForm as CommandForm,
   QueryState,
@@ -40,21 +45,50 @@ const Overview = z.object({
 export function DashboardScreen() {
   const { user, store } = useActor(),
     [days, setDays] = useState(30);
+  const [range, setRange] = useState("30d");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [appliedDates, setAppliedDates] = useState("");
+  const report = useOperation();
+  const isShop = user.role === "SHOP_MANAGER";
+  const period = range === "custom" ? `range=custom&${appliedDates}` : `range=${range}`;
+  const scope = store ? `&storeId=${store.id}` : "";
   const result = useResource(
     "dashboard",
-    `/dashboard/realtime/overview?days=${days}${user.role === "SHOP_MANAGER" && store ? `&storeId=${store.id}` : ""}`,
+    `/dashboard/realtime/overview?${isShop ? period : `days=${days}`}${isShop ? scope : ""}`,
     Overview,
-    user.role !== "SHOP_MANAGER" || Boolean(store),
+    !isShop || (Boolean(store) && (range !== "custom" || Boolean(appliedDates))),
   );
+  const series = useResource(
+    "shop-dashboard-series",
+    `/dashboard/realtime/timeseries?${period}${scope}`,
+    z.array(z.object({ label: z.string(), date: z.string().optional(), clicks: z.number(), orders: z.number(), revenue: z.number(), commission: z.number(), conversionRate: z.number() })),
+    isShop && Boolean(store) && (range !== "custom" || Boolean(appliedDates)),
+  );
+  const applyDates = () => void report.run(async () => {
+    setAppliedDates(shopDashboardRange(startDate, endDate));
+    setRange("custom");
+  });
+  const exportCsv = () => void report.run(async () => {
+    if (!series.data?.length) throw new Error("Chưa có dữ liệu để xuất báo cáo.");
+    const csv = shopDashboardCsv(series.data);
+    await sharePrivateFile(csv, `SCANMS_Shop_Analytics_${range}_${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
+  });
   return (
     <Screen scroll>
       <Title>{user.role === "COLLABORATOR" ? "Hiệu quả tiếp thị" : "Tổng quan hoạt động"}</Title>
-      <FilterTabs label="Bộ lọc" value={String(days)} onChange={(value) => setDays(Number(value))} options={[7, 30, 90].map(value => ({ value: String(value), label: `${value} ngày` }))} />
+      {isShop ? <>
+        <FilterTabs label="Khoảng thời gian" value={range} onChange={setRange} options={[{ value: "7d", label: "7 ngày" }, { value: "30d", label: "30 ngày" }, { value: "this_month", label: "Tháng này" }, { value: "custom", label: "Tùy chọn" }]} />
+        {range === "custom" && <><Field label="Từ ngày (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} keyboardType="numbers-and-punctuation" /><Field label="Đến ngày (YYYY-MM-DD)" value={endDate} onChangeText={setEndDate} keyboardType="numbers-and-punctuation" /><Button title="Áp dụng ngày" secondary onPress={applyDates} /></>}
+        <Button title="Xuất báo cáo CSV" secondary disabled={!series.data?.length} loading={report.busy} onPress={exportCsv} />
+        <ErrorNotice error={report.error} />
+      </> : <FilterTabs label="Bộ lọc" value={String(days)} onChange={(value) => setDays(Number(value))} options={[7, 30, 90].map(value => ({ value: String(value), label: `${value} ngày` }))} />}
       <QueryState
         loading={result.isLoading}
         error={result.error}
         retry={() => void result.refetch()}
       />
+      {isShop && !store && <Empty text="Chọn gian hàng được phân công để xem thống kê." />}
       {result.data && (
         <>
           <Card>
@@ -70,6 +104,7 @@ export function DashboardScreen() {
               value={money(result.data.metrics.grossRevenue)}
             />
           </Card>
+          {isShop && <Card><DetailLine label="Doanh thu sau thù lao" value={money(Math.max(0, result.data.metrics.grossRevenue - result.data.metrics.totalCommission))} /><DetailLine label="Đơn giao thành công" value={result.data.metrics.completedOrders} /></Card>}
           <Card>
             <DetailLine
               label="Hoa hồng"
@@ -89,6 +124,7 @@ export function DashboardScreen() {
           </Caption>
         </>
       )}
+      {isShop && store && <><Title>Diễn biến doanh thu</Title><QueryState loading={series.isLoading} error={series.error} retry={() => void series.refetch()} />{!series.isLoading && !series.error && series.data?.length === 0 && <Empty text="Chưa có số liệu trong khoảng thời gian này." />}{series.data?.slice(-10).map((point, index) => <Card key={`${point.date || point.label}-${index}`}><DetailLine label={point.label} value={money(point.revenue)} /><DetailLine label="Đơn / click" value={`${point.orders} / ${point.clicks}`} /><DetailLine label="Thù lao KOL" value={money(point.commission)} /></Card>)}</>}
     </Screen>
   );
 }
@@ -306,7 +342,7 @@ export function AuditScreen() {
     [keyword, setKeyword] = useState("");
   const result = useResource(
     "audit",
-    `/audit-logs?page=${page}&limit=20&search=${encodeURIComponent(keyword)}`,
+    `/audit-logs?page=${page}&limit=20${keyword ? `&keyword=${encodeURIComponent(keyword.slice(0, 200))}` : ""}`,
     Audit,
   );
   return (

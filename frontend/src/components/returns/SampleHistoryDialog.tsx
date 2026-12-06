@@ -12,6 +12,10 @@ const labels: Record<string,string> = {
 };
 type Sample = { id:string; createdAt?:string; receivedAt?:string; videoSubmittedAt?:string; product?:{title?:string;imageUrl?:string}; events?:Array<{id:string;action:string;createdAt:string;details?:{reason?:string}}>; videoAssets?:Array<{id:string;urlOrContent:string;title?:string;status:string;createdAt:string;rejectionReason?:string}> };
 export function sampleEventLabel(action: string) { return labels[action] || 'Cập nhật hồ sơ'; }
+export function sampleHistoryHasDateConflict(request: Sample) {
+  const created = Date.parse(request.createdAt || '');
+  return [request.receivedAt,request.videoSubmittedAt].some(value => value && Date.parse(value) < created);
+}
 export function sampleHistoryEvents(request: Sample) {
   const events=[...(request.events||[])];
   for(const [action,time] of [['SAMPLE_REQUEST_CREATED',request.createdAt],['SAMPLE_REQUEST_RECEIVED',request.receivedAt],['SAMPLE_VIDEO_SUBMITTED',request.videoSubmittedAt]]) {
@@ -24,6 +28,7 @@ export function SampleHistoryDialog({request,onClose}:{request:Sample;onClose:()
   const events=sampleHistoryEvents(request);
   return <Modal isOpen onClose={onClose} title="Lịch sử hàng mẫu" maxWidth="2xl" stickyHeader className="sample-history-modal sample-history-dialog">
     <div className="sample-history-product"><img src={getSafeProductImageUrl(request.product?.imageUrl)} onError={handleProductImageError} alt={request.product?.title||'Sản phẩm mẫu'}/><div><strong>{request.product?.title||'Sản phẩm mẫu'}</strong><span>Yêu cầu #{request.id.slice(0,8).toUpperCase()}</span></div></div>
+    {sampleHistoryHasDateConflict(request) && <p role="status" className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#79592C]">Mốc nhận mẫu hoặc nộp video sớm hơn ngày tạo yêu cầu. Cần đối chiếu dữ liệu hồ sơ; các ngày bên dưới được giữ nguyên theo ghi nhận.</p>}
     {!!request.videoAssets?.length && <section className="sample-history-videos"><h4>Video đã gửi · {request.videoAssets.length}</h4>{request.videoAssets.map(asset=><article key={asset.id}><div><a href={asset.urlOrContent} target="_blank" rel="noreferrer">{asset.title||'Video nghiệm thu'}<ExternalLink size={13}/></a><span>{({PENDING:'Chờ duyệt',APPROVED:'Đã duyệt',REJECTED:'Từ chối',REVISION_REQUIRED:'Cần chỉnh sửa'})[asset.status]||'Chưa xác định kết quả'}</span></div><time>{date(asset.createdAt)}</time>{asset.rejectionReason&&<p>Lý do: {asset.rejectionReason}</p>}</article>)}</section>}
     {events.length ? <div className="sample-history-table"><table><thead><tr><th>Thời gian</th><th>Hoạt động · {events.length}</th></tr></thead><tbody>{events.map(event=><tr key={event.id}><td><time dateTime={event.createdAt}>{date(event.createdAt)}</time></td><td>{labels[event.action]||'Cập nhật hồ sơ'}{event.details?.reason&&<p>{event.details.reason}</p>}</td></tr>)}</tbody></table></div> : <div className="sample-history-empty"><History size={25}/><p>Chưa có sự kiện được ghi nhận</p></div>}
   </Modal>;

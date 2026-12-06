@@ -8,6 +8,7 @@ const fixture = `
   import { createRoot } from 'react-dom/client';
   import { MemoryRouter } from 'react-router-dom';
   import { CouponProposalDialog } from '/src/pages/collaborator/CouponProposalDialog.tsx';
+  import { ProposeCouponInChatModal } from '/src/components/chat/ProposeCouponInChatModal.tsx';
   import { KolCouponsPage } from '/src/pages/collaborator/KolCouponsPage.tsx';
   import { ShopCreatorIncentivesTab } from '/src/components/promotions/ShopCreatorIncentivesTab.tsx';
   import { couponService } from '/src/services/coupon.service.ts';
@@ -22,16 +23,30 @@ const fixture = `
 
   function App() {
     const [storeId, setStore] = useState('sora');
-    const [productIds, setProducts] = useState([]);
     return <CouponProposalDialog
       open stores={[{id:'sora',name:'Sora'},{id:'aura',name:'Aura'}]} storeId={storeId}
-      setStoreId={id => { setStore(id); setProducts([]); }}
-      productIds={productIds} setProductIds={setProducts}
+      setStoreId={setStore}
       code="YENNHI5" setCode={()=>{}} note="" setNote={()=>{}} valid validationError=""
       error={null} success={null} busy={false} onClose={()=>{}}
-      onSubmit={event => { event.preventDefault(); document.body.dataset.products = productIds.join(','); }} />;
+      onSubmit={event => { event.preventDefault(); document.body.dataset.scope = 'STORE_WIDE'; }} />;
   }
   const mode = new URLSearchParams(window.location.search);
+  const proposalEntry = mode.get('proposal-entry');
+  function ChatProposalFixture() {
+    const [open, setOpen] = useState(true);
+    return <ProposeCouponInChatModal isOpen={open} storeId="sora" storeName="Sora" onClose={() => setOpen(false)} onSuccess={() => {}} />;
+  }
+  if (proposalEntry) {
+    api.get = async url => ({ data: url.includes('eligible-stores')
+      ? [{ id: 'sora', name: 'Sora' }, { id: 'aura', name: 'Aura' }]
+      : { data: [], meta: { total: 0 } } });
+    couponService.proposeCoupon = async payload => {
+      document.body.dataset.proposalPayload = JSON.stringify(payload);
+      document.body.dataset.proposalWrites = String(Number(document.body.dataset.proposalWrites || 0) + 1);
+      await new Promise(resolve => { window.finishProposalWrite = resolve; });
+      return { coupon: { id: 'coupon' }, chatMessage: { id: 'message', conversationId: 'chat' } };
+    };
+  }
   const shop = mode.has('shop');
   if (shop) {
     const base = {
@@ -58,8 +73,9 @@ const fixture = `
     };
     storeService.getMyStore = async () => ({ id: 'sora' });
     couponService.getStoreCoupons = async () => ({ data: [{ ...coupon, status, collaboratorId: 'kol' }] });
-    api.get = async url => {
+    api.get = async (url, options) => {
       if (url !== '/collaborator/coupons') return { data: [] };
+      if (options?.params?.view === 'latest') throw new Error('History must retain all coupons');
       const data = mode.has('history') ? ['OLD1', 'OLD2'].map(code => ({
         ...coupon, id: code, displayCode: code, codeNormalized: code, status: 'EXPIRED',
       })) : [{ ...coupon, status }];
@@ -80,11 +96,11 @@ const fixture = `
       return { data: { coupon: { id: coupon.id, status } } };
     };
   }
-  createRoot(document.getElementById('root')).render(mode.get('toggle') === 'kol' ? <KolCouponsPage /> : shop || mode.get('toggle') === 'shop'
-    ? <MemoryRouter><ShopCreatorIncentivesTab section="coupons" hideNavigation /></MemoryRouter> : <App />);
+  createRoot(document.getElementById('root')).render(<MemoryRouter>{proposalEntry === 'chat' ? <ChatProposalFixture /> : proposalEntry === 'marketing' || mode.get('toggle') === 'kol' ? <KolCouponsPage /> : shop || mode.get('toggle') === 'shop'
+    ? <ShopCreatorIncentivesTab section="coupons" hideNavigation /> : <App />}</MemoryRouter>);
 `;
 
-test('coupon proposal requires and retains the selected products on desktop and mobile', {
+test('coupon proposal uses the entire shop on desktop and mobile and preserves legacy coupon management', {
   skip: !process.env.QA_BROWSER,
   timeout: 90_000,
 }, async () => {
@@ -115,48 +131,47 @@ test('coupon proposal requires and retains the selected products on desktop and 
     page.setDefaultTimeout(12_000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    for (const width of [320, 390, 1440]) {
+      await page.setViewport({ width, height: 740 });
+      for (const entry of ['chat', 'marketing']) {
+        await page.goto(`http://127.0.0.1:${port}${route}?proposal-entry=${entry}`, { waitUntil: 'domcontentloaded' });
+        if (entry === 'marketing') {
+          await page.waitForSelector('.kc-propose-button');
+          await page.click('.kc-propose-button');
+        }
+        await page.waitForSelector('#kol-coupon-proposal-form');
+        await page.waitForFunction(() => document.querySelector('#kol-coupon-proposal-form').innerText.includes('Sora'));
+        assert.equal(await page.$eval('#coupon-proposal-note', field => field.maxLength), 1000);
+        assert.equal(await page.$eval('#coupon-partner-store', field => field.disabled), entry === 'chat');
+        const text = await page.$eval('#kol-coupon-proposal-form', form => form.innerText);
+        assert.match(text, /Toàn cửa hàng/);
+        assert.match(text, /Shop thiết lập mức giảm.*System Manager duyệt mã/);
+        assert.doesNotMatch(text, /Sản phẩm đã chọn|Không giới hạn trong hạn dùng/);
+        await page.type('#coupon-proposal-code', 'ANNHI10');
+        await page.type('#coupon-proposal-note', 'Dùng trong video review');
+        await page.$eval('#kol-coupon-proposal-form', form => { form.requestSubmit(); form.requestSubmit(); form.requestSubmit(); });
+        await page.waitForFunction(() => document.body.dataset.proposalPayload);
+        assert.equal(await page.evaluate(() => document.body.dataset.proposalWrites), '1');
+        assert.deepEqual(await page.evaluate(() => JSON.parse(document.body.dataset.proposalPayload)), {
+          storeId: 'sora', code: 'ANNHI10', scopeType: 'STORE_WIDE', note: 'Dùng trong video review',
+        });
+        await page.keyboard.press('Escape');
+        assert.ok(await page.$('[role=dialog]'), 'submitting proposal must remain visible');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await page.evaluate(() => window.finishProposalWrite());
+        await page.waitForFunction(() => !document.querySelector('#kol-coupon-proposal-form'));
+      }
+    }
     for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
       await page.setViewport({ width, height: 740 });
       await page.goto(`http://127.0.0.1:${port}${route}`, { waitUntil: 'domcontentloaded' });
-      await page.waitForSelector('fieldset button[role=checkbox]');
+      await page.waitForSelector('#kol-coupon-proposal-form');
       const submit = await page.$('button[type=submit]');
-      assert.equal(await submit.evaluate(button => button.disabled), true);
-      const checkboxes = await page.$$('fieldset button[role=checkbox]');
-      assert.equal(checkboxes.length, 2);
-      assert.equal(await page.evaluate(() => document.body.innerText.includes('Mã chỉ giảm cho sản phẩm đã chọn.')), false);
-      await page.waitForFunction(() => [...document.querySelectorAll('fieldset button[role=checkbox] img')].every(image => image.naturalWidth > 0));
-      assert.equal(await checkboxes[0].$eval('img', image => image.getAttribute('src')), '/assets/serum-hero-optimized.jpg');
-      for (const checkbox of checkboxes) {
-        const layout = await checkbox.evaluate(row => {
-          const [icon, image, text] = row.children;
-          const box = icon.getBoundingClientRect();
-          return {
-            width: box.width,
-            height: box.height,
-            targetHeight: row.getBoundingClientRect().height,
-            textColor: getComputedStyle(text).color,
-            rowDisplay: getComputedStyle(row).display,
-            imageWidth: image.getBoundingClientRect().width,
-            textFollowsImage: text.getBoundingClientRect().left > image.getBoundingClientRect().right,
-          };
-        });
-        assert.equal(layout.width, 16);
-        assert.equal(layout.height, 16);
-        assert.ok(layout.targetHeight >= 44);
-        assert.equal(layout.textColor, 'rgb(26, 22, 18)');
-        assert.equal(layout.rowDisplay, 'flex');
-        assert.equal(layout.imageWidth, 32);
-        assert.equal(layout.textFollowsImage, true);
-      }
-      await checkboxes[0].focus();
-      await page.keyboard.press('Space');
-      assert.equal(await checkboxes[0].evaluate(row => row.getAttribute('aria-checked')), 'true');
-      await checkboxes[0].click();
-      assert.equal(await checkboxes[0].evaluate(row => row.getAttribute('aria-checked')), 'false');
-      await checkboxes[0].click();
       assert.equal(await submit.evaluate(button => button.disabled), false);
+      assert.equal(await page.$$eval('fieldset button[role=checkbox]', items => items.length), 0);
+      assert.ok(await page.evaluate(() => document.querySelector('#kol-coupon-proposal-form').innerText.includes('Toàn cửa hàng')));
       await submit.click();
-      assert.equal(await page.evaluate(() => document.body.dataset.products), 'sora-serum');
+      assert.equal(await page.evaluate(() => document.body.dataset.scope), 'STORE_WIDE');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}px`);
     }
     for (const width of [320, 390, 768, 1440]) {

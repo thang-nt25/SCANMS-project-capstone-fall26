@@ -19,11 +19,13 @@ describe('WalletsService', () => {
       pendingBalance: new Prisma.Decimal(pending),
       availableBalance: new Prisma.Decimal(available),
       shoppingBalance: new Prisma.Decimal(0),
+      conditionalDealEscrowBalance: new Prisma.Decimal(10000),
       version: 1,
     };
     return {
       wallet,
       tx: {
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
         financePosting: { create: jest.fn().mockResolvedValue({}) },
         storeWallet: { findMany: jest.fn().mockResolvedValue([]) },
         financialLedger: {
@@ -45,6 +47,27 @@ describe('WalletsService', () => {
       getWalletUpdateInput: () => walletUpdateInput,
     };
   }
+
+  it('records actual held Deal balances separately without crediting available or pending money', async () => {
+    const { tx, getWalletUpdateInput } = createTransaction('25000', '30000');
+    await new WalletsService(new FinancialLedgerService()).creditConditionalDealEscrow(tx as unknown as Prisma.TransactionClient, collaboratorId, new Prisma.Decimal(15000), reference);
+    expect(getWalletUpdateInput()).toMatchObject({ data: { conditionalDealEscrowBalance: { increment: new Prisma.Decimal(15000) } } });
+    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: { userId: collaboratorId, action: 'CONDITIONAL_DEAL_MOVEMENT', details: {
+      commissionId: reference.id, kind: 'HELD', amount: '15000.00', balanceBefore: '10000.00', balanceAfter: '25000.00', balanceBucket: 'CONDITIONAL_DEAL',
+    } } });
+    expect(tx.financialLedger.create).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalled();
+  });
+
+  it.each(['release', 'forfeit'])('records %s from the held bucket without inventing a larger debit', async kind => {
+    const { tx } = createTransaction('25000', '30000');
+    const service = new WalletsService(new FinancialLedgerService());
+    if (kind === 'release') await service.releaseConditionalDealBonus(tx as unknown as Prisma.TransactionClient, collaboratorId, new Prisma.Decimal(15000), reference);
+    else await service.forfeitConditionalDealBonus(tx as unknown as Prisma.TransactionClient, collaboratorId, new Prisma.Decimal(15000), reference);
+    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'CONDITIONAL_DEAL_MOVEMENT', details: expect.objectContaining({
+      kind: kind === 'release' ? 'RELEASED' : 'FORFEITED', amount: '-10000.00', balanceBefore: '10000.00', balanceAfter: '0.00',
+    }) }) });
+  });
 
   it('reserves only shopping funds for a Customer withdrawal under a row lock', async () => {
     const { tx, wallet, getWalletUpdateInput } = createTransaction('800000', '900000');

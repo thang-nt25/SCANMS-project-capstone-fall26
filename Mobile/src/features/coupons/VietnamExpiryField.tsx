@@ -9,8 +9,8 @@ const vietnamWallTime = (offset = 0) => new Date(Date.now() + zoneOffset + offse
 export const defaultCouponExpiry = () => vietnamWallTime(14 * 86400000).slice(0, 16);
 export const couponExpiryTimestamp = (value: string) => Date.parse(`${value}+07:00`);
 
-export function VietnamExpiryField({ value, onChange, disabled }: {
-  value: string; onChange(value: string): void; disabled?: boolean;
+export function VietnamExpiryField({ value, onChange, disabled, label = "Hạn dùng" }: {
+  value: string; onChange(value: string): void; disabled?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(value.slice(0, 7));
@@ -26,7 +26,7 @@ export function VietnamExpiryField({ value, onChange, disabled }: {
   const draft = `${day}T${pad(Number(hour))}:${pad(Number(minute))}`;
   const valid = hour.length > 0 && minute.length > 0 && Number(hour) < 24 && Number(minute) < 60 && couponExpiryTimestamp(draft) > Date.now();
   return <View style={{ gap: 8 }}>
-    <Caption>Hạn dùng · Giờ Việt Nam (UTC+7)</Caption>
+    <Caption>{label} · Giờ Việt Nam (UTC+7)</Caption>
     <Button title={`${value.slice(0, 10).split("-").reverse().join("/")} · ${value.slice(11)}`} secondary disabled={disabled} onPress={() => {
       setMonth(value.slice(0, 7)); setDay(value.slice(0, 10)); setHour(value.slice(11, 13)); setMinute(value.slice(14, 16)); setOpen(!open);
     }} />

@@ -1,5 +1,8 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AuditService } from './audit.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { QueryAuditLogsDto } from './dto/audit.dto';
 
 describe('Audit filters, export and complete statistics', () => {
   let prisma: any;
@@ -14,6 +17,18 @@ describe('Audit filters, export and complete statistics', () => {
       user: { findMany: jest.fn().mockResolvedValue([]) },
     };
     service = new AuditService(prisma);
+  });
+  it.each(['', ' đăng nhập '])('accepts the search parameter from installed Android builds: %s', async search => {
+    const query = plainToInstance(QueryAuditLogsDto, { page: '1', limit: '20', search });
+    expect(await validate(query, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+    await service.getAuditLogs(query);
+    const where = prisma.auditLog.count.mock.calls[0][0].where;
+    if (search.trim()) expect(where.AND[0].OR).toContainEqual({ action: { contains: search.trim(), mode: 'insensitive' } });
+    else expect(where).toEqual({});
+  });
+  it('prefers keyword when an older search parameter is also supplied', async () => {
+    await service.getAuditLogs({ keyword: 'new', search: 'old' });
+    expect(prisma.auditLog.count.mock.calls[0][0].where.AND[0].OR).toContainEqual({ action: { contains: 'new', mode: 'insensitive' } });
   });
   it('classifies automated flags as review warnings and login requests without inferring success', () => {
     expect(service.resolveActionMeta('AI_FRAUD_FLAG')).toMatchObject({

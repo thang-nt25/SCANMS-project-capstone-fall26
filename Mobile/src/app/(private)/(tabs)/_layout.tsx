@@ -6,6 +6,7 @@ import { colors } from "../../../theme/tokens";
 import { Icon, Wordmark, type IconName } from "../../../components/commerce";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KolSectionHeader } from "../../../features/workspace/KolSectionHeader";
+import { usePartnerActivity } from "../../../features/cooperation/use-partner-activity";
 const labels: Record<TabKey, string> = {
   workspace: "Nghiệp vụ",
   marketing: "Tiếp thị",
@@ -17,7 +18,7 @@ const labels: Record<TabKey, string> = {
   chat: "Tin nhắn",
   moderation: "Kiểm duyệt",
   exceptions: "Ngoại lệ VIP",
-  users: "Tài khoản sàn",
+  users: "Tài khoản",
   account: "Cá nhân",
 };
 const icons: Record<TabKey, IconName> = {
@@ -37,6 +38,7 @@ const icons: Record<TabKey, IconName> = {
 export default function TabLayout() {
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
+  const { merchantAlerts } = usePartnerActivity(true);
   if (!session) return null;
   const allowed = ROLE_TABS[session.user.role];
   return (
@@ -64,6 +66,11 @@ export default function TabLayout() {
           <Tabs.Screen
             name={key}
             options={{
+              ...(key === "cooperation" && merchantAlerts.length > 0 ? {
+                tabBarBadge: merchantAlerts.length > 99 ? "99+" : merchantAlerts.length,
+                tabBarBadgeStyle: { backgroundColor: colors.brand, color: colors.ink, fontSize: 10 },
+                tabBarAccessibilityLabel: `Hợp tác, ${merchantAlerts.length} KOL cần xử lý`,
+              } : {}),
               ...((session.user.role === "COLLABORATOR" && ["marketing", "cooperation", "wallet"].includes(key) || session.user.role === "SHOP_MANAGER" && key === "cooperation") ? {
                 header: () => <KolSectionHeader />,
               } : {}),

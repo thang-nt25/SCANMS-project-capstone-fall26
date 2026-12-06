@@ -196,6 +196,7 @@ export default function CustomerPortalPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersError, setOrdersError] = useState(false);
   const ordersRequestSequence = useRef(0);
+  const ordersRequestsInFlight = useRef(0);
   const orderListsCache = useRef(new Map<string, CustomerOrder[]>());
   const refreshOrdersRef = useRef<() => void>(() => {});
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilterStatus>(() => placedOrderCodes.length ? 'PENDING' : 'ALL');
@@ -407,7 +408,7 @@ export default function CustomerPortalPage() {
   useEffect(() => {
     if (currentTab !== 'orders') return;
     const refresh = () => { if (!document.hidden) refreshOrdersRef.current(); };
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, 3000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -449,12 +450,14 @@ export default function CustomerPortalPage() {
     const refresh = async () => {
       if (document.hidden) return;
       try {
-        const order = await customerService.getOrderDetails(id);
+        const order = await customerService.getOrderDetails(id, true);
         if (active) setSelectedOrderDetails(current => current?.id === id ? order : current);
       } catch { /* Keep the open order visible during a temporary connection failure. */ }
     };
-    const timer = window.setInterval(() => void refresh(), 25000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(() => void refresh(), 3000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [selectedOrderDetails?.id, selectedOrderDetails?.status]);
 
   useEffect(() => {
@@ -692,7 +695,9 @@ export default function CustomerPortalPage() {
   };
 
   
-  const fetchOrders = async (searchOverride?: string, silent = false) => {
+  const fetchOrders = async (searchOverride?: string, silent = false, fresh = false) => {
+    if (silent && ordersRequestsInFlight.current > 0) return;
+    ordersRequestsInFlight.current++;
     const search = (searchOverride ?? orderSearch).trim();
     const sequence = ++ordersRequestSequence.current;
     const cacheKey = JSON.stringify([orderStatusFilter, search]);
@@ -714,7 +719,7 @@ export default function CustomerPortalPage() {
       const res = await customerService.getOrders({
         status: statusParam,
         search: search || undefined,
-      });
+      }, fresh);
       const loadedOrders = (res.orders || []).flatMap(order => {
         const receipt = receivedOrders.current.get(order.id);
         if (!receipt || order.status !== 'DELIVERED') return [order];
@@ -741,26 +746,43 @@ export default function CustomerPortalPage() {
       setOrdersError(true);
       toast.error('Không thể tải danh sách đơn hàng');
     } finally {
+      ordersRequestsInFlight.current--;
       if (sequence === ordersRequestSequence.current) setOrdersLoading(false);
     }
   };
-  refreshOrdersRef.current = () => { void fetchOrders(appliedOrderSearch, true); };
+  refreshOrdersRef.current = () => { void fetchOrders(appliedOrderSearch, true, true); };
 
   const handleCancelOrder = async (cancelReason: string) => {
     if (!cancellingOrderId || isCancelling || !cancelReason.trim()) return;
     setIsCancelling(true);
     try {
-      await customerService.cancelOrder(cancellingOrderId, cancelReason);
-      toast.success('Hủy đơn hàng thành công');
+      const cancelledId = cancellingOrderId;
+      const cancelledCode = orders.find(order => order.id === cancelledId)?.externalOrderSn;
+      const result = await customerService.cancelOrder(cancelledId, cancelReason);
+      if ((result?.status ?? result?.order?.status) !== 'CANCELLED') {
+        throw new Error('Chưa xác nhận được trạng thái hủy đơn. Vui lòng tải lại để kiểm tra.');
+      }
+      // Discard reads started before cancellation and all cached filter snapshots.
+      ++ordersRequestSequence.current;
+      orderListsCache.current.clear();
+      const updateList = (list: CustomerOrder[]) => list.flatMap(order => {
+        if (order.id !== cancelledId) return [order];
+        return orderStatusFilter === 'ALL' || orderStatusFilter === 'CANCELLED'
+          ? [{ ...order, status: 'CANCELLED' as const }] : [];
+      });
+      cachedCustomerOrders = updateList(cachedCustomerOrders);
+      setOrders(updateList);
+      const publicCode = result?.publicOrderCode ?? result?.order?.externalOrderSn ?? cancelledCode;
+      toast.success(publicCode ? `Hủy đơn ${publicCode} thành công` : 'Hủy đơn hàng thành công');
       setDetailRefreshVersion(value => value + 1);
       setCancellingOrderId(null);
-      fetchOrders();
+      void fetchOrders(appliedOrderSearch, true, true);
       fetchProfile();
       if (selectedOrderDetails?.id === cancellingOrderId) {
         setSelectedOrderDetails(null);
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Không thể hủy đơn hàng');
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể hủy đơn hàng');
     } finally {
       setIsCancelling(false);
     }

@@ -52,7 +52,7 @@ export function IconButton({
     </Pressable>
   );
 }
-export function Wordmark() {
+export function Wordmark({ showSubtitle = true }: { showSubtitle?: boolean }) {
   return (
     <View>
       <Text style={c.wordmark}>
@@ -60,7 +60,7 @@ export function Wordmark() {
         <Text style={{ color: colors.strong, fontStyle: "italic" }}>MS</Text>
         <Text style={{ color: colors.brand, fontSize: 13 }}> ✦</Text>
       </Text>
-      <Text style={c.wordmarkSub}>COLLABORATOR &amp; AFFILIATE NETWORK</Text>
+      {showSubtitle && <Text style={c.wordmarkSub}>COLLABORATOR &amp; AFFILIATE NETWORK</Text>}
     </View>
   );
 }

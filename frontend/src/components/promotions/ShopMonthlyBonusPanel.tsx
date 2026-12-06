@@ -1,4 +1,4 @@
 import { MonthlyRewardsPanel } from "./MonthlyRewardsPanel";
-export function ShopMonthlyBonusPanel({ storeId }: { storeId: string }) {
-  return <MonthlyRewardsPanel storeId={storeId} mode="shop" />;
+export function ShopMonthlyBonusPanel({ storeId, onChanged }: { storeId: string; onChanged?: () => void }) {
+  return <MonthlyRewardsPanel storeId={storeId} mode="shop" onChanged={onChanged} />;
 }

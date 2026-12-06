@@ -33,10 +33,10 @@ describe('payout evidence checks, not a fraud probability', () => {
       expect(evaluatePayoutRisk(request).status).toBe('BLOCKED');
     },
   );
-  it('flags missing tax ID for review instead of fabricating an identifier', () => {
+  it('does not flag a missing tax ID when charging an operating fee', () => {
     const request = fixture();
     request.collaborator.collaboratorProfile!.taxCode = null;
-    expect(evaluatePayoutRisk(request)).toMatchObject({ status: 'REVIEW', passedChecks: 6 });
+    expect(evaluatePayoutRisk(request)).toMatchObject({ status: 'CLEAR', passedChecks: 7 });
   });
   it('does not require a tax ID for a withdrawal below the tax threshold', () => {
     const request = fixture();

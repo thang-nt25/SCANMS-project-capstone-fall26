@@ -24,6 +24,7 @@ function render(path, exported) {
   vm.runInNewContext(code, { module, exports: module.exports, require: name => {
     if (name === 'react-router-dom') return { useSearchParams: () => [new URLSearchParams(), () => {}], useNavigate: () => () => {} };
     if (name === '../ui/Modal') return { Modal: ({ isOpen, children }) => isOpen ? children : null };
+    if (name === '../ui/Select') return { Select: ({ value, options = [] }) => React.createElement('select', { value, readOnly: true }, options.map(option => React.createElement('option', { key: option.value, value: option.value }, option.label))) };
     if (name === '../../utils/date-time.utils') return dateTimeModule.exports;
     if (['react', 'react/jsx-runtime', 'lucide-react'].includes(name)) return require(name);
     return { registerPrivateCacheReset() {}, analyticsService: {}, referralLinksService: {}, toast: {} };

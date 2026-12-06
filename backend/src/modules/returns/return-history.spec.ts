@@ -34,7 +34,7 @@ describe('Manager return history', () => {
   it('paginates terminal cases and searches order details for Manager', async () => {
     const { service, prisma } = setup();
     const result = await service.listHistory(UserRole.SYSTEM_MANAGER, 2, '  DH-001  ');
-    expect(result).toMatchObject({ total: 21, page: 2, pageSize: 20, items: [{ id: 'closed-1' }] });
+    expect(result).toMatchObject({ total: 21, page: 2, pageSize: 10, items: [{ id: 'closed-1' }] });
     expect(prisma.returnRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         status: { in: [ReturnRequestStatus.COMPLETED, ReturnRequestStatus.REFUNDED, ReturnRequestStatus.CLOSED, ReturnRequestStatus.EXPIRED] },
@@ -42,8 +42,8 @@ describe('Manager return history', () => {
           { externalOrderSn: { contains: 'DH-001', mode: 'insensitive' } },
         ]) }) }]),
       }),
-      skip: 20,
-      take: 20,
+      skip: 10,
+      take: 10,
     }));
   });
 });

@@ -16,7 +16,7 @@ type Oversight = { coupon: CouponItem & { approver?: { fullName: string } | null
 export function CouponOversightDetails({ item, shop }: { item: CouponItem; shop: boolean }) {
   const [page, setPage] = useState(1);
   const user = authService.getCurrentUser();
-  const query = useQuery({ queryKey: [user?.id, 'coupon-oversight', item.id, shop, item.storeId, page], queryFn: async () => {
+  const query = useQuery({ queryKey: [user?.id, 'coupon-oversight', item.id, shop, item.storeId, page], refetchInterval: 5_000, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always', queryFn: async () => {
     const response = await api.get(shop ? `/stores/${item.storeId}/coupons/${item.id}/oversight` : `/admin/coupons/${item.id}/oversight`, { params: { page }, headers: { 'x-skip-cache': 'true' } });
     const body = response.data ?? response;
     return ((body as { data?: Oversight }).data ?? body) as Oversight;
@@ -32,17 +32,23 @@ export function CouponOversightDetails({ item, shop }: { item: CouponItem; shop:
   ].filter(([, reason]) => Boolean(reason));
   const time = (value?: string | null) => value ? `${couponDate(value)} · ${new Date(value).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}` : 'Chưa ghi nhận';
   return <div className="coupon-oversight-details">
-    <dl className="coupon-detail-grid">{[
+    <section className="coupon-inspection-parties"><dl className="coupon-detail-grid">{[
       ['KOL', coupon.collaborator?.fullName ?? 'Chưa có thông tin'], ['Cửa hàng', coupon.store?.name ?? 'Chưa có thông tin'],
+    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+    <div className="coupon-inspection-columns">
+    <section className="coupon-inspection-group"><h3>Điều kiện áp dụng</h3><dl className="coupon-detail-grid">{[
       ['Mức giảm', coupon.discountType === 'PERCENTAGE' ? `${Number(coupon.discountValue)}%` : formatMoney(Number(coupon.discountValue))],
       ['Đơn tối thiểu', Number(coupon.minimumOrderAmount ?? 0) === 0 ? 'Không yêu cầu' : formatMoney(Number(coupon.minimumOrderAmount))],
       ['Giảm tối đa', couponLimit(coupon.maximumDiscountAmount)], ['Lượt / khách', String(coupon.usageLimitPerCustomer)],
+      ['Phạm vi', couponScope[coupon.scopeType] ?? 'Chưa xác định'],
+    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+    <section className="coupon-inspection-group"><h3>Thời hạn & hạn mức</h3><dl className="coupon-detail-grid">{[
       ['Bắt đầu', coupon.startsAt ? time(coupon.startsAt) : 'Không ấn định'], ['Hết hạn', coupon.expiresAt ? time(coupon.expiresAt) : couponExpiry(coupon)],
       ['Lượt đã dùng / giới hạn', `${coupon.usageCount} / ${coupon.usageLimitTotal ?? 'Không giới hạn'}`],
       ['Ngân sách đã dùng / giới hạn', `${formatMoney(Number(coupon.budgetUsed))} / ${couponLimit(coupon.budgetTotal)}`],
       ['Ngân sách còn lại', coupon.budgetTotal == null ? 'Không giới hạn' : formatMoney(Math.max(0, Number(coupon.budgetTotal) - Number(coupon.budgetUsed)))],
-      ['Phạm vi', couponScope[coupon.scopeType] ?? 'Chưa xác định'],
-    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+    </div>
     {coupon.scopeType === 'PRODUCTS' && <section className="coupon-detail-panel">
       <h3><Package size={16} aria-hidden="true"/> Sản phẩm áp dụng {products.length > 0 && <span>{products.length}</span>}</h3>
       {products.length ? (

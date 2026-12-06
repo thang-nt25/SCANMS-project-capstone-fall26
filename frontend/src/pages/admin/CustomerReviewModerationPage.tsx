@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useControlledTab } from '@/hooks/useControlledTab';
 import api from '@/services/api';
+import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketplace.utils';
 
 const tabs = ['reviews', 'history'] as const;
 type ReviewTab = (typeof tabs)[number];
@@ -20,6 +21,10 @@ interface ModerationEvent {
   reviewId: string | null;
   productId: string | null;
   productTitle: string | null;
+  productImageUrl?: string | null;
+  productSku?: string | null;
+  storeName?: string | null;
+  review?: { customerName: string | null; rating: number; comment: string | null } | null;
   decision: string | null;
   previousStatus: string | null;
   reason: string | null;
@@ -51,10 +56,10 @@ function moderationLabel(event: ModerationEvent) {
 function ReviewModerationHistory() {
   const [page, setPage] = useState(1);
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['product-review-moderation-history', page],
+    queryKey: ['product-review-moderation-history', 'with-review-details', page],
     queryFn: async ({ signal }) => {
       const response = await api.get<unknown, { data: ModerationHistoryPage }>(
-        '/products/reviews/moderation/history', { params: { page }, signal },
+        '/products/reviews/moderation/history', { params: { page }, signal, headers: { 'x-skip-cache': 'true' } },
       );
       if (!Array.isArray(response.data?.items)) throw new Error('Không đọc được lịch sử kiểm duyệt.');
       return response.data;
@@ -62,8 +67,7 @@ function ReviewModerationHistory() {
   });
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
-      <h2 className="m-0 border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold text-[#1A1612] sm:px-5">Lịch sử kiểm duyệt</h2>
+    <Card className="review-moderation-history overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
       {isPending || isError || !data?.items.length ? (
         <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-10 text-center text-sm text-[#7D715E]" role={isError ? 'alert' : 'status'}>
           {isPending ? 'Đang tải lịch sử…' : isError ? 'Chưa tải được lịch sử kiểm duyệt.' : 'Chưa có quyết định kiểm duyệt.'}
@@ -71,10 +75,11 @@ function ReviewModerationHistory() {
         </div>
       ) : (
         <div className="overflow-x-auto" role="region" aria-label="Các quyết định kiểm duyệt" tabIndex={0}>
-          <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[960px] table-fixed border-collapse text-left text-xs">
+            <colgroup><col style={{width:'29%'}}/><col style={{width:'24%'}}/><col style={{width:'16%'}}/><col style={{width:'13%'}}/><col style={{width:'18%'}}/></colgroup>
             <thead className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]">
               <tr>
-                {['Sản phẩm', 'Quyết định', 'Người xử lý', 'Thời điểm', 'Lý do'].map(label => (
+                {['Sản phẩm', 'Bình luận của khách', 'Quyết định', 'Người xử lý', 'Lý do kiểm duyệt'].map(label => (
                   <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>
                 ))}
               </tr>
@@ -83,15 +88,23 @@ function ReviewModerationHistory() {
               {data.items.map(event => (
                 <tr key={event.id}>
                   <td className="px-4 py-3 font-semibold">
+                    <div className="review-history-product">
+                    <img src={getSafeProductImageUrl(event.productImageUrl)} onError={handleProductImageError} alt="" loading="lazy"/>
+                    <div>
                     {event.productId && event.productTitle ? (
                       <Link to={`/products/${event.productId}`} className="hover:underline">{event.productTitle}</Link>
                     ) : 'Sản phẩm không còn trong danh mục'}
-                    {event.reviewId && <span className="mt-1 block font-normal text-[#7D715E]" title={event.reviewId}>Đánh giá {event.reviewId.slice(0, 8)}</span>}
+                    {event.storeName && <span className="review-history-product-meta">{event.storeName}</span>}
+                    {event.productSku && <span className="review-history-product-meta">SKU: {event.productSku}</span>}
+                    {event.reviewId && <span className="review-history-product-meta" title={event.reviewId}>Đánh giá #{event.reviewId.slice(0, 8)}</span>}
+                    </div></div>
                   </td>
-                  <td className="px-4 py-3"><span className="whitespace-nowrap rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-[#795A2D]">{moderationLabel(event)}</span></td>
-                  <td className="px-4 py-3">{event.actorName ?? 'Chưa ghi nhận'}</td>
-                  <td className="whitespace-nowrap px-4 py-3 tabular-nums"><time dateTime={event.createdAt}>{dateFormat.format(new Date(event.createdAt))}</time></td>
-                  <td className="max-w-sm whitespace-pre-wrap px-4 py-3 wrap-anywhere">{event.reason || '—'}</td>
+                  <td className="px-4 py-3">
+                    {event.review ? <><div className="review-history-customer"><strong>{event.review.customerName || 'Khách hàng'}</strong><span aria-label={`${event.review.rating} trên 5 sao`}><Star size={12} fill="currentColor"/>{event.review.rating}/5</span></div><p className="review-history-comment">{event.review.comment || 'Khách không viết bình luận.'}</p></> : <span className="text-[#7D715E]">Không còn dữ liệu bình luận.</span>}
+                  </td>
+                  <td className="px-4 py-3"><span className="review-history-decision" data-hidden={event.action === 'PRODUCT_REVIEW_HIDDEN' || event.action === 'PRODUCT_REVIEW_REJECTED' || event.decision === 'HIDE'}>{moderationLabel(event)}</span></td>
+                  <td className="px-4 py-3"><strong className="review-history-actor">{event.actorName ?? 'Chưa ghi nhận'}</strong><time className="review-history-time" dateTime={event.createdAt}>{dateFormat.format(new Date(event.createdAt))}</time></td>
+                  <td className="whitespace-pre-wrap px-4 py-3 wrap-anywhere">{event.reason || 'Không có ghi chú.'}</td>
                 </tr>
               ))}
             </tbody>

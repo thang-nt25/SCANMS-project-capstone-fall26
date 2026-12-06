@@ -48,7 +48,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
             {next ? <><div className="kol-tier-progress-label"><span>Còn <strong>{money(Math.max(0, target - revenue))}</strong> để đạt ngưỡng hạng {next.name}</span><strong>{progress.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</strong></div><div className="kol-tier-track" role="progressbar" aria-label={`Tiến độ hạng ${next.name}`} aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress}%` }} /></div><div className="kol-tier-progress-caption"><span>{money(revenue)}</span><span>Mục tiêu {money(target)}</span></div></> : <p>Bạn đang ở cấp bậc cao nhất.</p>}
             {!maintained && status.cycleStatus === 'GRACE_PERIOD' && <p className="kol-tier-grace">Đang ân hạn · Còn {status.daysRemaining ?? '—'} ngày theo kỳ đánh giá.</p>}
           </div>
-          <footer><span>Hạng áp dụng theo kết quả hệ thống.</span><Link to="/collaborator/marketing?tab=links">Tạo link tiếp thị<ArrowUpRight size={14} /></Link></footer>
+          <footer><span>Hạng áp dụng theo kết quả hệ thống.</span><Link to="/collaborator/marketing?tab=links">Xem link tiếp thị<ArrowUpRight size={14} /></Link></footer>
         </section>
         <section className="kol-tier-policy" aria-label="Các cấp bậc"><header><h2>Cấp bậc & quyền lợi</h2><span>{policies.length} cấp bậc</span></header><div className="kol-tier-policy-grid">{policies.map(policy => {
           const active = policy.id === current.id;

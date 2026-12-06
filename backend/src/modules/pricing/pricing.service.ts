@@ -38,6 +38,13 @@ export class PricingService {
   private reviewer(role: UserRole) {
     return role === UserRole.SYSTEM_ADMIN || role === UserRole.SYSTEM_MANAGER;
   }
+  private promotionBudget(value?: number): number {
+    // The Shop form omits a budget; use the same bounded cap for single and batch requests.
+    const budget = value ?? 1000000000000;
+    if (!Number.isFinite(budget) || budget <= 0 || budget > 1000000000000)
+      throw new BadRequestException('Ngân sách giảm giá phải lớn hơn 0 và không vượt 1.000.000.000.000đ.');
+    return budget;
+  }
   private async access(
     db: Prisma.TransactionClient | PrismaService,
     actorId: string,
@@ -80,6 +87,25 @@ export class PricingService {
       },
       orderBy: { title: 'asc' },
     });
+  }
+
+  async reviewCounts(role: UserRole) {
+    if (!this.reviewer(role)) throw new ForbiddenException();
+    const [moderation, catalog, promotions, reports] = await this.prisma.$transaction([
+      this.prisma.product.count({ where: { isDeleted: false, deletedAt: null, moderationStatus: 'DRAFT' } }),
+      this.prisma.product.findMany({
+        where: { isDeleted: false, deletedAt: null, moderationStatus: 'APPROVED' },
+        select: { floorPrice: true, variants: { where: { isActive: true }, select: { floorPrice: true } } },
+      }),
+      this.prisma.productPricePromotion.count({ where: { status: 'PENDING' } }),
+      this.prisma.productReport.count({ where: { status: { in: ['PENDING', 'ESCALATED'] } } }),
+    ]);
+    // A variant inherits the product floor unless it has its own value.
+    // Count products once, even when several active variants still need a floor.
+    const pricing = catalog.filter(product => product.variants.length
+      ? product.variants.some(variant => Number(variant.floorPrice ?? product.floorPrice ?? 0) <= 0)
+      : Number(product.floorPrice ?? 0) <= 0).length;
+    return { moderation, pricing, promotions, reports };
   }
 
   async list(actorId: string, role: UserRole) {
@@ -291,7 +317,7 @@ export class PricingService {
       throw new BadRequestException('Thời gian khuyến mãi không hợp lệ hoặc quá 366 ngày.');
 
     const uniqueProductIds: string[] = Array.from(new Set(dto.items.map((i) => i.productId)));
-    const effectiveBudget = dto.budgetTotal ? Number(dto.budgetTotal) : 1000000000000;
+    const effectiveBudget = this.promotionBudget(dto.budgetTotal);
     const budgetPerItem = Math.max(1, Math.round(effectiveBudget / dto.items.length));
 
     return this.prisma.$transaction(async (tx) => {
@@ -332,7 +358,7 @@ export class PricingService {
           details: {
             itemCount: dto.items.length,
             productIds: uniqueProductIds.join(','),
-            budgetTotal: dto.budgetTotal ?? 1000000000000,
+            budgetTotal: effectiveBudget,
             startsAt: dto.startsAt,
             endsAt: dto.endsAt,
             reason: dto.reason,
@@ -362,6 +388,7 @@ export class PricingService {
       throw new BadRequestException(
         'Thời gian khuyến mãi không hợp lệ hoặc quá 366 ngày.',
       );
+    const budgetTotal = this.promotionBudget(dto.budgetTotal);
     return this.prisma.$transaction(async (tx) => {
       await lockPricingProducts(tx, [dto.productId]);
       const product = await this.access(tx, actorId, role, dto.productId);
@@ -379,7 +406,7 @@ export class PricingService {
           proposedPrice: dto.proposedPrice,
           startsAt: dto.startsAt,
           endsAt: dto.endsAt,
-          budgetTotal: dto.budgetTotal ?? 0,
+          budgetTotal,
           reason: dto.reason.trim(),
         },
       });

@@ -85,6 +85,7 @@ describe('GHN customer order notifications', () => {
       $executeRaw: jest.fn(),
     };
     const prisma = {
+      store: tx.store,
       sampleProductRequest: { findUnique: jest.fn().mockResolvedValue(sample) },
       store,
       $transaction: jest.fn((callback: any) => callback(tx)),
@@ -227,19 +228,13 @@ describe('GHN customer order notifications', () => {
     expect(fetch).not.toHaveBeenCalled(); expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
   });
 
-  it('lets the assigned manager create a sample shipment for an Admin-owned store', async () => {
-    const { service, prisma } = sampleShippingFixture();
-    prisma.store.findFirst.mockResolvedValue({ id: 'store-1' });
-    jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({
-      code: 200,
-      data: { order_code: 'TEST-ASSIGNED', total_fee: 25000 },
-    });
-    await expect(
-      service.createSampleShippingOrder('sample-1', 'assigned-manager', GhnEnvironment.TEST),
-    ).resolves.toMatchObject({ environment: 'TEST', testOnly: true });
-    expect(prisma.store.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ id: 'store-1' }) }),
-    );
+  it('allows an active assigned manager to ship a sample owned by the internal Admin', async () => {
+    const { service, prisma, tx } = sampleShippingFixture();
+    prisma.store.findFirst.mockResolvedValue({ id: 'store-1' } as any);
+    jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({ code: 200, data: { order_code: 'STAFF-TEST', total_fee: 21000 } });
+    await expect(service.createSampleShippingOrder('sample-1', 'assigned-manager', GhnEnvironment.TEST)).resolves.toMatchObject({ trackingNumber: 'STAFF-TEST', testOnly: true });
+    expect(tx.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'store-1', OR: expect.arrayContaining([expect.objectContaining({ staffMembers: expect.any(Object) })]) }) }));
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([undefined, null, -1, NaN, Infinity, '25000', false])('rejects an invalid GHN checkout quote %p', async (total) => {

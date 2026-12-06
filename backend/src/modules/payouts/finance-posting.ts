@@ -1,5 +1,14 @@
 import { Prisma } from '@prisma/client';
 
+// Read legacy account identifiers without rewriting historical journal entries.
+export function payoutFeeAccount(account: string): string {
+  return ({ PIT_TAX_PAYABLE: 'OPERATING_FEE_REVENUE', SANDBOX_PIT_PAYABLE: 'SANDBOX_OPERATING_FEE' } as Record<string, string>)[account] || account;
+}
+export function payoutFeeAccountAliases(account: string): string[] {
+  const current = payoutFeeAccount(account);
+  return current === 'OPERATING_FEE_REVENUE' ? [current, 'PIT_TAX_PAYABLE'] : current === 'SANDBOX_OPERATING_FEE' ? [current, 'SANDBOX_PIT_PAYABLE'] : [current];
+}
+
 export async function postFinance(
   tx: Prisma.TransactionClient,
   referenceId: string,
@@ -48,9 +57,9 @@ export async function postPayoutCompletion(
   await postFinance(
     tx,
     payout.id,
-    'PAYOUT_TAX',
+    'PAYOUT_TAX', // Stable legacy idempotency key; this posting now represents the operating fee.
     'PAYOUT_RESERVED',
-    sandbox ? 'SANDBOX_PIT_PAYABLE' : 'PIT_TAX_PAYABLE',
+    sandbox ? 'SANDBOX_OPERATING_FEE' : 'OPERATING_FEE_REVENUE',
     payout.taxAmount,
     sandbox ? 'PAYOUT_SANDBOX' : undefined,
   );

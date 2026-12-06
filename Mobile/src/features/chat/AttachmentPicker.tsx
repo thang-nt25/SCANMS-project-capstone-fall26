@@ -100,6 +100,8 @@ export function AttachmentPicker({
       const form = new FormData();
       // Expo 58 fetch expects a Blob/File, not the legacy RN { uri, name, type } object.
       const file = Platform.OS === "web" ? await (await fetch(uri)).blob() : new File(uri);
+      if (!file.size) throw new Error("Không đọc được tệp đã chọn.");
+      if (file.size > max * 1024 * 1024) throw new Error(`Tệp tối đa ${max} MB.`);
       form.append("file", file, name);
       onSelected(
         { ...AttachmentSchema.parse(

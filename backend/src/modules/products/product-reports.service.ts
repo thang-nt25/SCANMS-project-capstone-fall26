@@ -110,13 +110,25 @@ export class ProductReportsService {
     }
   }
 
-  async list(rawStatus: string | undefined, page: number, reportId?: string, productId?: string) {
-    if (rawStatus && rawStatus !== 'ALL' && !Object.values(ProductReportStatus).includes(rawStatus as ProductReportStatus)) {
+  async list(rawStatus: string | undefined, page: number, reportId?: string, productId?: string, keyword?: string) {
+    if (rawStatus && rawStatus !== 'ALL' && rawStatus !== 'RESOLVED' && !Object.values(ProductReportStatus).includes(rawStatus as ProductReportStatus)) {
       throw new BadRequestException('Trạng thái báo cáo không hợp lệ.');
     }
+    if (keyword != null && (typeof keyword !== 'string' || keyword.length > 200)) {
+      throw new BadRequestException('Từ khóa tìm kiếm tối đa 200 ký tự.');
+    }
+    const term = keyword?.trim();
     const where: Prisma.ProductReportWhereInput = reportId ? { id: reportId } : {
       productId,
-      status: !rawStatus ? { in: openStatuses } : rawStatus === 'ALL' ? undefined : rawStatus as ProductReportStatus,
+      status: !rawStatus ? { in: openStatuses } : rawStatus === 'ALL' ? undefined : rawStatus === 'RESOLVED' ? { in: ['DISMISSED', 'CORRECTION_REQUESTED', 'HIDDEN'] } : rawStatus as ProductReportStatus,
+      ...(term ? { OR: [
+        { product: { title: { contains: term, mode: 'insensitive' } } },
+        { product: { sku: { contains: term, mode: 'insensitive' } } },
+        { product: { store: { name: { contains: term, mode: 'insensitive' } } } },
+        { variantName: { contains: term, mode: 'insensitive' } },
+        { variantSku: { contains: term, mode: 'insensitive' } },
+        { details: { contains: term, mode: 'insensitive' } },
+      ] } : {}),
     };
     const safePage = Math.min(10_000, Math.max(1, page));
     const [total, items] = await this.prisma.$transaction([

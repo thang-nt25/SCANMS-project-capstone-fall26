@@ -14,11 +14,14 @@ import {
   Loader2,
   ShieldAlert,
   ExternalLink,
+  Eye,
+  Handshake,
 } from 'lucide-react';
 import { analyticsService, type ActiveDealPartnerItem } from '../../services/analytics.service';
 import { referralLinksService, type ExclusiveDealProposal } from '../../services/referral-links.service';
 import { toast } from '../../utils/toast';
 import { Modal } from '../ui/Modal';
+import { Select } from '../ui/Select';
 
 function historyDealState(item: ExclusiveDealProposal) {
   if (item.status === 'REJECTED') return 'Đã từ chối';
@@ -167,6 +170,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
   const visibleHistory = proposalQuery ? historyProposals.filter(matchesProposal) : historyProposals;
   const [historyPage, setHistoryPage] = useState(1);
   const [selectedHistory, setSelectedHistory] = useState<ExclusiveDealProposal | null>(null);
+  const [reviewProposalId, setReviewProposalId] = useState<string | null>(null);
   const [historyDetails, setHistoryDetails] = useState<ExclusiveDealProposal | null>(null);
   const [historyDetailError, setHistoryDetailError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
@@ -200,6 +204,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
         await referralLinksService.rejectExclusiveDeal(proposalId);
         toast.info('Đã từ chối đề xuất Deal.');
       }
+      setReviewProposalId(null);
       await fetchAll();
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Không thể xử lý đề xuất lúc này.');
@@ -325,17 +330,6 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
         <button type="button" disabled={loading} onClick={() => void fetchAll()} className="ml-2 inline-flex min-h-11 items-center font-semibold underline">Thử lại</button>
       </div>}
       <div className="deal-state-toolbar">
-        <div className="deal-status-tabs" role="group" aria-label="Trạng thái Deal">
-          {([
-            ['ACTIVE', 'Hiệu lực', activeData.totalActiveDeals],
-            ['PENDING', 'Chờ duyệt', pendingProposals.length],
-            ['HISTORY', 'Lịch sử', historyProposals.length],
-          ] as const).map(([status, label, count]) => (
-            <button key={status} type="button" aria-pressed={activeSubTab === status} onClick={() => setActiveSubTab(status)}>
-              {label} <span className={`tabular-nums ${status === 'PENDING' && count > 0 ? 'font-bold text-[#B88E4F]' : ''}`}>{count}</span>
-            </button>
-          ))}
-        </div>
         <div className="deal-active-toolbar">
           <label className="relative block min-w-0">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]" />
@@ -352,11 +346,16 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
             <div className="deal-rate-filter">
               <select aria-label="Lọc mức thù lao" value={rateFilter} onChange={event => setRateFilter(event.target.value)}
                 className="w-full rounded-lg border border-[#EAE4D7] bg-white text-xs text-[#1A1612] focus:border-[#C59B58] focus:outline-none">
-                <option value="ALL">Thù lao</option>
-                {Array.from({ length: 16 }, (_, index) => index + 10).map(rate => <option key={rate} value={String(rate)}>{rate}%</option>)}
+                <option value="ALL">Tất cả mức thù lao</option>
+                {Array.from({ length: 16 }, (_, index) => index + 10).map(rate => <option key={rate} value={String(rate)}>Thù lao: {rate}%</option>)}
               </select>
             </div>
           )}
+          <Select aria-label="Lọc trạng thái Deal" value={activeSubTab} onChange={event => setActiveSubTab(event.target.value as typeof activeSubTab)} searchable={false} portal className="deal-status-select" options={[
+            {value:'ACTIVE',label:`Hiệu lực (${activeData.totalActiveDeals})`},
+            {value:'PENDING',label:`Chờ duyệt (${pendingProposals.length})`},
+            {value:'HISTORY',label:`Lịch sử (${historyProposals.length})`},
+          ]}/>
         </div>
       </div>
 
@@ -373,11 +372,11 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
             </div>
           ) : (
             <div className="deal-creator-list">
-              {groupedByCreator.map(({creator,deals})=><section key={creator.collaboratorId} className="deal-creator-group">
+              {groupedByCreator.map(({creator,deals})=><section key={creator.collaboratorId} className="deal-creator-group" aria-label={`Sản phẩm hợp tác của ${creator.collaboratorName}`}>
                 <header className="flex items-center justify-between gap-3 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#F3EFE6] text-xs text-[#90682F]">{creator.collaboratorAvatar?<img src={creator.collaboratorAvatar} onError={handleAvatarImageError} alt="" className="size-full object-cover"/>:creator.collaboratorName.charAt(0)}</div>
-                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="text-[13px] font-semibold">{creator.collaboratorName}</strong>{tierBadge(creator.collaboratorTier)}<span className="text-[11px] text-[#7D715E]">{new Set(deals.map(deal=>deal.productId)).size} sản phẩm · {deals.length} Deal</span></div>
+                    <div className="deal-creator-avatar grid size-8 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#F3EFE6] text-xs text-[#90682F]">{creator.collaboratorAvatar?<img src={creator.collaboratorAvatar} onError={handleAvatarImageError} alt="" className="size-full object-cover"/>:creator.collaboratorName.charAt(0)}</div>
+                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="deal-creator-name text-[13px] font-semibold">{creator.collaboratorName}</strong>{tierBadge(creator.collaboratorTier)}<span className="deal-creator-count text-[11px] text-[#7D715E]">{new Set(deals.map(deal=>deal.productId)).size} sản phẩm · {deals.length} Deal</span></div>
                       {creator.primaryChannel && <div className="mt-1 flex items-center gap-1 text-[11px] text-[#7D715E]"><SocialIcon platform={creator.primaryChannel.platformName} className="size-3"/><span>{creator.primaryChannel.platformName} · {creator.primaryChannel.channelName || 'Kênh KOL'}{creator.primaryChannel.followerCount != null && <> · {creator.primaryChannel.followerCount.toLocaleString('vi-VN')} người theo dõi</>}</span></div>}
                     </div>
                   </div>
@@ -400,15 +399,19 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
               {loadError ? 'Chưa tải được đề xuất đang chờ duyệt.' : loading ? 'Đang tải đề xuất…' : proposalQuery ? 'Không có đề xuất phù hợp.' : 'Hiện không có đề xuất nào đang chờ duyệt.'}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="deal-pending-card-grid">
               {visiblePending.map((item) => {
                 const terms = voucherTermsById[item.id] || defaultVipTerms;
                 return (
+                  <div key={item.id} className="deal-pending-summary">
+                    <header><img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt={item.product?.title || 'Sản phẩm'}/><div><h3>{item.product?.title || 'Sản phẩm'}</h3><p>{item.collaborator?.fullName || item.collaboratorName || 'KOL'}</p><small>Giá bán: {item.product?.price != null ? `${Number(item.product.price).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</small></div><span>Chờ duyệt</span></header>
+                    <dl><div><dt>Thù lao đề xuất</dt><dd>{item.proposedCommissionRate}%</dd></div><div><dt>KPI cam kết</dt><dd>{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${Number(item.targetOrders).toLocaleString('vi-VN')} đơn` : 'Chưa xác định'}</dd></div><div><dt>Thời hạn Deal</dt><dd>{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định'}</dd></div></dl>
+                    <footer><button type="button" onClick={() => setReviewProposalId(item.id)}><Eye size={16}/>Xem hồ sơ</button><button type="button" className="deal-pending-review" onClick={() => setReviewProposalId(item.id)}><Check size={16}/>Xét duyệt</button></footer>
+                    <Modal isOpen={reviewProposalId === item.id} onClose={() => {if (!busyId) setReviewProposalId(null);}} title="Xét duyệt đề xuất Deal" subtitle="Kiểm tra cam kết và điều kiện voucher độc quyền" icon={<Handshake size={22}/>} maxWidth="4xl" stickyHeader className="deal-proposal-review-dialog" bodyClassName="deal-proposal-review-body">
                   <div
-                    key={item.id}
                     className="deal-proposal-card rounded-xl border border-[#EAE4D7] bg-white p-4 space-y-3"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAE4D7] pb-3">
+                    <div className="deal-review-product flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAE4D7] pb-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-11 h-11 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] overflow-hidden shrink-0 flex items-center justify-center">
                           {item.product?.imageUrl ? (
@@ -432,16 +435,16 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         <strong className="text-xl font-bold text-[#90682F] tabular-nums">{item.proposedCommissionRate}%</strong>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 divide-x divide-[#EAE4D7] text-xs">
+                    <div className="deal-review-commitments grid grid-cols-2 divide-x divide-[#EAE4D7] text-xs">
                       <div className="pr-3"><span className="block text-[11px] text-[#7D715E]">KPI cam kết</span>
                         <strong className="mt-1 block font-semibold tabular-nums">{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${item.targetOrders.toLocaleString('vi-VN')} đơn` : 'Chưa xác định'}</strong>
                       </div>
                       <div className="pl-3"><span className="block text-[11px] text-[#7D715E]">Thời hạn Deal</span><strong className="mt-1 block font-semibold">{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định'}</strong></div>
                     </div>
-                    {item.salesCommitment && <div className="text-xs leading-relaxed"><span className="mb-1 block text-[11px] text-[#7D715E]">Điều khoản</span><p className="whitespace-pre-wrap break-words text-[#1A1612]">{item.salesCommitment}</p></div>}
+                    {item.salesCommitment && <div className="deal-review-terms text-xs leading-relaxed"><span className="mb-1 block text-[11px] text-[#7D715E]">Điều khoản hợp tác</span><p className="whitespace-pre-wrap break-words text-[#1A1612]">{item.salesCommitment}</p></div>}
 
                     {/* Voucher Terms Config */}
-                    <div className="border-t border-[#EAE4D7] pt-3 space-y-2">
+                    <div className="deal-review-voucher border-t border-[#EAE4D7] pt-3 space-y-2">
                       <span className="text-xs font-bold text-[#1A1612] block">
                         Voucher độc quyền
                       </span>
@@ -588,6 +591,8 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                       </button>
                     </div>
                   </div>
+                    </Modal>
+                  </div>
                 );
               })}
             </div>
@@ -607,21 +612,23 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
           ) : (
             <div className="overflow-hidden rounded-xl border border-[#EAE4D7] bg-white">
               <div className="overflow-x-auto">
-                <table className="deal-history-table w-full table-fixed border-collapse text-left text-xs">
-                  <colgroup><col className="w-[20%]"/><col className="w-[43%]"/><col className="w-[9%]"/><col className="w-[15%]"/><col className="w-[13%]"/></colgroup>
+                <table className="deal-history-table deal-history-redesign w-full table-fixed border-collapse text-left text-xs">
+                  <colgroup><col className="w-[19%]"/><col className="w-[25%]"/><col className="w-[9%]"/><col className="w-[16%]"/><col className="w-[12%]"/><col className="w-[11%]"/><col className="w-[8%]"/></colgroup>
                   <thead><tr className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[11px] text-[#7D715E]">
-                    <th className="px-4 py-3 font-medium">KOL</th><th className="px-3 py-3 font-medium">Sản phẩm</th><th className="px-3 py-3 text-right font-medium">Thù lao</th><th className="px-3 py-3 font-medium">Kết quả</th><th className="px-4 py-3 text-right font-medium">Cập nhật</th>
+                    <th className="px-4 py-3 font-medium">Đối tác KOL</th><th className="px-3 py-3 font-medium">Sản phẩm</th><th className="px-3 py-3 text-right font-medium">Thù lao</th><th className="px-3 py-3 font-medium">Cam kết</th><th className="px-3 py-3 font-medium">Kết quả</th><th className="px-3 py-3 font-medium">Cập nhật</th><th className="px-3 py-3 text-right font-medium">Hồ sơ</th>
                   </tr></thead>
                   <tbody className="divide-y divide-[#EAE4D7]">
                     {pageHistory.map(item => <tr key={item.id} className="cursor-pointer transition-colors hover:bg-[#FBF5EB]/50" onClick={() => setSelectedHistory(item)}>
                       <td className="px-4 py-3"><button type="button" onClick={() => setSelectedHistory(item)} className="flex min-h-10 w-full min-w-0 items-center gap-2 text-left" aria-label={`Xem Deal của ${item.collaborator?.fullName || item.collaboratorName || 'KOL'}`}>
                         <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#F3EFE6] text-[11px] text-[#90682F]">{item.collaborator?.collaboratorProfile?.avatarUrl ? <img src={item.collaborator.collaboratorProfile.avatarUrl} onError={handleAvatarImageError} alt="" className="size-full object-cover"/> : (item.collaborator?.fullName || item.collaboratorName || 'K').charAt(0)}</span>
-                        <strong className="min-w-0 break-words text-[13px] font-semibold">{item.collaborator?.fullName || item.collaboratorName || 'KOL'}</strong>
+                        <span className="min-w-0"><strong className="block break-words text-[13px] font-semibold">{item.collaborator?.fullName || item.collaboratorName || 'KOL'}</strong>{item.collaborator?.email && <small className="deal-history-secondary">{item.collaborator.email}</small>}</span>
                       </button></td>
-                      <td className="px-3 py-3"><div className="flex min-w-0 items-center gap-2"><img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt="" className="size-8 shrink-0 rounded-md border border-[#EAE4D7] bg-white object-contain"/><span className="line-clamp-2 text-[13px]">{item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle || 'Sản phẩm trong Deal'}</span></div></td>
+                      <td className="px-3 py-3"><div className="deal-history-product"><img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt=""/><span><strong>{item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle || 'Sản phẩm trong Deal'}</strong>{item.product?.price != null && <small className="deal-history-secondary">{Number(item.product.price).toLocaleString('vi-VN')} ₫</small>}</span></div></td>
                       <td className="px-3 py-3 text-right font-semibold tabular-nums text-[#90682F]">{item.approvedCommissionRate ?? item.proposedCommissionRate}%</td>
+                      <td className="px-3 py-3"><strong className="font-medium">{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${item.targetOrders} đơn` : 'Chưa ghi nhận'}</strong><small className="deal-history-secondary">{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa ghi nhận thời hạn'}</small></td>
                       <td className="px-3 py-3"><span className="inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-2 py-1 text-[11px] text-[#655A49]">{historyDealState(item)}</span></td>
-                      <td className="px-4 py-3 text-right text-[11px] tabular-nums text-[#7D715E]">{dealDate(item.updatedAt)}</td>
+                      <td className="px-3 py-3 text-xs tabular-nums">{dealDate(item.updatedAt)}{item.updatedAt && <small className="deal-history-secondary">{new Date(item.updatedAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</small>}</td>
+                      <td className="px-3 py-3 text-right"><button type="button" className="deal-history-view" aria-label={`Xem hồ sơ Deal ${item.product?.title || item.productTitle || ''}`} title="Xem hồ sơ" onClick={event=>{event.stopPropagation();setSelectedHistory(item);}}><Eye size={16}/></button></td>
                     </tr>)}
                   </tbody>
                 </table>
@@ -635,26 +642,29 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
         </div>
       )}
 
-      <Modal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} title="Chi tiết Deal" maxWidth="2xl" stickyHeader>
-        {selectedHistory && <div className="space-y-4 text-sm">
-          <div className="flex items-start gap-3"><img src={selectedHistory.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt="" className="size-10 shrink-0 rounded-lg border border-[#EAE4D7] object-contain"/><div><strong>{selectedHistory.product?.title || selectedHistory.productTitle || 'Sản phẩm trong Deal'}</strong><p className="mt-1 text-xs text-[#7D715E]">{selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'KOL'} · {historyDealState(selectedHistory)}</p></div></div>
-          <dl className="grid grid-cols-2 gap-4 border-y border-[#EAE4D7] py-4">
+      <Modal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} title="Chi tiết thỏa thuận Deal" subtitle="Cam kết hợp tác và ưu đãi độc quyền" icon={<Handshake size={22}/>} maxWidth="3xl" stickyHeader className="deal-history-details-dialog" bodyClassName="deal-history-details-body" footer={<div className="deal-history-details-footer"><span>Thời gian theo giờ Việt Nam · GMT+7</span><button type="button" onClick={() => setSelectedHistory(null)}>Đóng</button></div>}>
+        {selectedHistory && <div className="deal-history-details-content">
+          <div className="deal-history-details-product"><img src={selectedHistory.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt={selectedHistory.product?.title || 'Sản phẩm'}/><div><h4>{selectedHistory.product?.title || selectedHistory.productTitle || 'Sản phẩm trong Deal'}</h4><p>{selectedHistory.store?.name || 'Sản phẩm trong thỏa thuận'}{selectedHistory.product?.price != null ? ` · ${Number(selectedHistory.product.price).toLocaleString('vi-VN')} ₫` : ''}</p></div><span>{historyDealState(selectedHistory)}</span></div>
+          <div className="deal-history-details-partner"><span className="deal-history-partner-avatar">{selectedHistory.collaborator?.collaboratorProfile?.avatarUrl ? <img src={selectedHistory.collaborator.collaboratorProfile.avatarUrl} onError={handleAvatarImageError} alt=""/> : (selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'K').charAt(0)}</span><div><small>Đối tác KOL</small><strong>{selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'Chưa ghi nhận'}</strong>{selectedHistory.collaborator?.email && <span>{selectedHistory.collaborator.email}</span>}</div></div>
+          <dl className="deal-history-details-metrics">{[
+            ['Thù lao', `${selectedHistory.approvedCommissionRate ?? selectedHistory.proposedCommissionRate}%`],
+            ['KPI cam kết', selectedHistory.targetRevenue != null ? `${Number(selectedHistory.targetRevenue).toLocaleString('vi-VN')} ₫` : selectedHistory.targetOrders != null ? `${selectedHistory.targetOrders} đơn` : 'Chưa ghi nhận'],
+            ['Thời hạn Deal', selectedHistory.commitmentDays != null ? `${selectedHistory.commitmentDays} ngày` : 'Chưa ghi nhận'],
+          ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <section className="deal-history-details-section"><h4>Mốc thời gian</h4><dl className="deal-history-details-dates">
             {[
-              ['Thù lao', `${selectedHistory.approvedCommissionRate ?? selectedHistory.proposedCommissionRate}%`],
-              ['KPI cam kết', selectedHistory.targetRevenue != null ? `${Number(selectedHistory.targetRevenue).toLocaleString('vi-VN')} ₫` : selectedHistory.targetOrders != null ? `${selectedHistory.targetOrders} đơn` : 'Chưa xác định'],
-              ['Thời hạn Deal', selectedHistory.commitmentDays != null ? `${selectedHistory.commitmentDays} ngày` : 'Chưa xác định'],
-              ['Ngày đề xuất', dealDate(selectedHistory.createdAt)], ['Ngày kết thúc cam kết', dealDate(selectedHistory.commitmentEndsAt)], ['Ngày đóng', dealDate(selectedHistory.closedAt)], ['Cập nhật', dealDate(selectedHistory.updatedAt)],
-            ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#7D715E]">{label}</dt><dd className="mt-1 font-medium tabular-nums">{value}</dd></div>)}
-          </dl>
-          {(historyDetails || selectedHistory).salesCommitment && <div><span className="text-xs text-[#7D715E]">Điều khoản</span><p className="mt-1 whitespace-pre-wrap break-words">{(historyDetails || selectedHistory).salesCommitment}</p></div>}
-          {(historyDetails || selectedHistory).shopResponse && <div><span className="text-xs text-[#7D715E]">Phản hồi / Lý do xử lý</span><p className="mt-1 whitespace-pre-wrap break-words">{(historyDetails || selectedHistory).shopResponse}</p></div>}
+              ['Ngày đề xuất', selectedHistory.createdAt], ['Kết thúc cam kết', selectedHistory.commitmentEndsAt], ['Ngày đóng', selectedHistory.closedAt], ['Cập nhật gần nhất', selectedHistory.updatedAt],
+            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa ghi nhận'}</dd></div>)}
+          </dl></section>
+          <section className="deal-history-details-section"><h4>Điều khoản hợp tác</h4><p>{(historyDetails || selectedHistory).salesCommitment || 'Chưa ghi nhận điều khoản trong hồ sơ này.'}</p></section>
+          {(historyDetails || selectedHistory).shopResponse && <section className="deal-history-details-section"><h4>Phản hồi / Lý do xử lý</h4><p>{(historyDetails || selectedHistory).shopResponse}</p></section>}
           {!historyDetails && !historyDetailError && <p role="status" className="text-xs text-[#7D715E]">Đang tải thông tin voucher…</p>}
           {historyDetailError && <p role="alert" className="text-xs text-[#DC2626]">Chưa tải được chi tiết bổ sung. <button type="button" onClick={() => setHistoryRetry(value => value + 1)} className="underline">Thử lại</button></p>}
-          {historyDetails && <div className="border-t border-[#EAE4D7] pt-3"><h4 className="font-semibold">Voucher độc quyền</h4><p className="mt-1 break-all text-xs">{historyDetails.vipVoucherCode || historyDetails.referralLink?.customCouponCode || 'Chưa ghi nhận mã voucher'}</p>
+          {historyDetails && <section className="deal-history-details-section deal-history-details-voucher"><h4>Voucher độc quyền</h4><p className="deal-history-voucher-code">{historyDetails.vipVoucherCode || historyDetails.referralLink?.customCouponCode || 'Chưa ghi nhận mã voucher'}</p>
             {historyDetails.couponTerms && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">{[
               ['Giảm', 'discountPercent', '%'], ['Đơn tối thiểu', 'minimumOrderAmount', ' ₫'], ['Giảm tối đa', 'maximumDiscountAmount', ' ₫'], ['Lượt dùng', 'usageLimitTotal', ''], ['Ngân sách', 'budgetTotal', ' ₫'], ['Hiệu lực voucher', 'validDays', ' ngày'],
             ].map(([label, key, unit]) => <div key={key}><dt className="text-[#7D715E]">{label}</dt><dd className="mt-1 tabular-nums">{historyDetails.couponTerms?.[key] != null ? `${Number(historyDetails.couponTerms[key]).toLocaleString('vi-VN')}${unit}` : '—'}</dd></div>)}</dl>}
-          </div>}
+          </section>}
         </div>}
       </Modal>
 

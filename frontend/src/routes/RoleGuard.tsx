@@ -5,16 +5,18 @@ import { toast } from '../utils/toast';
 
 interface RoleGuardProps {
   requiredWorkspace: 'kol' | 'shop' | 'admin';
+  adminOnly?: boolean;
 }
 
-export const RoleGuard: React.FC<RoleGuardProps> = ({ requiredWorkspace }) => {
+export const RoleGuard: React.FC<RoleGuardProps> = ({ requiredWorkspace, adminOnly = false }) => {
   const location = useLocation();
   const user = authService.getCurrentUser();
   const token = localStorage.getItem('token');
   const hasNotifiedRef = useRef(false);
 
   const availableWorkspaces = user ? authService.getUserAvailableWorkspaces(user).map((w) => w.key) : [];
-  const hasPermission = Boolean(user && token && availableWorkspaces.includes(requiredWorkspace));
+  const hasWorkspace = Boolean(user && token && availableWorkspaces.includes(requiredWorkspace));
+  const hasPermission = hasWorkspace && (!adminOnly || user?.role === 'SYSTEM_ADMIN');
 
   useEffect(() => {
     if (user && token && !hasPermission && !hasNotifiedRef.current) {
@@ -24,7 +26,7 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({ requiredWorkspace }) => {
       } else if (requiredWorkspace === 'shop') {
         toast.error('Tài khoản của bạn chưa được Admin bổ nhiệm quản lý cửa hàng.');
       } else if (requiredWorkspace === 'admin') {
-        toast.error('Bạn không có quyền truy cập khu vực Quản Trị Hệ Thống SCANMS.');
+        toast.error(adminOnly ? 'Chỉ Quản trị hệ thống được mở chức năng này.' : 'Bạn không có quyền truy cập khu vực Quản Trị Hệ Thống SCANMS.');
       }
     }
   }, [hasPermission, requiredWorkspace, user, token]);
@@ -36,6 +38,7 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({ requiredWorkspace }) => {
 
   // 2. Không có quyền -> Chuyển hướng
   if (!hasPermission) {
+    if (hasWorkspace && adminOnly) return <Navigate to="/admin/analytics" replace />;
     if (requiredWorkspace === 'kol' || requiredWorkspace === 'shop') {
       return <Navigate to="/customer/upgrade" replace />;
     }

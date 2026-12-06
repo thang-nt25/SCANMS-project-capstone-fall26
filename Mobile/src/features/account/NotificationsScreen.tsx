@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouter, type Href } from "expo-router";
 import {
   ActivityIndicator,
   FlatList,
@@ -14,13 +15,15 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { Icon, type IconName } from "../../components/commerce";
 import {
   Empty,
+  Button,
   ErrorNotice,
   Loading,
   PageControls,
   Screen,
 } from "../../components/ui";
 import { colors } from "../../theme/tokens";
-import { useCommand, useResource } from "../common/shared";
+import { useActor, useCommand, useResource } from "../common/shared";
+import { useMobileNavigation } from "../../navigation/router";
 
 const NotificationSchema = z.object({
   id: z.string(),
@@ -65,6 +68,9 @@ const shortDate = (value: string) =>
 
 /** The list previews content; opening a row keeps the existing server-owned read workflow. */
 export function NotificationsScreen() {
+  const { user } = useActor();
+  const navigation = useMobileNavigation();
+  const router = useRouter();
   const [page, setPage] = useState(1),
     [category, setCategory] = useState<Category>("ALL");
   const [selected, setSelected] = useState<Notification | null>(null);
@@ -75,6 +81,32 @@ export function NotificationsScreen() {
   );
   const command = useCommand();
   const unreadCount = result.data?.unreadCount;
+  const shopTarget = (type: string | null | undefined) => {
+    if (!type) return null;
+    if (type.startsWith("DISPUTE_") || type.startsWith("RETURN_")) return "returns";
+    if (type.startsWith("ORDER_") || type.startsWith("LIVE_ORDER_")) return "orders";
+    if (type.startsWith("SAMPLE_")) return "samples";
+    if (type.includes("COUPON") || type.startsWith("VOUCHER_")) return "coupons";
+    if (type.includes("DEAL") || type.startsWith("VIP_")) return "deals";
+    if (type.startsWith("CHAT_") || type.startsWith("CAMPAIGN_")) return "chat";
+    if (type.startsWith("COOPERATION_")) return "cooperation";
+    if (type.startsWith("PAYOUT_") || type.startsWith("COMMISSION_")) return "finance";
+    if (type.startsWith("PRODUCT_")) return "catalog";
+    return "dashboard";
+  };
+  const openShopTarget = (type: string | null | undefined) => {
+    const target = shopTarget(type);
+    if (!target) return;
+    setSelected(null);
+    if (target === "returns") navigation.navigate("Business", { feature: "returns", returnQueue: type?.startsWith("DISPUTE_") ? "disputes" : undefined });
+    else if (target === "samples") navigation.navigate("Business", { feature: "samples" });
+    else if (target === "coupons") navigation.navigate("Business", { feature: "coupons" });
+    else if (target === "finance") navigation.navigate("Business", { feature: "wallet" });
+    else if (target === "dashboard") navigation.navigate("Business", { feature: "dashboard" });
+    else if (target === "deals") navigation.navigate("Deals");
+    else if (target === "chat") navigation.navigate("Conversations");
+    else router.push(`/(private)/(tabs)/${target}` as Href);
+  };
   return (
     <Screen>
       <View style={styles.header}>
@@ -244,6 +276,7 @@ export function NotificationsScreen() {
             {new Date(selected.createdAt).toLocaleString("vi-VN")}
           </Text>
           <Text style={styles.message}>{selected.message}</Text>
+          {user.role === "SHOP_MANAGER" && shopTarget(selected.type) && <Button title="Mở chức năng liên quan" secondary onPress={() => openShopTarget(selected.type)} />}
           <ErrorNotice error={command.error} />
         </BottomSheet>
       )}

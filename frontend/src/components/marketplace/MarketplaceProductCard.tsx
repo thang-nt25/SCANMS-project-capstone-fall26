@@ -6,6 +6,7 @@ import { formatMoney, getSafeProductImageUrl, handleProductImageError, hasCatalo
 import { StoreCooperationAction } from '../affiliate/StoreCooperationAction';
 import { getColourSizeOptions } from '@/utils/variant-choice';
 import { authService } from '@/services/auth.service';
+import { VariantPreviewImage } from './VariantPreviewImage';
 
 interface Props {
   product: Product;
@@ -35,6 +36,15 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
     setQuantity(1);
   };
   const variant = variants.find((candidate) => candidate.id === variantId);
+  // Preview a chosen colour immediately; still require an exact SKU before purchase.
+  const colourPreview = !variant && colour && grouped
+    ? grouped.options
+      .filter(option => option.colour === colour && (!size || option.size === size))
+      .map(option => variants.find(candidate => candidate.id === option.id))
+      .find(candidate => candidate?.imageUrl?.trim() && candidate.stockQuantity > 0)
+    : undefined;
+  const imageVariant = variant ?? colourPreview;
+  const choiceImage = getSafeProductImageUrl(imageVariant?.imageUrl || product.image, product.name);
   const price = variant?.price != null ? Number(variant.price) : product.price;
   const priceVariant = variant ?? variants.find(candidate =>
     candidate.stockQuantity > 0 &&
@@ -58,6 +68,16 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
   const soldLabel = Number.isFinite(soldCount)
     ? Math.max(0, Math.trunc(soldCount)).toLocaleString('vi-VN')
     : '0';
+
+  useEffect(() => {
+    if (!choosing) return;
+    // Warm each distinct image once when the picker opens, including other sizes.
+    const urls = new Set(variants.map(item => item.imageUrl?.trim()).filter((url): url is string => Boolean(url)));
+    for (const url of urls) {
+      const image = new Image();
+      image.src = getSafeProductImageUrl(url, product.name);
+    }
+  }, [choosing, product.variants, product.name]);
 
   useEffect(() => {
     if (!choosing) return;
@@ -114,14 +134,14 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
           <button type="button" onClick={() => buy('cart')} disabled={!available} aria-label={`Thêm ${product.name} vào giỏ`} title="Thêm vào giỏ" className="flex h-11 items-center justify-center rounded-xl border border-[#C59B58] text-[#B88E4F] hover:bg-[#FBF5EB] disabled:border-[#EAE4D7] disabled:text-[#7D715E] disabled:opacity-50"><ShoppingCart size={17} /></button>
           <button type="button" onClick={() => buy('buy')} disabled={!available} className="inline-flex h-11 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-center text-xs font-semibold leading-4 text-[#231D15] hover:bg-[#F3EFE6] disabled:border-[#EAE4D7] disabled:bg-[#FAF8F5] disabled:text-[#7D715E]">{!available ? 'Hết hàng' : 'Mua ngay'}</button>
         </div>
-      {choosing && <dialog ref={choiceRef} aria-labelledby={choiceId} onCancel={() => setChoosing(false)} onClose={() => setChoosing(false)} onClick={event => { if (event.target === event.currentTarget) setChoosing(false); }} className="fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[520px] max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-0 text-left text-[#1A1612] shadow-[0_16px_60px_rgba(35,29,21,0.18)] outline-none backdrop:bg-[#231D15]/35">
-        <div className="flex items-center justify-between gap-2 border-b border-[#EAE4D7] px-5 py-3">
+      {choosing && <dialog ref={choiceRef} aria-labelledby={choiceId} onCancel={() => setChoosing(false)} onClose={() => setChoosing(false)} onClick={event => { if (event.target === event.currentTarget) setChoosing(false); }} className="fixed inset-0 m-auto flex h-[432px] max-h-[calc(100dvh-32px)] w-[520px] flex-col max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-0 text-left text-[#1A1612] shadow-[0_16px_60px_rgba(35,29,21,0.18)] outline-none backdrop:bg-[#231D15]/35">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EAE4D7] px-5 py-3">
           <h4 id={choiceId} className="m-0 text-base font-semibold">{variants.length ? 'Chọn phân loại' : 'Chọn số lượng'}</h4>
           <button type="button" autoFocus onClick={() => setChoosing(false)} aria-label="Đóng chọn phân loại" className="grid size-9 place-items-center rounded-lg text-[#7D715E] hover:bg-[#FAF8F5]"><X size={20} /></button>
         </div>
-        <div className="max-h-[calc(100dvh-180px)] overflow-y-auto overscroll-contain px-5 py-4">
-          <div className="mb-4 flex items-center gap-3">
-            <img src={getSafeProductImageUrl(product.image, product.name)} alt="" onError={handleProductImageError} className="size-[72px] shrink-0 rounded-xl border border-[#EAE4D7] bg-white object-contain p-1" />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-4">
+          <div className="mb-4 flex min-h-[72px] shrink-0 items-center gap-3">
+            <VariantPreviewImage src={choiceImage} fallback={getSafeProductImageUrl(product.image, product.name)} alt={imageVariant ? `${product.name} · ${imageVariant.name}` : product.name} />
             <div className="min-w-0"><p className="m-0 line-clamp-2 text-sm font-semibold leading-5">{product.name}</p><strong className="mt-1 block text-lg tabular-nums text-[#B88E4F]">{formatMoney(price)}</strong></div>
           </div>
           {grouped ? <div className="space-y-3">
@@ -162,11 +182,11 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
             </button>)}
           </div>
           </>}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE4D7] pt-3"><div><span className="block text-xs font-medium">Số lượng</span>{variant && <span className="text-[11px] text-[#7D715E]">Còn {stock} sản phẩm</span>}</div><div className="inline-flex items-center overflow-hidden rounded-xl border border-[#EAE4D7]">
+          <div className="mt-auto flex min-h-[60px] shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#EAE4D7] pt-3"><div><span className="block text-xs font-medium">Số lượng</span>{variant && <span className="text-[11px] text-[#7D715E]">Còn {stock} sản phẩm</span>}</div><div className="inline-flex items-center overflow-hidden rounded-xl border border-[#EAE4D7]">
             <button type="button" disabled={quantity <= 1} onClick={() => setQuantity((value) => value - 1)} aria-label="Giảm số lượng" className="grid size-8 place-items-center disabled:opacity-30"><Minus size={16} /></button><span className="w-8 text-center text-sm font-semibold tabular-nums">{quantity}</span><button type="button" disabled={(variants.length > 0 && !variant) || quantity >= stock} onClick={() => setQuantity((value) => value + 1)} aria-label="Tăng số lượng" className="grid size-8 place-items-center disabled:opacity-30"><Plus size={16} /></button>
           </div></div>
         </div>
-        <div className="border-t border-[#EAE4D7] bg-white px-5 py-3"><button type="button" disabled={!canConfirm} onClick={() => { if (!canConfirm) return; onPurchase(intent, variant?.id, quantity); setChoosing(false); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-sm font-semibold hover:bg-[#F3EFE6] disabled:opacity-50"><ShoppingCart size={17} />{intent === 'cart' ? 'Thêm vào giỏ' : 'Mua ngay'}</button></div>
+        <div className="shrink-0 border-t border-[#EAE4D7] bg-white px-5 py-3"><button type="button" disabled={!canConfirm} onClick={() => { if (!canConfirm) return; onPurchase(intent, variant?.id, quantity); setChoosing(false); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-sm font-semibold hover:bg-[#F3EFE6] disabled:opacity-50"><ShoppingCart size={17} />{intent === 'cart' ? 'Thêm vào giỏ' : 'Mua ngay'}</button></div>
       </dialog>}
       </div>
     </article>

@@ -311,7 +311,7 @@ export class PayoutTransferService {
           title: sandbox ? 'Đã duyệt rút tiền qua BIDV Sandbox' : 'Đã chi trả thu nhập đối tác',
           message: sandbox
             ? `Đã hoàn tất yêu cầu ${current.netAmount.toFixed(2)} VND trong SCANMS (BIDV Sandbox). Không chuyển tiền ngoài đời.`
-            : `Đã chuyển ${current.netAmount.toFixed(2)} VND. Thuế khấu trừ ${current.taxAmount.toFixed(2)} VND.`,
+            : `Đã chuyển ${current.netAmount.toFixed(2)} VND. Phí vận hành ${current.taxAmount.toFixed(2)} VND.`,
           data: { payoutId: id, actionUrl: '/collaborator/wallet', environment: sandbox ? 'SANDBOX' : 'LIVE' },
         },
       });

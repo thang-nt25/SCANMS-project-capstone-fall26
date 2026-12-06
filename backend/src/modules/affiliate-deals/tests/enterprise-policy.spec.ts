@@ -55,12 +55,23 @@ describe('Enterprise contract and price policies', () => {
       ],
     };
     expect(eligibleRevenue(order, deal)).toBe(80);
+    expect(eligibleRevenue(order, deal, true)).toBe(100);
     expect(
       eligibleRevenue(
         { ...order, rawPayload: {}, couponDiscountAmount: 30 },
         { ...deal, scopeType: 'SINGLE_PRODUCT' },
       ),
     ).toBe(90);
+  });
+  it('keeps revenue KPI net while computing KOL remuneration before shop vouchers', () => {
+    const deal = { productId: 'a', storeId: 's', collaboratorId: 'k', status: 'APPROVED',
+      targetRevenue: 1000000, approvedCommissionRate: 11, tierBonus: 0,
+      commitmentStartedAt: new Date('2026-11-29'), commitmentEndsAt: new Date('2027-01-18'),
+      settlementEndsAt: new Date('2027-02-01') };
+    const progress = evaluateRevenueKpi(deal, 360000, 0, 1, 0, new Date('2026-11-30'), 390000);
+    expect(progress.validRevenue).toBe(360000);
+    expect(progress.baseCommissionEarned).toBe(39000);
+    expect(progress.vipRebateEscrow).toBe(3900);
   });
   it('does not sanction before settlement and evaluates revenue rather than number of orders', () => {
     const now = new Date('2026-11-01T00:00:00Z');

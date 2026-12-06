@@ -16,9 +16,9 @@ const Orders = z.object({ orders: z.array(z.object({
 })) });
 
 export default function PublicTrackingScreen() {
-  const { sn } = useLocalSearchParams<{ sn?: string }>();
+  const { sn, phone: initialPhone } = useLocalSearchParams<{ sn?: string; phone?: string }>();
   const [code, setCode] = useState(typeof sn === "string" ? sn : "");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(typeof initialPhone === "string" ? initialPhone : "");
   const [result, setResult] = useState<z.infer<typeof Orders>>();
   const lookup = useOperation();
   const orderSn = code.trim().replace(/^#+\s*/, "");

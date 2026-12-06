@@ -4,7 +4,7 @@ import { queryClient } from '@/config/query-client.config';
 import { authService } from '@/services/auth.service';
 import { WithdrawalHistoryPanel } from '../../components/wallet/WithdrawalHistoryPanel';
 import { LedgerHistoryPanel, type LedgerFilters } from '../../components/wallet/LedgerHistoryPanel';
-import { useCallback, useEffect, useId, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createSearchParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -56,7 +56,6 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Có lỗi xảy ra, vui lòng thử lại.";
 };
 
-const CreateWalletReferralLink = lazy(() => import('./ReferralLinksPage'));
 const walletHistoryTabs = [
   { id: 'withdrawals', label: 'Lịch sử rút tiền' },
   { id: 'ledger', label: 'Lịch sử giao dịch' },
@@ -116,7 +115,6 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     }
   }, [requestedTab, navigate]);
 
-  const [createLinkOpen, setCreateLinkOpen] = useState(false);
   const [wallet, setWallet] = useState<WalletSummary | null>(() => lastWalletSnapshot?.wallet || null);
   const [history, setHistory] = useState<WithdrawalHistory | null>(() => lastWalletSnapshot?.history || null);
   const [ledger, setLedger] = useState<LedgerHistory | null>(() => lastWalletSnapshot?.ledger || null);
@@ -545,7 +543,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
           { key: 'available', label: 'Có thể rút', icon: Wallet, value: wallet?.availableBalance, note: `Tối thiểu ${wallet ? formatMoney(wallet.minimumWithdrawalAmount) : '200.000 ₫'}` },
           { key: 'pending', label: 'Chờ đối soát', icon: ShieldCheck, value: wallet?.pendingBalance, note: '14 ngày sau khi giao thành công' },
           { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và qua 14 ngày đối soát' },
-          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Thuế 10%' : 'Không có yêu cầu đang chờ' },
+          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Phí vận hành 10%' : 'Không có yêu cầu đang chờ' },
         ] as const).map(({ key, label, icon: Icon, value, note }) => (
           <div key={key} className="wallet-balance-cell" data-active={activeInfoCard === key}>
             <div className="wallet-balance-label">
@@ -585,10 +583,10 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                   {activeInfoCard === 'locked' && 'Yêu cầu rút tiền đang xử lý'}
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
-                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Thuế dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
+                  {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
                   {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng 10% cộng mức theo bậc KOL. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
                   {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − (10% + Bậc%). Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
-                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% thuế TNCN. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
+                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% phí vận hành hệ thống. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>
             </div>
@@ -855,7 +853,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
             </div>
 
             </div>
-            {/* Bảng tính thực nhận dự kiến & thuế khấu trừ TNCN */}
+            {/* Phí vận hành được khấu trừ khi chi trả, không phải thuế TNCN. */}
             {wallet && validPreviewAmount && grossMinor > 0n && (
               <div className="wallet-estimate rounded-xl border border-[#EEDFC6] bg-[#FAF8F5] p-3 text-xs space-y-1.5">
                 <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
@@ -864,7 +862,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </div>
                   <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
                     <span className="flex items-center gap-1">
-                      <span>Thuế TNCN (10%)</span>
+                      <span>Phí vận hành hệ thống (10%)</span>
                     </span>
                     <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
                       {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}
@@ -994,7 +992,6 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         </>
       )}
 
-      {createLinkOpen && <Suspense fallback={<p role="status" className="text-xs text-[#7D715E]">Đang mở hộp tạo link…</p>}><CreateWalletReferralLink modalOnly onCreateClose={() => setCreateLinkOpen(false)} /></Suspense>}
 
       {/* Modal Chọn Danh Sách Ngân Hàng Việt Nam (Ảnh 2) */}
       <BankSelectorModal

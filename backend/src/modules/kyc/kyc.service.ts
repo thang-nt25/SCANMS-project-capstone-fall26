@@ -659,6 +659,36 @@ export class KycService {
     };
   }
 
+  async getKolReviewDetail(id: string) {
+    const log = await this.prisma.auditLog.findFirst({
+      where: { id, action: KOL_REVIEW_ACTION }, select: { details: true },
+    });
+    const details = log?.details as { profileId?: string } | null;
+    // New events carry the immutable profile ID; legacy event IDs are profile IDs.
+    // Never match by applicant name: different accounts can have the same name.
+    if (log && !details?.profileId) return { profile: null, source: 'CURRENT_PROFILE' as const };
+    const profile = await this.prisma.collaboratorProfile.findUnique({
+      where: { id: details?.profileId || id },
+      select: {
+        id: true, userId: true, avatarUrl: true, idCardNumber: true, taxCode: true,
+        bankName: true, bankAccountNumber: true, bankAccountName: true,
+        bio: true, kycStatus: true, socialLinksJson: true, updatedAt: true,
+        tier: { select: { id: true, name: true, extraBonusPercentage: true } },
+        user: { select: {
+          id: true, fullName: true, email: true, phoneNumber: true, avatarUrl: true,
+          socialChannels: { select: {
+            id: true, platformName: true, channelName: true, channelUrl: true,
+            followerCount: true, isPrimary: true,
+          } },
+        } },
+      },
+    });
+    if (!log && (!profile || !legacyKolReview(profile.socialLinksJson))) {
+      throw new NotFoundException('Không tìm thấy lượt thẩm định');
+    }
+    return { profile, source: 'CURRENT_PROFILE' as const };
+  }
+
   async getKolReviewHistory() {
     const [logs, profiles] = await this.prisma.$transaction([
       this.prisma.auditLog.findMany({

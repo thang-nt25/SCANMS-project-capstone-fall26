@@ -25,7 +25,7 @@ describe('KOL recommendations from real attribution records', () => {
   let service: AiRecommendationService;
   const semantic: any = { rank: jest.fn(async (category: string, candidates: Array<{ id: string; title: string }>) => ({
     items: candidates.map(candidate => ({ ...candidate, similarity:
-      (/công nghệ/i.test(category) ? /công nghệ|tai nghe/i.test(candidate.title) : /beauty|skincare|mỹ phẩm/i.test(candidate.title)) ? 88 : 5,
+      (/công nghệ|điện tử/i.test(category) ? /công nghệ|tai nghe/i.test(candidate.title) : /beauty|skincare|mỹ phẩm/i.test(candidate.title)) ? 88 : 5,
     })),
   })) };
   beforeEach(() => {
@@ -60,6 +60,60 @@ describe('KOL recommendations from real attribution records', () => {
     expect(prisma.clickTrafficLog.groupBy.mock.calls[0][0].where).toMatchObject(
       { isValid: true, isUnique: true },
     );
+  });
+
+  it('finds a verified creator by an accentless name or email before applying the result limit', async () => {
+    const kol = { ...creator('nhi', 'Đồng'), fullName: 'Lê Hoàng Yến Nhi' };
+    const leader = creator('top');
+    const channel = {
+      platformName: 'TIKTOK',
+      channelName: '@skincare.top',
+      channelUrl: 'https://www.tiktok.com/@skincare.top',
+      followerCount: 500000,
+      isPrimary: true,
+    };
+    prisma.user.findMany.mockResolvedValue([{ ...leader, socialChannels: [channel] }, kol]);
+
+    const find = (search?: string) => service.getRecommendedKols(
+      { category: 'Mỹ phẩm & Chăm sóc da', limit: 1, search },
+      'owner',
+      UserRole.SHOP_MANAGER,
+    );
+    expect((await find()).recommendedKols[0].collaboratorId).toBe('top');
+    for (const search of ['Le Hoang Yen Nhi', 'nhi@example.test']) {
+      const result = await find(search);
+      expect(result.recommendedKols.map((k) => k.collaboratorId)).toEqual(['nhi']);
+      expect(result.summaryCounts?.coldStartCount).toBe(1);
+    }
+    expect((await find('@skincare.top')).recommendedKols[0].collaboratorId).toBe('top');
+  });
+
+  it('uses verified onboarding specialties when filtering by the shop category', async () => {
+    const tech = creator('tech');
+    prisma.user.findMany.mockResolvedValue([
+      {
+        ...tech,
+        collaboratorProfile: {
+          ...tech.collaboratorProfile,
+          bio: '',
+          socialLinksJson: { specialtyCategories: ['Công nghệ & Thiết bị số'], idCardNumber: 'private' },
+        },
+      },
+      creator('beauty'),
+    ]);
+
+    const result = await service.getRecommendedKols(
+      { category: 'Thiết bị điện tử & Phụ kiện' },
+      'owner',
+      UserRole.SHOP_MANAGER,
+    );
+    expect(result.recommendedKols.map((k) => k.collaboratorId)).toEqual(['tech']);
+    expect(result.recommendedKols[0]).toMatchObject({
+      categoryMatchSource: 'PROFILE',
+      specialtyCategories: ['Công nghệ & Thiết bị số'],
+      scoreBreakdown: { categoryScore: 88 },
+    });
+    expect(JSON.stringify(result)).not.toContain('private');
   });
 
   it('uses the profile avatar first and falls back to the account avatar', async () => {
@@ -388,6 +442,20 @@ describe('KOL recommendations from real attribution records', () => {
         }),
       };
       service = new AiRecommendationService(prisma, cache as any, semantic);
+    });
+
+    it('recalculates a manual refresh with the same filters instead of returning the two-minute cache', async () => {
+      const query = { productId: 'product' };
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER, undefined, true);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+      expect(cache.set).toHaveBeenCalledTimes(2);
+      await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+      await expect(service.getRecommendedKols(query, 'stranger', UserRole.SHOP_MANAGER, undefined, true)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
     });
 
     it('rejects a foreign shop even after an authorized caller warmed the cache', async () => {

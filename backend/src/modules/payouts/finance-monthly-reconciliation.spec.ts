@@ -10,7 +10,7 @@ describe('monthly finance reports', () => {
       { amount: d(200000), taxAmount: d(0), netAmount: d(200000), bankRefCode: 'SBX-legacy', collaborator: {} },
     ]);
     const report = await new FinanceReportService({ payoutRequest: { findMany } } as any).monthlyTax('2026-11');
-    expect(report).toMatchObject({ gross: '2000000.00', tax: '200000.00', net: '1800000.00', sandbox: { count: 2, gross: '700000.00' } });
+    expect(report).toMatchObject({ gross: '2000000.00', tax: '200000.00', operatingFeeRevenue: '200000.00', net: '1800000.00', sandbox: { count: 2, gross: '700000.00' }, missingTaxCodes: [] });
     expect(report.items).toHaveLength(1);
   });
 
@@ -74,6 +74,25 @@ describe('monthly finance reports', () => {
     };
     const report = await new FinanceReportService({ $transaction: (fn: any) => fn(tx) } as any).reconcileLedger('2026-11');
     expect(report.items.find(row => row.account === 'CORPORATE_BANK')).toMatchObject({ walletAmount: '200000.00', bookAmount: '200000.00', difference: '0.00' });
+  });
+
+  it('combines legacy fee postings and new revenue postings without rewriting history', async () => {
+    const tx = {
+      financialLedger: { groupBy: jest.fn().mockResolvedValue([]) },
+      financePosting: { findMany: jest.fn().mockResolvedValue([
+        { referenceType: 'PAYOUT_REQUEST', debitAccount: 'PAYOUT_RESERVED', creditAccount: 'PIT_TAX_PAYABLE', amount: d(20000) },
+        { referenceType: 'PAYOUT_REQUEST', debitAccount: 'PAYOUT_RESERVED', creditAccount: 'OPERATING_FEE_REVENUE', amount: d(30000) },
+        { referenceType: 'PAYOUT_SANDBOX', debitAccount: 'PAYOUT_RESERVED', creditAccount: 'SANDBOX_OPERATING_FEE', amount: d(10000) },
+      ]) },
+      payoutRequest: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: d(0) } }), findMany: jest.fn().mockResolvedValue([
+        { transferProvider: 'GATEWAY', netAmount: d(450000), taxAmount: d(50000) },
+        { transferProvider: 'BIDV_SANDBOX', netAmount: d(90000), taxAmount: d(10000) },
+      ]) },
+      customerWithdrawal: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: d(0) } }) },
+    };
+    const report = await new FinanceReportService({ $transaction: (fn: any) => fn(tx) } as any).reconcileLedger('2026-12');
+    expect(report.items.find(row => row.account === 'OPERATING_FEE_REVENUE')).toMatchObject({ walletAmount: '50000.00', bookAmount: '50000.00', difference: '0.00' });
+    expect(report.items.find(row => row.account === 'SANDBOX_OPERATING_FEE')).toMatchObject({ walletAmount: '10000.00', bookAmount: '10000.00', difference: '0.00' });
   });
 
   it('validates detail account and pagination before accessing data', async () => {

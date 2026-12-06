@@ -199,7 +199,7 @@ export default function KolDashboardPage() {
               onClick={() => navigate('/collaborator/marketing?tab=links')}
             >
               <PlusCircle size={15} aria-hidden="true" />
-              <span>Tạo link tiếp thị</span>
+              <span>Link tiếp thị</span>
             </button>
           </div>
       </section>

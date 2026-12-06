@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { backendUrls } from '@/utils/backend-url';
+import { localReferralPreview } from '@/utils/public-url';
 
 export default function RedirectHandlerPage() {
   const { shortCode } = useParams<{ shortCode: string }>();
@@ -11,8 +12,10 @@ export default function RedirectHandlerPage() {
 
       const rawApiUrl = backendUrls.api;
       const backendBaseUrl = rawApiUrl.replace(/\/api\/?$/, '');
-      const search = window.location.search || '';
-      window.location.replace(`${backendBaseUrl}/r/${encodeURIComponent(shortCode)}${search}`);
+      const redirect = new URL(`${backendBaseUrl}/r/${encodeURIComponent(shortCode)}`, window.location.origin);
+      redirect.search = window.location.search;
+      if (localReferralPreview(shortCode)) redirect.searchParams.set('preview', 'local');
+      window.location.replace(redirect.href);
     }
   }, [shortCode]);
 

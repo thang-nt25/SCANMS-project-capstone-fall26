@@ -4,12 +4,17 @@ import { canOpenModule } from "./policy";
 import { useActor } from "../common/shared";
 import { AddressesScreen } from "../addresses/AddressesScreen";
 import { CartScreen } from "../cart/CartScreen";
+import { OrdersScreen } from "../orders/OrdersScreen";
 import { PersonalScreen, WishlistScreen } from "../account/PersonalScreens";
 import { NotificationsScreen } from "../account/NotificationsScreen";
 import { ReturnsScreen } from "../returns/ReturnScreen";
+import { ShopOrderDisputesScreen } from "../returns/ShopOrderDisputesScreen";
+import { FilterTabs } from "../../components/RecordList";
+import { View } from "react-native";
 import { SamplesScreen } from "../samples/SamplesScreen";
 import { WalletScreen } from "../wallets/WalletScreen";
 import { MarketingScreen } from "../marketing/MarketingScreen";
+import { MarketingReportsScreen } from "../marketing/MarketingReportsScreen";
 import { PricingScreen } from "../pricing/PricingScreen";
 import {
   AuditScreen,
@@ -26,6 +31,7 @@ import { FinanceReportsScreen } from "../payouts/FinanceReportsScreen";
 import { ProductEditScreen } from "../catalog/ProductEditScreen";
 import { ProductReportsScreen } from "../moderation/ProductReportsScreen";
 import { StorefrontScreen } from "../stores/StorefrontScreen";
+import { KolProductLibraryScreen } from "../cooperation/KolProductLibraryScreen";
 import { CouponsScreen } from "../coupons/CouponsScreen";
 import { ManualOrdersScreen } from "../orders/ManualOrdersScreen";
 import { FraudScreen } from "../admin/FraudScreen";
@@ -34,7 +40,7 @@ import { BonusesScreen } from "../commissions/BonusesScreen";
 import { ShopFinanceScreen } from "../shop/ShopFinanceScreen";
 import { ReferralOversightScreen } from "../marketing/ReferralOversightScreen";
 import { LeaderboardScreen } from "../operations/LeaderboardScreen";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigation } from "expo-router";
 import { modules } from "./policy";
 export function BusinessScreen({ route }: ScreenProps<"Business">) {
@@ -53,17 +59,20 @@ export function BusinessScreen({ route }: ScreenProps<"Business">) {
     );
   return (
     <BusinessContent
-      key={`${user.id}:${store?.id || ""}:${route.params.feature}:${route.params.productId || route.params.id || route.params.storeId || ""}:${route.params.pendingOnly || false}:${route.params.returnQueue || ""}`}
+      key={`${user.id}:${store?.id || ""}:${route.params.feature}:${route.params.productId || route.params.id || route.params.storeId || ""}:${route.params.collaboratorId || ""}:${route.params.walletTab || ""}:${route.params.pendingOnly || false}:${route.params.returnQueue || ""}`}
       route={route}
     />
   );
 }
 function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
+  const { user } = useActor();
   switch (route.params.feature) {
     case "addresses":
       return <AddressesScreen />;
     case "cart":
       return <CartScreen />;
+    case "purchases":
+      return <OrdersScreen />;
     case "profile":
       return <PersonalScreen />;
     case "notifications":
@@ -71,13 +80,18 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
     case "wishlist":
       return <WishlistScreen />;
     case "returns":
-      return <ReturnsScreen params={route.params} />;
+      return user.role === "SHOP_MANAGER" && !route.params.id
+        ? <ShopReturnsWorkspace params={route.params} />
+        : <ReturnsScreen params={route.params} />;
     case "samples":
       return <SamplesScreen params={route.params} />;
     case "wallet":
-      return <MerchantOrPersonalWallet />;
+      return <MerchantOrPersonalWallet initialTab={route.params.walletTab} />;
     case "marketing":
       return <MarketingScreen params={route.params} />;
+    case "reports":
+    case "marketing-reports":
+      return <MarketingReportsScreen />;
     case "referral-oversight":
       return <ReferralOversightScreen />;
     case "pricing":
@@ -110,8 +124,10 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <ProductEditScreen params={route.params} />;
     case "storefront":
       return <StorefrontScreen params={route.params} />;
+    case "partner-products":
+      return <KolProductLibraryScreen storeId={route.params.storeId} />;
     case "coupons":
-      return <CouponsScreen />;
+      return <CouponsScreen initialStoreId={route.params.storeId} collaboratorId={route.params.collaboratorId} />;
     case "manual-orders":
       return <ManualOrdersScreen />;
     case "fraud":
@@ -122,11 +138,15 @@ function BusinessContent({ route }: Pick<ScreenProps<"Business">, "route">) {
       return <BonusesScreen />;
   }
 }
-function MerchantOrPersonalWallet() {
+function ShopReturnsWorkspace({ params }: { params: ScreenProps<"Business">["route"]["params"] }) {
+  const [tab, setTab] = useState(params.returnQueue === "disputes" ? "disputes" : "returns");
+  return <Screen><FilterTabs label="Hồ sơ Shop" value={tab} onChange={setTab} options={[{ value: "returns", label: "Yêu cầu đổi trả" }, { value: "disputes", label: "Khiếu nại đơn hàng" }]} /><View style={{ flex: 1 }}>{tab === "returns" ? <ReturnsScreen params={params} /> : <ShopOrderDisputesScreen />}</View></Screen>;
+}
+function MerchantOrPersonalWallet({ initialTab }: { initialTab?: "history" }) {
   const { user } = useActor();
   return user.role === "SHOP_MANAGER" ? (
     <ShopFinanceScreen />
   ) : (
-    <WalletScreen />
+    <WalletScreen initialTab={initialTab} />
   );
 }

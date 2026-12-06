@@ -1,7 +1,6 @@
 import { handleAvatarImageError } from '@/utils/image-fallback.utils';
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import {
   Trophy,
   Crown,
@@ -13,9 +12,9 @@ import {
   ChevronRight,
   ChevronDown,
   X,
-  Check,
   ArrowUpRight,
   Store,
+  Users,
 } from 'lucide-react';
 import { leaderboardService } from '../../services/leaderboard.service';
 import type {
@@ -29,7 +28,7 @@ import type {
 import { toast } from '../../utils/toast';
 import api from '../../services/api';
 import { authService } from '../../services/auth.service';
-import { WorkspaceMetrics, workspaceButton } from '@/components/ui/FeatureWorkspace';
+import { workspaceButton } from '@/components/ui/FeatureWorkspace';
 
 export default function LeaderboardPage({ alignToContainer = false }: { alignToContainer?: boolean } = {}) {
   const [data, setData] = useState<LeaderboardFullResponse | null>(null);
@@ -213,13 +212,17 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
 
   return (
     <div className={`creator-leaderboard-page flex flex-col gap-3.5 w-full min-w-0 text-[#1A1612] ${alignToContainer ? 'p-0 pb-1 gap-3' : 'p-4 sm:p-5'}`}>
-      {!loading && !loadError && data && <div className="leaderboard-overview"><WorkspaceMetrics items={[
-        { label: 'KOL đủ điều kiện', value: formatNumber(data.totalParticipants), detail: data.periodLabel },
-        { label: 'Creator dẫn đầu', value: data.podium.rank1?.fullName || 'Chưa có', detail: formatMetricValue(data.podium.rank1) },
-        { label: 'Doanh số Top 10', value: formatVND(allTop.reduce((sum, item) => sum + item.grossRevenue, 0)), detail: scopeLabel },
-        { label: 'Đơn hàng Top 10', value: formatNumber(allTop.reduce((sum, item) => sum + item.totalOrders, 0)), detail: 'Theo kỳ và phạm vi đang chọn' },
-      ]} /></div>}
-      <section className="leaderboard-controls p-3.5 sm:p-4 min-w-0 overflow-x-auto border border-[#EAE4D7] rounded-[15px] bg-white" aria-label="Bộ lọc bảng vinh danh">
+      {!loading && !loadError && data && <div className="leaderboard-overview leaderboard-overview-compact" aria-label="Tổng quan xếp hạng">
+        {[
+          { label: 'KOL được xếp hạng', value: formatNumber(data.totalParticipants), detail: data.periodLabel, Icon: Users },
+          { label: 'Doanh số nhóm dẫn đầu', value: formatVND(allTop.reduce((sum, item) => sum + item.grossRevenue, 0)), detail: `${scopeLabel} · ${allTop.length} KOL`, Icon: TrendingUp },
+        ].map(({ label, value, detail, Icon }) => <article key={label} className="leaderboard-summary-card">
+          <span className="leaderboard-summary-icon"><Icon size={17} aria-hidden="true" /></span>
+          <div className="leaderboard-summary-caption"><h2>{label}</h2><p>{detail}</p></div>
+          <strong>{value}</strong>
+        </article>)}
+      </div>}
+      <section className="leaderboard-controls p-3.5 sm:p-4 min-w-0 overflow-x-auto border border-[#EAE4D7] rounded-[15px] bg-white" data-scope-filter={canChangeScope} aria-label="Bộ lọc bảng vinh danh">
         <div className={`leaderboard-filter-row grid min-w-[780px] items-center gap-2.5 ${canChangeScope ? 'grid-cols-6' : 'grid-cols-5'}`}>
           <div className="contents">
             <div className="contents" role="group" aria-label="Khoảng thời gian xếp hạng">
@@ -320,23 +323,18 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
       </section>
 
       {!loading && !loadError && myRank && (
-        <section className="leaderboard-my-rank flex items-center justify-between flex-wrap gap-4 p-4 border border-[#EAE4D7] rounded-[15px] bg-white" aria-label="Vị trí của bạn trên bảng xếp hạng">
+        <section className="leaderboard-my-rank leaderboard-my-rank-compact" aria-label="Vị trí của bạn trên bảng xếp hạng">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="grid place-items-center w-10 h-10 shrink-0 border border-[#EEDFC6] rounded-xl bg-[#FBF5EB] text-[#B88E4F] text-base font-bold">{myRank.myRank === null ? <Award aria-hidden="true" className="w-5 h-5" /> : `#${myRank.myRank}`}</span>
+            <span className="leaderboard-rank-badge">{myRank.myRank === null ? <Award aria-hidden="true" size={17} /> : `#${myRank.myRank}`}</span>
             <div>
-              <div className="flex items-center flex-wrap gap-2"><h2 className="m-0 text-sm font-semibold text-[#1A1612]">{myRank.myRank === null ? 'Bạn chưa được xếp hạng trong kỳ' : `Hạng của bạn theo ${metricLabels[metric]}`}</h2>
+              <div className="flex items-center flex-wrap gap-2"><h2 className="m-0 text-[13px] font-semibold text-[#1A1612]">{myRank.myRank === null ? 'Chưa được xếp hạng' : 'Hạng của bạn'}</h2>
                 {metric === 'REVENUE' && myRank.rankDelta > 0 && <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#B88E4F]"><TrendingUp aria-hidden="true" className="w-3.5 h-3.5" /> Tăng {myRank.rankDelta} bậc</span>}
               </div>
-              <p className="m-0 mt-0.5 text-xs text-[#7D715E]">{myRank.currentPeriodLabel} · {metricLabels[metric]} hiện tại: <strong className="text-[#1A1612] font-semibold">{metric === 'REVENUE' ? formatVND(myRank.myRevenue) : metric === 'ORDERS' ? `${formatNumber(myRank.myOrders)} đơn` : metric === 'CONVERSION_RATE' ? `${formatNumber(myRank.myConversionRate)}%` : formatVND(myRank.myCommission)}</strong></p>
+              <p className="m-0 mt-0.5 text-[11px] text-[#7D715E]">{metricLabels[metric]}</p>
             </div>
           </div>
-          <div className="flex items-center justify-end flex-wrap gap-2.5">
-            {metric === 'REVENUE' && myRank.myRank !== null && (myRank.myRank > 10
-              ? <div className="flex flex-col gap-0.5 text-right"><span className="text-[11px] text-[#7D715E]">Chênh lệch doanh số với Top 10</span><strong className="text-xs font-semibold text-[#1A1612]">{formatVND(myRank.gapToTop10Revenue)}</strong></div>
-              : <span className="inline-flex items-center gap-1 text-xs text-[#7D715E]"><Check aria-hidden="true" className="w-3.5 h-3.5 text-[#B88E4F]" /> Đang trong Top 10</span>)}
-            {currentUser?.role === 'COLLABORATOR' ? <Link className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#FBF5EB] text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] transition-colors" to="/collaborator/marketing">Tạo link tiếp thị<ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 text-[#B88E4F]" /></Link>
-              : <button className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#FBF5EB] text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] transition-colors cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Xem bộ lọc<ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 text-[#B88E4F]" /></button>}
-          </div>
+          <strong className="leaderboard-personal-value">{metric === 'REVENUE' ? formatVND(myRank.myRevenue) : metric === 'ORDERS' ? `${formatNumber(myRank.myOrders)} đơn` : metric === 'CONVERSION_RATE' ? `${formatNumber(myRank.myConversionRate)}%` : formatVND(myRank.myCommission)}</strong>
+          {metric === 'REVENUE' && myRank.myRank !== null && myRank.myRank > 10 && <div className="flex flex-col gap-0.5 text-right"><span className="text-[11px] text-[#7D715E]">Chênh lệch doanh số với Top 10</span><strong className="text-xs font-semibold text-[#1A1612]">{formatVND(myRank.gapToTop10Revenue)}</strong></div>}
         </section>
       )}
 

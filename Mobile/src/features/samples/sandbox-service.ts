@@ -52,6 +52,7 @@ export function sandboxActions(role: string, state: Sandbox) {
       role === "SHOP_MANAGER" &&
       !state.simulationStartedAt &&
       !state.receivedAt,
+    receive: role === "SHOP_MANAGER" && Boolean(state.simulationStartedAt) && !state.receivedAt,
     pay: role === "SHOP_MANAGER" && !state.shippingPayment,
     submit:
       role === "COLLABORATOR" &&
@@ -86,7 +87,7 @@ export function createSandboxService(
     async read(signal?: AbortSignal) {
       return SandboxState.parse(await client.request(path, { signal }));
     },
-    act(action: "start" | "pay-shipping" | "expire") {
+    act(action: "start" | "pay-shipping" | "expire" | "receive") {
       return mutate(action, {});
     },
     async submit(body: unknown) {

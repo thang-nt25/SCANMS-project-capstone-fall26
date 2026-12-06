@@ -52,7 +52,11 @@ test('customer cancellation supports preset and typed reasons, retries and preve
         let data = [];
         if (url.pathname === '/api/auth/me') data = user;
         if (url.pathname === '/api/customer/profile') data = { user, stats: {} };
-        if (url.pathname === '/api/customer/orders') data = { orders, total: orders.length };
+        if (url.pathname === '/api/customer/orders') {
+          const status = url.searchParams.get('status');
+          const items = status ? orders.filter(order => order.status === status) : orders;
+          data = { orders: items, total: items.length };
+        }
         if (url.pathname === '/api/customer/cart') data = { items: [] };
         if (url.pathname.includes('/notifications/unread')) data = { unreadCount: 0, categoryUnreadCounts: {} };
         if (url.pathname === '/api/notifications') data = { notifications: [], total: 0 };
@@ -62,12 +66,11 @@ test('customer cancellation supports preset and typed reasons, retries and preve
       return request.continue();
     });
     await page.goto(`${origin}/customer/orders`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.customer-order-summary');
+    await page.waitForSelector('.customer-order-card');
     const openCancel = async index => {
-      await page.$$eval('.customer-order-summary', (summaries, index) => { const details = summaries[index].closest('details'); if (!details.open) summaries[index].click(); }, index);
       await page.evaluate(index => {
-        const summary = document.querySelectorAll('.customer-order-summary')[index];
-        [...summary.closest('details').querySelectorAll('button')].find(button => button.textContent.trim() === 'Hủy đơn').click();
+        const card = document.querySelector(`[data-order-code="DH-TEST-${index + 1}"]`);
+        [...card.querySelectorAll('button')].find(button => button.textContent.trim() === 'Hủy đơn').click();
       }, index);
       await page.waitForSelector('.customer-cancel-dialog');
     };
@@ -99,7 +102,7 @@ test('customer cancellation supports preset and typed reasons, retries and preve
     assert.equal(await page.$eval('[data-cancel-keep]', el => el.disabled), true);
     await release();
     await page.waitForFunction(() => !document.querySelector('.customer-cancel-dialog'));
-    await page.waitForFunction(() => document.querySelectorAll('.customer-order-summary')[0]?.textContent.includes('Đã hủy'));
+    await page.waitForFunction(() => document.querySelector('[data-order-code="DH-TEST-1"]')?.textContent.includes('Đã hủy'));
 
     mode = 'success';
     await openCancel(1);
@@ -120,6 +123,12 @@ test('customer cancellation supports preset and typed reasons, retries and preve
     await page.waitForFunction(() => !document.querySelector('.customer-cancel-dialog'));
     assert.equal(writes[2].reason, 'Tôi đặt nhầm quà tặng, muốn chọn lại.');
     assert.equal(writes[2].id, orders[1].id);
+    const selectTab = async label => page.evaluate(label => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === label).click(), label);
+    await selectTab('Chờ Shop xác nhận');
+    await page.waitForFunction(() => !document.querySelector('.customer-order-card'));
+    await selectTab('Đã hủy');
+    await page.waitForFunction(() => document.querySelectorAll('.customer-order-card').length === 2);
+    assert.equal(await page.$$eval('.customer-order-card', cards => cards.every(card => card.textContent.includes('Đã hủy đơn') && ![...card.querySelectorAll('button')].some(button => button.textContent.trim() === 'Hủy đơn'))), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

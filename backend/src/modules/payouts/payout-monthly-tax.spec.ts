@@ -30,7 +30,7 @@ describe('monthly payout data and allocation', () => {
     const result = await monthlyPayoutTax({ payoutRequest: { aggregate } } as unknown as Prisma.TransactionClient, 'kol-a', new Prisma.Decimal(400000), new Date('2026-11-13T00:00:00Z'));
     expect(aggregate).not.toHaveBeenCalled();
     expect(result.taxAmount.toFixed(2)).toBe('40000.00');
-    expect(result.taxContext).toMatchObject({ policy: 'FLAT_10_PERCENT_V1', rate: '0.10' });
+    expect(result.taxContext).toMatchObject({ policy: 'SYSTEM_OPERATING_FEE_10_PERCENT_V1', rate: '0.10' });
   });
   it('does not rewrite any saved pending, processing or completed tax after rejection', async () => {
     const d = (value: number) => new Prisma.Decimal(value);

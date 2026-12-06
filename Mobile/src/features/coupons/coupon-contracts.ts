@@ -7,6 +7,13 @@ export const CouponSchema = z.object({
   code: z.string().optional(),
   displayCode: z.string().optional(),
   status: z.string().optional(),
+  statusBeforeBlock: z.string().nullish(),
+  codeNormalized: z.string().optional(),
+  totalSales: amount.nullish(),
+  totalCommission: amount.nullish(),
+  approvedAt: z.string().nullish(),
+  usageHistoryTotal: z.number().optional(),
+  usageHistory: z.array(z.object({ id: z.string(), status: z.string(), discountAmount: amount, createdAt: z.string() })).optional(),
   discountType: z.enum(["PERCENTAGE", "FIXED_AMOUNT"]),
   discountValue: amount.nullish(),
   minimumOrderAmount: amount.nullish(),
@@ -16,6 +23,7 @@ export const CouponSchema = z.object({
   usageLimitPerCustomer: amount.nullish(),
   expiresAt: z.string().nullish(),
   startsAt: z.string().nullish(),
+  createdAt: z.string().nullish(),
   usageCount: amount.nullish(),
   budgetUsed: amount.nullish(),
   blockedReason: z.string().nullish(),
@@ -33,7 +41,8 @@ export const CouponSchema = z.object({
     expiresAt: z.string().optional(),
   }).nullish(),
   couponProducts: z.array(z.object({ product: z.object({ id: z.string(), title: z.string(), imageUrl: z.string().nullish() }) })).optional(),
-  store: z.object({ id: z.string().optional(), name: z.string() }).nullish(),
+  couponCategories: z.array(z.object({ categoryName: z.string() })).optional(),
+  store: z.object({ id: z.string().optional(), name: z.string(), logoUrl: z.string().nullish() }).nullish(),
   collaborator: z.object({ fullName: z.string().nullish() }).nullish(),
 });
 export type Coupon = z.infer<typeof CouponSchema>;
@@ -47,7 +56,6 @@ export const CouponPageSchema = z.object({
 export const ProposalSchema = z
   .object({
     storeId: z.string().uuid("Vui lòng chọn gian hàng."),
-    productIds: z.array(z.string().uuid()).min(1, "Vui lòng chọn sản phẩm áp dụng mã.").max(50),
     code: z
       .string()
       .trim()
@@ -56,14 +64,15 @@ export const ProposalSchema = z
       .regex(
         /^(?=.*[a-zA-Z])[a-zA-Z0-9]+$/,
         "Mã cần có chữ, chỉ dùng chữ Latin và số.",
-      ),
+      )
+      .refine(code => !["ADMIN", "SCANMS", "OFFICIAL", "SYSTEM", "SUPPORT", "ROOT", "MODERATOR", "STAFF", "HELPDESK", "VOUCHER", "PROMO", "DISCOUNT"]
+        .some(word => code.toUpperCase().includes(word)), "Tên mã chứa từ khóa không được phép."),
     note: z.string().trim().max(1000).optional(),
   })
   .transform((body) => ({
     ...body,
     code: body.code.toUpperCase(),
-    discountType: "PERCENTAGE",
-    scopeType: "PRODUCTS" as const,
+    scopeType: "STORE_WIDE" as const,
   }));
 
 export const CouponTermsSchema = z

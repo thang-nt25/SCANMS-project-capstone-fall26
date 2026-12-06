@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Check, Copy, History, Plus, Search, Store, Tag } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { couponService, type CouponItem, type CouponStatus } from '../../services/coupon.service';
@@ -7,7 +8,7 @@ type Coupon = CouponItem & { totalSales?: number; totalCommission?: number };
 type Summary = { totalSales: number; totalCommission: number; totalOrders: number };
 const money = (value: unknown) => value == null ? 'Chưa có dữ liệu' : `${Number(value).toLocaleString('vi-VN')} đ`;
 const date = (value?: string | null, fallback = 'Không giới hạn') => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : fallback;
-const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Shop duyệt', PENDING_ADMIN_APPROVAL: 'Chờ System Manager duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt hủy mã', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
+const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Shop thiết lập điều kiện', PENDING_ADMIN_APPROVAL: 'Chờ System Manager duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt hủy mã', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
 const HISTORY_STATUSES = new Set<CouponStatus>(['EXPIRED', 'REJECTED', 'BLOCKED', 'DELETED']);
 const filters = [
   ['ALL', 'Tất cả'],
@@ -40,7 +41,10 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
 }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<FilterKey>('ALL');
-  const [selectedStoreId, setSelectedStoreId] = useState('ALL');
+  const [params] = useSearchParams();
+  const scopedStore = params.get('storeId') || 'ALL';
+  const [selectedStoreId, setSelectedStoreId] = useState(scopedStore);
+  useEffect(() => setSelectedStoreId(scopedStore), [scopedStore]);
   const [page, setPage] = useState(1);
   const [details, setDetails] = useState<Coupon | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -209,7 +213,7 @@ export function KolCouponWorkspace({ coupons, summary, loading, error, copiedCod
                   <dl className="kc-results"><div><dt>Doanh số</dt><dd>{money(c.totalSales)}</dd></div><div><dt>Thù lao dự kiến</dt><dd>{money(c.totalCommission)}</dd></div></dl>
                   <footer>
                     <button type="button" onClick={() => setDetails(c)}>Xem chi tiết</button>
-                    {['ACTIVE', 'PAUSED', 'PENDING_APPROVAL', 'REJECTED'].includes(state) && <button type="button" className="is-danger" onClick={() => onDelete(c)}>{state === 'PENDING_APPROVAL' ? 'Hủy đề xuất' : state === 'REJECTED' ? 'Xóa mã' : 'Yêu cầu hủy mã'}</button>}
+                    {['ACTIVE', 'PAUSED', 'PENDING_APPROVAL', 'REJECTED'].includes(state) && <button type="button" className="is-danger" onClick={() => onDelete(c)}>{['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(state) ? 'Hủy đề xuất' : state === 'REJECTED' ? 'Xóa mã' : 'Yêu cầu hủy mã'}</button>}
                   </footer>
                 </article>;
               })}</div>

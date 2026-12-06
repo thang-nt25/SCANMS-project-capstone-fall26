@@ -4,6 +4,7 @@ import { returnService, type ReturnDetail } from '../../services/return.service'
 import { useReturnAction } from '../../hooks/useReturnDetail';
 import { uploadService } from '../../services/upload.service';
 import { toast } from '../../utils/toast';
+import { ghnClaimAmount } from '../../utils/ghn-claim-amount';
 
 type Action = 'SUBMIT' | 'REQUEST_MORE' | 'ACCEPT' | 'REJECT' | 'APPEAL' | 'PAID';
 const actions: Record<Action,string> = { SUBMIT:'Ghi nhận đã gửi GHN',REQUEST_MORE:'GHN yêu cầu bổ sung',ACCEPT:'GHN chấp thuận',REJECT:'GHN từ chối',APPEAL:'Kháng nghị với GHN',PAID:'Ghi nhận đã thanh toán' };
@@ -40,8 +41,9 @@ export function GhnClaimEditor({ request }: {request:ReturnDetail}) {
   const selected = options.includes(action) ? action : options[0];
   const proofRequired = selected !== 'SUBMIT' || claim.status === 'NEEDS_MORE_EVIDENCE' || claim.evidenceUrls.length === 0;
   const proofValid = mode === 'file' ? Boolean(file) : /^https:\/\/[^\s]+$/i.test(url.trim());
-  const positive = (value:string,max=1000000000) => Number.isInteger(Number(value)) && Number(value)>0 && Number(value)<=max;
-  const valid = notes.trim().length>=10 && notes.trim().length<=2000 && (!proofRequired || proofValid) && (mode!=='url' || !url.trim() || proofValid) && (selected!=='SUBMIT' || (reference.trim().length>=3 && positive(claimed))) && (selected!=='APPEAL' || reference.trim().length>=3) && (!['ACCEPT','PAID'].includes(selected) || positive(approved,claim.claimedAmount || 1000000000));
+  const claimedAmount = ghnClaimAmount(claimed);
+  const approvedAmount = ghnClaimAmount(approved,claim.claimedAmount || 1000000000);
+  const valid = notes.trim().length>=10 && notes.trim().length<=2000 && (!proofRequired || proofValid) && (mode!=='url' || !url.trim() || proofValid) && (selected!=='SUBMIT' || (reference.trim().length>=3 && claimedAmount!==undefined)) && (selected!=='APPEAL' || reference.trim().length>=3) && (!['ACCEPT','PAID'].includes(selected) || approvedAmount!==undefined);
   async function submit(event:FormEvent) {
     event.preventDefault(); if(lock.current || busy || !valid || !selected)return;
     const evidenceFile = mode === 'file' ? file : null;
@@ -49,7 +51,7 @@ export function GhnClaimEditor({ request }: {request:ReturnDetail}) {
     try {
       const proof = evidenceFile ? (await uploadService.uploadMedia(evidenceFile,`scanms/returns/${request.id}/ghn-claim`)).url : mode==='url' ? url.trim() || undefined : undefined;
       setSavePhase('saving');
-      const result=await update.mutateAsync({action:selected,ghnReference:reference.trim()||undefined,claimedAmount:claimed?Number(claimed):undefined,approvedAmount:approved?Number(approved):undefined,notes:notes.trim(),proofUrl:proof}) as ReturnDetail;
+      const result=await update.mutateAsync({action:selected,ghnReference:reference.trim()||undefined,claimedAmount:selected==='SUBMIT'?claimedAmount:undefined,approvedAmount:['ACCEPT','PAID'].includes(selected)?approvedAmount:undefined,notes:notes.trim(),proofUrl:proof}) as ReturnDetail;
       if(result?.id===request.id && result.ghnClaim)setSnapshot(result);
       setNotes('');setFile(null);setUrl('');setSaved(true);
       toast.success('Đã lưu đối soát GHN', {
@@ -66,9 +68,9 @@ export function GhnClaimEditor({ request }: {request:ReturnDetail}) {
     </section>
     {options.length>0?<form id={`ghn-editor-${request.id}`} className="ghn-editor-form" onSubmit={event=>void submit(event)}><h4>Cập nhật đối soát</h4><fieldset disabled={busy||update.isPending}>
       <label>Bước xử lý *<select value={selected} onChange={event=>{setAction(event.target.value as Action);setError('');setSaved(false);}}>{options.map(value=><option key={value} value={value}>{actions[value]}</option>)}</select></label>
-      {selected==='SUBMIT'&&<div className="ghn-editor-pair"><label>Mã yêu cầu GHN *<input required minLength={3} maxLength={100} value={reference} onChange={event=>setReference(event.target.value)}/></label><label>Đề nghị (₫) *<input required type="number" min={1} max={1000000000} step={1} value={claimed} onChange={event=>setClaimed(event.target.value)}/></label></div>}
+      {selected==='SUBMIT'&&<div className="ghn-editor-pair"><label>Mã yêu cầu GHN *<input required minLength={3} maxLength={100} value={reference} onChange={event=>setReference(event.target.value)}/></label><label>Đề nghị (₫) *<input required type="text" inputMode="numeric" aria-describedby={`ghn-claimed-help-${request.id}`} aria-invalid={Boolean(claimed)&&claimedAmount===undefined} value={claimed} onChange={event=>setClaimed(event.target.value)}/><small id={`ghn-claimed-help-${request.id}`}>{claimed&&claimedAmount===undefined?'Nhập số đồng nguyên từ 1 đến 1.000.000.000đ.':'Ví dụ: 411001 hoặc 411.001 đều là 411.001đ.'}</small></label></div>}
       {selected==='APPEAL'&&<label>Mã yêu cầu GHN mới *<input required minLength={3} maxLength={100} value={reference} onChange={event=>setReference(event.target.value)}/></label>}
-      {['ACCEPT','PAID'].includes(selected)&&<label>Số tiền GHN chấp thuận (₫) *<input required type="number" min={1} max={claim.claimedAmount||1000000000} step={1} value={approved} onChange={event=>setApproved(event.target.value)}/></label>}
+      {['ACCEPT','PAID'].includes(selected)&&<label>Số tiền GHN chấp thuận (₫) *<input required type="text" inputMode="numeric" aria-describedby={`ghn-approved-help-${request.id}`} aria-invalid={Boolean(approved)&&approvedAmount===undefined} value={approved} onChange={event=>setApproved(event.target.value)}/><small id={`ghn-approved-help-${request.id}`}>{approved&&approvedAmount===undefined?`Nhập số đồng nguyên lớn hơn 0, không vượt ${money(claim.claimedAmount || 1000000000)}.`:'Có thể nhập dấu chấm phân cách hàng nghìn.'}</small></label>}
       <label><span className="ghn-editor-label">Ghi chú *<small>10–2.000 ký tự</small></span><textarea required minLength={10} maxLength={2000} value={notes} onChange={event=>setNotes(event.target.value)} placeholder="Nội dung liên hệ hoặc phản hồi…"/><small className="ghn-editor-counter">{notes.length}/2.000</small></label>
       <div><div className="ghn-editor-label">Chứng từ {proofRequired?'*':'· Không bắt buộc'}</div><div className="ghn-editor-upload-actions"><button type="button" aria-pressed={mode==='file'} onClick={()=>{setMode('file');input.current?.click();}}><Plus size={15}/>Thêm tệp</button><button type="button" aria-pressed={mode==='url'} onClick={()=>setMode('url')}><LinkIcon size={14}/>Dán liên kết</button></div><input ref={input} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" className="ghn-editor-hidden" onChange={event=>{const chosen=event.target.files?.[0];if(chosen){setFile(chosen);setMode('file');}event.target.value='';}}/>
         {mode==='file'&&file&&<div className="ghn-editor-selected-file"><FileText size={16}/><span>{file.name}<small>{(file.size/1024/1024).toFixed(2)} MB</small></span><button type="button" aria-label="Xóa chứng từ" onClick={()=>setFile(null)}><X size={14}/></button></div>}

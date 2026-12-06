@@ -48,6 +48,9 @@ test('empty conversations keep their composer after switching stores', {
         return setTimeout(() => void request.respond({ status: 200, headers, body: JSON.stringify({ success: true, data }) }), 500);
       }
       if (url.pathname === '/api/stores/marketplace') data = [shop];
+      if (url.pathname === '/api/store-collaborators/my-invitations') data = [{
+        id: '55555555-5555-4555-8555-555555555555', storeId: shop.id, store: shop, status: 'APPROVED',
+      }];
       if (url.pathname.includes('/stores/public/id/')) data = shop;
       if (url.pathname === '/api/kyc/profile') data = { kycStatus: 'VERIFIED' };
       if (url.pathname === '/api/products') data = { items: [], pagination: { total: 0 } };
@@ -70,6 +73,37 @@ test('empty conversations keep their composer after switching stores', {
       await page.waitForSelector('[data-collaboration-content] textarea, [data-collaboration-content] input[placeholder]');
     };
     const other = await page.evaluate(() => [...document.querySelectorAll('button[aria-pressed="false"][aria-label]')].find(el => el.querySelector('strong'))?.querySelector('strong').textContent.trim());
+    const toolbar = '[data-collaboration-heading-actions]';
+    const checkActions = async enabled => {
+      await page.waitForFunction((selector, enabled) => {
+        const buttons = [...document.querySelectorAll(`${selector} button`)];
+        return buttons.length === 4 && buttons.slice(0, 3).every(button => button.disabled !== enabled);
+      }, {}, toolbar, enabled);
+      return page.$eval(toolbar, element => {
+        const { left, right, height } = element.getBoundingClientRect();
+        const buttons = [...element.querySelectorAll('button')];
+        const rects = buttons.map(button => button.getBoundingClientRect());
+        const contained = rects.every((rect, index) => {
+          const label = buttons[index].querySelector('span')?.getBoundingClientRect();
+          return rect.left >= left - 1 && rect.right <= right + 1 &&
+            (!label || (label.left >= rect.left && label.right <= rect.right));
+        });
+        const overlap = rects.some((a, index) => rects.slice(index + 1).some(b =>
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+        return { height, contained, overlap, rows: new Set(rects.map(rect => rect.top)).size };
+      });
+    };
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewport({ width, height: 1000 });
+      const approved = await checkActions(true);
+      assert.equal(approved.contained, true, `toolbar stays inside its column at ${width}px`);
+      assert.equal(approved.overlap, false, `actions fit at ${width}px`);
+      assert.equal(approved.rows, width < 480 ? 2 : 1);
+      await choose(other);
+      assert.deepEqual(await checkActions(false), approved, `toolbar keeps its layout when switching stores at ${width}px`);
+      await choose(shop.name);
+    }
+    await page.setViewport({ width: 1440, height: 1000 });
     for (let round = 0; round < 3; round++) {
       await choose(other);
       await choose(shop.name);

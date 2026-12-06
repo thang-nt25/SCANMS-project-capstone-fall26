@@ -8,6 +8,19 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/utils/social-
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { module, exports: module.exports, URL });
 const { socialChannelFields, socialChannelUrlError } = module.exports;
+
+test('account names personalize examples without changing saved values or shared defaults', () => {
+  assert.equal(socialChannelFields('TIKTOK', 'pun pham').namePlaceholder, '@punpham');
+  assert.equal(socialChannelFields('TIKTOK', 'pun pham').urlPlaceholder, 'https://www.tiktok.com/@punpham');
+  assert.equal(socialChannelFields('INSTAGRAM', 'Đặng Ánh').namePlaceholder, '@danganh');
+  assert.equal(socialChannelFields('FACEBOOK', 'pun pham').namePlaceholder, 'pun pham');
+  assert.equal(socialChannelFields('TIKTOK', 'Other User').namePlaceholder, '@otheruser');
+  assert.equal(socialChannelFields('TIKTOK', null).namePlaceholder, '@ten_tai_khoan');
+  assert.equal(socialChannelFields('TIKTOK', '  ').namePlaceholder, '@ten_tai_khoan');
+  for (const platform of ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK']) {
+    assert.equal(socialChannelUrlError(platform, socialChannelFields(platform, 'pun pham').urlPlaceholder), null);
+  }
+});
 test('each platform has its own fields and a valid example', () => {
   for (const platform of ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER']) {
     const fields = socialChannelFields(platform);

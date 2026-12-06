@@ -1,18 +1,12 @@
 import { Text, View } from "react-native";
 import { Button, Caption } from "../../components/ui";
 import { dealKpiDisplay } from "../deals/deal-policy";
-import { parseDealCard } from "./deal-card";
+import type { parseDealCard } from "./deal-card";
 import { useMobileNavigation } from "../../navigation/router";
-export function DealMessageCard({ text }: { text: string }) {
-  const card = parseDealCard(text),
-    navigation = useMobileNavigation();
-  if (!card)
-    return (
-      <Text>
-        Thông tin thỏa thuận không còn đúng định dạng. Mở mục Thỏa thuận VIP để
-        kiểm tra.
-      </Text>
-    );
+import { statusText, type Deal } from "../../types/contracts";
+
+export function DealMessageCard({ card, deal }: { card: NonNullable<ReturnType<typeof parseDealCard>>; deal?: Deal }) {
+  const navigation = useMobileNavigation();
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontWeight: "700" }}>
@@ -38,11 +32,9 @@ export function DealMessageCard({ text }: { text: string }) {
       {card.salesCommitment && (
         <Text numberOfLines={3}>{card.salesCommitment}</Text>
       )}
-      <Caption>
-        Trạng thái và điều khoản hiện hành được xác nhận khi mở thỏa thuận.
-      </Caption>
+      {deal && <Caption>{statusText(deal.closedAt ? "CLOSED" : deal.status)}</Caption>}
       <Button
-        title="Xem và phản hồi thỏa thuận"
+        title="Xem thỏa thuận"
         secondary
         onPress={() =>
           navigation.navigate("Deals", { dealId: card.proposalId })

@@ -162,6 +162,12 @@ export class CreateManualOrderDto {
   @MaxLength(100)
   externalOrderSn?: string;
 
+  @ApiPropertyOptional({ description: 'Mã tham chiếu từ hệ thống khác, không thay thế mã đơn tự sinh' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  referenceCode?: string;
+
   @ApiPropertyOptional({
     description: 'UUID của thao tác tạo đơn, giữ nguyên khi retry',
   })

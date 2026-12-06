@@ -35,6 +35,11 @@ test('orders, messages and voucher availability are never reused from cache', ()
     assert.equal(apiCache.isCacheable(path), false);
 });
 
+test('referral click totals and analytics stay fresh across visitor sessions and browser tabs', () => {
+  for (const path of ['/collaborator/referral-links', '/collaborator/referral-links/link/analytics',
+    '/stores/store/referral-links', '/admin/referral-links']) assert.equal(apiCache.isCacheable(path), false);
+});
+
 test('catalogue and has() expire at the exact TTL boundary', () => {
   const original = Date.now;
   let now = 1000;

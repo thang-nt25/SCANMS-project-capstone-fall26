@@ -32,7 +32,7 @@ describe('fair verified reviews and platform moderation', () => {
     await expect(service.listReviewModerationHistory(2)).resolves.toEqual({
       items: [{
         id: 'event', action: 'PRODUCT_REVIEW_HIDDEN', createdAt, actorName: 'Quản lý',
-        productId, productTitle: 'Sản phẩm mẫu', reviewId: 'review', decision: null,
+        productId, productTitle: 'Sản phẩm mẫu', productImageUrl: null, productSku: null, storeName: null, review: null, reviewId: 'review', decision: null,
         previousStatus: 'APPROVED', reason: 'Nội dung vi phạm.',
       }],
       hasMore: false,
@@ -42,6 +42,17 @@ describe('fair verified reviews and platform moderation', () => {
         'PRODUCT_REVIEW_APPROVED', 'PRODUCT_REVIEW_HIDDEN', 'PRODUCT_REVIEW_REJECTED', 'PRODUCT_REVIEW_REPORT_RESOLVED',
       ] } },
     }));
+  });
+  it('enriches history with product image and the customer comment without replacing the moderation reason', async () => {
+    const { service, prisma } = fixture();
+    const productId = '2743e6cb-15a1-48fc-8d16-1b94b7eabc27';
+    const reviewId = '2743e6cb-15a1-48fc-8d16-1b94b7eabc28';
+    prisma.auditLog.findMany.mockResolvedValue([{ id: 'event', action: 'PRODUCT_REVIEW_HIDDEN', createdAt: new Date(), details: { productId, reviewId, reason: 'Moderation reason' }, user: { fullName: 'Manager' } }]);
+    prisma.product = { findMany: jest.fn().mockResolvedValue([{ id: productId, title: 'Product', sku: 'SKU-1', imageUrl: 'https://example.com/product.jpg', store: { name: 'Store' } }]) };
+    prisma.productReview.findMany = jest.fn().mockResolvedValue([{ id: reviewId, customerName: 'Customer', rating: 2, comment: 'Customer comment' }]);
+    const result = await service.listReviewModerationHistory(1);
+    expect(result.items[0]).toMatchObject({ productImageUrl: 'https://example.com/product.jpg', productSku: 'SKU-1', storeName: 'Store', reason: 'Moderation reason', review: { customerName: 'Customer', rating: 2, comment: 'Customer comment' } });
+    expect(prisma.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [reviewId] } } }));
   });
   it.each([1, 2, 3, 4, 5])('publishes a legitimate %s-star review equally and retains every uploaded photo', async rating => {
     const { customer, prisma } = fixture();

@@ -24,7 +24,7 @@ describe('AI product route UUID compatibility (no database)', () => {
   it.each(['066a89f6-36c2-53da-b63b-bd7ce1afb2cb', '237a7208-1c74-4322-96b2-51d810660723'])(
     'passes v4/v5 product %s to the ownership-aware service', async productId => {
       await request(app.getHttpServer()).get(`/ai/recommend-kols/${productId}`).expect(200);
-      expect(recommendations.getRecommendedKols).toHaveBeenCalledWith(expect.objectContaining({ productId }), 'owner', 'SHOP_MANAGER');
+      expect(recommendations.getRecommendedKols).toHaveBeenCalledWith(expect.objectContaining({ productId }), 'owner', 'SHOP_MANAGER', undefined, false);
     },
   );
   it('rejects malformed input before invoking the service', async () => {

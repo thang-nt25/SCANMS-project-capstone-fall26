@@ -78,10 +78,10 @@ export const sponsorshipService = {
   async pricing(): Promise<{ dailyRate: number; currency: string; billingHours: number; minHours: number; maxDays: number }> {
     return unwrap(await api.get('/sponsored-placements/pricing', { headers: { 'x-skip-cache': 'true' } }));
   },
-  async list(page: number, status: string): Promise<SponsorshipPage> {
+  async list(page: number, status: string, keyword?: string): Promise<SponsorshipPage> {
     const history = unwrap<SponsorshipPage>(
       await api.get("/sponsored-placements", {
-        params: { page, ...(status ? { status } : {}) },
+        params: { page, ...(status ? { status } : {}), ...(keyword ? { keyword } : {}) },
         headers: { "x-skip-cache": "true" },
       }),
     );

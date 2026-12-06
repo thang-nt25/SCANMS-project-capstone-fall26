@@ -12,6 +12,7 @@ import {
   useCommand,
 } from "../common/shared";
 import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
 import { SelectField } from "../common/SelectField";
 import { validateInput } from "../../utils/validate-input";
 import { CancelOrderSheet } from "./CancelOrderSheet";
@@ -36,6 +37,8 @@ export function CustomerOrderActions({ order }: { order: Order }) {
     [details, setDetails] = useState(""),
     [images, setImages] = useState<string[]>([]),
     [video, setVideo] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const mediaBusy = command.busy || uploading;
   const [productId, setProductId] = useState(""),
     [rating, setRating] = useState("5");
   const reviewed = new Set(
@@ -121,7 +124,7 @@ export function CustomerOrderActions({ order }: { order: Order }) {
         <Sheet
           title={mode === "review" ? "Đánh giá sản phẩm" : "Yêu cầu đổi trả"}
           close={() => {
-            if (!command.busy) setMode(null);
+            if (!mediaBusy) setMode(null);
           }}
         >
           {mode === "review" ? (
@@ -168,22 +171,25 @@ export function CustomerOrderActions({ order }: { order: Order }) {
             maxLength={1000}
             editable={!command.busy}
           />
-          <Evidence urls={images} />
+          {images.map((url, index) => (
+            <ImageUploadField
+              key={`image-${index}`}
+              label={`Ảnh ${mode === "review" ? "đánh giá" : "bằng chứng"} ${index + 1}`}
+              url={url}
+              disabled={mediaBusy}
+              onBusyChange={setUploading}
+              onUploaded={(replacement) => setImages((old) => old.map((image, at) => at === index ? replacement : image))}
+              onRemove={() => setImages((old) => old.filter((_, at) => at !== index))}
+            />
+          ))}
           {images.length < 5 && (
-            <MediaPicker
-              label="Thêm ảnh"
-              disabled={command.busy}
+            <ImageUploadField
+              label={mode === "review" ? "Thêm ảnh đánh giá" : "Thêm ảnh bằng chứng"}
+              disabled={mediaBusy}
+              onBusyChange={setUploading}
               onUploaded={(url) =>
                 setImages((old) => [...old, url].slice(0, 5))
               }
-            />
-          )}
-          {images.length > 0 && (
-            <Button
-              title="Bỏ ảnh cuối"
-              secondary
-              disabled={command.busy}
-              onPress={() => setImages((old) => old.slice(0, -1))}
             />
           )}
           {mode === "return" && (
@@ -193,9 +199,10 @@ export function CustomerOrderActions({ order }: { order: Order }) {
                 hạn đổi trả 14 ngày.
               </Caption>
               <MediaPicker
-                label="Tải video mở hộp"
+                label={video ? "Đổi video mở hộp" : "Tải video mở hộp"}
                 video
-                disabled={command.busy}
+                disabled={mediaBusy}
+                onBusyChange={setUploading}
                 onUploaded={setVideo}
               />
               {video && <Evidence urls={[video]} />}
@@ -205,6 +212,7 @@ export function CustomerOrderActions({ order }: { order: Order }) {
           <Button
             title="Gửi yêu cầu"
             loading={command.busy}
+            disabled={uploading}
             onPress={() =>
               void command.execute(
                 `/customer/orders/${order.id}/${mode === "review" ? "reviews" : "return-request"}`,

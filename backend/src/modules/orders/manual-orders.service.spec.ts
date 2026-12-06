@@ -77,12 +77,16 @@ describe('ManualOrdersService', () => {
         } as Parameters<typeof callback>[0]),
     );
 
-    const result = await service.createManualOrder(manager, dto);
+    const result = await service.createManualOrder(manager, {
+      ...dto, externalOrderSn: undefined, referenceCode: ' ERP-001 ',
+    });
     const createInput = createOrder.mock.calls[0][0] as {
       data: {
         sourcePlatform: OrderSourcePlatform;
         subtotalAmount: number;
         finalAmount: number;
+        externalOrderSn: string;
+        rawPayload: { referenceCode?: string };
         orderItems: {
           create: Array<{
             appliedCommissionRate: number;
@@ -97,10 +101,26 @@ describe('ManualOrdersService', () => {
     expect(createInput.data.sourcePlatform).toBe(OrderSourcePlatform.INTERNAL);
     expect(String(createInput.data.subtotalAmount)).toBe('300000');
     expect(String(createInput.data.finalAmount)).toBe('290000');
+    expect(createInput.data.externalOrderSn).toMatch(/^MANUAL-/);
+    expect(createInput.data.externalOrderSn).not.toBe('ERP-001');
+    expect(createInput.data.rawPayload.referenceCode).toBe('ERP-001');
     expect(createInput.data.orderItems.create[0]).toMatchObject({
       appliedCommissionRate: 0,
       calculatedCommissionAmount: 0,
     });
+  });
+
+  it.each([1, 149999, 150001])('rejects an overridden catalog price of %s before writing an order', async (unitPrice) => {
+    const { prisma, service } = createService();
+    prisma.store.findFirst.mockResolvedValue(store);
+    prisma.order.findFirst.mockResolvedValue(null);
+    prisma.product.findMany.mockResolvedValue([product]);
+
+    await expect(service.createManualOrder(manager, {
+      ...dto,
+      items: [{ productId: product.id, quantity: 1, unitPrice }],
+    })).rejects.toThrow('phải theo giá sản phẩm hiện hành');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects a duplicate manual order before opening a transaction', async () => {

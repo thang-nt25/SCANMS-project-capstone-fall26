@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { localReferralPreview } from '@/utils/public-url';
 import { Check, Copy, Download, ExternalLink, Loader2, QrCode, Store } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import type { ReferralLinkItem } from '../../services/referral-links.service';
@@ -62,7 +63,7 @@ export function ReferralShareDialog({ link, targetUrl, qrDataUrl, qrLoading, qrE
         <button type="button" className="referral-share-primary" disabled={downloading} onClick={() => onDownload('png')}>{downloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}Tải PNG</button>
         <button type="button" disabled={downloading} onClick={() => onDownload('svg')}><Download size={16} />Tải SVG</button>
       </div>
-      <a className="referral-share-preview" href={targetUrl} target="_blank" rel="noopener noreferrer">Mở liên kết thử <ExternalLink size={13} /></a>
+      <a className="referral-share-preview" href={localReferralPreview(link.shortCode) ?? targetUrl} target="_blank" rel="noopener noreferrer">Mở liên kết thử <ExternalLink size={13} /></a>
     </div>}
   </Modal>;
 }

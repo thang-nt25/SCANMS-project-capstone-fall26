@@ -9,7 +9,7 @@ import type { LedgerEntry, LedgerHistory } from '@/types/wallet.types';
 
 export type LedgerFilters = { search?: string; transactionType?: string; balanceBucket?: string; days?: number };
 const labels: Record<string,string> = { COMMISSION_PENDING: 'Thù lao chờ đối soát', COMMISSION_APPROVED: 'Mở khóa thù lao', PAYOUT_WITHDRAW: 'Yêu cầu rút tiền', REVERSAL: 'Thu hồi thù lao', PAYOUT_REJECT_REFUND: 'Hoàn tiền yêu cầu rút' };
-const label = (entry: LedgerEntry) => entry.referenceType === 'WALLET_RECONCILIATION' ? 'Điều chỉnh đối soát' : entry.referenceType === 'RECONCILIATION_ORDER' ? 'Ghi nhận thanh toán cũ' : entry.referenceType === 'MONTHLY_BONUS' ? 'Thưởng doanh số tháng' : labels[entry.transactionType] || 'Giao dịch ví';
+const label = (entry: LedgerEntry) => entry.referenceType === 'ESCROW_REVERSAL_FIX' ? 'Hoàn phần thù lao bị thu hồi dư' : entry.referenceType === 'WALLET_RECONCILIATION' ? 'Điều chỉnh đối soát' : entry.referenceType === 'RECONCILIATION_ORDER' ? 'Ghi nhận thanh toán cũ' : entry.referenceType === 'MONTHLY_BONUS' ? 'Thưởng doanh số tháng' : labels[entry.transactionType] || 'Giao dịch ví';
 const bucket = (entry: LedgerEntry) => entry.balanceBucket === 'PENDING' ? 'Chờ đối soát' : entry.balanceBucket === 'SHOPPING' ? 'Ví mua sắm' : 'Khả dụng';
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const delta = (value: string) => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${money(String(Math.abs(Number(value))))}`;

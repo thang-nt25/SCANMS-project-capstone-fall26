@@ -28,3 +28,23 @@ export const promotionReviewInput = z
     note: z.string().trim().min(10).max(1000),
   })
   .transform((body) => ({ approve: body.approve === "yes", note: body.note }));
+
+const vietnamDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Chọn ngày và giờ hợp lệ.");
+export function promotionProposalInput(productId: string) {
+  return z.object({
+    variantId: z.string(),
+    proposedPrice: moneyInput,
+    budgetTotal: moneyInput,
+    startsAt: vietnamDateTime,
+    endsAt: vietnamDateTime,
+    reason: z.string().trim().min(10).max(1000),
+  }).refine(body => Date.parse(`${body.endsAt}:00+07:00`) > Date.parse(`${body.startsAt}:00+07:00`), {
+    message: "Ngày kết thúc phải sau ngày bắt đầu.", path: ["endsAt"],
+  }).transform(body => ({
+    ...body,
+    variantId: body.variantId || undefined,
+    startsAt: `${body.startsAt}:00+07:00`,
+    endsAt: `${body.endsAt}:00+07:00`,
+    productId,
+  }));
+}

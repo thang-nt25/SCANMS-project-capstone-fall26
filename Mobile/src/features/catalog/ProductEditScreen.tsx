@@ -10,10 +10,9 @@ import {
   Screen,
   Title,
 } from "../../components/ui";
-import { ProductSchema, money } from "../../types/contracts";
+import { ProductSchema, money, statusText } from "../../types/contracts";
 import {
   CommandForm,
-  Evidence,
   QueryState,
   confirmAction,
   required,
@@ -21,7 +20,7 @@ import {
   useResource,
   type CommandFormSpec,
 } from "../common/shared";
-import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
 import { validEan13 } from "./product-input";
 import type { BusinessParams } from "../workspace/policy";
 export function ProductEditScreen({ params }: { params: BusinessParams }) {
@@ -33,6 +32,7 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
   );
   const command = useCommand(),
     [form, setForm] = useState<CommandFormSpec | null>(null),
+    [uploading, setUploading] = useState(false),
     item = result.data;
   const update = (
     title: string,
@@ -56,10 +56,33 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
         />
       </Screen>
     );
+  const mediaBusy = command.busy || uploading;
+  const mediaGroup = (field: "subImages" | "originProofImages" | "labelProofImages", label: string, max: number) => {
+    const urls = item[field] ?? [];
+    const save = (value: string[]) => command.execute(`/products/${item.id}`, "PUT", { [field]: value });
+    return (
+      <>
+        {urls.map((url, index) => (
+          <ImageUploadField
+            key={`${field}-${index}`}
+            label={`${label} ${index + 1}`}
+            url={url}
+            disabled={mediaBusy}
+            onBusyChange={setUploading}
+            onUploaded={(replacement) => save(urls.map((old, at) => at === index ? replacement : old))}
+          />
+        ))}
+        {urls.length < max && (
+          <ImageUploadField label={`Thêm ${label.toLowerCase()}`} disabled={mediaBusy}
+            onBusyChange={setUploading} onUploaded={(url) => save([...urls, url])} />
+        )}
+      </>
+    );
+  };
   return (
     <Screen scroll>
       <Title>{item.title}</Title>
-      <Badge>{item.moderationStatus}</Badge>
+      {item.moderationStatus ? <Badge>{statusText(item.moderationStatus)}</Badge> : null}
       <Caption>
         Thay đổi nội dung có thể cần kiểm duyệt lại theo quy tắc hệ thống.
       </Caption>
@@ -115,6 +138,12 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                 numeric: true,
               },
               {
+                key: "floorPrice",
+                label: "Giá sàn",
+                initial: String(item.floorPrice ?? ""),
+                numeric: true,
+              },
+              {
                 key: "isActive",
                 label: "Kinh doanh",
                 initial: item.isActive === false ? "no" : "yes",
@@ -136,9 +165,11 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
             z
               .object({
                 price: z.coerce.number().positive().max(1e12),
+                floorPrice: z.coerce.number().positive().max(1e12),
                 isActive: z.enum(["yes", "no"]),
                 isAffiliateEnabled: z.enum(["yes", "no"]),
               })
+              .refine(body => body.price >= body.floorPrice, { message: "Giá bán không được thấp hơn giá sàn.", path: ["price"] })
               .transform((body) => ({
                 ...body,
                 isActive: body.isActive === "yes",
@@ -148,26 +179,17 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
         }
       />
       <Title>3. Ảnh sản phẩm</Title>
-      <MediaPicker
-        label="Thay ảnh bìa vuông"
+      <ImageUploadField
+        label="Ảnh bìa vuông"
+        url={item.imageUrl}
         cover
-        disabled={command.busy}
+        disabled={mediaBusy}
+        onBusyChange={setUploading}
         onUploaded={(imageUrl) =>
-          void command.execute(`/products/${item.id}`, "PUT", { imageUrl })
+          command.execute(`/products/${item.id}`, "PUT", { imageUrl })
         }
       />
-      <Evidence urls={item.subImages || []} />
-      {(item.subImages?.length || 0) < 4 && (
-        <MediaPicker
-          label="Thêm ảnh phụ"
-          disabled={command.busy}
-          onUploaded={(url) =>
-            void command.execute(`/products/${item.id}`, "PUT", {
-              subImages: [...(item.subImages || []), url],
-            })
-          }
-        />
-      )}
+      {mediaGroup("subImages", "Ảnh phụ", 4)}
       <Button
         title="4. Barcode & quy cách đóng gói"
         secondary
@@ -205,30 +227,8 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
         }
       />
       <Title>5. Hồ sơ xuất xứ & nhãn mác</Title>
-      <Evidence
-        urls={[
-          ...(item.originProofImages || []),
-          ...(item.labelProofImages || []),
-        ]}
-      />
-      <MediaPicker
-        label="Thêm chứng từ xuất xứ"
-        disabled={command.busy || (item.originProofImages?.length || 0) >= 10}
-        onUploaded={(url) =>
-          void command.execute(`/products/${item.id}`, "PUT", {
-            originProofImages: [...(item.originProofImages || []), url],
-          })
-        }
-      />
-      <MediaPicker
-        label="Thêm ảnh nhãn mác"
-        disabled={command.busy || (item.labelProofImages?.length || 0) >= 10}
-        onUploaded={(url) =>
-          void command.execute(`/products/${item.id}`, "PUT", {
-            labelProofImages: [...(item.labelProofImages || []), url],
-          })
-        }
-      />
+      {mediaGroup("originProofImages", "Chứng từ xuất xứ", 10)}
+      {mediaGroup("labelProofImages", "Ảnh nhãn mác", 10)}
       <Button
         title="6. Chính sách hàng mẫu"
         secondary
@@ -275,8 +275,9 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
           <Card key={variant.id}>
             <Title>{variant.name}</Title>
             <Text>
-              {money(variant.price ?? item.price)} · Tồn {variant.stockQuantity}
+              {money(variant.price ?? item.price)} · Giá sàn {money(variant.floorPrice ?? item.floorPrice ?? 0)} · Tồn {variant.stockQuantity}
             </Text>
+            <ImageUploadField label={`Ảnh SKU ${variant.name}`} url={variant.imageUrl || item.imageUrl} disabled={mediaBusy} onBusyChange={setUploading} onUploaded={(imageUrl) => command.execute(`/products/${item.id}/variants`, "PUT", { variants: item.variants!.filter(row => row.isActive !== false).map(row => ({ id: row.id, name: row.name, sku: row.sku, price: Number(row.price ?? item.price), floorPrice: Number(row.floorPrice ?? item.floorPrice ?? 0), stockQuantity: row.stockQuantity, attributes: row.attributes || {}, imageUrl: row.id === variant.id ? imageUrl : row.imageUrl })) })} />
             <Button
               title="Sửa giá & tồn kho SKU"
               secondary
@@ -293,6 +294,12 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                       numeric: true,
                     },
                     {
+                      key: "floorPrice",
+                      label: "Giá sàn SKU",
+                      initial: String(variant.floorPrice ?? item.floorPrice ?? ""),
+                      numeric: true,
+                    },
+                    {
                       key: "stockQuantity",
                       label: "Tồn kho",
                       initial: String(variant.stockQuantity),
@@ -302,12 +309,14 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                   schema: z
                     .object({
                       price: z.coerce.number().positive().max(1e12),
+                      floorPrice: z.coerce.number().positive().max(1e12),
                       stockQuantity: z.coerce
                         .number()
                         .int()
                         .nonnegative()
                         .max(2147483647),
                     })
+                    .refine(body => body.price >= body.floorPrice, { message: "Giá SKU không được thấp hơn giá sàn SKU.", path: ["price"] })
                     .transform((body) => ({
                       variants: item
                         .variants!.filter((row) => row.isActive !== false)
@@ -316,6 +325,7 @@ export function ProductEditScreen({ params }: { params: BusinessParams }) {
                           name: row.name,
                           sku: row.sku,
                           price: Number(row.price ?? item.price),
+                          floorPrice: Number(row.floorPrice ?? item.floorPrice ?? 0),
                           stockQuantity: row.stockQuantity,
                           attributes: row.attributes || {},
                           imageUrl: row.imageUrl,

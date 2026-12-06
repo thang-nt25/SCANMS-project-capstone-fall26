@@ -95,6 +95,7 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
               <a href={`https://www.google.com/maps/search/?api=1&query=${order.deliveryLocation.latitude},${order.deliveryLocation.longitude}`} target="_blank" rel="noopener noreferrer" className="rounded-md border border-[#EEDFC6] bg-white px-2.5 py-1.5 text-[11px] text-[#79592C] hover:bg-[#FBF5EB]">Mở bản đồ</a>
             </dd>
           </div>}
+          {order.referenceCode && <div className="col-span-2 min-w-0"><dt className="text-[11px] text-[#7D715E]">Mã tham chiếu</dt><dd className="mt-1 break-all font-medium">{order.referenceCode}</dd></div>}
           {order.note && <div className="col-span-2 min-w-0"><dt className="text-[11px] text-[#7D715E]">Ghi chú đơn hàng</dt><dd className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{order.note}</dd></div>}
         </dl>
       </section>

@@ -12,9 +12,10 @@ import { WalletsModule } from '../wallets/wallets.module';
 import { MonthlyBonusScheduler } from './monthly-bonus.scheduler';
 import { StoreMonthlyRewardsService } from './store-monthly-rewards.service';
 import { StoreMonthlyRewardsController } from './store-monthly-rewards.controller';
+import { ReferralLinksModule } from '../referral-links/referral-links.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, WalletsModule],
+  imports: [PrismaModule, AuthModule, WalletsModule, ReferralLinksModule],
   controllers: [
     StoreMonthlyRewardsController,
     CommissionRulesController,

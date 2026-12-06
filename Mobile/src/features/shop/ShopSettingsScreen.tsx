@@ -5,17 +5,19 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { BankSelect } from "../../components/BankSelect";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { Icon, type IconName } from "../../components/commerce";
-import { Button, ErrorNotice, Field, Screen } from "../../components/ui";
+import { Button, Empty, ErrorNotice, Field, Screen } from "../../components/ui";
 import { colors as c } from "../../theme/tokens";
 import { statusText } from "../../types/contracts";
 import { useOperation } from "../../hooks/useOperation";
+import { useSuccessToast } from "../../components/SuccessToast";
 import { validateInput } from "../../utils/validate-input";
 import { WarehouseEditor, WarehouseLocation } from "./WarehouseEditor";
 import { QueryState, required, useCommand, useResource, type CommandFormSpec } from "../common/shared";
-import { MediaPicker } from "../common/MediaPicker";
+import { ImageUploadField } from "../common/ImageUploadField";
+import { SponsorshipPanel } from "./SponsorshipPanel";
 const Store = z.object({
   id: z.string(), name: z.string(), logoUrl: z.string().nullish(), description: z.string().nullish(), categoryName: z.string().nullish(),
-  policyReturn: z.string().nullish(), policyWarranty: z.string().nullish(), policyShipping: z.string().nullish(), onboardingStatus: z.string().optional(),
+  policyReturn: z.string().nullish(), policyWarranty: z.string().nullish(), policyShipping: z.string().nullish(), onboardingStatus: z.string().optional(), attributionWindowDays: z.number().optional(),
   owner: z.object({ fullName: z.string().nullish(), phoneNumber: z.string().nullish(), email: z.string().nullish() }).nullish(),
   onboardingData: z.object({
     companyName: z.string().nullish(), contactPhone: z.string().nullish(), contactEmail: z.string().nullish(), warehouseAddress: z.string().nullish(),
@@ -24,8 +26,9 @@ const Store = z.object({
     payoutBankName: z.string().nullish(), payoutBankAccountNumber: z.string().nullish(), payoutBankAccountName: z.string().nullish(),
   }).nullish(),
 });
-type Form = CommandFormSpec & { kind: "info" | "policy" | "bank" };
+type Form = CommandFormSpec & { kind: "info" | "policy" | "bank" | "affiliate" };
 export function ShopSettingsScreen() {
+  const [sponsorshipOpen, setSponsorshipOpen] = useState(false);
   const result = useResource("shop-settings", "/stores/my-store", Store), command = useCommand();
   const [form, setForm] = useState<Form | null>(null), [warehouseOpen, setWarehouseOpen] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
@@ -61,9 +64,13 @@ export function ShopSettingsScreen() {
       { key: "payoutBankAccountNumber", label: "Số tài khoản *", initial: data?.payoutBankAccountNumber || "", numeric: true },
       { key: "payoutBankAccountName", label: "Chủ tài khoản *", initial: data?.payoutBankAccountName || "" },
     ], schema: z.object({ payoutBankName: required.max(100), payoutBankAccountNumber: required.regex(/^\d{6,34}$/, "Nhập số tài khoản gồm 6–34 chữ số."), payoutBankAccountName: required.max(150) }) });
+    if (kind === "affiliate") setForm({ ...common, title: "Thời hạn ghi nhận qua link", fields: [
+      { key: "attributionWindowDays", label: "Thời hạn ghi nhận", initial: String(item.attributionWindowDays ?? 30), options: [...new Set([7, 14, 30, 60, item.attributionWindowDays ?? 30])].map(days => ({ value: String(days), label: `${days} ngày` })) },
+    ], schema: z.object({ attributionWindowDays: z.coerce.number().int().min(1).max(365) }) });
   };
   return <Screen scroll>
     <QueryState loading={result.isLoading} error={result.error} retry={() => void result.refetch()} />
+    {!result.isLoading && !result.error && !item && <Empty text="Chưa tải được thông tin gian hàng được phân công." />}
     {item && <>
       <View style={s.hero}>
         <ProductPhoto uri={item.logoUrl} style={{ width: 44, height: 44, borderRadius: 12 }} resizeMode="contain" />
@@ -79,22 +86,27 @@ export function ShopSettingsScreen() {
       </View>
       <View style={s.group}>
         <SettingRow icon="edit-3" title="Thông tin & liên hệ" subtitle={data?.contactPhone || "Tên Shop, giới thiệu, hotline, email"} onPress={() => edit("info")} />
-        <MediaPicker label="Đổi logo" hideHint disabled={command.busy} onUploaded={logoUrl => void command.execute("/stores/my-store", "PUT", { logoUrl })} renderTrigger={(open, busy) => <SettingRow icon="camera" title="Logo gian hàng" subtitle={busy ? "Đang tải ảnh…" : "Ảnh JPG, PNG · tối đa 5 MB"} onPress={open} disabled={busy} />} />
+        <ImageUploadField label="Logo gian hàng" url={item.logoUrl} disabled={command.busy}
+          onUploaded={(logoUrl) => command.execute("/stores/my-store", "PUT", { logoUrl })} />
         <SettingRow icon="map-pin" title="Kho hàng & bản đồ" subtitle={data?.warehouseAddress || "Thiết lập kho xuất và kho nhận trả"} onPress={() => setWarehouseOpen(true)} />
         <SettingRow icon="file-text" title="Chính sách bán hàng" subtitle="Vận chuyển · Đổi trả · Bảo hành" onPress={() => edit("policy")} last />
       </View>
       <View style={s.group}><SettingRow icon="credit-card" title="Tài khoản ngân hàng Shop" subtitle={data?.payoutBankName ? `${data.payoutBankName} · ••••${data.payoutBankAccountNumber?.slice(-4) || ""}` : "Chưa bổ sung tài khoản"} onPress={() => edit("bank")} last /></View>
+      <View style={s.group}><SettingRow icon="link" title="Ghi nhận tiếp thị qua link" subtitle={`Thù lao cơ sở 10% · Thời hạn ${item.attributionWindowDays ?? 30} ngày`} onPress={() => edit("affiliate")} last /></View>
+      <View style={s.group}><SettingRow icon="star" title="Quảng bá gian hàng" subtitle="Đăng ký hiển thị, thanh toán và theo dõi xét duyệt" onPress={() => setSponsorshipOpen(true)} last /></View>
     </>}
     <ErrorNotice error={command.error} />
     {verificationOpen && <BottomSheet title="Xác minh gian hàng" close={() => setVerificationOpen(false)}><View style={s.row}><Icon name="shield" size={20} color={c.strong} /><Text style={s.name}>{statusText(item?.onboardingStatus || "PENDING")}</Text></View><Button title="Đóng" secondary onPress={() => setVerificationOpen(false)} /></BottomSheet>}
     {warehouseOpen && <WarehouseEditor data={data} close={() => setWarehouseOpen(false)} />}
     {form && <SettingsForm spec={form} close={() => setForm(null)} />}
+    {sponsorshipOpen && <SponsorshipPanel close={() => setSponsorshipOpen(false)} />}
   </Screen>;
 }
 function SettingRow({ icon, title, subtitle, onPress, disabled, last }: { icon: IconName; title: string; subtitle: string; onPress(): void; disabled?: boolean; last?: boolean }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.setting, !last && { borderBottomWidth: 1, borderBottomColor: c.line }, disabled && { opacity: .6 }]}><View style={s.icon}><Icon name={icon} size={19} color={c.strong} /></View><View style={{ flex: 1, gap: 4 }}><Text style={s.name}>{title}</Text><Text numberOfLines={2} style={s.small}>{subtitle}</Text></View><Icon name="chevron-right" size={17} color={c.muted} /></Pressable>;
 }
 function SettingsForm({ spec, close }: { spec: Form; close(): void }) {
+  const showSuccess = useSuccessToast();
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(spec.fields.map(field => [field.key, field.initial || ""])));
   const [tab, setTab] = useState(0);
   const command = useCommand(), local = useOperation(), busy = command.busy || local.busy;
@@ -108,14 +120,14 @@ function SettingsForm({ spec, close }: { spec: Form; close(): void }) {
       if (spec.kind === "info") setTab(infoTab(key));
       if (spec.kind === "policy") setTab(Math.max(0, spec.fields.findIndex(field => field.key === key)));
     }
-    await command.execute(spec.path, spec.method || "PUT", validateInput(spec.schema, values), close);
+    await command.execute(spec.path, spec.method || "PUT", validateInput(spec.schema, values), () => { showSuccess("Đã lưu cài đặt gian hàng"); close(); });
   });
   return <BottomSheet title={spec.title} close={() => { if (!busy) close(); }}>
     {!!tabs.length && <View style={s.row}>{tabs.map((label, index) => <Pressable key={label} disabled={busy} accessibilityRole="tab" accessibilityState={{ selected: tab === index }} onPress={() => setTab(index)} style={[s.tab, tab === index && s.active]}><Text style={[s.small, { color: c.ink, fontWeight: "600" }]}>{label}</Text></Pressable>)}</View>}
     {spec.kind === "bank" && <View style={s.note}><Icon name="credit-card" size={18} color={c.strong} /><Text style={[s.small, { flex: 1 }]}>Thông tin tài khoản của Shop; không tự kết nối hoặc chuyển tiền.</Text></View>}
     {spec.kind === "info" && <View style={s.sectionHeading}><View style={s.icon}><Icon name={tab === 0 ? "shopping-bag" : tab === 1 ? "phone" : "file-text"} size={18} color={c.strong} /></View><View style={{ flex: 1 }}><Text style={s.name}>{["Thông tin hiển thị", "Kết nối với Shop", "Hồ sơ kinh doanh"][tab]}</Text><Text style={s.small}>{["Tên và giới thiệu gian hàng", "Hotline và email liên hệ", "Thông tin theo hồ sơ đăng ký"][tab]}</Text></View></View>}
     <View style={spec.kind === "info" ? s.formGroup : undefined}>
-    {fields.map(field => field.key === "payoutBankName" ? <BankSelect key={field.key} value={values[field.key]} disabled={busy} onChange={value => setValues(old => ({ ...old, [field.key]: value }))} /> : field.options ? <View key={field.key} style={{ gap: 8 }}><Text style={s.fieldLabel}>{field.label}</Text><View style={{ flexDirection: "row", gap: 6 }}>{field.options.map(option => <Pressable key={option.value} disabled={busy} accessibilityRole="radio" accessibilityState={{ checked: values[field.key] === option.value }} onPress={() => setValues(old => ({ ...old, [field.key]: option.value }))} style={[s.choice, values[field.key] === option.value && s.active]}><Text style={{ fontSize: 12, lineHeight: 17, textAlign: "center", color: c.ink }}>{option.label}</Text><Icon name={values[field.key] === option.value ? "check-circle" : "circle"} size={17} color={c.strong} /></Pressable>)}</View></View> : <View key={field.key} style={{ gap: 5 }}><Field label={field.label} value={values[field.key]} placeholder={field.key === "companyName" ? "Không bắt buộc với Shop cá nhân" : field.label.replace(" *", "")} multiline={field.multiline} keyboardType={field.numeric || field.key === "contactPhone" ? "phone-pad" : field.key === "contactEmail" ? "email-address" : "default"} autoCapitalize={field.key === "contactEmail" ? "none" : field.key === "payoutBankAccountName" ? "characters" : "sentences"} maxLength={spec.kind === "policy" || field.key === "businessAddress" ? 500 : field.key === "description" ? 5000 : field.key === "taxCode" ? 30 : field.key === "contactPhone" ? 20 : field.key === "contactEmail" ? 255 : field.key === "representativeName" ? 150 : 200} editable={!busy} onChangeText={value => setValues(old => ({ ...old, [field.key]: value }))} style={{ minHeight: field.multiline ? (spec.kind === "policy" ? 140 : 96) : 46, fontSize: 14 }} />{spec.kind === "policy" && <Text style={[s.small, { textAlign: "right" }]}>{values[field.key].length}/500</Text>}</View>)}
+    {fields.map(field => field.key === "payoutBankName" ? <BankSelect key={field.key} value={values[field.key]} disabled={busy} onChange={value => setValues(old => ({ ...old, [field.key]: value }))} /> : field.options ? <View key={field.key} style={{ gap: 8 }}><Text style={s.fieldLabel}>{field.label}</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{field.options.map(option => <Pressable key={option.value} disabled={busy} accessibilityRole="radio" accessibilityState={{ checked: values[field.key] === option.value }} onPress={() => setValues(old => ({ ...old, [field.key]: option.value }))} style={[s.choice, values[field.key] === option.value && s.active]}><Text style={{ fontSize: 12, lineHeight: 17, textAlign: "center", color: c.ink }}>{option.label}</Text><Icon name={values[field.key] === option.value ? "check-circle" : "circle"} size={17} color={c.strong} /></Pressable>)}</View></View> : <View key={field.key} style={{ gap: 5 }}><Field label={field.label} value={values[field.key]} placeholder={field.key === "companyName" ? "Không bắt buộc với Shop cá nhân" : field.label.replace(" *", "")} multiline={field.multiline} keyboardType={field.numeric || field.key === "contactPhone" ? "phone-pad" : field.key === "contactEmail" ? "email-address" : "default"} autoCapitalize={field.key === "contactEmail" ? "none" : field.key === "payoutBankAccountName" ? "characters" : "sentences"} maxLength={spec.kind === "policy" || field.key === "businessAddress" ? 500 : field.key === "description" ? 5000 : field.key === "taxCode" ? 30 : field.key === "contactPhone" ? 20 : field.key === "contactEmail" ? 255 : field.key === "representativeName" ? 150 : 200} editable={!busy} onChangeText={value => setValues(old => ({ ...old, [field.key]: value }))} style={{ minHeight: field.multiline ? (spec.kind === "policy" ? 140 : 96) : 46, fontSize: 14 }} />{spec.kind === "policy" && <Text style={[s.small, { textAlign: "right" }]}>{values[field.key].length}/500</Text>}</View>)}
     </View>
     <ErrorNotice error={local.error || command.error} />
     <View style={s.footer}><View style={{ flex: 1 }}><Button title="Hủy" secondary disabled={busy} onPress={close} /></View><View style={{ flex: 2 }}><Button title="Lưu thay đổi" soft loading={busy} onPress={submit} /></View></View>
@@ -131,5 +143,5 @@ const s = StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
   formGroup: { padding: 12, gap: 14, borderWidth: 1, borderColor: c.line, borderRadius: 14, backgroundColor: c.canvas },
   fieldLabel: { color: c.ink, fontSize: 13, fontWeight: "600" },
-  choice: { flex: 1, minHeight: 62, paddingHorizontal: 5, paddingVertical: 8, justifyContent: "center", alignItems: "center", gap: 5, borderRadius: 10, borderWidth: 1, borderColor: c.line, backgroundColor: c.white },
+  choice: { flexGrow: 1, flexBasis: "28%", minWidth: 68, minHeight: 62, paddingHorizontal: 5, paddingVertical: 8, justifyContent: "center", alignItems: "center", gap: 5, borderRadius: 10, borderWidth: 1, borderColor: c.line, backgroundColor: c.white },
 });

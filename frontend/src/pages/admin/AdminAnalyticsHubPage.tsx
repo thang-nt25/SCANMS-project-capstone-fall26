@@ -31,12 +31,15 @@ export default function AdminAnalyticsHubPage() {
   ];
 
   const headerTabs = (
-    <div className={`admin-workspace-tabs grid w-full grid-cols-1 border border-[#EAE4D7] bg-white text-sm ${tabs.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-      {tabs.map((tab, index) => {
+    <div role="tablist" aria-label="Báo cáo hệ thống" className={`analytics-section-tabs grid w-full grid-cols-1 border border-[#EAE4D7] bg-white text-sm ${tabs.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+      {tabs.map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
         return (
           <button
+            type="button"
+            role="tab"
+            aria-selected={isActive}
             key={tab.id}
             onClick={() => setActiveTab(tab.id as AdminAnalyticsTab)}
             className={`flex items-center justify-center gap-2 border transition-colors cursor-pointer ${
@@ -45,13 +48,6 @@ export default function AdminAnalyticsHubPage() {
                 : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5]'
             }`}
           >
-            <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                isActive ? 'border-[#C59B58] bg-[#C59B58] text-white' : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]'
-              }`}
-            >
-              {index + 1}
-            </span>
             <Icon className="hidden h-4 w-4 shrink-0 lg:block" />
             <span>{tab.label}</span>
           </button>

@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { useState } from "react";
-import { Button, Screen } from "../../components/ui";
+import { Button, Empty, Screen } from "../../components/ui";
 import { Pressable, Text, View, StyleSheet } from "react-native";
 import { Icon, type IconName } from "../../components/commerce";
 import { colors } from "../../theme/tokens";
 import { money } from "../../types/contracts";
 import { useMobileNavigation } from "../../navigation/router";
+import { FilterTabs } from "../../components/RecordList";
 import {
   QueryState,
   amount,
@@ -37,9 +38,10 @@ export function ShopFinanceScreen() {
   const { store } = useActor(),
     navigation = useMobileNavigation();
   const [tab, setTab] = useState<"activity" | "payouts">("activity");
+  const [days, setDays] = useState(30);
   const overview = useResource(
     "shop-finance",
-    `/dashboard/realtime/overview?days=30&storeId=${store?.id || ""}`,
+    `/dashboard/realtime/overview?days=${days}&storeId=${store?.id || ""}`,
     Overview,
     Boolean(store),
   );
@@ -51,9 +53,12 @@ export function ShopFinanceScreen() {
   );
   return (
     <Screen scroll>
+      {!store && <Empty text="Chọn gian hàng được phân công để xem tài chính Shop." />}
       <View accessibilityRole="tablist" style={f.tabs}>
         {([{ key: "activity", title: "Hoạt động Shop", icon: "bar-chart-2" }, { key: "payouts", title: "Chi trả KOL", icon: "credit-card" }] as const).map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} onPress={() => setTab(item.key)} style={[f.tab, tab === item.key && f.activeTab]}><Icon name={item.icon} size={16} color={tab === item.key ? colors.strong : colors.muted} /><Text style={[f.tabText, tab === item.key && f.activeText]}>{item.title}</Text></Pressable>)}
       </View>
+      <Button title="Làm mới số liệu" secondary disabled={overview.isFetching || finance.isFetching} onPress={() => { void overview.refetch(); void finance.refetch(); }} />
+      {tab === "activity" && <FilterTabs label="Kỳ thống kê" value={String(days)} onChange={value => setDays(Number(value))} options={[7, 30, 90].map(value => ({ value: String(value), label: `${value} ngày` }))} />}
       <QueryState
         loading={tab === "activity" ? overview.isLoading : finance.isLoading}
         error={tab === "activity" ? overview.error : finance.error}
@@ -64,11 +69,11 @@ export function ShopFinanceScreen() {
       />
       {tab === "activity" && overview.data && (
         <View style={f.card}>
-          <View style={f.sectionHead}><Text style={f.heading}>Hiệu quả gian hàng</Text><Text style={f.period}>30 ngày gần nhất</Text></View>
-          <View style={f.hero}><View style={f.sectionHead}><Icon name="trending-up" size={20} color={colors.strong} /><Text style={f.label}>Đơn đã giao / hoàn tất</Text></View><Text style={f.heroValue}>{money(overview.data.metrics.grossRevenue)}</Text><Text style={f.hint}>Theo ngày tạo đơn trong kỳ</Text></View>
+          <View style={f.sectionHead}><Text style={f.heading}>Hiệu quả gian hàng</Text><Text style={f.period}>{days} ngày gần nhất</Text></View>
+          <View style={f.hero}><View style={f.sectionHead}><Icon name="trending-up" size={20} color={colors.strong} /><Text style={f.label}>Doanh thu trong kỳ</Text></View><Text style={f.heroValue}>{money(overview.data.metrics.grossRevenue)}</Text><Text style={f.hint}>Theo ngày tạo đơn trong kỳ</Text></View>
           <View style={f.gridRow}>
             <FinanceMetric icon="shopping-bag" label="Đơn phát sinh" hint="Tất cả trạng thái" value={overview.data.metrics.totalOrders} />
-            <FinanceMetric icon="percent" label="Hoa hồng ghi nhận" hint="Trong 30 ngày" value={money(overview.data.metrics.totalCommission)} />
+            <FinanceMetric icon="percent" label="Thù lao KOL ghi nhận" hint={`Trong ${days} ngày`} value={money(overview.data.metrics.totalCommission)} />
           </View>
           <Text style={f.hint}>Giá trị đơn không phải lợi nhuận hoặc số dư để rút.</Text>
         </View>
@@ -76,17 +81,17 @@ export function ShopFinanceScreen() {
       {tab === "payouts" && finance.data && (
         <View style={f.card}>
           <View style={f.sectionHead}><Text style={f.heading}>Đối soát đối tác</Text><Text style={f.period}>Chỉ xem</Text></View>
-          <View style={f.hero}><View style={f.sectionHead}><Icon name="clock" size={20} color={colors.strong} /><Text style={f.label}>Chờ Manager sàn duyệt</Text></View><Text style={f.heroValue}>{money(finance.data.summary.pending.netAmount)}</Text><Text style={f.hint}>{finance.data.summary.pending.count} yêu cầu · số tiền sau thuế</Text></View>
+          <View style={f.hero}><View style={f.sectionHead}><Icon name="clock" size={20} color={colors.strong} /><Text style={f.label}>Chờ Manager sàn duyệt</Text></View><Text style={f.heroValue}>{money(finance.data.summary.pending.netAmount)}</Text><Text style={f.hint}>{finance.data.summary.pending.count} yêu cầu · số tiền sau phí</Text></View>
           <View style={f.gridRow}><FinanceMetric icon="check-circle"
             label="Hoàn tất ngoài Sandbox" hint="Hôm nay"
             value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.approvedOutsideSandboxToday) : "Chưa tải được phân loại"}
           />
           <FinanceMetric icon="file-text"
-            label="Thuế ngoài Sandbox" hint="Lũy kế"
+            label="Phí vận hành ngoài Sandbox" hint="Lũy kế"
             value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxOutsideSandbox) : "Chưa tải được phân loại"}
           /></View>
           <View style={f.gridRow}><FinanceMetric icon="monitor" label="Hoàn tất Sandbox" hint="Hôm nay · thử nghiệm" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.approvedSandboxToday) : "Chưa tải được phân loại"} />
-          <FinanceMetric icon="file-text" label="Thuế Sandbox" hint="Lũy kế · mô phỏng" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxSandbox) : "Chưa tải được phân loại"} /></View>
+          <FinanceMetric icon="file-text" label="Phí vận hành Sandbox" hint="Lũy kế · mô phỏng" value={finance.data.summary.breakdown ? money(finance.data.summary.breakdown.withheldTaxSandbox) : "Chưa tải được phân loại"} /></View>
           <Button title="Xem đối soát chi trả" soft onPress={() => navigation.navigate("Business", { feature: "payouts" })} />
         </View>
       )}

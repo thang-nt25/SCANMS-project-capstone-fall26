@@ -39,6 +39,9 @@ export const bookPickupSchema = pickupAddressSchema
   })
   .strict();
 
+export const customerPickupSchema = bookPickupSchema.partial({ length: true, width: true, height: true });
+export type CustomerPickupInput = z.infer<typeof customerPickupSchema>;
+
 export const simulatePickupSchema = z
   .object({
     status: z.enum(['picked', 'delivered']),

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Button, Caption, ErrorNotice } from "../../components/ui";
 import { api } from "../../services/api";
 import { useOperation } from "../../hooks/useOperation";
+import { appendPickedMedia } from "../../services/upload";
 import type { ReactNode } from "react";
 export function filePart(asset: ImagePicker.ImagePickerAsset) {
   return new File(asset.uri);
@@ -21,7 +22,7 @@ export function MediaPicker({
   label: string;
   video?: boolean;
   cover?: boolean;
-  onUploaded(url: string): void;
+  onUploaded(url: string): void | Promise<unknown>;
   disabled?: boolean;
   hideHint?: boolean;
   renderTrigger?(open: () => void, busy: boolean): ReactNode;
@@ -40,14 +41,10 @@ export function MediaPicker({
         if (result.canceled || !result.assets[0]) return;
         const asset = result.assets[0],
           max = (video ? 100 : 5) * 1024 * 1024;
-        if (!asset.fileSize || asset.fileSize > max)
-          throw new Error(
-            `Chọn tệp có kích thước tối đa ${video ? 100 : 5} MB.`,
-          );
         if (cover && (asset.width !== asset.height || asset.width < 800))
           throw new Error("Ảnh bìa cần vuông, ít nhất 800×800 px.");
         const form = new FormData();
-        form.append("file", filePart(asset));
+        await appendPickedMedia(form, "file", asset, max);
         const response = z
           .object({ secureUrl: z.string().url() })
           .parse(
@@ -58,7 +55,7 @@ export function MediaPicker({
               { method: "POST", body: form, timeout: 120000 },
             ),
           );
-        onUploaded(response.secureUrl);
+        await onUploaded(response.secureUrl);
       } finally {
         onBusyChange?.(false);
       }

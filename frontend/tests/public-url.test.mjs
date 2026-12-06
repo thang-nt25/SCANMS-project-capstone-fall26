@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 const source = readFileSync(new URL('../src/utils/public-url.ts', import.meta.url), 'utf8')
-  .replace('import.meta.env.VITE_PUBLIC_APP_URL', 'undefined');
+  .replace('import.meta.env.VITE_PUBLIC_APP_URL', 'undefined')
+  .replaceAll('import.meta.env.DEV', 'false');
 const module = { exports: {} };
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
@@ -21,4 +22,21 @@ test('historical local links retain tracking query and hash on the public domain
 });
 test('third party destinations stay unchanged', () => {
   assert.equal(publicShareUrl('https://www.youtube.com/watch?v=abc'), 'https://www.youtube.com/watch?v=abc');
+});
+
+test('local referral preview is unavailable in production', () => {
+  assert.equal(module.exports.localReferralPreview('abc'), undefined);
+});
+
+test('development referral preview only targets the current loopback web origin', () => {
+  const devSource = source.replace('if (!false ||', 'if (!true ||');
+  const fixture = { exports: {} };
+  const location = { hostname: 'localhost', origin: 'http://localhost:5173' };
+  vm.runInNewContext(ts.transpileModule(devSource, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  } }).outputText, { module: fixture, exports: fixture.exports, URL, window: { location } });
+  assert.equal(fixture.exports.localReferralPreview('a/b'), 'http://localhost:5173/r/a%2Fb?via=qr&preview=local');
+  location.hostname = 'scanms.io.vn';
+  location.origin = 'https://scanms.io.vn';
+  assert.equal(fixture.exports.localReferralPreview('abc'), undefined);
 });

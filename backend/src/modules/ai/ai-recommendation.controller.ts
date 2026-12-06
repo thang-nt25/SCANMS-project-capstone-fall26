@@ -9,6 +9,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Headers,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -67,11 +68,14 @@ export class AiRecommendationController {
     @Param('productId', new ParseUUIDPipe()) productId: string,
     @Query() query: RecommendKolsQueryDto,
     @CurrentUser() user: any,
+    @Headers('x-refresh-recommendations') refresh?: string,
   ) {
     return this.aiRecommendationService.getRecommendedKols(
       { ...query, productId },
       user?.id,
       user?.role,
+      undefined,
+      refresh === '1',
     );
   }
 
@@ -95,11 +99,14 @@ export class AiRecommendationController {
   getGeneralRecommendations(
     @Query() query: RecommendKolsQueryDto,
     @CurrentUser() user: any,
+    @Headers('x-refresh-recommendations') refresh?: string,
   ) {
     return this.aiRecommendationService.getRecommendedKols(
       query,
       user?.id,
       user?.role,
+      undefined,
+      refresh === '1',
     );
   }
 

@@ -337,6 +337,7 @@ export class ChatService {
           select: {
             id: true,
             fullName: true,
+            email: true,
             role: true,
             avatarUrl: true,
             socialChannels: {
@@ -1061,12 +1062,14 @@ export class ChatService {
     };
   }
 
-  async countUnread(userId: string) {
+  async countUnread(userId: string, scope?: string) {
+    if (scope && scope !== 'customer') throw new BadRequestException('Invalid chat unread scope.');
     return this.prisma.chatMessage.count({
       where: {
         isRead: false,
         senderId: { not: userId },
         conversation: {
+          ...(scope === 'customer' ? { customerId: { not: null } } : {}),
           OR: [
             { collaboratorId: userId },
             { customerId: userId },
@@ -1140,6 +1143,7 @@ export class ChatService {
             totalFollowers: true,
             totalOrdersReferred: true,
             totalEarnedCommission: true,
+            socialLinksJson: true,
           },
         },
         socialChannels: {
@@ -1153,13 +1157,29 @@ export class ChatService {
           },
         },
       },
-      take: 50,
     });
 
-    return list.map((u) => ({
-      ...u,
-      avatarUrl: u.collaboratorProfile?.avatarUrl || u.avatarUrl || null,
-    }));
+    const approvals = list.length ? await this.prisma.notification.findMany({
+      where: { userId: { in: list.map((u) => u.id) }, type: 'KOL_APPROVED' },
+      select: { userId: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      distinct: ['userId'],
+    }) : [];
+    const firstApproval = new Map(approvals.map((approval) => [approval.userId, approval.createdAt]));
+    return list.map((u) => {
+      const { socialLinksJson, ...profile } = u.collaboratorProfile || {};
+      const metadata = socialLinksJson as Record<string, unknown> | null;
+      const verifiedAt = typeof metadata?.verifiedAt === 'string' ? new Date(metadata.verifiedAt) : null;
+      const recordedAt = firstApproval.get(u.id);
+      const dates = [recordedAt, verifiedAt].filter((date): date is Date => !!date && Number.isFinite(date.getTime()));
+      const joinedAt = dates.length ? new Date(Math.min(...dates.map((date) => date.getTime()))) : null;
+      return {
+        ...u,
+        collaboratorProfile: u.collaboratorProfile ? profile : null,
+        avatarUrl: u.collaboratorProfile?.avatarUrl || u.avatarUrl || null,
+        collaboratorJoinedAt: joinedAt?.toISOString() || null,
+      };
+    });
   }
 
   // ---- KOL tìm kiếm Shop để bắt đầu chat ----

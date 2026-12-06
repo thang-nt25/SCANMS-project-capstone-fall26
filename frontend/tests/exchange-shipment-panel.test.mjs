@@ -53,6 +53,9 @@ test('replacement booking renders a compact recipient summary and parcel suggest
   assert.ok(!html.includes('Chế độ demo'));
   assert.match(html, /Không thu thêm tiền hàng/);
   assert.ok(!html.includes('Ghi nhận vận đơn có sẵn'));
+  assert.equal((html.match(/type="number"/g) || []).length, 1);
+  assert.match(html, /Cân sau khi đóng gói/);
+  for (const label of ['Dài (cm)', 'Rộng (cm)', 'Cao (cm)']) assert.ok(!html.includes(label));
 });
 
 test('an uncertain prior booking locks its saved details and offers reconciliation instead of manual duplicates', () => {

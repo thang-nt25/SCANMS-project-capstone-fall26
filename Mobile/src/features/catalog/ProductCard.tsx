@@ -1,17 +1,20 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ProductPhoto } from "../../components/ProductPhoto";
 import { Icon } from "../../components/commerce";
+import { Badge } from "../../components/ui";
 import { colors } from "../../theme/tokens";
-import { money, type Product } from "../../types/contracts";
+import { money, statusText, type Product } from "../../types/contracts";
 
 export function ProductCard({
   product,
   onPress,
   grid = false,
+  showModerationStatus = false,
 }: {
   product: Product;
   onPress(): void;
   grid?: boolean;
+  showModerationStatus?: boolean;
 }) {
   const price = Number(product.price),
     original = Number(product.originalPrice);
@@ -20,10 +23,13 @@ export function ProductCard({
       ? Math.round((1 - price / original) * 100)
       : 0;
   const rated = Number(product.rating) > 0 && (product.reviewCount || 0) > 0;
+  const moderation = showModerationStatus && product.moderationStatus
+    ? statusText(product.moderationStatus)
+    : "";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${product.title}, ${money(product.price)}`}
+      accessibilityLabel={[product.title, money(product.price), moderation].filter(Boolean).join(", ")}
       onPress={onPress}
       style={({ pressed }) => [styles.card, grid && styles.gridCard, pressed && { opacity: 0.75 }]}
     >
@@ -40,6 +46,7 @@ export function ProductCard({
           {product.title}
         </Text>
         <Text style={styles.price}>{money(product.price)}</Text>
+        {moderation ? <Badge>{moderation}</Badge> : null}
         <View style={styles.meta}>
           {rated && (
             <View style={styles.rating}>

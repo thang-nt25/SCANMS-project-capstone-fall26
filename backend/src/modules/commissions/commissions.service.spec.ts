@@ -19,6 +19,7 @@ describe('CommissionsService', () => {
     let orderItemUpdateInput: unknown;
     let commissionCreateInput: unknown;
     const tx = {
+      notification: { create: jest.fn().mockResolvedValue({}) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       order: { findUnique: jest.fn() },
       orderItem: {
@@ -73,6 +74,8 @@ describe('CommissionsService', () => {
     tx.order.findUnique.mockResolvedValue({
       id: orderId,
       attributedCollaboratorId: collaboratorId,
+      customerId: 'different-customer',
+      customerEmail: 'buyer@example.test',
       status: OrderStatus.DELIVERED,
       updatedAt: new Date('2026-10-01'),
       couponDiscountAmount: new Prisma.Decimal(20000),
@@ -104,7 +107,7 @@ describe('CommissionsService', () => {
       Number(
         (getOrderItemUpdateInput() as any).data.calculatedCommissionAmount,
       ),
-    ).toBe(27600);
+    ).toBe(30000);
   });
 
   it('creates one pending commission and credits the pending wallet atomically', async () => {
@@ -176,6 +179,32 @@ describe('CommissionsService', () => {
     expect(wallets.creditPendingBalance).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { customerId: collaboratorId },
+    { customerEmail: ' KOL@EXAMPLE.TEST ' },
+    { rawPayload: { selfReferralReason: 'SAME_PHONE' } },
+    { overrideReason: 'SELF_REFERRAL_SAME_PHONE' },
+  ])('does not record or credit a self purchase: %p', async (buyer) => {
+    const { service, tx, wallets } = createService();
+    tx.order.findUnique.mockResolvedValue({
+      id: orderId,
+      attributedCollaboratorId: collaboratorId,
+      status: OrderStatus.DELIVERED,
+      commissions: [],
+      attributedCollaborator: {
+        id: collaboratorId,
+        email: 'kol@example.test',
+        role: UserRole.COLLABORATOR,
+        isActive: true,
+        isDeleted: false,
+      },
+      ...buyer,
+    });
+    await expect(service.createPendingCommission(orderId)).resolves.toBe(false);
+    expect(tx.commission.create).not.toHaveBeenCalled();
+    expect(wallets.creditPendingBalance).not.toHaveBeenCalled();
+  });
+
   it('splits commission into tier base and conditional escrow when deal uplift exists', async () => {
     const { service, tx, wallets, getCommissionCreateInput } = createService();
     const eligibleAt = new Date('2026-01-01T00:00:00.000Z');
@@ -242,6 +271,7 @@ describe('CommissionsService', () => {
       tx,
       collaboratorId,
       new Prisma.Decimal('30000'),
+      { id: expect.any(String), type: 'COMMISSION' },
     );
   });
 
@@ -362,6 +392,25 @@ describe('CommissionsService', () => {
     );
   });
 
+  it('keeps the captured uplift conditional without a separate legacy Live bonus', async () => {
+    const f = historicalDealFixture();
+    Object.assign(f.order.orderItems[0], {
+      appliedCommissionRate: new Prisma.Decimal(18),
+      regularCommissionRate: new Prisma.Decimal(16),
+      calculatedCommissionAmount: new Prisma.Decimal(81000),
+    });
+    f.order.rawPayload = {
+      goodsPricing: [{ commissionDealId: 'historical-deal' }],
+    };
+    await f.service.createPendingCommission(orderId, f.now);
+    const data = (f.getCommissionCreateInput() as any).data;
+    // Dev removed the Live bonus: a legacy regularCommissionRate must not
+    // release part of the captured Deal uplift outside its KPI condition.
+    expect(Number(data.baseCommissionAmount)).toBe(45000);
+    expect(Number(data.dealBonusAmount)).toBe(36000);
+    expect(data.dealBonusStatus).toBe(DealBonusStatus.PENDING_KPI);
+  });
+
   it('uses the captured deal identity instead of a later agreement', async () => {
     const f = historicalDealFixture();
     f.order.rawPayload = {
@@ -421,10 +470,58 @@ describe('CommissionsService', () => {
     ).resolves.toBe(true);
 
     expect(wallets.releasePendingBalance).toHaveBeenCalledTimes(1);
+    expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      userId: collaboratorId, type: 'COMMISSION_APPROVED', data: expect.objectContaining({ amount: '34000.00', balanceBucket: 'AVAILABLE' }),
+    }) }));
     expect(tx.commission.update).toHaveBeenCalledWith({
       where: { id: commissionId },
       data: { status: CommissionStatus.APPROVED, approvedAt: now },
     });
+  });
+
+  it('does not release a pending commission when the buyer is the creator', async () => {
+    const { service, tx, wallets } = createService();
+    tx.commission.findUnique
+      .mockResolvedValueOnce({ orderId })
+      .mockResolvedValueOnce({
+        id: commissionId,
+        orderId,
+        collaboratorId,
+        commissionAmount: new Prisma.Decimal('34000'),
+        status: CommissionStatus.PENDING,
+        availableAt: new Date('2026-01-01'),
+        order: {
+          status: OrderStatus.COMPLETED,
+          customerId: collaboratorId,
+          attributedCollaborator: { id: collaboratorId },
+        },
+      });
+    await expect(service.approveMatureCommission(commissionId, new Date('2026-02-01'))).resolves.toBe(false);
+    expect(wallets.releasePendingBalance).not.toHaveBeenCalled();
+    expect(tx.commission.update).not.toHaveBeenCalled();
+  });
+
+  it('never announces a release when the wallet transfer fails', async () => {
+    const { service, tx, wallets } = createService();
+    tx.commission.findUnique.mockResolvedValueOnce({ orderId }).mockResolvedValueOnce({
+      id: commissionId, orderId, collaboratorId, status: CommissionStatus.PENDING,
+      commissionAmount: new Prisma.Decimal(62400), baseCommissionAmount: new Prisma.Decimal(42900),
+      availableAt: new Date('2026-01-01'), order: { status: OrderStatus.COMPLETED },
+    });
+    wallets.releasePendingBalance.mockRejectedValueOnce(new Error('insufficient pending balance'));
+    await expect(service.approveMatureCommission(commissionId, new Date('2026-02-01'))).rejects.toThrow('insufficient');
+    expect(tx.notification.create).not.toHaveBeenCalled();
+    expect(tx.commission.update).not.toHaveBeenCalled();
+  });
+
+  it('does not credit or notify an already released commission again', async () => {
+    const { service, tx, wallets } = createService();
+    tx.commission.findUnique.mockResolvedValueOnce({ orderId }).mockResolvedValueOnce({
+      id: commissionId, status: CommissionStatus.APPROVED, order: {},
+    });
+    await expect(service.approveMatureCommission(commissionId)).resolves.toBe(false);
+    expect(wallets.releasePendingBalance).not.toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
   });
 
   it.each([

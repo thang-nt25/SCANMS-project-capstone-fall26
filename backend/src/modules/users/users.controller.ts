@@ -25,12 +25,42 @@ import {
   CreateInternalStaffDto,
   ToggleUserStatusDto,
 } from './dto/create-internal-staff.dto';
+import { AccountListQueryDto, ChangeAccountStatusDto } from './dto/account-management.dto';
+import { Query } from '@nestjs/common';
 
 @ApiTags('users')
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Get('accounts')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Danh sách tài khoản KOL hoặc khách hàng có tìm kiếm và phân trang' })
+  listAccounts(@Query() query: AccountListQueryDto) {
+    return this.usersService.listAccounts(query);
+  }
+
+  @Get('accounts/:id')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Chi tiết tài khoản KOL hoặc khách hàng' })
+  getAccount(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.getAccount(id);
+  }
+
+  @Patch('accounts/:id/status')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Khóa hoặc mở khóa tài khoản, ghi nhật ký lý do' })
+  changeAccountStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ChangeAccountStatusDto,
+    @CurrentUser('id') actorId: string,
+  ) {
+    return this.usersService.changeAccountStatus(id, dto, actorId);
+  }
 
   @Get()
   @Roles(UserRole.SYSTEM_ADMIN)

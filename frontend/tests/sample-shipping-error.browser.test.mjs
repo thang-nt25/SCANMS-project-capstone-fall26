@@ -68,10 +68,10 @@ test('both Shop sample dialogs keep the full GHN quota error visible without dec
             });
             assert.deepEqual(geometry, { fits: true, noOverflow: true, controlsVisible: true, titleStays: true, submitStays: true });
             if (width === 1280) {
-              assert.equal(await page.$eval('[aria-labelledby="sample-shipping-title"]', dialog => dialog.getBoundingClientRect().width), 540);
+              assert.equal(await page.$eval('[aria-labelledby="sample-shipping-title"]', dialog => dialog.getBoundingClientRect().width), 660);
               assert.equal(await page.$eval('[aria-labelledby="sample-shipping-title"]', dialog => {
                 const options = [...dialog.querySelectorAll('fieldset label > span')].map(el => el.getBoundingClientRect());
-                return options.every(option => option.height === 40) && Math.abs(options[0].width - options[1].width) < 1;
+                return options.every(option => option.height >= 68) && Math.abs(options[0].width - options[1].width) < 1;
               }), true, 'shipping modes have equal width and height');
             }
             await page.screenshot({ path: join(tmpdir(), `scanms-sample-shipping-${width}.png`) });

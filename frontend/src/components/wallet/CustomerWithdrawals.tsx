@@ -81,7 +81,7 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
   return <div className="grid gap-5 p-4 sm:p-6">
     <div className="grid items-stretch gap-5 lg:grid-cols-2">
       <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5">
-        <div className="flex items-center gap-3"><Building2 size={21} className="text-[#B88E4F]"/><div><h3 className="m-0 text-base font-bold">Rút về ngân hàng</h3><p className="m-0 mt-1 text-xs text-[#7D715E]">Tối thiểu 200.000 đ · Không khấu trừ thuế thù lao</p></div></div>
+        <div className="flex items-center gap-3"><Building2 size={21} className="text-[#B88E4F]"/><div><h3 className="m-0 text-base font-bold">Rút về ngân hàng</h3><p className="m-0 mt-1 text-xs text-[#7D715E]">Tối thiểu 200.000 đ · Không khấu trừ phí vận hành</p></div></div>
         <BankSelectTrigger
           label="Ngân hàng nhận tiền"
           value={bankName}
@@ -142,7 +142,7 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
             <div className="min-w-0 pt-0.5"><h4 className="m-0 text-sm font-semibold">{index + 1}. {title}</h4><p className="m-0 mt-1 text-xs leading-5 text-[#7D715E]">{detail}</p></div>
           </li>)}
         </ol>
-        <div className="flex items-center justify-between gap-3 border-t border-[#EEDFC6] pt-4 text-xs"><span className="text-[#7D715E]">Thuế thù lao</span><span className="font-medium">Không áp dụng cho ví mua sắm</span></div>
+        <div className="flex items-center justify-between gap-3 border-t border-[#EEDFC6] pt-4 text-xs"><span className="text-[#7D715E]">Phí vận hành</span><span className="font-medium">Không áp dụng cho ví mua sắm</span></div>
       </aside>
     </div>
   </div>;

@@ -389,7 +389,8 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={searchPlaceholder}
-                    className="w-full min-h-11 pl-8 pr-9 py-1.5 text-base sm:text-sm bg-white border border-[#EAE4D7] rounded-xl text-[#1A1612] placeholder:text-[#A99D8A] focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20 outline-none transition"
+                    aria-label={searchPlaceholder}
+                    className="scanms-select-search w-full min-h-11 pl-9! pr-10! py-1.5 text-base sm:text-sm bg-white border border-[#EAE4D7] rounded-xl text-[#1A1612] placeholder:text-[#A99D8A] focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20 outline-none transition"
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => {
                       menuKeyDown(e);
