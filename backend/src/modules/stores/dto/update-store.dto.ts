@@ -215,8 +215,8 @@ export class UpdateStoreDto {
   })
   @IsOptional()
   @IsNumber({}, { message: 'Tỷ lệ hoa hồng mặc định phải là số' })
-  @Min(10, { message: 'Hoa hồng nền cố định 10%' })
-  @Max(10, { message: 'Hoa hồng nền cố định 10%' })
+  @Min(0, { message: 'Tỷ lệ hoa hồng không được âm' })
+  @Max(25, { message: 'Tỷ lệ hoa hồng không được vượt 25%' })
   defaultCommissionRate?: number;
 
   @ApiPropertyOptional({

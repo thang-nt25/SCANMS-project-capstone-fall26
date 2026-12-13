@@ -17,7 +17,7 @@ import {
 import { PrismaService } from '../../core/database/prisma.service';
 import { WalletsService } from '../wallets/wallets.service';
 import { CommissionCalculatorService } from './commission-calculator.service';
-import { tierBonusByName } from './commission-policy';
+import { standardRate } from './dynamic-commission-policy';
 import { reversePendingIncome } from './reverse-pending-income';
 import { isSelfReferral, referralRiskSignals, requiresReferralReview } from './self-referral';
 import { managedStoreWhere } from '../../common/store-access';
@@ -142,7 +142,7 @@ export class CommissionsService {
         const order = await tx.order.findUnique({
           where: { id: orderId },
           include: {
-            store: { select: { defaultCommissionRate: true } },
+            store: { select: { defaultCommissionRate: true, adminCeilingRate: true } },
             attributedCollaborator: {
               select: {
                 id: true,
@@ -154,7 +154,7 @@ export class CommissionsService {
                 collaboratorProfile: {
                   select: {
                     tier: {
-                      select: { name: true, extraBonusPercentage: true },
+                      select: { code: true, commissionMultiplier: true, extraBonusPercentage: true },
                     },
                   },
                 },
@@ -185,11 +185,7 @@ export class CommissionsService {
         }
 
         const tier = collaborator.collaboratorProfile?.tier;
-        const tierBonusRate = new Prisma.Decimal(
-          tier?.name
-            ? tierBonusByName(tier.name)
-            : Math.min(3, Math.max(0, Number(tier?.extraBonusPercentage || 0))),
-        );
+        const tierMultiplier = new Prisma.Decimal(tier?.commissionMultiplier ?? 1);
         const calculation = this.calculator.calculateOrderCommission(
           order.orderItems.map((item) => ({
             id: item.id,
@@ -201,11 +197,12 @@ export class CommissionsService {
             commissionSnapshotAt: item.commissionSnapshotAt,
           })),
           order.store.defaultCommissionRate,
-          tierBonusRate,
+          tierMultiplier,
           new Prisma.Decimal(
             order.couponDiscountAmount ?? order.discountAmount ?? 0,
           ),
           new Prisma.Decimal(order.refundedAmount ?? 0),
+          order.store.adminCeilingRate,
         );
 
         for (const item of calculation.items) {
@@ -220,6 +217,11 @@ export class CommissionsService {
             data: {
               appliedCommissionRate: item.appliedCommissionRate,
               calculatedCommissionAmount: item.calculatedCommissionAmount,
+              standardCommissionRate: new Prisma.Decimal(standardRate(
+                order.orderItems.find((original) => original.id === item.orderItemId)?.product.customCommissionRate ?? order.store.defaultCommissionRate,
+                tierMultiplier, order.store.adminCeilingRate)),
+              tierCodeSnapshot: tier?.code ?? 'BRONZE',
+              tierMultiplierSnapshot: tierMultiplier,
               commissionSnapshotAt: now,
             },
           });
@@ -236,21 +238,45 @@ export class CommissionsService {
         const hasPayableCommission =
           calculation.totalCommissionAmount.greaterThan(0);
 
-        const tierBonusNum = tier?.name
-          ? tierBonusByName(tier.name)
-          : Math.min(3, Math.max(0, Number(tier?.extraBonusPercentage || 0)));
-        const tierBaseRateNum = 10 + tierBonusNum;
-
         // Check if items have deal rates above tier base rate
         let totalBaseCommission = new Prisma.Decimal(0);
         let totalDealCommission = new Prisma.Decimal(0);
         let activeDealProposalId: string | null = null;
         let activeDealApprovedRate = 0;
+        let weightedStandardAmount = new Prisma.Decimal(0);
+        let weightedGross = new Prisma.Decimal(0);
+        const pricing = (order.rawPayload as Record<string, any> | null)
+          ?.goodsPricing;
+        const hasDealSnapshot =
+          Array.isArray(pricing) &&
+          pricing.length > 0 &&
+          pricing.every((line: any) =>
+            Object.prototype.hasOwnProperty.call(line, 'commissionDealId'),
+          );
+        const dealProductIds = new Set<string>(
+          hasDealSnapshot
+            ? pricing
+                .filter((line: any) => typeof line.commissionDealId === 'string')
+                .map((line: any) => line.productId)
+            : [],
+        );
+        const singleUnscopedDeal = hasDealSnapshot && pricing.length === 1 &&
+          !pricing[0].productId && typeof pricing[0].commissionDealId === 'string';
 
         for (const item of calculation.items) {
           const appliedRate = Number(item.appliedCommissionRate || 0);
-          if (appliedRate > tierBaseRateNum && appliedRate > 0) {
-            const dealUpliftRate = appliedRate - tierBaseRateNum;
+          const source = order.orderItems.find((original) => original.id === item.orderItemId)!;
+          const standard = Number(source.standardCommissionRate ??
+            (source.commissionSnapshotAt
+              ? Math.min(appliedRate, 10 + Number(tier?.extraBonusPercentage ?? 0))
+              : standardRate(source.product.customCommissionRate ?? order.store.defaultCommissionRate,
+                  tierMultiplier, order.store.adminCeilingRate)));
+          const gross = source.unitPrice.times(source.quantity);
+          weightedGross = weightedGross.plus(gross);
+          weightedStandardAmount = weightedStandardAmount.plus(gross.times(standard));
+          if (appliedRate > standard && appliedRate > 0 &&
+              (!hasDealSnapshot || dealProductIds.has(source.productId) || singleUnscopedDeal)) {
+            const dealUpliftRate = appliedRate - standard;
             const dealPortion = item.calculatedCommissionAmount
               .times(dealUpliftRate)
               .dividedBy(appliedRate)
@@ -276,14 +302,6 @@ export class CommissionsService {
           order.orderItems.find((item) => item.commissionSnapshotAt)
             ?.commissionSnapshotAt ??
           order.updatedAt;
-        const pricing = (order.rawPayload as Record<string, any> | null)
-          ?.goodsPricing;
-        const hasDealSnapshot =
-          Array.isArray(pricing) &&
-          pricing.length > 0 &&
-          pricing.every((line: any) =>
-            Object.prototype.hasOwnProperty.call(line, 'commissionDealId'),
-          );
         const snapshotDealIds = hasDealSnapshot
           ? [
               ...new Set<string>(
@@ -390,13 +408,13 @@ export class CommissionsService {
         const dealBonusStatus = hasDealUplift
           ? DealBonusStatus.PENDING_KPI
           : DealBonusStatus.NONE;
-        const baseRateToRecord = new Prisma.Decimal(tierBaseRateNum);
+        const baseRateToRecord = weightedGross.greaterThan(0)
+          ? weightedStandardAmount.dividedBy(weightedGross).toDecimalPlaces(2)
+          : new Prisma.Decimal(0);
         // C-07: dealBonusRate is the KPI differential rate (e.g. Deal 16% - Standard 10% = 6.00%),
         // NOT dividing by total commission which produced 37.50%!
         const dealRateToRecord = hasDealUplift
-          ? activeDealApprovedRate > tierBaseRateNum
-            ? new Prisma.Decimal(activeDealApprovedRate - tierBaseRateNum)
-            : order.subtotalAmount && Number(order.subtotalAmount) > 0
+          ? order.subtotalAmount && Number(order.subtotalAmount) > 0
               ? totalDealCommission
                   .dividedBy(order.subtotalAmount)
                   .times(100)

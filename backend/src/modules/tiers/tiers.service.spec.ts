@@ -5,8 +5,13 @@ import { TiersService } from './tiers.service';
 const tier = (id: string, name: string, threshold: number, bonus: number) => ({
   id,
   name,
+  code: ['BRONZE', 'SILVER', 'GOLD', 'DIAMOND'][bonus],
   minRevenueThreshold: new Prisma.Decimal(threshold),
   extraBonusPercentage: new Prisma.Decimal(bonus),
+  commissionMultiplier: new Prisma.Decimal([1, 1.08, 1.16, 1.25][bonus]),
+  maintenanceRatio: new Prisma.Decimal(0.6),
+  version: 1,
+  updatedAt: new Date('2026-01-01'),
   createdAt: new Date('2026-01-01'),
 });
 const bronze = tier('bronze', 'Đồng (Bronze)', 0, 0);
@@ -59,7 +64,7 @@ describe('TiersService applied tier and previous-month progression', () => {
     const status = await service.getMyTierStatus('creator');
     expect(status.currentTier).toMatchObject({
       id: 'gold',
-      extraBonusPercentage: 2,
+      commissionMultiplier: 1.16,
     });
     expect(status.qualifiedTier.id).toBe('gold');
     expect(status.nextTier?.id).toBe('diamond');
@@ -238,7 +243,7 @@ describe('TiersService applied tier and previous-month progression', () => {
     expect(prisma.collaboratorProfile.update).not.toHaveBeenCalled();
   });
 
-  it('normalizes legacy catalog percentages without exposing Gold 3 or Diamond 5', async () => {
+  it('uses configured multipliers even when legacy bonus fields differ', async () => {
     prisma.collaboratorTier.findMany.mockResolvedValue([
       bronze,
       silver,
@@ -247,8 +252,8 @@ describe('TiersService applied tier and previous-month progression', () => {
     ]);
     const catalog = await service.getAllTiers();
     expect(
-      catalog.map((policy) => Number(policy.extraBonusPercentage)),
-    ).toEqual([0, 1, 2, 3]);
+      catalog.map((policy) => Number(policy.commissionMultiplier)),
+    ).toEqual([1, 1.08, 1.16, 1.25]);
   });
 
   it('uses exact Vietnam prior-month boundaries and total goods discount', async () => {
@@ -321,8 +326,8 @@ describe('TiersService applied tier and previous-month progression', () => {
           actionUrl: '/collaborator/tiers',
           oldTier: bronze.name,
           newTier: gold.name,
-          previousBonus: 0,
-          newBonus: 2,
+          previousMultiplier: 1,
+          newMultiplier: 1.16,
           revenue: 50000000,
           threshold: 50000000,
         }),

@@ -1,3 +1,4 @@
+import { DealDatePreview, validDealDays } from './DealDatePreview';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { publicShareUrl } from '@/utils/public-url';
 import { useEffect, useState, useRef } from 'react';
@@ -180,7 +181,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
         </span>
       </header>
       <div className="p-2.5 sm:px-3">
-        {rate != null && rate > 16 && (status === 'PENDING' || status === 'PENDING_ADMIN_APPROVAL') && (
+        {(status === 'PENDING_ADMIN_APPROVAL' || (status === 'PENDING' && detail.requiresAdminApproval)) && (
           <div className="mb-2.5 flex items-start gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-2 text-left">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
             <div className="flex-1 text-[10px] leading-relaxed text-[#8C6226]">
@@ -275,6 +276,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
         {card.isRevision && card.currentCommissionRate != null && <p className="mt-2 text-[#7D715E] text-[10px] leading-relaxed">Mức đang áp dụng <strong className="ml-1 text-[#1A1612] font-medium">{card.currentCommissionRate}%</strong></p>}
         {card.scopeType && <p className="mt-2 text-xs text-[#7D715E]">{card.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng, gồm sản phẩm mới' : card.scopeType === 'SELECTED_PRODUCTS' ? 'Nhóm sản phẩm' : 'Một sản phẩm'}</p>}
         <dl className="chat-deal-targets"><div><dt>{detail.targetRevenue != null ? 'Mục tiêu doanh số' : 'Mục tiêu đơn'}</dt><dd>{detail.targetRevenue != null ? `${Number(detail.targetRevenue).toLocaleString('vi-VN')} đ` : detail.targetOrders != null ? `${detail.targetOrders} đơn` : 'Chưa thiết lập'}</dd></div><div><dt>Thời hạn</dt><dd>{detail.commitmentDays != null ? `${detail.commitmentDays} ngày` : 'Chưa thiết lập'}</dd></div></dl>
+        {status === "PENDING" && <DealDatePreview review days={detail.commitmentDays} />}
         {error && <p className="mt-2 text-[11px] leading-relaxed text-[#DC2626]" role="alert">{error}</p>}
         {!stateReady && error && <button type="button" onClick={() => setReload(value => value + 1)} className="mt-2 rounded-lg border border-[#EAE4D7] px-3 py-1 text-xs">Làm mới trạng thái</button>}
       </div>
@@ -304,7 +306,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
           {canReview && (
             <div className="chat-deal-review grid grid-cols-2 gap-2">
               <button type="button" disabled={loading} onClick={() => void decide(false)} className="min-h-[32px] px-2 py-1.5 border border-[#EAE4D7] rounded-lg bg-white text-[#7D715E] text-[11px] font-medium hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-50">Từ chối</button>
-              <button type="button" disabled={loading} onClick={() => void decide(true)} className="min-h-[32px] px-2 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#C59B58] text-[#1A1612] text-[11px] font-semibold hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50">{loading ? 'Đang xử lý…' : shopOffer ? 'Chấp thuận thỏa thuận' : card.isRevision ? 'Duyệt đổi deal' : 'Duyệt & tạo link'}</button>
+              <button type="button" disabled={loading || !validDealDays(detail.commitmentDays, true)} onClick={() => void decide(true)} className="min-h-[32px] px-2 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#C59B58] text-[#1A1612] text-[11px] font-semibold hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50">{loading ? 'Đang xử lý…' : shopOffer ? 'Chấp thuận thỏa thuận' : card.isRevision ? 'Duyệt đổi deal' : 'Duyệt & tạo link'}</button>
             </div>
           )}
           {waitingForPartner && <p className="flex items-center gap-1.5 m-0 text-[10px] text-[#7D715E]"><Clock3 size={13} className="text-[#B88E4F] shrink-0" />Đã gửi · Chờ {shopOffer ? 'KOL' : 'Shop'} phản hồi</p>}
@@ -317,7 +319,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
           <div><dt>Phạm vi</dt><dd>{detail.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : loadedProducts.map(product => product.title).join(', ') || 'Chưa có dữ liệu'}</dd></div>
           <div><dt>Mục tiêu doanh số</dt><dd>{detail.targetRevenue != null ? `${Number(detail.targetRevenue).toLocaleString('vi-VN')} đ` : 'Không thiết lập'}</dd></div>
           <div><dt>Mục tiêu đơn</dt><dd>{detail.targetOrders != null ? `${detail.targetOrders} đơn` : 'Không thiết lập'}</dd></div>
-          <div><dt>Thời hạn</dt><dd>{detail.commitmentDays != null ? `${detail.commitmentDays} ngày` : 'Chưa thiết lập'}</dd></div>
+          <div><dt>Thời hạn</dt><dd>{detail.commitmentDays != null ? `${detail.commitmentDays} ngày` : 'Chưa thiết lập'}{status === "PENDING" && <DealDatePreview review days={detail.commitmentDays} />}</dd></div>
           {detail.salesCommitment && <div><dt>Kế hoạch nội dung</dt><dd>{detail.salesCommitment}</dd></div>}
           {(detail.shopResponse || detail.message) && <div><dt>Phản hồi</dt><dd>{detail.shopResponse || detail.message}</dd></div>}
           {detail.exceptionNote && <div><dt>Ghi chú phê duyệt</dt><dd>{detail.exceptionNote}</dd></div>}

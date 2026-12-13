@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService, NOOP_CACHE_SERVICE } from '../../core/cache/cache.service';
@@ -11,6 +12,7 @@ import { CreateStoreDto } from './dto/create-store.dto';
 import { Prisma, UserRole } from '@prisma/client';
 import { publicBusinessProfile } from './public-store-profile';
 import { publicChatPerformance, shopResponseQuery, ShopResponseRow } from './shop-response.query';
+import { UpdateStoreCommissionPolicyDto } from './dto/update-store-commission-policy.dto';
 
 export const PROFESSIONAL_SHOP_DESCRIPTIONS: Record<string, string> = {
   'sora-skin':
@@ -69,6 +71,45 @@ export class StoresService {
     private readonly prisma: PrismaService,
     private readonly cache: CacheService = NOOP_CACHE_SERVICE,
   ) {}
+
+  async getCommissionPolicy(storeId: string) {
+    const store = await this.prisma.store.findUnique({ where: { id: storeId },
+      select: { id: true, name: true, categoryName: true, defaultCommissionRate: true,
+        shopApprovalMaxRate: true, adminCeilingRate: true, commissionPolicyVersion: true, isDeleted: true } });
+    if (!store || store.isDeleted) throw new NotFoundException('Không tìm thấy cửa hàng.');
+    return store;
+  }
+
+  async updateCommissionPolicy(storeId: string, adminId: string, dto: UpdateStoreCommissionPolicyDto) {
+    if (!Number.isFinite(dto.shopApprovalMaxRate) || !Number.isFinite(dto.adminCeilingRate) ||
+        !Number.isInteger(dto.version) || dto.shopApprovalMaxRate < 0 ||
+        dto.shopApprovalMaxRate > dto.adminCeilingRate || dto.adminCeilingRate > 25)
+      throw new BadRequestException('Ngưỡng duyệt và trần cửa hàng không hợp lệ.');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.store.findUnique({ where: { id: storeId } });
+      if (!current || current.isDeleted) throw new NotFoundException('Không tìm thấy cửa hàng.');
+      if (dto.shopApprovalMaxRate < Number(current.defaultCommissionRate))
+        throw new BadRequestException('Ngưỡng tự duyệt không được thấp hơn tỷ lệ cơ bản của cửa hàng.');
+      const changed = await tx.store.updateMany({ where: {
+        id: storeId, commissionPolicyVersion: dto.version, isDeleted: false,
+      }, data: {
+        shopApprovalMaxRate: new Prisma.Decimal(dto.shopApprovalMaxRate),
+        adminCeilingRate: new Prisma.Decimal(dto.adminCeilingRate),
+        commissionPolicyVersion: { increment: 1 },
+      } });
+      if (!changed.count) throw new ConflictException('Chính sách vừa được cập nhật. Vui lòng tải lại.');
+      const result = await tx.store.findUniqueOrThrow({ where: { id: storeId } });
+      await tx.auditLog.create({ data: { userId: adminId, action: 'STORE_COMMISSION_POLICY_UPDATED',
+        details: { storeId, before: { shopApprovalMaxRate: String(current.shopApprovalMaxRate),
+          adminCeilingRate: String(current.adminCeilingRate), version: current.commissionPolicyVersion },
+        after: { shopApprovalMaxRate: dto.shopApprovalMaxRate, adminCeilingRate: dto.adminCeilingRate,
+          version: result.commissionPolicyVersion } },
+      } });
+      return result;
+    });
+    await this.cache.delPrefix('stores:');
+    return updated;
+  }
 
   async getPublicStoreById(storeIdentifier: string) {
     const cacheKey = `stores:public:id:v2:${storeIdentifier}`;
@@ -253,6 +294,10 @@ export class StoresService {
       throw new NotFoundException('Không tìm thấy cửa hàng của bạn');
     }
 
+    if (dto.defaultCommissionRate !== undefined && (!Number.isFinite(dto.defaultCommissionRate) || dto.defaultCommissionRate < 0 || dto.defaultCommissionRate > Math.min(25, Number(store.adminCeilingRate)))) {
+      throw new BadRequestException('Tỷ lệ hoa hồng phải nằm trong trần cửa hàng.');
+    }
+
     if (dto.logoUrl !== undefined && !dto.logoUrl?.trim()) {
       throw new BadRequestException('Logo gian hàng không được để trống');
     }
@@ -338,7 +383,7 @@ export class StoresService {
         ...(dto.policyShipping !== undefined && {
           policyShipping: dto.policyShipping?.trim() || null,
         }),
-        defaultCommissionRate: 10,
+        ...(dto.defaultCommissionRate !== undefined && { defaultCommissionRate: dto.defaultCommissionRate }),
         ...(dto.attributionWindowDays !== undefined && {
           attributionWindowDays: dto.attributionWindowDays,
         }),
@@ -358,6 +403,15 @@ export class StoresService {
       },
     });
 
+    await this.cache?.delPrefix?.('store:my-store:');
+    if (dto.defaultCommissionRate !== undefined) {
+      await Promise.all([
+        this.cache?.delPrefix?.('stores:public:'),
+        this.cache?.delPrefix?.('marketplace:products:'),
+        this.cache?.delPrefix?.('products:shop:top:'),
+        this.cache?.delPrefix?.('landing:v2:'),
+      ]);
+    }
     await this.cache?.del?.('stores:marketplace');
     await this.cache?.del?.(`stores:public:id:v2:${store.id}`);
     if (store.slug) {
@@ -693,6 +747,9 @@ export class StoresService {
         isDeleted: true,
         deletedAt: true,
         defaultCommissionRate: true,
+        shopApprovalMaxRate: true,
+        adminCeilingRate: true,
+        commissionPolicyVersion: true,
         createdAt: true,
         owner: {
           select: {
@@ -770,7 +827,11 @@ export class StoresService {
         categoryName: dto.categoryName.trim(),
         description: dto.description?.trim() || null,
         logoUrl: dto.logoUrl?.trim() || null,
-        defaultCommissionRate: dto.defaultCommissionRate || 10.0,
+        defaultCommissionRate: dto.defaultCommissionRate,
+        // A new store starts with Admin review for any rate above its base
+        // until Admin explicitly sets that store's negotiation authority.
+        shopApprovalMaxRate: dto.defaultCommissionRate,
+        adminCeilingRate: 25,
         ownerId,
         isActive: true,
         isVerified: true,

@@ -618,7 +618,7 @@ export default function ShopCollaborationPage() {
             ownerAvatarUrl: st.owner?.avatarUrl || undefined,
             ownerName: st.owner?.fullName || undefined,
             category: st.description?.slice(0, 30) || 'Gian hàng chính hãng',
-            defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
+            defaultCommissionRate: Number(st.defaultCommissionRate),
             unreadCount: (conv._count?.chatMessages || 0) > 0 || (lastMsg && !lastMsg.isRead && lastMsg.senderId !== viewer?.id) ? 1 : 0,
             lastMessageText: getChatMessagePreview(lastMsg?.messageText, lastMsg?.mediaName) || (hasDeal ? '🤝 Đã gửi đề xuất deal độc quyền' : ''),
             lastMessageAt: lastMsg?.createdAt || conv.lastMessageAt || conv.createdAt,
@@ -639,7 +639,7 @@ export default function ShopCollaborationPage() {
             ownerAvatarUrl: st.owner?.avatarUrl || undefined,
             ownerName: st.owner?.fullName || undefined,
             category: st.description?.slice(0, 30) || 'Gian hàng chính hãng',
-            defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
+            defaultCommissionRate: Number(st.defaultCommissionRate),
             unreadCount: 0,
             lastMessageText: '🤝 Đã gửi đề xuất deal độc quyền',
             lastMessageAt: d.updatedAt || d.createdAt,
@@ -679,7 +679,7 @@ export default function ShopCollaborationPage() {
                 ownerAvatarUrl: found.owner?.avatarUrl || undefined,
                 ownerName: found.owner?.fullName || undefined,
                 category: found.description?.slice(0, 30) || 'Gian hàng chính hãng',
-                defaultCommissionRate: found.defaultCommissionRate ? Number(found.defaultCommissionRate) : 10,
+                defaultCommissionRate: Number(found.defaultCommissionRate),
                 totalProducts: found._count?.products || 10,
                 unreadCount: 0,
                 lastMessageText: '',
@@ -753,7 +753,7 @@ export default function ShopCollaborationPage() {
         id: selectedStoreId,
         name: 'Đang tải gian hàng...',
         category: 'Gian hàng đối tác',
-        defaultCommissionRate: 10,
+        defaultCommissionRate: 0,
       } as PartnerStore);
     }
     return stores[0] || activeTargetStore || null;

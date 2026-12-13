@@ -136,7 +136,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
     categoryName: DEFAULT_CATEGORIES[0],
     description: '',
     logoUrl: '',
-    defaultCommissionRate: 10,
+    defaultCommissionRate: '',
     warehouseName: '',
     contactName: '',
     contactPhone: '',
@@ -346,7 +346,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
       categoryName: DEFAULT_CATEGORIES[0],
       description: '',
       logoUrl: '',
-      defaultCommissionRate: 10,
+      defaultCommissionRate: '',
       warehouseName: '',
       contactName: '',
       contactPhone: '',
@@ -366,6 +366,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
   const handleCreateStore = async (e: React.FormEvent) => {
     e.preventDefault();
     if (storeSubmitting || uploadingLogo) return;
+    if (storeForm.defaultCommissionRate === '' || !Number.isFinite(Number(storeForm.defaultCommissionRate)) || Number(storeForm.defaultCommissionRate) < 0 || Number(storeForm.defaultCommissionRate) > 25) { toast.error('Nhập tỷ lệ hoa hồng cơ bản từ 0 đến 25%.'); return; }
     if (!storeForm.name.trim()) {
       toast.error('Vui lòng nhập tên Cửa hàng / Nhãn hàng');
       return;
@@ -402,7 +403,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
       const createdStore = await personnelService.createStore({
         name: storeForm.name.trim(),
         categoryName: storeForm.categoryName.trim(),
-        defaultCommissionRate: 10,
+        defaultCommissionRate: Number(storeForm.defaultCommissionRate),
         description: storeForm.description.trim() || undefined,
         logoUrl: storeForm.logoUrl.trim() || undefined,
         warehouseName: storeForm.warehouseName.trim() || `Kho Tổng ${storeForm.name.trim()}`,
@@ -946,6 +947,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                   </div>
 
                   {/* Category Selection (Locked to 4 In-House Core Categories) */}
+                  <label className="grid gap-2 text-sm">Hoa hồng cơ bản khởi tạo (%)<input type="number" min={0} max={25} step="0.01" required value={storeForm.defaultCommissionRate} placeholder="Nhập tỷ lệ; Shop có thể chỉnh sửa" onChange={event => setStoreForm({ ...storeForm, defaultCommissionRate: event.target.value })} className="rounded-lg border border-[#EAE4D7] px-3 py-2" /></label>
                   <div>
                     <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                       Ngành hàng <span className="text-[#DC2626]">*</span>

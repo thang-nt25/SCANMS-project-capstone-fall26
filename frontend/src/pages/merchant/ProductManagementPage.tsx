@@ -710,6 +710,12 @@ export default function ProductManagementPage() {
   const [formLabelProofLinks, setFormLabelProofLinks] = useState<string[]>([]);
   const [formLabelProofImages, setFormLabelProofImages] = useState<string[]>([]);
   const [formPrice, setFormPrice] = useState<number | ''>('');
+  const [formCommissionRate, setFormCommissionRate] = useState<number | ''>('');
+  const [pricingVoucherRate, setPricingVoucherRate] = useState<number | ''>('');
+  const [pricingCommissionRate, setPricingCommissionRate] = useState<number | ''>('');
+  const [storeCommissionRate, setStoreCommissionRate] = useState<number | null>(null);
+  const [storeCommissionCeiling, setStoreCommissionCeiling] = useState<number | null>(null);
+  const effectiveCommissionRate = formCommissionRate === '' ? storeCommissionRate : formCommissionRate;
   const [formFloorPrice, setFormFloorPrice] = useState<number | ''>('');
   const [discountModalProduct, setDiscountModalProduct] = useState<any>(null);
   const [bulkDiscountProducts, setBulkDiscountProducts] = useState<any[] | null>(null);
@@ -1264,6 +1270,8 @@ export default function ProductManagementPage() {
           .getMyStore()
           .then((s) => {
             if (s?.categoryName) setStoreCategory(s.categoryName);
+            setStoreCommissionRate(s?.defaultCommissionRate == null ? null : Number(s.defaultCommissionRate));
+            setStoreCommissionCeiling(s?.adminCeilingRate == null ? null : Number(s.adminCeilingRate));
           })
           .catch(() => {
             // fallback: thử public API nếu getMyStore lỗi
@@ -1273,6 +1281,8 @@ export default function ProductManagementPage() {
                 .then((res: any) => {
                   const s = res?.data || res;
                   if (s?.categoryName) setStoreCategory(s.categoryName);
+            setStoreCommissionRate(s?.defaultCommissionRate == null ? null : Number(s.defaultCommissionRate));
+            setStoreCommissionCeiling(s?.adminCeilingRate == null ? null : Number(s.adminCeilingRate));
                 })
                 .catch(() => {});
             }
@@ -1284,6 +1294,8 @@ export default function ProductManagementPage() {
           .then((res: any) => {
             const s = res?.data || res;
             if (s?.categoryName) setStoreCategory(s.categoryName);
+            setStoreCommissionRate(s?.defaultCommissionRate == null ? null : Number(s.defaultCommissionRate));
+            setStoreCommissionCeiling(s?.adminCeilingRate == null ? null : Number(s.adminCeilingRate));
           })
           .catch(() => {});
       }
@@ -1587,7 +1599,11 @@ export default function ProductManagementPage() {
       document.querySelector<HTMLInputElement>('.product-batch-field input')?.focus();
       return;
     }
-    const prices = floors.map((floor) => calculateMinSafePrice(floor, 0.1, 0.25, reserve));
+    if (pricingVoucherRate === '' || pricingCommissionRate === '' || !Number.isFinite(pricingVoucherRate) || !Number.isFinite(pricingCommissionRate) || pricingVoucherRate < 0 || pricingVoucherRate > 100 || pricingCommissionRate < 0 || pricingCommissionRate > Math.min(25, storeCommissionCeiling ?? 25)) {
+      showToast('Nhập tỷ lệ voucher và ngân sách hoa hồng dự kiến trước khi tính giá gợi ý.', 'error');
+      return;
+    }
+    const prices = floors.map((floor) => calculateMinSafePrice(floor, pricingVoucherRate / 100, pricingCommissionRate / 100, reserve));
     setBatchPrice(prices.every((price) => price === prices[0]) ? String(prices[0]) : '');
     setFormVariants((current) => current.map((variant, index) => ({ ...variant, floorPrice: floors[index], price: prices[index] })));
     showToast(`Đã áp dụng giá gợi ý ${reserve === 0 ? 'cơ bản' : `dự phòng ${Math.round(reserve * 100)}%`} cho ${formVariants.length} phân loại.`);
@@ -1628,6 +1644,9 @@ export default function ProductManagementPage() {
     setFormLabelProofImages([]);
     setFormPrice('');
     setFormFloorPrice('');
+    setFormCommissionRate('');
+    setPricingVoucherRate('');
+    setPricingCommissionRate('');
     setBatchFloorPrice('');
     setBatchPrice('');
     setBatchStock('');
@@ -1724,6 +1743,8 @@ export default function ProductManagementPage() {
     const currentPrice = Number(p.price) || 0;
     setFormPrice(currentPrice);
     setFormAffiliateEnabled(p.isAffiliateEnabled !== false);
+    setFormCommissionRate(p.customCommissionRate == null ? '' : Number(p.customCommissionRate));
+    if (p.store?.defaultCommissionRate != null) setStoreCommissionRate(Number(p.store.defaultCommissionRate));
     setFormStock(p.stockQuantity ?? p.stock ?? 0);
     setFormPackageWeight(p.packageWeight ?? '');
     setFormPackageLength(p.packageLength ?? '');
@@ -2219,6 +2240,7 @@ export default function ProductManagementPage() {
     saveLocked.current = true;
     setSavingProduct(true);
     try {
+      if (effectiveCommissionRate == null || !Number.isFinite(effectiveCommissionRate) || effectiveCommissionRate < 0 || effectiveCommissionRate > Math.min(25, storeCommissionCeiling ?? 25)) throw new Error('Nhập tỷ lệ hoa hồng hợp lệ hoặc cấu hình tỷ lệ chung của cửa hàng.');
       const fingerprint = JSON.stringify([editingProduct?.id, currentStoreId, formTitle.trim(), formSku.trim()]);
       if ((!editingProduct || editingProduct.title !== formTitle.trim()) && confirmedIdentity.current !== fingerprint) {
         try {
@@ -2250,7 +2272,7 @@ export default function ProductManagementPage() {
           labelProofImages: formLabelProofImages,
           price: effectivePrice,
           floorPrice: Number(formFloorPrice || formVariants[0]?.floorPrice || 0) || Math.round(effectivePrice * 0.7),
-          customCommissionRate: 10,
+          customCommissionRate: formCommissionRate === '' ? null : formCommissionRate,
           isAffiliateEnabled: formAffiliateEnabled,
           // syncProductVariants updates the parent total from the saved SKU quantities.
           // Sending the new total first would conflict with the old SKU quantities.
@@ -2282,7 +2304,7 @@ export default function ProductManagementPage() {
           labelProofImages: formLabelProofImages,
           price: effectivePrice,
           floorPrice: Number(formFloorPrice || formVariants[0]?.floorPrice || 0) || Math.round(effectivePrice * 0.7),
-          customCommissionRate: 10,
+          customCommissionRate: formCommissionRate === '' ? null : formCommissionRate,
           isAffiliateEnabled: formAffiliateEnabled,
           stockQuantity: effectiveStock,
           sampleEnabled: formSampleEnabled,
@@ -2586,7 +2608,7 @@ export default function ProductManagementPage() {
               const title = p.title || p.name;
               const sku = p.sku || 'SKU';
               const price = p.price || 0;
-              const rate = 10;
+              const rate = p.customCommissionRate ?? p.store?.defaultCommissionRate ?? storeCommissionRate;
               const stock = p.stockQuantity ?? p.stock ?? 0;
               const img = getSafeProductImageUrl(p.imageUrl || p.images?.[0] || p.image, title, p.categoryName);
               const status =
@@ -2644,7 +2666,7 @@ export default function ProductManagementPage() {
                   </TableCell>
                   <TableCell data-label="Thù lao cơ sở">
                     <Badge variant="amber" className="font-extrabold text-xs">
-                      {rate}%
+                      {rate == null ? 'Chưa cấu hình' : `${rate}%`}
                     </Badge>
                   </TableCell>
                   <TableCell data-label="Tồn kho">
@@ -3549,7 +3571,9 @@ export default function ProductManagementPage() {
                       <span>Áp dụng tất cả</span>
                     </button>
                     <div className="product-safe-price-tools">
-                      <span className="product-safe-price-label">Gợi ý giá an toàn <InfoTooltip title="Các mức gợi ý giá" text="Nhập giá sàn trước khi chọn. Cơ bản tính theo voucher tối đa 10% và thù lao KOL tối đa 25% trên giá trước voucher. Dự phòng 20% hoặc 30% tính thêm dư địa giảm giá tương ứng. Bấm một mức để áp giá cho các phân loại; chỉ lưu khi gửi sản phẩm." /></span>
+                      <span className="product-safe-price-label">Gợi ý giá an toàn <InfoTooltip title="Các mức gợi ý giá" text="Nhập giá sàn, tỷ lệ voucher và ngân sách hoa hồng dự kiến. Các tỷ lệ này chỉ dùng tính giá gợi ý; hoa hồng thực tế theo cấu hình sản phẩm và Deal." /></span>
+                      <label>Voucher dự kiến (%)<input type="number" min={0} max={100} step="0.01" value={pricingVoucherRate} placeholder="Nhập tỷ lệ" onChange={event => setPricingVoucherRate(event.target.value === '' ? '' : Number(event.target.value))} /></label>
+                      <label>Ngân sách hoa hồng (%)<input type="number" min={0} max={storeCommissionCeiling ?? 25} step="0.01" value={pricingCommissionRate} placeholder="Nhập tỷ lệ" onChange={event => setPricingCommissionRate(event.target.value === '' ? '' : Number(event.target.value))} /></label>
                       <div className="flex items-center gap-1">
                       {[0, 0.2, 0.3].map((reserve) => (
                         <button
@@ -3595,7 +3619,7 @@ export default function ProductManagementPage() {
                         <th className="py-2.5 px-2.5 min-w-[115px]">
                           <span className="inline-flex items-center gap-1">
                             Giá niêm yết (₫) <span className="text-rose-500">*</span>
-                            <InfoTooltip title="Giá niêm yết" text="Giá bán trước voucher. Giá gợi ý cơ bản bằng giá sàn chia 0,65 khi tính voucher tối đa 10% và thù lao KOL tối đa 25%." />
+                            <InfoTooltip title="Giá niêm yết" text="Giá bán trước voucher. Giá gợi ý được tính theo giá sàn, tỷ lệ voucher và ngân sách hoa hồng do Shop nhập." />
                           </span>
                         </th>
                         <th className="py-2.5 px-2.5 w-20">Tồn kho <span className="text-rose-500">*</span></th>
@@ -3607,7 +3631,7 @@ export default function ProductManagementPage() {
                         const isPrimary = index === 0;
                         const floorNum = Number(variant.floorPrice || 0);
                         const priceNum = Number(variant.price || 0);
-                        const minSafePrice = floorNum > 0 ? calculateMinSafePrice(floorNum) : 0;
+                        const minSafePrice = floorNum > 0 && pricingVoucherRate !== '' && pricingCommissionRate !== '' ? calculateMinSafePrice(floorNum, pricingVoucherRate / 100, pricingCommissionRate / 100) : 0;
                         const isBelowHardFloor = floorNum > 0 && priceNum > 0 && priceNum < floorNum;
                         const isBelowSafeMargin = minSafePrice > 0 && priceNum >= floorNum && priceNum < minSafePrice;
 
@@ -4083,16 +4107,19 @@ export default function ProductManagementPage() {
                     </h4>
                   </div>
                   <span className="rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-0.5 text-[11px] font-bold text-[#8C6226]">
-                    Tiêu chuẩn 10–13% theo hạng
+                    Tỷ lệ do Shop thiết lập
                   </span>
                 </div>
 
                 <div className="product-affiliate-settings">
                   <section className="product-affiliate-setting">
-                    <header><span><Coins size={16} />Thù lao cơ sở</span><InfoTooltip title="Thù lao cơ sở" text="Ước tính 10% giá trước voucher cho một sản phẩm, chưa gồm phần tăng theo hạng KOL. Nếu các phân loại khác giá, hiển thị từ mức thấp nhất. Phần tiêu chuẩn được đối soát sau 14 ngày; phần chênh lệch Deal còn phụ thuộc KPI." /></header>
+                    <header><span><Coins size={16} />Thù lao cơ sở</span><InfoTooltip title="Thù lao cơ sở" text="Ước tính theo tỷ lệ Shop thiết lập trên giá trước voucher, chưa gồm hệ số bậc KOL. Nếu các phân loại khác giá, hiển thị từ mức thấp nhất. Phần tiêu chuẩn được đối soát sau 14 ngày; phần chênh lệch Deal còn phụ thuộc KPI." /></header>
+                    <label htmlFor="product-commission-rate">Tỷ lệ riêng (%)</label>
+                    <input id="product-commission-rate" type="number" min={0} max={storeCommissionCeiling ?? 25} step="0.01" className="w-full rounded-lg border border-[#EAE4D7] bg-white px-3 py-2" value={formCommissionRate} onChange={event => setFormCommissionRate(event.target.value === '' ? '' : Number(event.target.value))} placeholder={storeCommissionRate == null ? 'Nhập tỷ lệ hoa hồng' : `Để trống để dùng tỷ lệ cửa hàng: ${storeCommissionRate}%`} />
+                    <p className="text-xs text-[#7D715E]">Để trống để kế thừa tỷ lệ cửa hàng. Nhập 0 nếu không trả hoa hồng cơ bản.</p>
                     <div className="product-affiliate-value">
-                      <strong>{variantPriceRange.min > 0 ? `${variantPriceRange.isRange ? 'Từ ' : ''}${Math.round(variantPriceRange.min * 0.1).toLocaleString('vi-VN')} ₫` : 'Chưa có giá'}</strong>
-                      <span>/ sản phẩm · 10%</span>
+                      <strong>{effectiveCommissionRate != null && variantPriceRange.min > 0 ? `${variantPriceRange.isRange ? 'Từ ' : ''}${Math.round(variantPriceRange.min * (effectiveCommissionRate ?? 0) / 100).toLocaleString('vi-VN')} ₫` : 'Chưa có giá'}</strong>
+                      <span>/ sản phẩm · {effectiveCommissionRate == null ? "Chưa cấu hình" : `${effectiveCommissionRate}%`}</span>
                     </div>
                   </section>
                   <section className="product-affiliate-setting">

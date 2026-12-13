@@ -52,7 +52,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
           GMV ghi nhận {period}: <strong className="font-semibold text-[#1A1612]">{money(currentRevenue)}</strong>.
           {!isBronze && (
             <>
-              {' '}Ngưỡng duy trì hạng {currentTier.name} (60% GMV thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
+              {' '}Ngưỡng duy trì hạng {currentTier.name} ({Math.round(Number(currentTier.maintenanceRatio) * 100)}% GMV thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
             </>
           )}
         </p>
@@ -62,18 +62,18 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
             {isMaintained ? (
               <p className="text-[#1A1612]">
                 Bạn đã đạt ngưỡng duy trì doanh số ({money(currentRevenue)} ≥ {money(maintenanceThreshold)}).
-                Vị thế <strong>{currentTier.name} (+{currentTier.extraBonusPercentage}% thù lao)</strong> được bảo đảm trong chu kỳ đánh giá tiếp theo.
+                Vị thế <strong>{currentTier.name} (hệ số {Number(currentTier.commissionMultiplier).toFixed(2)}x)</strong> được bảo đảm trong chu kỳ đánh giá tiếp theo.
               </p>
             ) : (
               <div className="space-y-1 text-[#1A1612]">
                 <p>
                   Doanh số kỳ này chưa đạt ngưỡng duy trì. Hệ thống kích hoạt <strong>Cơ chế Ân hạn 30 ngày</strong>:
-                  bạn vẫn được bảo lưu trọn vẹn quyền lợi <strong>+{currentTier.extraBonusPercentage}% thù lao</strong> trong chu kỳ này.
+                  bạn vẫn được bảo lưu trọn vẹn quyền lợi <strong>hệ số {Number(currentTier.commissionMultiplier).toFixed(2)}x</strong> trong chu kỳ này.
                 </p>
                 <p className="text-[11px] text-[#7D715E]">
                   Cần bổ sung thêm <strong className="text-[#B45309] font-semibold">{money(revenueNeededToMaintain)}</strong> trước ngày chốt sổ để hoàn tất điều kiện duy trì.
                   {stepDownTier && (
-                    <span> Trường hợp không kịp bổ sung, hệ thống sẽ áp dụng quy chế chuyển tiếp bậc an toàn (hạ sang hạng {stepDownTier.name} +{stepDownTier.extraBonusPercentage}%), tránh rớt đột ngột nhiều cấp bậc.</span>
+                    <span> Trường hợp không kịp bổ sung, hệ thống sẽ áp dụng quy chế chuyển tiếp bậc an toàn (hạ sang hạng {stepDownTier.name}, hệ số {Number(stepDownTier.commissionMultiplier).toFixed(2)}x).</span>
                   )}
                 </p>
               </div>
@@ -85,7 +85,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
           <p className="flex items-start gap-1.5 pt-1 text-[#7D715E]">
             <ArrowUpRight size={15} className="mt-0.5 shrink-0 text-[#B88E4F]" />
             <span>
-              Mục tiêu thăng hạng tiếp theo <strong>{nextTier.name} (+{nextTier.extraBonusPercentage}%)</strong>: cần tối thiểu {money(nextTier.minRevenueThreshold)} GMV trong một kỳ đánh giá (còn thiếu {money(Math.max(0, Number(nextTier.minRevenueThreshold) - Number(currentRevenue)))}).
+              Mục tiêu thăng hạng tiếp theo <strong>{nextTier.name} ({Number(nextTier.commissionMultiplier).toFixed(2)}x)</strong>: cần tối thiểu {money(nextTier.minRevenueThreshold)} GMV trong một kỳ đánh giá (còn thiếu {money(Math.max(0, Number(nextTier.minRevenueThreshold) - Number(currentRevenue)))}).
             </span>
           </p>
         )}

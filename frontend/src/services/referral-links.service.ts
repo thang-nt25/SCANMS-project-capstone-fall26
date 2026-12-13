@@ -108,6 +108,7 @@ export interface ExclusiveDealProposal {
   approvedCommissionRate?: number | null;
   currentCommissionRate?: number | null;
   publicCommissionRate?: number | null;
+  requiresAdminApproval?: boolean;
   isCurrentDeal?: boolean;
   salesCommitment: string;
   status: 'PENDING' | 'PENDING_ADMIN_APPROVAL' | 'APPROVED' | 'REJECTED';
@@ -193,7 +194,7 @@ export const referralLinksService = {
     productIds?: string[];
     proposedCommissionRate: number;
     salesCommitment: string;
-    targetOrders: number;
+    targetRevenue: number;
     commitmentDays: number;
   }): Promise<ExclusiveDealProposal> {
     const res: any = await api.post('/affiliate-deals/shop-offers', payload);

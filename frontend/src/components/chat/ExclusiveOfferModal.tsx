@@ -1,3 +1,4 @@
+import { DealDatePreview, useDealTerm, validDealDays } from './DealDatePreview';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -34,6 +35,9 @@ interface ProductItem {
   storeId: string;
   storeName: string;
   baseRate: number;
+  standardRate: number;
+  tierName: string;
+  tierMultiplier: number;
   activeDeal?: {
     id: string;
     status: string;
@@ -64,15 +68,14 @@ export function ExclusiveOfferModal({
     initialProductIds.length > 0 ? initialProductIds : productId ? [productId] : []
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [rate, setRate] = useState<number | ''>(14);
-  const [targetOrders, setTargetOrders] = useState<number | ''>(30);
-  const [days, setDays] = useState<number | ''>(14);
-  const [plan, setPlan] = useState<string>(
-    'Thực hiện video review chuyên sâu giới thiệu sản phẩm và hướng dẫn khách mua qua link tiếp thị độc quyền.'
-  );
+  const [rate, setRate] = useState<number | ''>('');
+  const [targetRevenue, setTargetRevenue] = useState<number | ''>('');
+  const { term, setTerm, customEnd, setCustomEnd, days, minEnd, maxEnd } = useDealTerm();
+  const [plan, setPlan] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dealPolicy, setDealPolicy] = useState<{ shopApprovalMaxRate: number; adminCeilingRate: number } | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const lock = useRef(false);
@@ -146,6 +149,19 @@ export function ExclusiveOfferModal({
       ? products.find((p) => selectedProductIds.includes(p.id))?.storeId
       : undefined);
 
+  useEffect(() => {
+    if (!targetStoreId) return;
+    let active = true;
+    setDealPolicy(null);
+    void api.get(`/stores/commission-policy/${targetStoreId}`, { headers: { 'x-skip-cache': 'true' } })
+      .then((res: any) => { if (active) {
+        const policy = res.data ?? res;
+        setDealPolicy(policy);
+      } })
+      .catch((e: any) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [targetStoreId]);
+
   const filteredProducts = products.filter((p) => {
     const matchesStore = targetStoreId ? p.storeId === targetStoreId : true;
     const matchesSearch = p.title.toLowerCase().includes(searchQuery.toLowerCase().trim());
@@ -167,11 +183,9 @@ export function ExclusiveOfferModal({
   };
 
   const selectedProducts = products.filter((p) => selectedProductIds.includes(p.id));
+  const highestStandard = selectedProducts.length ? Math.max(...selectedProducts.map(p => p.standardRate)) : NaN;
+  const validRate = dealPolicy != null && Number.isFinite(highestStandard) && Number.isFinite(Number(rate)) && Number(rate) > highestStandard && Number(rate) <= Number(dealPolicy.adminCeilingRate);
   const primaryProduct = selectedProducts[0] || filteredProducts[0] || products[0];
-
-  const handleRatePreset = (preset: number) => {
-    setRate(preset);
-  };
 
   const handleRateChange = (val: string) => {
     if (val === '') {
@@ -186,16 +200,20 @@ export function ExclusiveOfferModal({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (lock.current || selectedProductIds.length === 0 || !primaryProduct) return;
+    if (!validDealDays(days) || lock.current || selectedProductIds.length === 0 || !primaryProduct) return;
     lock.current = true;
     setBusy(true);
     setError(null);
 
-    const numRate = Number(rate) || 14;
-    const numTargetOrders = Math.max(1, Math.min(10000, Math.round(Number(targetOrders) || 30)));
-    const numDays = Number(days) || 14;
+    const numRate = rate === '' ? NaN : Number(rate);
+    const numTargetRevenue = Number(targetRevenue);
+
+    const numDays = Number(days);
 
     try {
+      if (!Number.isFinite(numTargetRevenue) || numTargetRevenue < 1 || numTargetRevenue > 1e12) throw new Error('Vui lòng nhập doanh số cam kết hợp lệ bằng VNĐ.');
+      if (!validRate)
+        throw new Error(`Deal phải cao hơn mức tiêu chuẩn ${highestStandard}% và không vượt trần cửa hàng ${dealPolicy?.adminCeilingRate ?? 'đang tải'}%.`);
       const storeScopeId = primaryProduct.storeId || targetStoreId;
       const validProductIds = selectedProductIds.filter((id) => {
         const item = products.find((p) => p.id === id);
@@ -211,21 +229,21 @@ export function ExclusiveOfferModal({
       const isMulti = finalProductIds.length > 1;
       const scopeType = isMulti ? 'SELECTED_PRODUCTS' : 'SINGLE_PRODUCT';
 
-      const response: any = await api.post(
-        mode === 'proposal' ? '/affiliate-deals/proposals' : '/affiliate-deals/offers',
-        {
-          ...(mode === 'offer' ? { collaboratorId } : {}),
-          productId: finalProductIds[0],
-          proposedCommissionRate: numRate,
-          scopeType,
-          ...(isMulti ? { productIds: finalProductIds } : {}),
-          targetOrders: numTargetOrders,
-          commitmentDays: numDays,
-          videoReviewCommitment: true,
-          salesCommitment: plan.trim(),
-        },
-        { timeout: 95000 }
-      );
+      const terms = {
+        productId: finalProductIds[0],
+        proposedCommissionRate: numRate,
+        targetRevenue: numTargetRevenue,
+        commitmentDays: numDays,
+        salesCommitment: plan.trim(),
+      };
+      const response: any = mode === 'offer'
+        ? await referralLinksService.createShopDealOffer({
+            ...terms, collaboratorId, productIds: finalProductIds,
+          })
+        : await api.post('/affiliate-deals/proposals', {
+            ...terms, scopeType, videoReviewCommitment: true,
+            ...(isMulti ? { productIds: finalProductIds } : {}),
+          }, { timeout: 95000 });
 
       const offer = response?.data?.data || response?.data || response;
       if (!offer?.conversationId) {
@@ -243,11 +261,10 @@ export function ExclusiveOfferModal({
     }
   }
 
-  const presetPills = [12, 14, 16, 18];
 
   const modalContent = <div className="exclusive-deal-overlay" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="koc-deal-title" className="exclusive-deal-dialog">
-      <header className="exclusive-deal-header"><div><h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất Deal' : 'Đề nghị Deal'}</h2><p>{primaryProduct?.storeName}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất Deal"><X size={20} /></button></header>
+      <header className="exclusive-deal-header"><div><h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất Deal' : 'Đề nghị Deal'}</h2><p>{mode === 'offer' ? collaborator?.fullName : primaryProduct?.storeName}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất Deal"><X size={20} /></button></header>
       <form onSubmit={submit} className="exclusive-deal-form">
         <div className="exclusive-deal-columns">
           <section className="exclusive-deal-catalog" aria-label="Sản phẩm áp dụng">
@@ -259,7 +276,7 @@ export function ExclusiveOfferModal({
                 const locked = Boolean(p.activeDeal?.isLocked);
                 return <button key={p.id} type="button" disabled={locked || busy} aria-pressed={selected} className="exclusive-deal-product" onClick={() => toggleProduct(p)}>
                   <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
-                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}<span className="exclusive-deal-base"> · Theo bậc {p.baseRate ?? 10}%</span></span>{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
+                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}<span className="exclusive-deal-base"> · Tiêu chuẩn {p.standardRate}% ({p.tierName}, {p.tierMultiplier}x)</span></span>{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
                   <span className="exclusive-deal-check" aria-hidden="true">{locked ? <Lock size={13} /> : selected ? <Check size={14} /> : null}</span>
                 </button>;
               })}
@@ -267,19 +284,41 @@ export function ExclusiveOfferModal({
           </section>
           <section className="exclusive-deal-terms" aria-label="Điều kiện Deal">
             <h3>Điều kiện Deal</h3>
-            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Thù lao đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" min="10" max="25" step="0.5" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={() => setRate(prev => prev === '' ? 14 : Math.min(25, Math.max(10, Number(prev))))} required /><span>%</span></div>
-              <div className="exclusive-deal-presets" role="group" aria-label="Mức thù lao gợi ý">{presetPills.map(value => <button key={value} type="button" aria-pressed={rate === value} onClick={() => handleRatePreset(value)}>{value}%</button>)}</div>
-              {Number(rate) > 16 && <p className="exclusive-deal-admin-note">Cần Admin phê duyệt</p>}
+            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Hoa hồng Deal đề xuất (%) *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" min="0.01" max={dealPolicy?.adminCeilingRate} step="0.01" value={rate} disabled={!dealPolicy} onChange={e => handleRateChange(e.target.value)} required /><span>%</span></div>
+              {dealPolicy && Number(rate) > Number(dealPolicy.shopApprovalMaxRate) && <p className="exclusive-deal-admin-note">Cần Admin phê duyệt (ngưỡng Shop {dealPolicy.shopApprovalMaxRate}%)</p>}
+            </div>
+            <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs leading-6" aria-live="polite">
+              {selectedProducts.map(p => <p key={p.id}>{p.title}: tiêu chuẩn {p.standardRate}% · Chênh lệch Deal {rate === '' ? '—' : Math.max(0, Math.round((Number(rate) - p.standardRate) * 100) / 100)}%</p>)}
+              <p>Deal phải cao hơn mức tiêu chuẩn; phần chênh lệch chờ đủ KPI và đối soát 14 ngày.</p>
             </div>
             <div className="exclusive-deal-targets">
-              <div className="exclusive-deal-field"><label htmlFor="deal-orders">KPI đơn hàng *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="10000" step="1" value={targetOrders} onChange={e => setTargetOrders(e.target.value === '' ? '' : Math.max(1, Math.min(10000, Math.round(Number(e.target.value)))))} onBlur={() => setTargetOrders(prev => prev === '' ? 30 : Math.max(1, Math.min(10000, Math.round(Number(prev)))))} required /><span>đơn</span></div></div>
-              <div className="exclusive-deal-field"><label htmlFor="deal-days">Thời hạn *</label><div className="exclusive-deal-unit"><input id="deal-days" type="number" min="7" max="90" value={days} onChange={e => setDays(e.target.value === '' ? '' : Number(e.target.value))} onBlur={() => setDays(prev => prev === '' ? 14 : Math.max(7, Math.min(90, Number(prev))))} required /><span>ngày</span></div></div>
+              <div className="exclusive-deal-field"><label htmlFor="deal-orders">Doanh số cam kết (VNĐ) *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="1000000000000" step="1" value={targetRevenue} onChange={e => setTargetRevenue(e.target.value === '' ? '' : Number(e.target.value))}  required /><span>₫</span></div></div>
+              <div className="exclusive-deal-field">
+                <label htmlFor="deal-term">Thời hạn hợp tác *</label>
+                <select id="deal-term" required value={term} onChange={e => setTerm(e.target.value)}
+                  className="w-full rounded-[10px] border border-[#EAE4D7] bg-white px-3 text-sm focus:border-[#C59B58]">
+                  <option value="" disabled>Chọn thời hạn</option>
+                  {[1, 3, 6, 12].map(months => <option key={months} value={months}>{months} tháng</option>)}
+                  <option value="custom">Tùy chỉnh</option>
+                </select>
+              </div>
             </div>
+            {term === 'custom' && (
+              <div className="exclusive-deal-field">
+                <label htmlFor="deal-end">Ngày kết thúc dự kiến *</label>
+                <div className="exclusive-deal-unit">
+                  <input id="deal-end" type="date" required min={minEnd} max={maxEnd}
+                    value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
+                </div>
+                {customEnd && !validDealDays(days) && <p role="alert" className="exclusive-deal-error">Ngày kết thúc nằm ngoài thời hạn cho phép.</p>}
+              </div>
+            )}
+            <DealDatePreview days={days} />
             <div className="exclusive-deal-field"><label htmlFor="deal-plan">Kế hoạch nội dung *</label><textarea id="deal-plan" value={plan} onChange={e => setPlan(e.target.value)} placeholder="Nội dung review và kênh chia sẻ (tối thiểu 5 ký tự)…" rows={3} minLength={5} maxLength={1000} required /></div>
             {error && <p className="exclusive-deal-error" role="alert"><AlertCircle size={16} />{error}</p>}
           </section>
         </div>
-        <footer className="exclusive-deal-footer"><span>{selectedProductIds.length} sản phẩm đã chọn</span><div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={busy || loading || !selectedProductIds.length}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Handshake size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
+        <footer className="exclusive-deal-footer"><span>{selectedProductIds.length} sản phẩm đã chọn</span><div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={busy || loading || !targetRevenue || plan.trim().length < 5 || !selectedProductIds.length || !validRate || !validDealDays(days)}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Handshake size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
       </form>
     </div>
   </div>;

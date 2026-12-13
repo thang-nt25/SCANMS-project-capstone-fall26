@@ -3706,6 +3706,7 @@ export default function ChatBoxPage({
       {showExclusiveOffer && isShop && isCollaboratorChat && activeConv?.collaboratorId && (
         <ExclusiveOfferModal
           key={activeConv.id}
+          mode="offer"
           collaborator={{ id: activeConv.collaboratorId, fullName: getOtherParty(activeConv) }}
           storeId={activeConv.storeId || activeConv.store?.id || effectiveTargetStoreId}
           productId={pinnedProduct?.id}

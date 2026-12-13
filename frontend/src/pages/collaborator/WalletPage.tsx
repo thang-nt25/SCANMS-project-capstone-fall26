@@ -584,8 +584,8 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
                   {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
-                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng 10% cộng mức theo bậc KOL. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
-                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − (10% + Bậc%). Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
+                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng tỷ lệ cơ bản do Shop thiết lập nhân hệ số bậc KOL, trong giới hạn trần áp dụng. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
+                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − tỷ lệ tiêu chuẩn đã ghi trên đơn. Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
                   {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% phí vận hành hệ thống. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>

@@ -411,6 +411,9 @@ model Store {
   description           String?
   websiteUrl            String?   @map("website_url") @db.VarChar(255)
   defaultCommissionRate Decimal   @default(10.00) @map("default_commission_rate") @db.Decimal(5, 2)
+  shopApprovalMaxRate   Decimal   @default(16.00) @map("shop_approval_max_rate") @db.Decimal(5, 2)
+  adminCeilingRate      Decimal   @default(25.00) @map("admin_ceiling_rate") @db.Decimal(5, 2)
+  commissionPolicyVersion Int     @default(1) @map("commission_policy_version")
   attributionWindowDays Int       @default(30) @map("attribution_window_days")
   minPayoutAmount       Decimal   @default(200000.00) @map("min_payout_amount") @db.Decimal(15, 2)
   isActive              Boolean   @default(true) @map("is_active")
@@ -555,8 +558,13 @@ model StoreCollaborator {
 model CollaboratorTier {
   id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                 String   @db.VarChar(50)
+  code                 String?  @db.VarChar(20)
   minRevenueThreshold  Decimal  @default(0.00) @map("min_revenue_threshold") @db.Decimal(15, 2)
   extraBonusPercentage Decimal  @default(0.00) @map("extra_bonus_percentage") @db.Decimal(5, 2)
+  commissionMultiplier Decimal  @default(1.00) @map("commission_multiplier") @db.Decimal(5, 2)
+  maintenanceRatio     Decimal  @default(0.60) @map("maintenance_ratio") @db.Decimal(4, 2)
+  version              Int      @default(1)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   // Reverse Relations
@@ -1624,6 +1632,9 @@ model OrderItem {
   unitPrice                  Decimal   @map("unit_price") @db.Decimal(15, 2)
   appliedCommissionRate      Decimal   @map("applied_commission_rate") @db.Decimal(5, 2)
   calculatedCommissionAmount Decimal   @map("calculated_commission_amount") @db.Decimal(15, 2)
+  standardCommissionRate     Decimal?  @map("standard_commission_rate") @db.Decimal(5, 2)
+  tierCodeSnapshot           String?   @map("tier_code_snapshot") @db.VarChar(20)
+  tierMultiplierSnapshot     Decimal?  @map("tier_multiplier_snapshot") @db.Decimal(5, 2)
   commissionSnapshotAt       DateTime? @map("commission_snapshot_at") @db.Timestamptz(6)
   createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 

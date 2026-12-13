@@ -15,10 +15,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../core/database/prisma.service';
 import { findShortCode } from './utils/find-short-code';
 import {
-  precedenceCommissionRate,
   campaignBonusRate,
-  tierBonusByName,
 } from '../commissions/commission-policy';
+import { standardRate } from '../commissions/dynamic-commission-policy';
 import { ConfigService } from '@nestjs/config';
 import {
   ReferralLinkStatus,
@@ -270,6 +269,7 @@ export class ReferralLinksService {
             name: true,
             slug: true,
             defaultCommissionRate: true,
+            adminCeilingRate: true,
           },
         },
       },
@@ -279,9 +279,12 @@ export class ReferralLinksService {
     });
 
     const entitlements = await activeDealMap(this.prisma, products.map(product => ({ collaboratorId, productId: product.id, storeId: product.store.id })));
-    const tier = tierBonusByName(collaborator.collaboratorProfile?.tier?.name);
+    const multiplier = collaborator.collaboratorProfile?.tier?.commissionMultiplier ?? 1;
     return products.map((p) => {
-      const estimatedRate = precedenceCommissionRate(tier, Number(entitlements.get(collaboratorId + ':' + p.id)?.approvedCommissionRate || 0));
+      const standard = standardRate(p.customCommissionRate ?? p.store.defaultCommissionRate,
+        multiplier, p.store.adminCeilingRate);
+      const estimatedRate = Math.min(25,
+        Math.max(standard, Number(entitlements.get(collaboratorId + ':' + p.id)?.approvedCommissionRate || 0)));
       return {
         ...p,
         estimatedCommissionRate: estimatedRate,
@@ -2580,26 +2583,19 @@ export class ReferralLinksService {
 
     // A renewed deal applies to new orders through every VIP link; existing
     // orders retain their immutable OrderItem commission snapshots.
-    const dealBonus =
+    const dealRate =
       effectiveDeal?.status === 'APPROVED' &&
       effectiveDeal.approvedCommissionRate != null
-        ? Math.min(
-            15,
-            Math.max(0, Number(effectiveDeal.approvedCommissionRate) - 10),
-          )
+        ? Number(effectiveDeal.approvedCommissionRate)
         : 0;
     const campaignBonus = campaignBonusRate(link.campaign, params.storeId);
-    const tierBonus = tierBonusByName(
-      link.collaborator?.collaboratorProfile?.tier?.name,
-    );
-    const commissionRate = precedenceCommissionRate(
-      tierBonus,
-      10 + dealBonus,
-      10 + campaignBonus,
-      0,
-    );
-    const dealRate = 10 + dealBonus;
-    const campaignRate = 10 + campaignBonus;
+    const baseRate = Number(link.product.customCommissionRate ?? link.store.defaultCommissionRate);
+    const standard = standardRate(baseRate,
+      link.collaborator?.collaboratorProfile?.tier?.commissionMultiplier ?? 1,
+      link.store.adminCeilingRate);
+    const campaignRate = campaignBonus ? baseRate + campaignBonus : 0;
+    const commissionRate = Math.min(25,
+      Math.max(standard, dealRate, campaignRate));
 
 
     const price = Number(link.product.price);
@@ -2611,8 +2607,8 @@ export class ReferralLinksService {
       referralLinkId: link.id,
       appliedCommissionRate: commissionRate,
       calculatedCommissionAmount,
-      campaignId: campaignRate > Math.max(dealRate, 10 + tierBonus) ? link.campaign?.id : undefined,
-      campaignBonus: campaignRate > Math.max(dealRate, 10 + tierBonus) ? campaignBonus : 0,
+      campaignId: campaignRate > Math.max(dealRate, standard) ? link.campaign?.id : undefined,
+      campaignBonus: campaignRate > Math.max(dealRate, standard) ? campaignBonus : 0,
     };
   }
 

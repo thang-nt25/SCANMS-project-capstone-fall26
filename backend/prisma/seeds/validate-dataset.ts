@@ -74,14 +74,16 @@ export function validateDataset(data: SeedDataset): void {
       `tier distribution for ${tier.name}`,
     ),
   );
-  for (const store of data.stores) {
+  for (const [storeIndex, store] of data.stores.entries()) {
     assertSeed(
       users.get(store.ownerId)?.role === 'SHOP_MANAGER',
       'shop owner must have merchant role',
     );
     assertSeed(
-      amount(store.defaultCommissionRate) === 10,
-      'shop base commission must be 10%',
+      amount(store.defaultCommissionRate) === [12, 8, 10, 4][storeIndex] &&
+        amount(store.shopApprovalMaxRate) === [18, 13, 15, 7][storeIndex] &&
+        amount(store.adminCeilingRate) === [25, 18, 20, 10][storeIndex],
+      'store commission policy must match the four in-house brands',
     );
     assertSeed(
       data.products.filter((row) => row.storeId === store.id).length === 3,

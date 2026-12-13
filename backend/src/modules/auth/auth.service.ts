@@ -33,9 +33,20 @@ import {
   type LoginIdentifier,
 } from './login-identifier';
 
+// Session identity must remain readable while a commission-policy migration is pending.
 const loginUserInclude = {
-  stores: { where: { isDeleted: false } },
-  collaboratorProfile: { include: { tier: true } },
+  stores: { where: { isDeleted: false }, omit: {
+    shopApprovalMaxRate: true,
+    adminCeilingRate: true,
+    commissionPolicyVersion: true,
+  } },
+  collaboratorProfile: { include: { tier: { omit: {
+    code: true,
+    commissionMultiplier: true,
+    maintenanceRatio: true,
+    version: true,
+    updatedAt: true,
+  } } } },
   wallet: true,
 } satisfies Prisma.UserInclude;
 
@@ -574,12 +585,8 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        stores: { where: { isDeleted: false } },
-        collaboratorProfile: {
-          include: { tier: true },
-        },
+        ...loginUserInclude,
         socialChannels: true,
-        wallet: true,
       },
     });
 

@@ -3,7 +3,10 @@ import api from './api';
 export interface TierPolicy {
   id: string;
   name: string;
-  extraBonusPercentage: number;
+  code?: string;
+  commissionMultiplier: number;
+  maintenanceRatio: number;
+  version?: number;
   minRevenueThreshold: number;
   maintenanceThreshold?: number;
 }
@@ -30,14 +33,14 @@ export interface TierStatus {
   nextTier: TierPolicy | null;
   progressPercentage: number;
   revenueNeeded: number;
-  // Governance: Ngưỡng duy trì 60% & Ân hạn 30 ngày Soft Landing
+  // Ngưỡng duy trì của từng bậc và Soft Landing.
   maintenanceThreshold?: number;
   maintenanceProgressPercentage?: number;
   revenueNeededToMaintain?: number;
   isMaintained?: boolean;
   cycleStatus?: 'PROMOTED_OR_EXCEEDED' | 'MAINTAINED' | 'GRACE_PERIOD';
   daysRemaining?: number;
-  stepDownTier?: { id: string; name: string; extraBonusPercentage: number } | null;
+  stepDownTier?: { id: string; name: string; commissionMultiplier: number } | null;
   recommendedProducts?: RecommendedProduct[];
 }
 
@@ -54,6 +57,10 @@ export const tierService = {
 
   async triggerEvaluation() {
     const res: any = await api.post('/tiers/evaluate');
+    return res.data;
+  },
+  async updatePolicy(id: string, data: Pick<TierPolicy, 'minRevenueThreshold' | 'commissionMultiplier' | 'maintenanceRatio'> & { version: number }): Promise<TierPolicy> {
+    const res: any = await api.patch(`/tiers/${id}`, data);
     return res.data;
   },
 };

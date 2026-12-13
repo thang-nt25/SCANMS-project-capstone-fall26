@@ -12,6 +12,8 @@ export interface StoreSettings {
   policyWarranty?: string | null;
   policyShipping?: string | null;
   defaultCommissionRate: number;
+  adminCeilingRate?: number;
+  shopApprovalMaxRate?: number;
   attributionWindowDays: number;
   representativeName?: string;
   companyName?: string;

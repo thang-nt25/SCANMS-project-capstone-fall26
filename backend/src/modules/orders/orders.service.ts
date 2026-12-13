@@ -19,17 +19,16 @@ import {
   Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { exclusiveDealBonus } from './exclusive-deal-bonus';
+import { exclusiveDealRate } from './exclusive-deal-bonus';
 import {
   isSelfReferral,
   referralRiskSignals,
 } from '../commissions/self-referral';
 import { selfReferralReason } from './self-referral';
 import {
-  precedenceCommissionRate,
   campaignBonusRate,
-  tierBonusByName,
 } from '../commissions/commission-policy';
+import { standardRate, tierCode } from '../commissions/dynamic-commission-policy';
 import { PrismaService } from '../../core/database/prisma.service';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { publicReturnPolicy } from '../stores/store-policy.util';
@@ -1760,7 +1759,8 @@ export class OrdersService {
     });
     if (selfReferral) overrideReason = `SELF_REFERRAL_${selfReferral}`;
 
-    let extraTierRate = 0;
+    let tierMultiplier = 1;
+    let activeTierCode = 'BRONZE';
     let selfReferralDetected = false;
     let selfReferralRiskSignals: string[] = [];
     if (attributedCollaboratorId) {
@@ -1778,7 +1778,8 @@ export class OrdersService {
           },
         },
       });
-      extraTierRate = tierBonusByName(collabProfile?.tier?.name);
+      tierMultiplier = Number(collabProfile?.tier?.commissionMultiplier ?? 1);
+      activeTierCode = tierCode(collabProfile?.tier);
       selfReferralDetected = isSelfReferral(
         { customerId: dto.customerId, customerPhone, customerEmail },
         collabProfile?.user,
@@ -1824,6 +1825,9 @@ export class OrdersService {
       unitPrice: number;
       appliedCommissionRate: number;
       calculatedCommissionAmount: number;
+      standardCommissionRate: number;
+      tierCodeSnapshot: string;
+      tierMultiplierSnapshot: number;
     }> = [];
 
     const attributedReferralLink = referralLinkId
@@ -1872,8 +1876,9 @@ export class OrdersService {
       const quantity = item.quantity;
       const approvedExclusiveDeal = currentDealByProduct.get(prod.id);
 
-      const tierBonus = Math.min(3, Math.max(0, extraTierRate));
-      const dealBonus = exclusiveDealBonus(
+      const baseRate = Number(prod.customCommissionRate ?? lockedStore.defaultCommissionRate);
+      const standard = standardRate(baseRate, tierMultiplier, lockedStore.adminCeilingRate);
+      const dealRate = exclusiveDealRate(
         approvedExclusiveDeal,
         prod.id,
         attributedCollaboratorId,
@@ -1881,11 +1886,12 @@ export class OrdersService {
       );
       const campaign = attributedReferralLink?.campaign;
       const campaignBonus = campaignBonusRate(campaign, lockedStore.id);
+      const campaignRate = campaignBonus ? baseRate + campaignBonus : 0;
       const isBlockedSelfReferral = Boolean(
         selfReferral || selfReferralDetected,
       );
       const fundedCampaignBonus =
-        !isBlockedSelfReferral && campaignBonus > Math.max(tierBonus, dealBonus)
+        !isBlockedSelfReferral && campaignRate > Math.max(standard, dealRate)
           ? campaignBonus
           : 0;
       campaignLineBonuses[lineIndex] = {
@@ -1894,16 +1900,12 @@ export class OrdersService {
       };
       const finalCommissionRate = isBlockedSelfReferral
         ? 0
-        : precedenceCommissionRate(
-            tierBonus,
-            10 + dealBonus,
-            10 + campaignBonus,
-          );
+        : Math.min(25, Math.max(standard, dealRate, campaignRate));
       if (
         !isBlockedSelfReferral &&
         approvedExclusiveDeal &&
-        dealBonus > tierBonus &&
-        dealBonus >= campaignBonus
+        dealRate > standard &&
+        dealRate >= campaignRate
       )
         commissionDealIds[lineIndex] = approvedExclusiveDeal.id;
       // Shop-funded checkout vouchers reduce the shop's proceeds, not KOL pay.
@@ -1926,6 +1928,9 @@ export class OrdersService {
         unitPrice,
         appliedCommissionRate: finalCommissionRate,
         calculatedCommissionAmount: calculatedCommission,
+        standardCommissionRate: isBlockedSelfReferral ? 0 : standard,
+        tierCodeSnapshot: activeTierCode,
+        tierMultiplierSnapshot: tierMultiplier,
       });
     }
 
@@ -2114,6 +2119,9 @@ export class OrdersService {
             unitPrice: item.unitPrice,
             appliedCommissionRate: item.appliedCommissionRate,
             calculatedCommissionAmount: item.calculatedCommissionAmount,
+            standardCommissionRate: item.standardCommissionRate,
+            tierCodeSnapshot: item.tierCodeSnapshot,
+            tierMultiplierSnapshot: item.tierMultiplierSnapshot,
             commissionSnapshotAt: new Date(),
           })),
         },

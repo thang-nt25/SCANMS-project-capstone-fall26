@@ -22,6 +22,7 @@ import {
   validateRevenueKpi,
 } from './deal-kpi.policy';
 import { dealScope, sameDealScope, scopedProducts } from './deal-scope.policy';
+import { standardRate, validateDealRate } from '../commissions/dynamic-commission-policy';
 
 interface Dependencies {
   prisma: PrismaService;
@@ -48,9 +49,12 @@ export async function decideExclusiveDeal(
     where: { id },
   });
   if (!initial) throw new NotFoundException('Không tìm thấy đề nghị VIP.');
+  const initialStore = await prisma.store.findUnique({ where: { id: initial.storeId },
+    select: { shopApprovalMaxRate: true, adminCeilingRate: true } });
+  if (!initialStore) throw new NotFoundException('Không tìm thấy cửa hàng.');
   if (exceptionReview) {
     if (role !== UserRole.SYSTEM_ADMIN)
-      throw new ForbiddenException('Chỉ Admin được duyệt ngoại lệ trên 16%.');
+      throw new ForbiddenException('Chỉ Admin được duyệt Deal vượt ngưỡng cửa hàng.');
     if (!reason || reason.trim().length < 10)
       throw new BadRequestException('Cần ghi rõ căn cứ quyết định ngoại lệ.');
     if (
@@ -80,7 +84,7 @@ export async function decideExclusiveDeal(
       throw new ForbiddenException('Không có quyền xử lý đề nghị của Shop.');
     if (
       approve &&
-      Number(initial.proposedCommissionRate) > 16 &&
+      Number(initial.proposedCommissionRate) > Number(initialStore.shopApprovalMaxRate) &&
       role === UserRole.SYSTEM_ADMIN
     )
       throw new ForbiddenException(
@@ -100,7 +104,7 @@ export async function decideExclusiveDeal(
           include: {
             store: true,
             product: true,
-            collaborator: { include: { collaboratorProfile: true } },
+            collaborator: { include: { collaboratorProfile: { include: { tier: true } } } },
             referralLink: true,
             scopeProducts: { include: { referralLink: true } },
           },
@@ -146,19 +150,15 @@ export async function decideExclusiveDeal(
           throw new BadRequestException(
             'Đề nghị không ở bước được phép xử lý.',
           );
-        if (
-          exceptionReview &&
-          (!proposal.recipientAcceptedAt ||
-            Number(proposal.proposedCommissionRate) <= 16)
-        )
+        if (exceptionReview && !proposal.recipientAcceptedAt)
           throw new BadRequestException(
             'Đề nghị chưa đủ điều kiện duyệt ngoại lệ.',
           );
 
         const now = new Date();
         const rate = Number(proposal.proposedCommissionRate);
-        if (!Number.isFinite(rate) || rate < 10 || rate > 25)
-          throw new BadRequestException('Hoa hồng VIP phải từ 10% đến 25%.');
+        if (!Number.isFinite(rate) || rate <= 0 || rate > Number(proposal.store.adminCeilingRate))
+          throw new BadRequestException('Hoa hồng Deal vượt trần chính sách cửa hàng.');
         let response: Record<string, unknown>;
         let status: 'APPROVED' | 'REJECTED' | 'PENDING_ADMIN_APPROVAL';
         if (!approve) {
@@ -194,6 +194,12 @@ export async function decideExclusiveDeal(
             'duyệt đề xuất Deal',
           );
           const products = await scopedProducts(tx, proposal);
+          const highestStandard = Math.max(...products.map((product) => standardRate(
+            product.customCommissionRate ?? proposal.store.defaultCommissionRate,
+            proposal.collaborator.collaboratorProfile?.tier?.commissionMultiplier ?? 1,
+            proposal.store.adminCeilingRate,
+          )));
+          const approvalPolicy = validateDealRate(rate, highestStandard, proposal.store);
           const kpi =
             proposal.targetRevenue != null
               ? validateRevenueKpi(
@@ -210,7 +216,7 @@ export async function decideExclusiveDeal(
               : requestedTerms,
           );
 
-          if (rate > 16 && !exceptionReview) {
+          if (approvalPolicy.requiresAdminApproval && !exceptionReview) {
             status = 'PENDING_ADMIN_APPROVAL';
             await tx.exclusiveDealProposal.update({
               where: { id },

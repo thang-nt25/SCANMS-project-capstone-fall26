@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
-import { Flag, Package, ShieldCheck, Tag } from 'lucide-react';
+import { Flag, Package, ShieldCheck, Tag, Percent } from 'lucide-react';
 import { HubTabs, type HubTabItem } from '../../components/common/HubTabs';
 import { authService } from '../../services/auth.service';
 import { useControlledTab } from '../../hooks/useControlledTab';
@@ -9,8 +9,9 @@ import ProductModerationPage from './ProductModerationPage';
 import ProductPricingPage from '../shared/ProductPricingPage';
 import ProductReportsPanel from './ProductReportsPanel';
 import { pricingApi } from '../../services/enterprise-pricing.service';
+import CommissionPolicyPanel from './CommissionPolicyPanel';
 
-const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions', 'reports'] as const;
+const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions', 'reports', 'commission'] as const;
 type ProductPricingTab = (typeof PRODUCT_PRICING_TABS)[number];
 
 export default function AdminProductPricingHubPage() {
@@ -64,6 +65,7 @@ export default function AdminProductPricingHubPage() {
       badge: counts?.promotions || undefined,
     },
     { id: 'reports', label: 'Báo cáo sản phẩm', icon: Flag, badge: counts?.reports || undefined },
+    ...(user.role === 'SYSTEM_ADMIN' ? [{ id: 'commission', label: 'Hoa hồng', icon: Percent }] : []),
   ];
 
   return (
@@ -72,7 +74,7 @@ export default function AdminProductPricingHubPage() {
         className="mb-0"
         variant="framed"
         stretchTabs
-        stretchTabColumns={4}
+        stretchTabColumns={user.role === 'SYSTEM_ADMIN' ? 5 : 4}
         tone="white"
         tabs={tabs}
         activeTab={activeTab}
@@ -97,6 +99,7 @@ export default function AdminProductPricingHubPage() {
             <ProductReportsPanel admin={user.role === 'SYSTEM_ADMIN'} onQueueChange={refreshCounts} />
           </div>
         )}
+        {activeTab === 'commission' && user.role === 'SYSTEM_ADMIN' && <CommissionPolicyPanel />}
       </div>
     </div>
   );

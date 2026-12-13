@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
@@ -12,8 +13,8 @@ import {
 } from '../../core/cache/cache.service';
 import { Prisma, type CollaboratorTier } from '@prisma/client';
 import { Cron } from '@nestjs/schedule';
-import { tierBonusByName } from '../commissions/commission-policy';
 import { goodsDiscount } from '../coupons/voucher-pricing';
+import { UpdateTierPolicyDto } from './dto/update-tier-policy.dto';
 
 @Injectable()
 export class TiersService implements OnApplicationBootstrap {
@@ -49,8 +50,8 @@ export class TiersService implements OnApplicationBootstrap {
     };
   }
 
-  private tierBonus(tier: CollaboratorTier) {
-    return tierBonusByName(tier.name);
+  private tierMultiplier(tier: CollaboratorTier) {
+    return Number(tier.commissionMultiplier);
   }
 
   /**
@@ -70,13 +71,8 @@ export class TiersService implements OnApplicationBootstrap {
     // Older seed runs may have created identical policies with different IDs.
     // Collapse those policies for display without deleting or reassigning profiles.
     const seen = new Set<string>();
-    const result = tiers
-      .map((tier) => ({
-        ...tier,
-        extraBonusPercentage: new Prisma.Decimal(this.tierBonus(tier)),
-      }))
-      .filter((tier) => {
-        const key = this.policyKey(tier);
+    const result = tiers.filter((tier) => {
+        const key = tier.code || tier.name.trim().toLowerCase();
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -87,7 +83,61 @@ export class TiersService implements OnApplicationBootstrap {
   }
 
   private policyKey(tier: CollaboratorTier) {
-    return `${tier.name.trim().toLowerCase()}|${Number(tier.minRevenueThreshold)}|${this.tierBonus(tier)}`;
+    return tier.code || tier.name.trim().toLowerCase();
+  }
+
+  async updatePolicy(id: string, adminId: string, dto: UpdateTierPolicyDto) {
+    if (!Number.isFinite(dto.minRevenueThreshold) || !Number.isFinite(dto.commissionMultiplier) ||
+        !Number.isFinite(dto.maintenanceRatio) || !Number.isInteger(dto.version) ||
+        dto.minRevenueThreshold < 0 || dto.commissionMultiplier < 1 || dto.commissionMultiplier > 2 ||
+        dto.maintenanceRatio < 0 || dto.maintenanceRatio > 1)
+      throw new BadRequestException('Giá trị chính sách bậc không hợp lệ.');
+    const result = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.collaboratorTier.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Không tìm thấy bậc CTV.');
+      const rows = await tx.collaboratorTier.findMany({ orderBy: [{ minRevenueThreshold: 'asc' }, { id: 'asc' }] });
+      const seen = new Set<string>();
+      const peers = rows.filter((tier) => {
+        const key = tier.code || tier.name.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const index = peers.findIndex((tier) => (tier.code || tier.name) === (current.code || current.name));
+      if (index === 0 && dto.minRevenueThreshold !== 0)
+        throw new BadRequestException('Bậc khởi điểm phải có ngưỡng 0.');
+      if ((index > 0 && dto.minRevenueThreshold <= Number(peers[index - 1].minRevenueThreshold)) ||
+          (index < peers.length - 1 && dto.minRevenueThreshold >= Number(peers[index + 1].minRevenueThreshold)))
+        throw new BadRequestException('Ngưỡng lên hạng phải tăng theo thứ tự bậc.');
+      if ((index > 0 && dto.commissionMultiplier < Number(peers[index - 1].commissionMultiplier)) ||
+          (index < peers.length - 1 && dto.commissionMultiplier > Number(peers[index + 1].commissionMultiplier)))
+        throw new BadRequestException('Hệ số phải tăng theo thứ tự bậc.');
+      const changed = await tx.collaboratorTier.updateMany({
+        where: { ...(current.code ? { code: current.code } : { id }), version: dto.version },
+        data: {
+          minRevenueThreshold: new Prisma.Decimal(dto.minRevenueThreshold),
+          commissionMultiplier: new Prisma.Decimal(dto.commissionMultiplier),
+          maintenanceRatio: new Prisma.Decimal(dto.maintenanceRatio),
+          version: { increment: 1 },
+        },
+      });
+      const expectedCount = current.code ? rows.filter((tier) => tier.code === current.code).length : 1;
+      if (changed.count !== expectedCount) throw new ConflictException('Chính sách vừa được cập nhật. Vui lòng tải lại.');
+      const updated = await tx.collaboratorTier.findUniqueOrThrow({ where: { id } });
+      await tx.auditLog.create({ data: {
+        userId: adminId, action: 'TIER_POLICY_UPDATED',
+        details: { tierId: id, code: current.code, before: {
+          minRevenueThreshold: String(current.minRevenueThreshold),
+          commissionMultiplier: String(current.commissionMultiplier),
+          maintenanceRatio: String(current.maintenanceRatio), version: current.version,
+        }, after: { minRevenueThreshold: dto.minRevenueThreshold,
+          commissionMultiplier: dto.commissionMultiplier, maintenanceRatio: dto.maintenanceRatio,
+          version: updated.version } },
+      } });
+      return updated;
+    });
+    await this.cache.del('tiers:all');
+    return result;
   }
 
   private async previousMonthSales(
@@ -147,7 +197,7 @@ export class TiersService implements OnApplicationBootstrap {
   }
 
   getMaintenanceThreshold(tier: CollaboratorTier): number {
-    return Math.round(Number(tier.minRevenueThreshold) * 0.6);
+    return Math.round(Number(tier.minRevenueThreshold) * Number(tier.maintenanceRatio));
   }
 
   getStepDownTier(
@@ -204,9 +254,9 @@ export class TiersService implements OnApplicationBootstrap {
         });
         const alreadyDemoted = changes.some(({ data }) => {
           const change = data as Record<string, Prisma.JsonValue> | null;
-          return typeof change?.previousBonus === 'number' &&
-            typeof change?.newBonus === 'number' &&
-            change.newBonus < change.previousBonus;
+          const previous = change?.previousMultiplier ?? change?.previousBonus;
+          const next = change?.newMultiplier ?? change?.newBonus;
+          return typeof previous === 'number' && typeof next === 'number' && next < previous;
         });
         if (alreadyDemoted) return false;
       }
@@ -236,14 +286,14 @@ export class TiersService implements OnApplicationBootstrap {
             ? `Bạn đã lên hạng ${matchedTier.name}`
             : `Cấp bậc chuyển tiếp Soft Landing: ${matchedTier.name}`,
           message: promoted
-            ? `Chúc mừng! GMV hợp lệ tháng ${month} đạt ${revenue.toLocaleString('vi-VN')} đ, bạn đã thăng hạng ${matchedTier.name}. Thưởng thù lao cấp bậc áp dụng +${this.tierBonus(matchedTier)}%.`
-            : `Kỳ đánh giá tháng ${month}: Hệ thống đã áp dụng quy chế Soft Landing chuyển tiếp sang hạng ${matchedTier.name} (+${this.tierBonus(matchedTier)}% thù lao). Hãy tiếp tục tích lũy GMV để sớm lấy lại vị thế VIP.`,
+            ? `Chúc mừng! GMV hợp lệ tháng ${month} đạt ${revenue.toLocaleString('vi-VN')} đ, bạn đã thăng hạng ${matchedTier.name}. Hệ số hoa hồng ${this.tierMultiplier(matchedTier)}x.`
+            : `Kỳ đánh giá tháng ${month}: Hệ thống đã áp dụng Soft Landing chuyển tiếp sang hạng ${matchedTier.name} (hệ số ${this.tierMultiplier(matchedTier)}x).`,
           data: {
             actionUrl: '/collaborator/tiers',
             oldTier: profile.tier?.name || null,
             newTier: matchedTier.name,
-            previousBonus: profile.tier ? this.tierBonus(profile.tier) : 0,
-            newBonus: this.tierBonus(matchedTier),
+            previousMultiplier: profile.tier ? this.tierMultiplier(profile.tier) : 1,
+            newMultiplier: this.tierMultiplier(matchedTier),
             revenue,
             threshold: Number(matchedTier.minRevenueThreshold),
             periodStart: period.gte.toISOString(),
@@ -396,7 +446,8 @@ export class TiersService implements OnApplicationBootstrap {
       currentTier: {
         id: currentTier.id,
         name: currentTier.name,
-        extraBonusPercentage: this.tierBonus(currentTier),
+        commissionMultiplier: this.tierMultiplier(currentTier),
+        maintenanceRatio: Number(currentTier.maintenanceRatio),
         minRevenueThreshold: Number(currentTier.minRevenueThreshold),
         maintenanceThreshold,
       },
@@ -411,7 +462,8 @@ export class TiersService implements OnApplicationBootstrap {
       qualifiedTier: {
         id: currentTier.id,
         name: currentTier.name,
-        extraBonusPercentage: this.tierBonus(currentTier),
+        commissionMultiplier: this.tierMultiplier(currentTier),
+        maintenanceRatio: Number(currentTier.maintenanceRatio),
         minRevenueThreshold: Number(currentTier.minRevenueThreshold),
       },
       nextTier: nextTier
@@ -419,7 +471,8 @@ export class TiersService implements OnApplicationBootstrap {
             id: nextTier.id,
             name: nextTier.name,
             minRevenueThreshold: Number(nextTier.minRevenueThreshold),
-            extraBonusPercentage: this.tierBonus(nextTier),
+            commissionMultiplier: this.tierMultiplier(nextTier),
+            maintenanceRatio: Number(nextTier.maintenanceRatio),
           }
         : null,
       progressPercentage,
@@ -436,7 +489,7 @@ export class TiersService implements OnApplicationBootstrap {
           ? {
               id: stepDownTier.id,
               name: stepDownTier.name,
-              extraBonusPercentage: this.tierBonus(stepDownTier),
+              commissionMultiplier: this.tierMultiplier(stepDownTier),
             }
           : null,
       recommendedProducts,
@@ -503,7 +556,7 @@ export class TiersService implements OnApplicationBootstrap {
     }
 
     return {
-      message: `Đã hoàn tất quét và đánh giá cấp bậc cho ${profiles.length} cộng tác viên (Quy chế Duy trì 60% & Soft Landing)`,
+      message: `Đã hoàn tất quét và đánh giá cấp bậc cho ${profiles.length} cộng tác viên (duy trì theo từng bậc và Soft Landing)`,
       updatedCount,
       details,
     };

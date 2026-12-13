@@ -87,7 +87,7 @@ describe('CommissionsService', () => {
         isActive: true,
         isDeleted: false,
         collaboratorProfile: {
-          tier: { name: 'Gold', extraBonusPercentage: new Prisma.Decimal(2) },
+          tier: { code: 'GOLD', commissionMultiplier: new Prisma.Decimal(1.16), extraBonusPercentage: new Prisma.Decimal(2) },
         },
       },
       orderItems: [
@@ -107,7 +107,7 @@ describe('CommissionsService', () => {
       Number(
         (getOrderItemUpdateInput() as any).data.calculatedCommissionAmount,
       ),
-    ).toBe(30000);
+    ).toBe(29000);
   });
 
   it('creates one pending commission and credits the pending wallet atomically', async () => {
@@ -132,7 +132,7 @@ describe('CommissionsService', () => {
         isActive: true,
         isDeleted: false,
         collaboratorProfile: {
-          tier: { extraBonusPercentage: new Prisma.Decimal('2') },
+          tier: { code: 'GOLD', commissionMultiplier: new Prisma.Decimal('1.16'), extraBonusPercentage: new Prisma.Decimal('2') },
         },
       },
       orderItems: [
@@ -156,8 +156,8 @@ describe('CommissionsService', () => {
         calculatedCommissionAmount: Prisma.Decimal;
       };
     };
-    expect(itemUpdate.data.appliedCommissionRate.toString()).toBe('12');
-    expect(itemUpdate.data.calculatedCommissionAmount.toString()).toBe('24000');
+    expect(itemUpdate.data.appliedCommissionRate.toString()).toBe('17.4');
+    expect(itemUpdate.data.calculatedCommissionAmount.toString()).toBe('34800');
     const create = getCommissionCreateInput() as {
       data: {
         orderId: string;
@@ -175,7 +175,7 @@ describe('CommissionsService', () => {
       eligibleAt,
       availableAt: new Date('2026-01-15T00:00:00.000Z'),
     });
-    expect(create.data.commissionAmount.toString()).toBe('24000');
+    expect(create.data.commissionAmount.toString()).toBe('34800');
     expect(wallets.creditPendingBalance).toHaveBeenCalledTimes(1);
   });
 
@@ -273,6 +273,31 @@ describe('CommissionsService', () => {
       new Prisma.Decimal('30000'),
       { id: expect.any(String), type: 'COMMISSION' },
     );
+  });
+
+  it('splits a low-margin store Deal at its snapshotted 5% standard and 8% Deal', async () => {
+    const { service, tx, getCommissionCreateInput } = createService();
+    tx.order.findUnique.mockResolvedValue({
+      id: orderId, attributedCollaboratorId: collaboratorId,
+      status: OrderStatus.DELIVERED, updatedAt: new Date(), storeId: 'electronics',
+      subtotalAmount: new Prisma.Decimal(100000),
+      store: { defaultCommissionRate: new Prisma.Decimal(4), adminCeilingRate: new Prisma.Decimal(10) },
+      attributedCollaborator: { id: collaboratorId, role: UserRole.COLLABORATOR,
+        isActive: true, isDeleted: false,
+        collaboratorProfile: { tier: { code: 'DIAMOND', commissionMultiplier: new Prisma.Decimal(1.25) } } },
+      orderItems: [{ id: 'line', quantity: 1, unitPrice: new Prisma.Decimal(100000),
+        appliedCommissionRate: new Prisma.Decimal(8), calculatedCommissionAmount: new Prisma.Decimal(8000),
+        standardCommissionRate: new Prisma.Decimal(5), tierCodeSnapshot: 'DIAMOND',
+        tierMultiplierSnapshot: new Prisma.Decimal(1.25), commissionSnapshotAt: new Date(),
+        product: { customCommissionRate: null } }], commissions: [],
+    });
+    await service.createPendingCommission(orderId, new Date());
+    const data = (getCommissionCreateInput() as any).data;
+    expect(Number(data.commissionAmount)).toBe(8000);
+    expect(Number(data.baseCommissionAmount)).toBe(5000);
+    expect(Number(data.dealBonusAmount)).toBe(3000);
+    expect(Number(data.dealBonusRate)).toBe(3);
+    expect(data.dealBonusStatus).toBe(DealBonusStatus.PENDING_KPI);
   });
 
   it('posts only the remaining base and deal amounts after a line was partially refunded', async () => {
@@ -434,6 +459,30 @@ describe('CommissionsService', () => {
     const data = (f.getCommissionCreateInput() as any).data;
     expect(data.baseCommissionAmount.toString()).toBe('72000');
     expect(data.dealBonusAmount.toString()).toBe('0');
+  });
+
+  it('escrows only Deal lines when an order also has campaign income', async () => {
+    const f = historicalDealFixture();
+    f.order.rawPayload = { goodsPricing: [
+      { productId: 'deal-product', commissionDealId: 'historical-deal' },
+      { productId: 'campaign-product', commissionDealId: null },
+    ] };
+    (f.order as any).subtotalAmount = new Prisma.Decimal(200000);
+    (f.order as any).orderItems = [
+      { id: 'deal-line', productId: 'deal-product', quantity: 1,
+        unitPrice: new Prisma.Decimal(100000), appliedCommissionRate: new Prisma.Decimal(8),
+        calculatedCommissionAmount: new Prisma.Decimal(8000), standardCommissionRate: new Prisma.Decimal(5),
+        commissionSnapshotAt: f.purchaseAt, product: { customCommissionRate: null } },
+      { id: 'campaign-line', productId: 'campaign-product', quantity: 1,
+        unitPrice: new Prisma.Decimal(100000), appliedCommissionRate: new Prisma.Decimal(7),
+        calculatedCommissionAmount: new Prisma.Decimal(7000), standardCommissionRate: new Prisma.Decimal(5),
+        commissionSnapshotAt: f.purchaseAt, product: { customCommissionRate: null } },
+    ];
+    await f.service.createPendingCommission(orderId, f.now);
+    const data = (f.getCommissionCreateInput() as any).data;
+    expect(Number(data.baseCommissionAmount)).toBe(12000);
+    expect(Number(data.dealBonusAmount)).toBe(3000);
+    expect(data.dealProposalId).toBe('historical-deal');
   });
 
   it('requires reconciliation for an already closed historical deal', async () => {

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { TiersService } from './tiers.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -6,6 +6,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '@prisma/client';
+import { UpdateTierPolicyDto } from './dto/update-tier-policy.dto';
 
 @ApiTags('Collaborator Tiers')
 @Controller('tiers')
@@ -18,6 +19,15 @@ export class TiersController {
   })
   async getAllTiers() {
     return this.tiersService.getAllTiers();
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Admin cấu hình ngưỡng lên hạng, hệ số và ngưỡng duy trì' })
+  updatePolicy(@Param('id', ParseUUIDPipe) id: string, @CurrentUser('id') adminId: string, @Body() dto: UpdateTierPolicyDto) {
+    return this.tiersService.updatePolicy(id, adminId, dto);
   }
 
   @Get('my-status')

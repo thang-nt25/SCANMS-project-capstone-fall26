@@ -427,8 +427,8 @@ export default function KolDashboardPage() {
               </div>
               {tierStatus?.currentTier && (
                 <div className="flex items-baseline gap-1.5 text-[11px] text-[#715126]">
-                  <span>Thù lao tiêu chuẩn</span>
-                  <strong className="text-sm font-semibold tabular-nums">{10 + Number(tierStatus.currentTier.extraBonusPercentage || 0)}%</strong>
+                  <span>Hệ số theo bậc</span>
+                  <strong className="text-sm font-semibold tabular-nums">{Number(tierStatus.currentTier.commissionMultiplier).toFixed(2)}x</strong>
                 </div>
               )}
             </div>

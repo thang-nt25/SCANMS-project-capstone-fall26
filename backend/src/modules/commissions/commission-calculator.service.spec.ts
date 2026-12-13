@@ -1,115 +1,38 @@
 import { Prisma } from '@prisma/client';
 import { CommissionCalculatorService } from './commission-calculator.service';
 
-describe('CommissionCalculatorService', () => {
+describe('CommissionCalculatorService dynamic tier rate', () => {
   const service = new CommissionCalculatorService();
+  const d = (value: number | string) => new Prisma.Decimal(value);
 
-  it('uses fixed base 10 despite legacy product overrides and rounds every item', () => {
-    const result = service.calculateOrderCommission(
-      [
-        {
-          id: 'item-custom-rate',
-          quantity: 3,
-          unitPrice: new Prisma.Decimal('100.01'),
-          customCommissionRate: new Prisma.Decimal('12.5'),
-        },
-        {
-          id: 'item-default-rate',
-          quantity: 2,
-          unitPrice: new Prisma.Decimal('200'),
-          customCommissionRate: null,
-        },
-      ],
-      new Prisma.Decimal('10'),
-      new Prisma.Decimal('2.5'),
-    );
-
-    expect(result.items[0].appliedCommissionRate.toString()).toBe('12.5');
-    expect(result.items[0].calculatedCommissionAmount.toFixed(2)).toBe('37.50');
-    expect(result.items[1].appliedCommissionRate.toString()).toBe('12.5');
-    expect(result.items[1].calculatedCommissionAmount.toFixed(2)).toBe('50.00');
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('87.50');
-  });
-
-  it('ignores legacy 99 percent product rate and caps the tier bonus at 3', () => {
-    const result = service.calculateOrderCommission(
-      [
-        {
-          id: 'item-id',
-          quantity: 1,
-          unitPrice: new Prisma.Decimal('250000'),
-          customCommissionRate: new Prisma.Decimal('99'),
-        },
-      ],
-      new Prisma.Decimal('10'),
-      new Prisma.Decimal('5'),
-    );
-
-    expect(result.items[0].appliedCommissionRate.toString()).toBe('13');
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('32500.00');
-  });
-
-  it('keeps shop-funded voucher discounts out of the KOL remuneration base', () => {
-    const result = service.calculateOrderCommission(
-      [
-        {
-          id: 'item',
-          quantity: 1,
-          unitPrice: new Prisma.Decimal(1000000),
-          customCommissionRate: null,
-        },
-      ],
-      new Prisma.Decimal(10),
-      new Prisma.Decimal(0),
-      new Prisma.Decimal(500000),
-    );
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('100000.00');
-  });
-
-  it('still removes actual refunded goods from unsnapshotted remuneration', () => {
+  it('multiplies each product base and falls back to the store base', () => {
     const result = service.calculateOrderCommission([
-      { id: 'item', quantity: 1, unitPrice: new Prisma.Decimal(390000), customCommissionRate: null },
-    ], new Prisma.Decimal(10), new Prisma.Decimal(0), new Prisma.Decimal(30000), new Prisma.Decimal(100000));
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('29000.00');
+      { id: 'cosmetics', quantity: 1, unitPrice: d(100000), customCommissionRate: d(12) },
+      { id: 'default', quantity: 1, unitPrice: d(100000), customCommissionRate: null },
+    ], d(10), d(1.25));
+    expect(result.items.map(item => Number(item.appliedCommissionRate))).toEqual([15, 12.5]);
+    expect(result.totalCommissionAmount.toString()).toBe('27500');
   });
 
-  it('keeps a finalized snapshot despite subsequent rate and tier changes', () => {
-    const result = service.calculateOrderCommission(
-      [
-        {
-          id: 'item',
-          quantity: 1,
-          unitPrice: new Prisma.Decimal(1000000),
-          customCommissionRate: new Prisma.Decimal(50),
-          appliedCommissionRate: new Prisma.Decimal(15),
-          calculatedCommissionAmount: new Prisma.Decimal(50000),
-          commissionSnapshotAt: new Date(),
-        },
-      ],
-      new Prisma.Decimal(80),
-      new Prisma.Decimal(5),
-      new Prisma.Decimal(500000),
-    );
-    expect(result.items[0].appliedCommissionRate.toString()).toBe('15');
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('50000.00');
+  it('caps the base before the multiplier and the result at the store ceiling', () => {
+    const result = service.calculateOrderCommission([
+      { id: 'legacy', quantity: 1, unitPrice: d(100000), customCommissionRate: d(99) },
+    ], d(10), d(1.25), d(0), d(0), d(18));
+    expect(Number(result.items[0].appliedCommissionRate)).toBe(18);
   });
 
-  it('does not recalculate a finalized zero commission as a new non-zero rate', () => {
-    const result = service.calculateOrderCommission(
-      [
-        {
-          id: 'item',
-          quantity: 1,
-          unitPrice: new Prisma.Decimal(1000000),
-          customCommissionRate: new Prisma.Decimal(50),
-          appliedCommissionRate: new Prisma.Decimal(0),
-          calculatedCommissionAmount: new Prisma.Decimal(0),
-          commissionSnapshotAt: new Date(),
-        },
-      ],
-      new Prisma.Decimal(10),
-      new Prisma.Decimal(0),
-    );
-    expect(result.totalCommissionAmount.toString()).toBe('0');
+  it('does not reduce commission for a shop funded voucher but subtracts a refund', () => {
+    const input = [{ id: 'item', quantity: 1, unitPrice: d(100000), customCommissionRate: null }];
+    expect(Number(service.calculateOrderCommission(input, d(10), d(1), d(50000)).totalCommissionAmount)).toBe(10000);
+    expect(Number(service.calculateOrderCommission(input, d(10), d(1), d(50000), d(20000)).totalCommissionAmount)).toBe(8000);
+  });
+
+  it('preserves the recorded order item when policy changes', () => {
+    const result = service.calculateOrderCommission([
+      { id: 'old', quantity: 1, unitPrice: d(100000), customCommissionRate: d(20),
+        appliedCommissionRate: d(16), calculatedCommissionAmount: d(16000), commissionSnapshotAt: new Date() },
+    ], d(4), d(1), d(0), d(0), d(10));
+    expect(Number(result.items[0].appliedCommissionRate)).toBe(16);
+    expect(Number(result.totalCommissionAmount)).toBe(16000);
   });
 });

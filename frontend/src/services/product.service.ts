@@ -28,7 +28,7 @@ export interface Product {
   price: number;
   floorPrice?: number | null;
   originalPrice?: number | null;
-  customCommissionRate?: number;
+  customCommissionRate?: number | null;
   stockQuantity: number;
   isActive: boolean;
   moderationStatus?: 'DRAFT' | 'APPROVED' | 'REJECTED';

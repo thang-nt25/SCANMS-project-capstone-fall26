@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { standardRate } from './dynamic-commission-policy';
 
 interface CommissionItemInput {
   id: string;
@@ -26,10 +27,11 @@ export interface CalculatedOrderCommission {
 export class CommissionCalculatorService {
   calculateOrderCommission(
     orderItems: CommissionItemInput[],
-    _defaultCommissionRate: Prisma.Decimal,
-    tierBonusRate: Prisma.Decimal,
+    defaultCommissionRate: Prisma.Decimal,
+    tierMultiplier: Prisma.Decimal,
     _discountAmount = new Prisma.Decimal(0),
     refundedAmount = new Prisma.Decimal(0),
+    ceilingRate = new Prisma.Decimal(25),
   ): CalculatedOrderCommission {
     const fallbackGrossSubtotal = orderItems.reduce(
       (sum, item) => sum.plus(item.unitPrice.times(item.quantity)),
@@ -54,11 +56,8 @@ export class CommissionCalculatorService {
             item.calculatedCommissionAmount ?? new Prisma.Decimal(0),
         };
       }
-      // New calculations always use the platform base, even for legacy/imported
-      // products. The snapshot branch above preserves already agreed orders.
-      const baseRate = new Prisma.Decimal(10);
-      const tierBonus = Prisma.Decimal.min(3, Prisma.Decimal.max(0, tierBonusRate));
-      const appliedCommissionRate = Prisma.Decimal.min(25, baseRate.plus(tierBonus));
+      const baseRate = item.customCommissionRate ?? defaultCommissionRate;
+      const appliedCommissionRate = new Prisma.Decimal(standardRate(baseRate, tierMultiplier, ceilingRate));
       const lineGross = item.unitPrice.times(item.quantity);
       // A shop voucher is a shop expense. Only actual refunded goods reduce pay.
       const lineRefund = fallbackGrossSubtotal.greaterThan(0)

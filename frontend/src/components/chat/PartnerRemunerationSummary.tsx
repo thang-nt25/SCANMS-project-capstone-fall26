@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { getChatSocket } from '../../services/chat-socket.service';
-import { tierRemuneration } from '../../utils/partner-tier';
 
 type Deal = {
   storeId: string; collaboratorId: string; productId: string;
@@ -15,7 +14,7 @@ type Props = {
 };
 
 /** A per-product VIP must never be advertised as the rate for the whole Store. */
-export function PartnerRemunerationSummary({ storeId, collaboratorId, tier, role, productId }: Props) {
+export function PartnerRemunerationSummary({ storeId, collaboratorId, role, productId }: Props) {
   const [deals, setDeals] = useState<Deal[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   useEffect(() => {
@@ -53,11 +52,10 @@ export function PartnerRemunerationSummary({ storeId, collaboratorId, tier, role
     return () => { active = false; pending?.abort(); socket.off('new_message', message); socket.off('connect', update); window.removeEventListener('focus', update); };
   }, [storeId, collaboratorId, role]);
 
-  const base = tierRemuneration(tier);
   const scopedDeal = deals.filter(deal => deal.scopeType === 'STORE_WIDE' || (productId && (deal.scopeType === 'SELECTED_PRODUCTS' ? deal.scopeProducts?.some(item => item.productId === productId) : deal.productId === productId))).sort((a, b) => Number(b.approvedCommissionRate) - Number(a.approvedCommissionRate))[0];
   const rate = scopedDeal?.approvedCommissionRate == null ? undefined : Number(scopedDeal.approvedCommissionRate);
   const vip = !storeId || !collaboratorId ? 'Chưa xác định gian hàng' : status === 'error' ? 'Chưa đồng bộ VIP' : status === 'loading' ? 'Đang đồng bộ VIP…' : Number.isFinite(rate) ? `VIP ${rate}% ${scopedDeal?.scopeType === 'STORE_WIDE' ? 'toàn gian hàng' : 'cho sản phẩm đang trao đổi'}` : deals.length ? `${deals.length} thỏa thuận VIP theo phạm vi` : 'Chưa có thỏa thuận VIP';
   return <span data-partner-remuneration className="text-[10px] leading-relaxed text-[#7D715E]">
-    {base == null ? 'Chưa có cấp bậc' : `Theo cấp bậc: ${base}%`} · {vip}
+    Tiêu chuẩn theo tỷ lệ sản phẩm và hệ số bậc CTV · {vip}
   </span>;
 }

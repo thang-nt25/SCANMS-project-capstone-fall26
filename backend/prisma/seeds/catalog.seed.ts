@@ -33,7 +33,9 @@ export function buildCatalog(data: SeedDataset, context: SeedContext): void {
       description:
         SHOP_DESCRIPTIONS[shop.slug] ||
         `${shop.name} — Thương hiệu chính hãng trực thuộc hệ thống SCANMS, cam kết nguồn gốc xuất xứ và dịch vụ hậu mãi uy tín.`,
-      defaultCommissionRate: 10,
+      defaultCommissionRate: [12, 8, 10, 4][shopIndex],
+      shopApprovalMaxRate: [18, 13, 15, 7][shopIndex],
+      adminCeilingRate: [25, 18, 20, 10][shopIndex],
       isActive: true,
       isVerified: true,
       onboardingStatus: 'VERIFIED',

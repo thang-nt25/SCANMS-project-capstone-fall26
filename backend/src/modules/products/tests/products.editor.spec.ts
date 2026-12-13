@@ -62,6 +62,28 @@ describe('Atomic product editor', () => {
     expect(cache.delPrefix).not.toHaveBeenCalled();
   });
 
+  it('saves a shop-entered rate and preserves it when another field changes', async () => {
+    product.store.adminCeilingRate = 18;
+    await service.update('owner', UserRole.SHOP_MANAGER, 'p1', { customCommissionRate: 7.5 }, tx);
+    expect(product.customCommissionRate).toBe(7.5);
+    await service.update('owner', UserRole.SHOP_MANAGER, 'p1', { origin: 'Việt Nam' }, tx);
+    expect(product.customCommissionRate).toBe(7.5);
+  });
+
+  it('accepts zero and permits clearing a product rate to inherit the store rate', async () => {
+    product.store.adminCeilingRate = 18;
+    await service.update('owner', UserRole.SHOP_MANAGER, 'p1', { customCommissionRate: 0 }, tx);
+    expect(product.customCommissionRate).toBe(0);
+    await service.update('owner', UserRole.SHOP_MANAGER, 'p1', { customCommissionRate: null }, tx);
+    expect(product.customCommissionRate).toBeNull();
+  });
+
+  it('rejects a rate above the store ceiling before writing', async () => {
+    product.store.adminCeilingRate = 18;
+    await expect(service.update('owner', UserRole.SHOP_MANAGER, 'p1', { customCommissionRate: 19 }, tx)).rejects.toThrow('trần');
+    expect(tx.product.update).not.toHaveBeenCalled();
+  });
+
   it('saves a product group independently of the locked store industry and requires review', async () => {
     Object.assign(product, { categoryName: 'Mỹ phẩm & Chăm sóc da', productGroup: null });
     const result = await service.updateEditor('owner', UserRole.SHOP_MANAGER, 'p1', { productGroup: '  Serum  ' });

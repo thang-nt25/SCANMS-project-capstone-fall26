@@ -10,9 +10,3 @@ export function normalizePartnerTier(tier: unknown): PartnerTier | undefined {
   if (normalized.includes('BRONZE') || normalized.includes('DONG')) return 'BRONZE';
   return undefined;
 }
-
-export function tierRemuneration(tier: unknown) {
-  const normalized = normalizePartnerTier(tier);
-  if (!normalized) return undefined;
-  return { BRONZE: 10, SILVER: 11, GOLD: 12, DIAMOND: 13 }[normalized];
-}

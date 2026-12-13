@@ -534,7 +534,7 @@ describe('AffiliateDealsService', () => {
       title: 'Serum Phục Hồi',
       imageUrl: 'http://img.test/serum.png',
       price: 350000,
-      customCommissionRate: 15,
+      customCommissionRate: 12,
       isActive: true,
       isAffiliateEnabled: true,
       deletedAt: null,

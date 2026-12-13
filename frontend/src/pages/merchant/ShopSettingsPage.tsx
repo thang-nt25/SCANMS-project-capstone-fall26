@@ -112,6 +112,9 @@ export default function ShopSettingsPage() {
   const [profile, setProfile] = useState(emptyProfile);
   const [savedProfile, setSavedProfile] = useState(emptyProfile);
   const [storeId, setStoreId] = useState('');
+  const [commissionRate, setCommissionRate] = useState<number | ''>('');
+  const [savedCommissionRate, setSavedCommissionRate] = useState<number | ''>('');
+  const [commissionCeiling, setCommissionCeiling] = useState<number | null>(null);
   const [attributionDays, setAttributionDays] = useState(30);
   const [savedAttributionDays, setSavedAttributionDays] = useState(30);
   const [owner, setOwner] = useState<OwnerDetails | null>(null);
@@ -142,6 +145,9 @@ export default function ShopSettingsPage() {
     storeService.getMyStore(Boolean(loadAttempt)).then(store => {
       if (!active) return;
       setStoreId(store.id);
+      setCommissionRate(store.defaultCommissionRate == null ? '' : Number(store.defaultCommissionRate));
+      setSavedCommissionRate(store.defaultCommissionRate == null ? '' : Number(store.defaultCommissionRate));
+      setCommissionCeiling(store.adminCeilingRate == null ? null : Number(store.adminCeilingRate));
       const storedProfile = {
         name: store.name || '',
         description: store.description || '',
@@ -172,7 +178,7 @@ export default function ShopSettingsPage() {
   }, [message]);
 
   const profileChanged = (Object.keys(savedProfile) as Array<keyof typeof savedProfile>).some(key => profile[key] !== savedProfile[key]);
-  const affiliateChanged = attributionDays !== savedAttributionDays;
+  const affiliateChanged = attributionDays !== savedAttributionDays || commissionRate !== savedCommissionRate;
   const ownerChanged = owner && ownerDraft && (
     (Object.keys(owner) as Array<keyof OwnerDetails>).some(key => ownerDraft[key] !== owner[key]) ||
     sameReturnAddress !== (owner.warehouseAddress === owner.returnWarehouseAddress)
@@ -236,7 +242,8 @@ export default function ShopSettingsPage() {
   const saveAffiliate = (event: FormEvent) => {
     event.preventDefault();
     if (!affiliateChanged) return;
-    void save('affiliate', { attributionWindowDays: attributionDays }, () => { setSavedAttributionDays(attributionDays); setAffiliateConfigOpen(false); });
+    if (commissionRate === '' || !Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > Math.min(25, commissionCeiling ?? 25)) { setMessage({ text: 'Nhập tỷ lệ hoa hồng hợp lệ trong trần cửa hàng.', error: true }); return; }
+    void save('affiliate', { attributionWindowDays: attributionDays, defaultCommissionRate: commissionRate }, () => { setSavedAttributionDays(attributionDays); setSavedCommissionRate(commissionRate); setAffiliateConfigOpen(false); });
   };
 
   const saveOwner = (event: FormEvent) => {
@@ -455,10 +462,10 @@ export default function ShopSettingsPage() {
           </div>
         )}
       </div>
-      <Modal isOpen={affiliateConfigOpen} title="Cấu hình tiếp thị" subtitle="Thiết lập ghi nhận đơn hàng qua liên kết KOL" icon={<Settings2 size={22}/>} maxWidth="xl" stickyHeader className="affiliate-config-dialog" bodyClassName="affiliate-config-body" onClose={() => { if (saving !== null) return; setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false); }} footer={<div className="affiliate-config-actions"><Button type="button" variant="outline" disabled={saving !== null} onClick={() => {setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false);}}>Hủy</Button><Button type="submit" form="store-affiliate-config-form" variant="gold" loading={saving === 'affiliate'} disabled={!affiliateChanged || saving !== null} icon={<Save size={15}/>}>Lưu thay đổi</Button></div>}>
+      <Modal isOpen={affiliateConfigOpen} title="Cấu hình tiếp thị" subtitle="Thiết lập ghi nhận đơn hàng qua liên kết KOL" icon={<Settings2 size={22}/>} maxWidth="xl" stickyHeader className="affiliate-config-dialog" bodyClassName="affiliate-config-body" onClose={() => { if (saving !== null) return; setAttributionDays(savedAttributionDays); setCommissionRate(savedCommissionRate); setAffiliateConfigOpen(false); }} footer={<div className="affiliate-config-actions"><Button type="button" variant="outline" disabled={saving !== null} onClick={() => {setAttributionDays(savedAttributionDays); setCommissionRate(savedCommissionRate); setAffiliateConfigOpen(false);}}>Hủy</Button><Button type="submit" form="store-affiliate-config-form" variant="gold" loading={saving === 'affiliate'} disabled={!affiliateChanged || saving !== null} icon={<Save size={15}/>}>Lưu thay đổi</Button></div>}>
         <form id="store-affiliate-config-form" onSubmit={saveAffiliate}>
           <fieldset disabled={saving !== null} className="affiliate-config-fields">
-            <div className="affiliate-config-base"><div><span>Thù lao cơ sở SCANMS</span><small>Cố định theo hệ thống</small></div><strong>10%</strong></div>
+            <label className={labelClass} htmlFor="store-commission-rate">Tỷ lệ hoa hồng cơ bản của cửa hàng (%)<input id="store-commission-rate" className={inputClass} type="number" min={0} max={commissionCeiling ?? 25} step="0.01" required value={commissionRate} placeholder="Nhập tỷ lệ hoa hồng" onChange={event => setCommissionRate(event.target.value === '' ? '' : Number(event.target.value))} /><small>Sản phẩm có thể dùng tỷ lệ này hoặc tỷ lệ riêng do Shop nhập. Thay đổi áp dụng cho đơn mới.</small></label>
             <label htmlFor="store-attribution-window" className={labelClass}>Thời hạn ghi nhận qua link
               <Select id="store-attribution-window" aria-label="Thời hạn ghi nhận qua link" value={String(attributionDays)} disabled={saving !== null} onChange={event => setAttributionDays(Number(event.target.value))} searchable={false} className={inputClass}>
                 <option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày (Tiêu chuẩn)</option><option value="60">60 ngày</option>

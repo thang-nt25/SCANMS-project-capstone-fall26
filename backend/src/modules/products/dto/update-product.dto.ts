@@ -193,9 +193,9 @@ export class UpdateProductDto extends ProductPackageDto {
   })
   @IsOptional()
   @IsNumber({}, { message: 'Tỷ lệ hoa hồng riêng (%) phải là số' })
-  @Min(10, { message: 'Hoa hồng nền cố định 10%' })
-  @Max(10, { message: 'Hoa hồng nền cố định 10%' })
-  customCommissionRate?: number;
+  @Min(0, { message: 'Tỷ lệ hoa hồng không được âm' })
+  @Max(25, { message: 'Tỷ lệ hoa hồng không được vượt 25%' })
+  customCommissionRate?: number | null;
 
   @ApiPropertyOptional({ example: 100, description: 'Số lượng tồn kho' })
   @IsOptional()

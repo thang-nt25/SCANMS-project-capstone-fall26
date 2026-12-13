@@ -21,6 +21,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '@prisma/client';
 import { StorePresenceService } from './store-presence.service';
+import { UpdateStoreCommissionPolicyDto } from './dto/update-store-commission-policy.dto';
 
 @ApiTags('Store Settings')
 @Controller('stores')
@@ -148,6 +149,31 @@ export class StoresController {
     @Body('isActive') isActive?: boolean,
   ) {
     return this.storesService.toggleStoreStatus(storeId, isActive);
+  }
+
+  @Get('admin/:id/commission-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  getCommissionPolicy(@Param('id', ParseUUIDPipe) storeId: string) {
+    return this.storesService.getCommissionPolicy(storeId);
+  }
+
+  @Get('commission-policy/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.COLLABORATOR, UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  getDealPolicy(@Param('id', ParseUUIDPipe) storeId: string) {
+    return this.storesService.getCommissionPolicy(storeId);
+  }
+
+  @Patch('admin/:id/commission-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @ApiBearerAuth()
+  updateCommissionPolicy(@Param('id', ParseUUIDPipe) storeId: string,
+    @CurrentUser('id') adminId: string, @Body() dto: UpdateStoreCommissionPolicyDto) {
+    return this.storesService.updateCommissionPolicy(storeId, adminId, dto);
   }
 
   @Put('admin/:id')

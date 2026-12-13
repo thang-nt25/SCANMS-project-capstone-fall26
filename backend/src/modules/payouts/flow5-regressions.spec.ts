@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { StoreOwnerGuard } from '../commission-rules/guards/store-owner.guard';
-import { precedenceCommissionRate } from '../commissions/commission-policy';
-import { exclusiveDealBonus } from '../orders/exclusive-deal-bonus';
+import { standardRate } from '../commissions/dynamic-commission-policy';
+import { exclusiveDealRate } from '../orders/exclusive-deal-bonus';
 import { FinanceReportService } from './finance-report.service';
 import { assertPayoutBeneficiary } from './payout-beneficiary';
 import { isSelfReferral } from '../commissions/self-referral';
@@ -72,18 +72,17 @@ describe('Audited Flow 5 regressions', () => {
       ).rejects.toThrow('SHOP_MANAGER');
     },
   );
-  it('keeps the actual 16% entitlement from the order helper, ahead of tier and campaign', () => {
+  it('keeps the absolute Deal entitlement ahead of tier and campaign', () => {
     const deal = {
       productId: 'p',
       collaboratorId: 'c',
       storeId: 's',
       approvedCommissionRate: 16,
     };
-    const bonus = exclusiveDealBonus(deal, 'p', 'c', 's');
-    expect(precedenceCommissionRate(0, 10 + bonus, 12)).toBe(16);
-    expect(precedenceCommissionRate(3, 10 + bonus, 12)).toBe(16);
-    expect(precedenceCommissionRate(3, 25, 12)).toBe(25);
-    expect(precedenceCommissionRate(3, 11, 12)).toBe(13);
+    const dealRate = exclusiveDealRate(deal, 'p', 'c', 's');
+    expect(Math.max(standardRate(10, 1, 25), dealRate, 12)).toBe(16);
+    expect(Math.max(standardRate(10, 1.25, 25), dealRate, 12)).toBe(16);
+    expect(Math.max(standardRate(10, 1.25, 25), 11, 12)).toBe(12.5);
   });
   it('does not pay the beneficiary captured before an account edit', async () => {
     const tx: any = {

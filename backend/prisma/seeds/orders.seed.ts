@@ -246,6 +246,9 @@ export function buildOrders(data: SeedDataset, context: SeedContext): void {
           unitPrice,
           appliedCommissionRate: breakdown.rate,
           calculatedCommissionAmount: itemCommission,
+          standardCommissionRate: breakdown.standard,
+          tierCodeSnapshot: breakdown.tierCode,
+          tierMultiplierSnapshot: breakdown.tierMultiplier,
           commissionSnapshotAt: createdAt,
           createdAt,
         });

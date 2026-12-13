@@ -21,19 +21,18 @@ import {
 import { ExclusiveDealScope } from '@prisma/client';
 
 export class CreateExclusiveDealDto {
-  @ValidateIf((o) => o.targetRevenue == null || o.targetOrders != null)
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(1000000)
   targetOrders?: number;
 
-  @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1)
   @Max(1000000000000)
-  targetRevenue?: number;
+  targetRevenue: number;
 
   @IsOptional()
   @IsEnum(ExclusiveDealScope)
@@ -57,7 +56,7 @@ export class CreateExclusiveDealDto {
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(10)
+  @Min(0.01)
   @Max(25)
   proposedCommissionRate: number;
 

@@ -13,6 +13,7 @@ import { validateDealKpi, validateRevenueKpi } from './deal-kpi.policy';
 import { lockDealPair } from './exclusive-deal-activation';
 import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { assertApprovedCooperation } from '../../common/policies/cooperation.policy';
+import { standardRate, validateDealRate } from '../commissions/dynamic-commission-policy';
 
 /** One store/creator lock serializes overlapping scope negotiations in either direction. */
 export async function createDealProposal(
@@ -25,13 +26,10 @@ export async function createDealProposal(
 ) {
   if (dto.videoReviewCommitment !== true)
     throw new BadRequestException('Cần cam kết thực hiện video review.');
-  const kpi =
-    dto.targetRevenue != null
-      ? { ...validateRevenueKpi(dto.targetRevenue, dto.commitmentDays), targetOrders: null }
-      : { ...validateDealKpi(dto.targetOrders, dto.commitmentDays), targetRevenue: null };
+  const kpi = { ...validateRevenueKpi(dto.targetRevenue, dto.commitmentDays), targetOrders: null };
   const rate = Number(dto.proposedCommissionRate);
-  if (!Number.isFinite(rate) || rate < 10 || rate > 25)
-    throw new BadRequestException('Hoa hồng VIP phải từ 10% đến 25%.');
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 25)
+    throw new BadRequestException('Hoa hồng Deal phải lớn hơn 0% và không vượt 25%.');
   const commitment = dto.salesCommitment?.trim();
   if (!commitment || commitment.length < 5 || commitment.length > 1000)
     throw new BadRequestException(
@@ -42,7 +40,7 @@ export async function createDealProposal(
     async (tx) => {
       const collaborator = await tx.user.findUnique({
         where: { id: collaboratorId },
-        include: { collaboratorProfile: true },
+        include: { collaboratorProfile: { include: { tier: true } } },
       });
       if (
         !collaborator ||
@@ -160,13 +158,18 @@ export async function createDealProposal(
         throw new BadRequestException(
           'Mức đề xuất phải cao hơn thỏa thuận đang áp dụng cùng phạm vi.',
         );
-      await scopedProducts(tx, {
+      const eligibleProducts = await scopedProducts(tx, {
         id: '',
         storeId: product.storeId,
         productId: product.id,
         scopeType: scope.scopeType,
         scopeProducts: scope.productIds.map((productId) => ({ productId })),
       });
+      const multiplier = collaborator.collaboratorProfile?.tier?.commissionMultiplier ?? 1;
+      const highestStandard = Math.max(...eligibleProducts.map((p) =>
+        standardRate(p.customCommissionRate ?? product.store.defaultCommissionRate,
+          multiplier, product.store.adminCeilingRate)));
+      validateDealRate(rate, highestStandard, product.store);
       const conversation =
         (await tx.conversation.findFirst({
           where: { storeId: product.storeId, collaboratorId },
@@ -225,18 +228,19 @@ export async function createDealProposal(
           title: p.title,
           imageUrl: p.imageUrl,
           price: Number(p.price),
-          baseRate: 10,
+          baseRate: Number(eligibleProducts.find((item) => item.id === p.id)?.customCommissionRate ?? product.store.defaultCommissionRate),
         })),
         scopeType: scope.scopeType,
         storeId: product.storeId,
         storeName: product.store.name,
-        publicCommissionRate: 10,
+        publicCommissionRate: Number(product.customCommissionRate ?? product.store.defaultCommissionRate),
         currentCommissionRate:
           current?.approvedCommissionRate == null
             ? null
             : Number(current.approvedCommissionRate),
         isRevision: !!current,
         proposedCommissionRate: rate,
+        requiresAdminApproval: rate > Number(product.store.shopApprovalMaxRate ?? 16),
         salesCommitment: commitment,
         ...kpi,
         couponTerms: terms,

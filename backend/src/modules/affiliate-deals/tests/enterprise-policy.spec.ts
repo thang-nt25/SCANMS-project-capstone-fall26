@@ -8,7 +8,7 @@ import {
 } from '../deal-kpi.policy';
 import { assertFloor } from '../../pricing/pricing-policy';
 import { cosineSimilarity } from '../../products/product-semantic-matcher.service';
-import { precedenceCommissionRate } from '../../commissions/commission-policy';
+import { standardRate, validateDealRate } from '../../commissions/dynamic-commission-policy';
 
 describe('Enterprise contract and price policies', () => {
   it('canonicalizes a selected scope independently of product selection order', () => {
@@ -140,9 +140,9 @@ describe('Enterprise contract and price policies', () => {
     expect(() => cosineSimilarity([0, 0], [1, 1])).toThrow();
     expect(() => cosineSimilarity([NaN], [1])).toThrow();
   });
-  it('chooses the best absolute rate without stacking and caps new orders at 25%', () => {
-    expect(precedenceCommissionRate(3, 16, 12)).toBe(16);
-    expect(precedenceCommissionRate(3, 0, 0)).toBe(13);
-    expect(precedenceCommissionRate(3, 25, 14)).toBe(25);
+  it('routes an 8 percent Deal above a 5 percent standard to Admin when Shop limit is 7', () => {
+    const standard = standardRate(4, 1.25, 10);
+    expect(standard).toBe(5);
+    expect(validateDealRate(8, standard, { defaultCommissionRate: 4, shopApprovalMaxRate: 7, adminCeilingRate: 10 }).requiresAdminApproval).toBe(true);
   });
 });

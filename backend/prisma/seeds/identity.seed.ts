@@ -33,8 +33,11 @@ export function buildIdentities(data: SeedDataset, context: SeedContext): void {
     data.tiers.push({
       id: seedId(`tier:${index}`),
       name: tier.name,
+      code: ['BRONZE', 'SILVER', 'GOLD', 'DIAMOND'][index],
       minRevenueThreshold: tier.threshold,
       extraBonusPercentage: tier.bonus,
+      commissionMultiplier: [1, 1.08, 1.16, 1.25][index],
+      maintenanceRatio: 0.6,
       createdAt,
     }),
   );

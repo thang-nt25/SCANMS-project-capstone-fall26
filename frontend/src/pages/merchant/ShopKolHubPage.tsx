@@ -3,7 +3,7 @@ import { publicWebsiteUrl } from '@/utils/public-url';
 import { handleAvatarImageError, handleProductImageError } from '@/utils/image-fallback.utils';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { CreateExclusiveDealModal } from '../../components/chat/CreateExclusiveDealModal';
-import { normalizePartnerTier, tierRemuneration } from '../../utils/partner-tier';
+import { normalizePartnerTier } from '../../utils/partner-tier';
 import { isNewCreator, newestCreatorsFirst } from '../../utils/creator-directory';
 import { CreatorDirectoryProfileDialog, type DirectoryCreator } from '../../components/affiliate/CreatorDirectoryProfileDialog';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useId, useRef } from 'react';
@@ -185,7 +185,7 @@ function KolCooperationDetails({ kol, busy = false, onDecision, onChanged }: { k
     : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]';
   const tier = kol.tier ?? 'BRONZE';
   const tierLabel = { BRONZE: 'Đồng', SILVER: 'Bạc', GOLD: 'Vàng', DIAMOND: 'Kim cương' }[tier];
-  const rate = kol.commissionRate || tierRemuneration(tier);
+  const rate = kol.commissionRate;
 
   useLayoutEffect(() => {
     const button = trigger.current;
@@ -237,7 +237,7 @@ function KolCooperationDetails({ kol, busy = false, onDecision, onChanged }: { k
         <dl className="divide-y divide-[#EAE4D7] [&>div]:grid [&>div]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] [&>div]:items-baseline [&>div]:gap-2 [&>div]:py-2.5 [&_dt]:text-[#7D715E] [&_dd]:m-0 [&_dd]:text-right [&_dd]:font-semibold">
           <div><dt>Trạng thái</dt><dd>{statusLabel}</dd></div>
           <div><dt>Hạng đối tác</dt><dd>{tierLabel}</dd></div>
-          <div><dt>Mức thù lao</dt><dd className="tabular-nums">{rate}%{kol.commissionRate ? ' · Deal' : ''}</dd></div>
+          <div><dt>Mức thù lao</dt><dd className="tabular-nums">{rate == null ? 'Theo sản phẩm và bậc CTV' : `${rate}% · Deal`}</dd></div>
           {status === 'PENDING' && kol.cooperationUpdatedAt && <div><dt>Cập nhật</dt><dd>{new Date(kol.cooperationUpdatedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</dd></div>}
         </dl>
         {needsDecision && <p className="kol-cooperation-request-hint"><Clock size={13} aria-hidden="true"/>Có yêu cầu hợp tác cần phản hồi</p>}

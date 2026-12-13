@@ -1,7 +1,7 @@
 import { resolvePublicAppUrl } from '../../common/public-app-url';
 import { createDealProposal } from './deal-proposal-creation';
 import { activeDealMap, sameDealScope } from './deal-scope.policy';
-import { eligibleRevenue, evaluateRevenueKpi } from './deal-kpi.policy';
+import { eligibleRevenue, evaluateRevenueKpi, validateRevenueKpi } from './deal-kpi.policy';
 import { dealCursorWhere, encodeDealCursor } from './deal-cursor';
 import {
   BadRequestException,
@@ -50,7 +50,7 @@ import {
   KpiDeal,
   validateDealKpi,
 } from './deal-kpi.policy';
-import { tierBonusByName } from '../commissions/commission-policy';
+import { standardRate, validateDealRate } from '../commissions/dynamic-commission-policy';
 
 @Injectable()
 export class AffiliateDealsService {
@@ -94,21 +94,24 @@ export class AffiliateDealsService {
       deal = { ...deal, scopeProducts: await db.exclusiveDealProduct.findMany({ where: { proposalId: deal.id }, select: { productId: true } }) };
     }
     if (
-      deal.tierBonus === undefined &&
+      deal.standardCommissionRate === undefined &&
       deal.collaboratorId &&
       typeof db.collaboratorProfile?.findUnique === 'function'
     ) {
       const profile = await db.collaboratorProfile.findUnique({
         where: { userId: deal.collaboratorId },
         select: {
-          tier: { select: { name: true, extraBonusPercentage: true } },
+          tier: { select: { commissionMultiplier: true } },
         },
       });
-      const tier = profile?.tier;
-      const tierBonus = tier?.name
-        ? tierBonusByName(tier.name)
-        : Number(tier?.extraBonusPercentage || 0);
-      deal = { ...deal, tierBonus };
+      const [store, product] = await Promise.all([
+        db.store.findUnique({ where: { id: deal.storeId } }),
+        db.product.findUnique({ where: { id: deal.productId } }),
+      ]);
+      if (store) deal = { ...deal, standardCommissionRate: standardRate(
+        product?.customCommissionRate ?? store.defaultCommissionRate,
+        profile?.tier?.commissionMultiplier ?? 1, store.adminCeilingRate,
+      ) };
     }
     if (
       !deal.targetOrders &&
@@ -264,9 +267,9 @@ export class AffiliateDealsService {
     const proposal = await this.prisma.exclusiveDealProposal.findUnique({
       where: { id },
       include: {
-        store: { select: { isDeleted: true, name: true } },
+        store: { select: { isDeleted: true, name: true, defaultCommissionRate: true, shopApprovalMaxRate: true } },
         referralLink: true,
-        product: { select: { id: true, title: true, imageUrl: true, price: true } },
+        product: { select: { id: true, title: true, imageUrl: true, price: true, customCommissionRate: true } },
         scopeProducts: { include: { product: { select: { id: true, title: true, imageUrl: true, price: true } } } },
       },
     });
@@ -289,9 +292,10 @@ export class AffiliateDealsService {
       products: proposal.scopeProducts?.length ? proposal.scopeProducts.map(item => item.product) : proposal.product ? [proposal.product] : [],
       productTitle: proposal.product?.title,
       storeName: proposal.store.name,
-      publicCommissionRate: 10,
+      publicCommissionRate: Number(proposal.product?.customCommissionRate ?? proposal.store.defaultCommissionRate),
       approvedCommissionRate: proposal.approvedCommissionRate,
       proposedCommissionRate: proposal.proposedCommissionRate,
+      requiresAdminApproval: Number(proposal.proposedCommissionRate) > Number(proposal.store.shopApprovalMaxRate ?? 16),
       exceptionNote: proposal.exceptionNote,
       initiatorRole: proposal.initiatedById ? 'SHOP_MANAGER' : 'COLLABORATOR',
       couponTerms: proposal.initiatedById
@@ -366,6 +370,7 @@ export class AffiliateDealsService {
             name: true,
             logoUrl: true,
             defaultCommissionRate: true,
+            shopApprovalMaxRate: true,
           },
         },
         referralLink: {
@@ -396,7 +401,8 @@ export class AffiliateDealsService {
         proposal.approvedCommissionRate === null
           ? null
           : Number(proposal.approvedCommissionRate),
-      publicCommissionRate: 10,
+      publicCommissionRate: Number(proposal.product?.customCommissionRate ?? proposal.store.defaultCommissionRate),
+      requiresAdminApproval: Number(proposal.proposedCommissionRate) > Number(proposal.store.shopApprovalMaxRate ?? 16),
       shortUrl: proposal.referralLink
         ? `${resolvePublicAppUrl(process.env.PUBLIC_APP_URL, process.env.FRONTEND_URL)}/r/${proposal.referralLink.shortCode}`
         : null,
@@ -466,7 +472,7 @@ export class AffiliateDealsService {
           },
         },
         store: {
-          select: { id: true, name: true, defaultCommissionRate: true },
+          select: { id: true, name: true, defaultCommissionRate: true, shopApprovalMaxRate: true },
         },
         referralLink: {
           select: {
@@ -496,7 +502,8 @@ export class AffiliateDealsService {
         proposal.approvedCommissionRate === null
           ? null
           : Number(proposal.approvedCommissionRate),
-      publicCommissionRate: 10,
+      publicCommissionRate: Number(proposal.product.customCommissionRate ?? proposal.store.defaultCommissionRate),
+      requiresAdminApproval: Number(proposal.proposedCommissionRate) > Number(proposal.store.shopApprovalMaxRate),
       isCurrentDeal:
         proposal.status === 'APPROVED' &&
         !proposal.closedAt &&
@@ -543,6 +550,7 @@ export class AffiliateDealsService {
       },
       include: {
         scopeProducts: { select: { productId: true } },
+        store: { select: { defaultCommissionRate: true } },
         collaborator: {
           select: {
             id: true,
@@ -574,6 +582,7 @@ export class AffiliateDealsService {
             title: true,
             imageUrl: true,
             price: true,
+            customCommissionRate: true,
           },
         },
         referralLink: {
@@ -605,10 +614,7 @@ export class AffiliateDealsService {
         chunk.map(async (deal) => {
           let progress: any = null;
           try {
-            const tierName =
-              deal.collaborator?.collaboratorProfile?.tier?.name || 'BRONZE';
-            const tierBonus = tierBonusByName(tierName);
-            progress = await this.calculateProgress({ ...deal, tierBonus });
+            progress = await this.calculateProgress(deal);
           } catch {}
 
           const now = new Date();
@@ -633,7 +639,7 @@ export class AffiliateDealsService {
             dealCommissionRate: Number(
               deal.approvedCommissionRate || deal.proposedCommissionRate || 10,
             ),
-            publicCommissionRate: 10,
+            publicCommissionRate: Number(deal.product?.customCommissionRate ?? deal.store?.defaultCommissionRate),
             targetOrders: deal.targetOrders || 0,
             targetRevenue:
               deal.targetRevenue == null ? null : Number(deal.targetRevenue),
@@ -738,6 +744,12 @@ export class AffiliateDealsService {
     if (!collaboratorId) {
       throw new BadRequestException('collaboratorId là bắt buộc');
     }
+    const profile = await this.prisma.collaboratorProfile.findUnique({
+      where: { userId: collaboratorId }, include: { tier: true },
+    });
+    if (!profile?.tier)
+      throw new BadRequestException('CTV chưa được cấu hình bậc hoa hồng. Vui lòng liên hệ quản trị viên.');
+    const tier = profile.tier;
     const approvedStores = await this.prisma.storeCollaborator.findMany({
       where: { collaboratorId, status: 'APPROVED', ...(storeId ? { storeId } : {}) },
       select: { storeId: true },
@@ -758,7 +770,9 @@ export class AffiliateDealsService {
           imageUrl: true,
           price: true,
           storeId: true,
-          store: { select: { id: true, name: true } },
+          customCommissionRate: true,
+          categoryName: true,
+          store: { select: { id: true, name: true, categoryName: true, defaultCommissionRate: true, shopApprovalMaxRate: true, adminCeilingRate: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -779,9 +793,9 @@ export class AffiliateDealsService {
     return products.map((product) => {
       const deal = activeDeals.find(
         (d) =>
-          d.scopeType === 'STORE_WIDE' ||
+          d.storeId === product.storeId && (d.scopeType === 'STORE_WIDE' ||
           d.productId === product.id ||
-          d.scopeProducts.some((sp) => sp.productId === product.id),
+          d.scopeProducts.some((sp) => sp.productId === product.id)),
       );
 
       let activeDealInfo: any = null;
@@ -826,7 +840,16 @@ export class AffiliateDealsService {
         price: Number(product.price),
         storeId: product.storeId,
         storeName: product.store.name,
-        baseRate: 10,
+        baseRate: Number(product.customCommissionRate ?? product.store.defaultCommissionRate),
+        categoryName: product.store.categoryName ?? product.categoryName,
+        storeBaseRate: Number(product.store.defaultCommissionRate),
+        productRate: product.customCommissionRate == null ? null : Number(product.customCommissionRate),
+        tierName: tier.name,
+        tierMultiplier: Number(tier.commissionMultiplier),
+        standardRate: standardRate(product.customCommissionRate ?? product.store.defaultCommissionRate,
+          tier.commissionMultiplier, product.store.adminCeilingRate),
+        shopApprovalMaxRate: Number(product.store.shopApprovalMaxRate),
+        adminCeilingRate: Number(product.store.adminCeilingRate),
         activeDeal: activeDealInfo,
       };
     });
@@ -890,7 +913,7 @@ export class AffiliateDealsService {
 
     const collaborator = await this.prisma.user.findUnique({
       where: { id: dto.collaboratorId },
-      include: { collaboratorProfile: true },
+      include: { collaboratorProfile: { include: { tier: true } } },
     });
     if (
       !collaborator ||
@@ -904,15 +927,13 @@ export class AffiliateDealsService {
     }
 
     const proposedRate = Number(dto.proposedCommissionRate);
-    if (
-      !Number.isFinite(proposedRate) ||
-      proposedRate < 11 ||
-      proposedRate > 25
-    ) {
-      throw new BadRequestException(
-        'Mức thù lao độc quyền phải từ 11% đến 25% (trần toàn hệ thống).',
-      );
-    }
+    const storePolicy = products[0].store;
+    const highestStandard = Math.max(...products.map((p) => standardRate(
+      p.customCommissionRate ?? storePolicy.defaultCommissionRate,
+      collaborator.collaboratorProfile?.tier?.commissionMultiplier ?? 1,
+      storePolicy.adminCeilingRate,
+    )));
+    const approvalPolicy = validateDealRate(proposedRate, highestStandard, storePolicy);
 
     // Check if any product has an active deal that hasn't finished KPI commitment
     const now = new Date();
@@ -966,7 +987,7 @@ export class AffiliateDealsService {
       );
     }
 
-    const kpi = validateDealKpi(dto.targetOrders, dto.commitmentDays);
+    const kpi = { ...validateRevenueKpi(dto.targetRevenue, dto.commitmentDays), targetOrders: null };
     const salesCommitment = (dto.salesCommitment || '').trim();
     const offerTerms = { ...new ApproveExclusiveDealDto() };
 
@@ -1002,21 +1023,22 @@ export class AffiliateDealsService {
         title: p.title,
         imageUrl: p.imageUrl,
         price: Number(p.price),
-        baseRate: 10,
+        baseRate: Number(p.customCommissionRate ?? p.store.defaultCommissionRate),
       })),
       scopeType,
       storeId,
       storeName: firstProduct.store.name,
-      publicCommissionRate: 10,
+      publicCommissionRate: Number(firstProduct.customCommissionRate ?? firstProduct.store.defaultCommissionRate),
       proposedCommissionRate: proposedRate,
-      targetOrders: dto.targetOrders,
+      targetRevenue: dto.targetRevenue,
+      targetOrders: null,
       commitmentDays: dto.commitmentDays,
       salesCommitment,
       couponTerms: offerTerms,
       offeredBy: 'SHOP',
       initiatorRole: 'SHOP_MANAGER',
       status: ExclusiveDealStatus.PENDING,
-      requiresAdminApproval: proposedRate > 16,
+      requiresAdminApproval: approvalPolicy.requiresAdminApproval,
       createdAt: new Date().toISOString(),
     };
 
@@ -1147,7 +1169,6 @@ export class AffiliateDealsService {
         status: 'APPROVED',
         OR: [
           { adminApprovedById: { not: null } },
-          { proposedCommissionRate: { gt: 16 } },
         ],
       };
     } else if (normalizedTab === 'rejected') {
@@ -1156,15 +1177,14 @@ export class AffiliateDealsService {
         OR: [
           { adminApprovedById: { not: null } },
           { exceptionNote: { not: null } },
-          { proposedCommissionRate: { gt: 16 } },
         ],
       };
     } else if (normalizedTab === 'all') {
       whereCondition = {
         OR: [
           { status: 'PENDING_ADMIN_APPROVAL' },
-          { proposedCommissionRate: { gt: 16 } },
           { adminApprovedById: { not: null } },
+          { exceptionNote: { not: null } },
         ],
       };
     }
@@ -1239,7 +1259,6 @@ export class AffiliateDealsService {
             status: 'APPROVED',
             OR: [
               { adminApprovedById: { not: null } },
-              { proposedCommissionRate: { gt: 16 } },
             ],
           },
         }),
@@ -1249,7 +1268,6 @@ export class AffiliateDealsService {
             OR: [
               { adminApprovedById: { not: null } },
               { exceptionNote: { not: null } },
-              { proposedCommissionRate: { gt: 16 } },
             ],
           },
         }),

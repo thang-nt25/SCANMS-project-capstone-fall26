@@ -1294,6 +1294,10 @@ export class ProductsService {
       );
     }
 
+    if (dto.customCommissionRate != null && (!Number.isFinite(dto.customCommissionRate) || dto.customCommissionRate < 0 || dto.customCommissionRate > Math.min(25, Number(store.adminCeilingRate)))) {
+      throw new BadRequestException('Tỷ lệ hoa hồng phải nằm trong trần cửa hàng.');
+    }
+
     // Strict Single-Vertical & Brand Whitelisting Rule:
     // If store has an assigned categoryName, merchant managers must adhere to it.
     if (userRole === UserRole.SHOP_MANAGER) {
@@ -1431,7 +1435,7 @@ export class ProductsService {
           listPrice: dto.price,
           floorPrice: dto.floorPrice ?? (preparedVariants[0]?.floorPrice ?? null),
           originalPrice: null,
-          customCommissionRate: 10,
+          customCommissionRate: dto.customCommissionRate ?? null,
           stockQuantity: preparedVariants.length
             ? preparedVariants.reduce(
                 (sum, variant) => sum + variant.stockQuantity,
@@ -1538,6 +1542,10 @@ export class ProductsService {
     const isSystemAdminOrManager =
       userRole === UserRole.SYSTEM_ADMIN ||
       userRole === UserRole.SYSTEM_MANAGER;
+
+    if (dto.customCommissionRate != null && (!Number.isFinite(dto.customCommissionRate) || dto.customCommissionRate < 0 || dto.customCommissionRate > Math.min(25, Number(product.store.adminCeilingRate)))) {
+      throw new BadRequestException('Tỷ lệ hoa hồng phải nằm trong trần cửa hàng.');
+    }
 
     if (!isSystemAdminOrManager) {
       const canManage = await this.canUserManageStore(
@@ -1745,7 +1753,7 @@ export class ProductsService {
         ...(dto.price !== undefined && { price: dto.price, ...(Number(dto.price) !== Number(product.price) ? { listPrice: dto.price } : {}) }),
         ...(dto.floorPrice !== undefined && { floorPrice: dto.floorPrice }),
         originalPrice: null,
-        customCommissionRate: 10,
+        ...(dto.customCommissionRate !== undefined && { customCommissionRate: dto.customCommissionRate }),
         ...(dto.stockQuantity !== undefined && {
           stockQuantity: dto.stockQuantity,
         }),
@@ -2248,8 +2256,8 @@ export class ProductsService {
     productIds: string[],
     commissionRate: number,
   ) {
-    if (commissionRate !== 10) {
-      throw new BadRequestException('Thù lao gốc cố định 10% theo quy chuẩn hệ thống SCANMS.');
+    if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 25) {
+      throw new BadRequestException('Tỷ lệ hoa hồng phải từ 0 đến 25%.');
     }
     const isSystemAdminOrManager =
       userRole === UserRole.SYSTEM_ADMIN ||
@@ -2277,6 +2285,13 @@ export class ProductsService {
       where.storeId = store.id;
     }
 
+    const affected = await this.prisma.product.findMany({
+      where,
+      select: { id: true, store: { select: { adminCeilingRate: true } } },
+    });
+    if (affected.some(item => commissionRate > Number(item.store.adminCeilingRate))) {
+      throw new BadRequestException('Tỷ lệ hoa hồng vượt trần của cửa hàng.');
+    }
     const result = await this.prisma.product.updateMany({
       where,
       data: {
@@ -2284,6 +2299,7 @@ export class ProductsService {
       },
     });
 
+    await Promise.all(affected.map(item => this.invalidateLandingCache(item.id)));
     return {
       message: `Đã cập nhật mức hoa hồng ${commissionRate}% cho ${result.count} sản phẩm`,
       updatedCount: result.count,

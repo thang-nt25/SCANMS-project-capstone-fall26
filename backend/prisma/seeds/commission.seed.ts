@@ -1,9 +1,6 @@
-import {
-  precedenceCommissionRate,
-  campaignBonusRate,
-  tierBonusByName,
-} from '../../src/modules/commissions/commission-policy';
-import { exclusiveDealBonus } from '../../src/modules/orders/exclusive-deal-bonus';
+import { campaignBonusRate } from '../../src/modules/commissions/commission-policy';
+import { standardRate } from '../../src/modules/commissions/dynamic-commission-policy';
+import { exclusiveDealRate } from '../../src/modules/orders/exclusive-deal-bonus';
 import { amount } from './seed.helpers';
 import type { SeedDataset } from './seed.types';
 
@@ -47,8 +44,11 @@ export function seedCommissionBreakdown(
       row.joinedAt &&
       new Date(row.joinedAt) <= input.at,
   );
-  const tierBonus = tierBonusByName(tier?.name);
-  const dealBonus = exclusiveDealBonus(
+  const store = data.stores.find((row) => row.id === input.storeId);
+  const product = data.products.find((row) => row.id === input.productId);
+  const base = Number(product?.customCommissionRate ?? store?.defaultCommissionRate ?? 10);
+  const standard = standardRate(base, tier?.commissionMultiplier ?? 1, store?.adminCeilingRate ?? 25);
+  const dealRate = exclusiveDealRate(
     deal
       ? {
           ...deal,
@@ -59,7 +59,6 @@ export function seedCommissionBreakdown(
     input.collaboratorId,
     input.storeId,
   );
-  const dealRate = dealBonus ? 10 + dealBonus : 0;
   const campaignBonus =
     participating && campaign
       ? campaignBonusRate(
@@ -75,18 +74,18 @@ export function seedCommissionBreakdown(
           input.at,
         )
       : 0;
-  const campaignRate = campaignBonus ? 10 + campaignBonus : 0;
-  const campaignWins = campaignRate > Math.max(dealRate, 10 + tierBonus);
+  const campaignRate = campaignBonus ? base + campaignBonus : 0;
+  const campaignWins = campaignRate > Math.max(dealRate, standard);
   return {
-    base: 10,
-    tier: tierBonus,
+    base,
+    tier: standard - base,
+    tierCode: tier?.code ?? 'BRONZE',
+    tierMultiplier: Number(tier?.commissionMultiplier ?? 1),
+    standard,
     deal: dealRate,
+    live: 0,
     campaign: campaignWins ? campaignBonus : 0,
-    rate: precedenceCommissionRate(
-      tierBonus,
-      dealRate,
-      campaignRate,
-    ),
+    rate: Math.min(25, Math.max(standard, dealRate, campaignRate)),
     campaignId: campaignWins ? campaign!.id! : null,
   };
 }

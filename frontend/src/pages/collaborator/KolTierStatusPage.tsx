@@ -29,7 +29,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
   }, [view, revision]);
   const current = status?.currentTier;
   const revenue = Number(status?.currentRevenue || 0);
-  const maintenance = Number(status?.maintenanceThreshold ?? current?.maintenanceThreshold ?? Number(current?.minRevenueThreshold || 0) * .6);
+  const maintenance = Number(status?.maintenanceThreshold ?? current?.maintenanceThreshold ?? Number(current?.minRevenueThreshold || 0) * Number(current?.maintenanceRatio ?? 0.6));
   const maintained = status?.isMaintained ?? revenue >= maintenance;
   const next = status?.nextTier;
   const target = Number(next?.minRevenueThreshold || 0);
@@ -40,7 +40,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
     {view === 'leaderboard' ? <LeaderboardPage alignToContainer /> : view === 'bonus' ? <MonthlyRewardsPanel mode="kol" /> : <>
       {loading ? <div className="kol-tier-state" role="status">Đang tải cấp bậc…</div> : error || !status || !current ? <div className="kol-tier-state" role="alert">{error || 'Chưa có dữ liệu cấp bậc.'}<button onClick={() => setRevision(v => v + 1)}>Thử lại</button></div> : <div className="kol-tier-grid">
         <section className="kol-current-tier" aria-label="Cấp bậc hiện tại">
-          <header><span className="kol-tier-crown"><Crown size={28} /></span><div><span>Cấp bậc hiện tại</span><h2>{current.name}</h2><p>Mức cộng theo bậc <strong>+{Number(current.extraBonusPercentage)}%</strong></p></div><button className="kol-tier-rules-button" onClick={() => setShowRules(true)}><Info size={14} />Cách xét hạng</button></header>
+          <header><span className="kol-tier-crown"><Crown size={28} /></span><div><span>Cấp bậc hiện tại</span><h2>{current.name}</h2><p>Hệ số hoa hồng <strong>{Number(current.commissionMultiplier).toFixed(2)}x</strong></p></div><button className="kol-tier-rules-button" onClick={() => setShowRules(true)}><Info size={14} />Cách xét hạng</button></header>
           <div className="kol-tier-stats"><div><span>GMV kỳ xét</span><strong>{money(revenue)}</strong></div><div><span>Đơn hợp lệ</span><strong>{Number(status.totalOrders).toLocaleString('vi-VN')} đơn</strong></div><div><span>Ngưỡng duy trì</span><strong>{money(maintenance)}</strong></div></div>
           {status.assessmentPeriod && <p className="kol-tier-period">Kỳ xét: {date(status.assessmentPeriod.startsAt)} – {date(new Date(new Date(status.assessmentPeriod.endsAt).getTime() - 1).toISOString())}</p>}
           <div className="kol-tier-progress">
@@ -52,7 +52,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
         </section>
         <section className="kol-tier-policy" aria-label="Các cấp bậc"><header><h2>Cấp bậc & quyền lợi</h2><span>{policies.length} cấp bậc</span></header><div className="kol-tier-policy-grid">{policies.map(policy => {
           const active = policy.id === current.id;
-          return <article key={policy.id} data-current={active || undefined}><header><h3>{policy.name}</h3>{active && <span><Check size={11} />Hiện tại</span>}</header><strong className="kol-tier-policy-bonus">+{Number(policy.extraBonusPercentage)}%<small>mức cộng theo bậc</small></strong><dl><div><dt>Ngưỡng lên hạng</dt><dd>{money(Number(policy.minRevenueThreshold))}</dd></div><div><dt>Ngưỡng duy trì</dt><dd>{money(Number(policy.maintenanceThreshold ?? Math.round(Number(policy.minRevenueThreshold) * .6)))}</dd></div></dl></article>;
+          return <article key={policy.id} data-current={active || undefined}><header><h3>{policy.name}</h3>{active && <span><Check size={11} />Hiện tại</span>}</header><strong className="kol-tier-policy-bonus">{Number(policy.commissionMultiplier).toFixed(2)}x<small>hệ số theo bậc</small></strong><dl><div><dt>Ngưỡng lên hạng</dt><dd>{money(Number(policy.minRevenueThreshold))}</dd></div><div><dt>Ngưỡng duy trì</dt><dd>{money(Number(policy.maintenanceThreshold ?? Math.round(Number(policy.minRevenueThreshold) * Number(policy.maintenanceRatio))))}</dd></div></dl></article>;
         })}</div>{policyError && <p role="alert">Chưa tải được chính sách. <button onClick={() => setRevision(v => v + 1)}>Thử lại</button></p>}</section>
       </div>}
     </>}

@@ -1071,10 +1071,10 @@ export default function ReferralLinksPage({
                       </div>
 
                       {/* Các chỉ số hoa hồng chuẩn Business */}
-                      {deal.status === 'PENDING' && Number(deal.proposedCommissionRate) > 16 && <p className="kol-deal-approval-note">Sau đó cần Admin duyệt</p>}
+                      {deal.status === 'PENDING' && deal.requiresAdminApproval && <p className="kol-deal-approval-note">Sau đó cần Admin duyệt</p>}
                       <div className="kol-deal-rates">
                         <div>
-                          <span>Theo bậc</span>
+                          <span>Tỷ lệ cơ bản</span>
                           <strong>{deal.publicCommissionRate != null ? `${deal.publicCommissionRate}%` : '—'}</strong>
                         </div>
                         <div>

@@ -115,14 +115,17 @@ Khi đơn hàng phát sinh, hệ thống xác định KOL thụ hưởng theo th
 ### 3.2. Công Thức Tính Hoa Hồng Chi Tiết Từng Món (Per-Item Billing Equation)
 Hoa hồng của mỗi sản phẩm $i$ trong đơn hàng được tính độc lập:
 
-$$C_i = Q_i \times P_i \times (R_{\text{base}} + R_{\text{tier}} + R_{\text{campaign}})$$
+Chi tiết cấu hình bậc, ngưỡng duyệt theo Store và giải ngân hai giai đoạn: [COMMISSION_TIERS_AND_STORE_DEALS_2026-12-11.md](COMMISSION_TIERS_AND_STORE_DEALS_2026-12-11.md).
+
+$$C_i = Q_i \times P_i \times \min(25\%,\max(R_{\text{standard},i},R_{\text{deal},i},R_{\text{campaign},i}))$$
 
 * Trong đó:
   - $Q_i$: Số lượng mua sản phẩm $i$ (`order_items.quantity`).
   - $P_i$: Đơn giá sản phẩm $i$ (`order_items.unit_price`).
   - $R_{\text{base}}$: % Hoa hồng riêng của sản phẩm (hoặc % mặc định của Store).
-  - $R_{\text{tier}}$: % Thưởng cấp bậc KOL (Đồng: 0%, Bạc: +1%, Vàng: +3%, Kim Cương: +5%).
-  - $R_{\text{campaign}}$: % Thưởng chiến dịch độc quyền (nếu có).
+  - $R_{\text{standard},i}=\min(\text{trần Store}, R_{\text{base},i}\times M_{\text{tier}})$; hệ số bậc khởi tạo Đồng `1.00x`, Bạc `1.08x`, Vàng `1.16x`, Kim Cương `1.25x`.
+  - $R_{\text{deal},i}$: tỷ lệ Deal độc quyền tuyệt đối, không cộng dồn với bậc; phần chênh $\max(0,R_{\text{deal},i}-R_{\text{standard},i})$ chờ KPI và 14 ngày đổi trả.
+  - $R_{\text{campaign},i}$: tỷ lệ chiến dịch phụ trợ khi đủ điều kiện; lựa chọn mức có lợi nhất, không cộng dồn với Deal.
 * **Tổng hoa hồng đơn hàng:** $\text{Total\_Commission} = \sum_{i=1}^{n} C_i$.
 
 ---
@@ -150,7 +153,7 @@ $$C_i = Q_i \times P_i \times (R_{\text{base}} + R_{\text{tier}} + R_{\text{camp
 | **2** | `FR-02` | **Phân quyền 5 Roles (RBAC Guard)** | Chặn truy cập trái phép qua Decorator `@Roles(...)`. Shop chỉ thấy dữ liệu Shop mình; KOL chỉ thấy dữ liệu cá nhân mình. | **In:** JWT Header.<br>**Out:** Cho phép hoặc `403 Forbidden`. | Middleware `RolesGuard` |
 | **3** | `FR-03` | **Xác thực Tài chính KYC** | KOL cập nhật CMND/CCCD, Mã số thuế cá nhân, Tên ngân hàng, Số tài khoản, Tên chủ tài khoản để hợp thức hóa nhận tiền. | **In:** CMND, MST, STK, Ngân hàng.<br>**Out:** `kyc_status: VERIFIED`. | `POST /collaborators/kyc`<br>📁 `collaborator_profiles` |
 | **4** | `FR-04` | **Quản lý Đa Kênh MXH Không Giới Hạn** | KOL liên kết không giới hạn các kênh: TikTok, Facebook, YouTube, Threads, Zalo, Lemon8, Shopee Video... kèm số lượng follower. | **In:** Platform, URL kênh, Follower.<br>**Out:** Danh sách Channel. | `POST /collaborators/channels`<br>📁 `collaborator_social_channels` |
-| **5** | `FR-05` | **Tự động Phân Cấp Bậc KOL (Tiering)** | Cron Job tự động đánh giá doanh số tích lũy tháng để thăng cấp: **Đồng (0%) $\rightarrow$ Bạc (+1%) $\rightarrow$ Vàng (+3%) $\rightarrow$ Kim Cương (+5%)**. | **In:** Doanh số tích lũy.<br>**Out:** Cập nhật `tier_id` & % thưởng. | `GET /collaborators/tier`<br>📁 `collaborator_tiers` |
+| **5** | `FR-05` | **Tự động Phân Cấp Bậc KOL (Tiering)** | Xét doanh số tháng trước theo giờ Việt Nam. Admin cấu hình ngưỡng lên hạng, tỷ lệ duy trì và hệ số hoa hồng cho từng bậc; nếu không duy trì thì hạ tối đa một bậc mỗi kỳ. | **In:** GMV hợp lệ của kỳ.<br>**Out:** `tier_id`, hệ số và ngưỡng duy trì. | `GET /tiers`, `PATCH /tiers/:id`<br>📁 `collaborator_tiers` |
 
 ---
 

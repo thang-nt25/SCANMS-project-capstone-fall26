@@ -3887,10 +3887,17 @@ dialog[data-order-action=excel] > div { @apply [padding:18px_20px]; }
 .exclusive-deal-unit input { @apply [height:44px]; @apply [width:100%]; @apply [min-width:0]; @apply [border:1px_solid_#EAE4D7]; @apply [border-radius:10px]; @apply [padding:0_48px_0_12px]; @apply [outline:none]; @apply [font-size:14px]; @apply [font-variant-numeric:tabular-nums]; }
 .exclusive-deal-unit > span { @apply absolute; @apply [right:14px]; @apply [top:50%]; @apply [transform:translateY(-50%)]; @apply [font-size:13px]; @apply [color:#7D715E]; @apply pointer-events-none; }
 .exclusive-deal-dialog input:focus, .exclusive-deal-dialog textarea:focus { @apply [border-color:#C59B58]; }
-.exclusive-deal-presets { @apply grid; @apply [grid-template-columns:repeat(4,_minmax(0,_1fr))]; @apply [gap:8px]; @apply [margin-top:10px]; }
-.exclusive-deal-presets button { @apply [min-height:38px]; @apply [font-size:13px]; @apply [border:1px_solid_#EAE4D7]; @apply [border-radius:9px]; @apply cursor-pointer; }
-.exclusive-deal-presets button[aria-pressed="true"] { @apply [background:#FBF5EB]; @apply [border-color:#C59B58]; @apply [color:#855F2D]; @apply [font-weight:600]; }
 .exclusive-deal-admin-note { @apply [font-size:12px]; @apply [color:#A47736]; @apply [margin-top:9px]; }
+.exclusive-deal-targets input { display: block; }
+.exclusive-deal-targets #deal-term {
+  appearance: auto !important;
+  display: block;
+  height: 44px;
+  margin: 0;
+  padding-block: 0;
+  line-height: normal;
+  box-sizing: border-box;
+}
 .exclusive-deal-targets { @apply grid; @apply [grid-template-columns:repeat(2,_minmax(0,_1fr))]; @apply [gap:16px]; }
 .exclusive-deal-field textarea { @apply block; @apply [width:100%]; @apply [min-height:90px]; @apply [padding:12px]; @apply [border:1px_solid_#EAE4D7]; @apply [border-radius:10px]; @apply [outline:none]; @apply [background:#fff]; @apply [resize:vertical]; @apply [font-size:13px]; @apply [line-height:1.6]; }
 .exclusive-deal-error { @apply flex; @apply items-start; @apply [gap:8px]; @apply [color:#DC2626]; @apply [font-size:13px]; }

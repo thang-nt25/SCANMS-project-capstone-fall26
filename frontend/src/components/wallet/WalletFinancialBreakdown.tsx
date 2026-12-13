@@ -77,7 +77,7 @@ export function WalletFinancialBreakdown({ wallet, formatMoney, onViewTransactio
       </div>}
       {!selected && !totalsMatch && <div className="wallet-store-review-note"><p>Phân bổ theo cửa hàng chưa khớp đầy đủ với tổng ví. Cần kiểm tra giao dịch trước khi xác nhận số liệu.</p>{wallet.dealBalanceConsistency && <div className="wallet-store-review-values"><span>Deal theo cửa hàng: <strong>{formatMoney(wallet.dealBalanceConsistency.allocatedBalance)}</strong></span><span>Deal trên tổng ví: <strong>{formatMoney(wallet.conditionalDealEscrowBalance ?? '0')}</strong></span></div>}</div>}
       <div className="wallet-deal-rules">
-        <div className="wallet-deal-rule"><h3>Thù lao tiêu chuẩn</h3><strong>10% + mức theo bậc</strong><p>Mở khóa sau đối soát 14 ngày.</p></div>
+        <div className="wallet-deal-rule"><h3>Thù lao tiêu chuẩn</h3><strong>Tỷ lệ sản phẩm hoặc cửa hàng × hệ số bậc</strong><p>Mở khóa sau đối soát 14 ngày.</p></div>
         <div className="wallet-deal-rule"><h3>Chênh lệch Deal</h3><strong>Deal% − mức tiêu chuẩn</strong><p>Mở khóa khi đủ KPI và đối soát 14 ngày.</p></div>
       </div>
       <h3>Deal đã được duyệt</h3>

@@ -1,6 +1,8 @@
 import {
   IsNotEmpty,
   IsNumber,
+  Min,
+  Max,
   IsOptional,
   IsString,
   IsUUID,
@@ -55,11 +57,13 @@ export class CreateStoreDto {
 
   @ApiPropertyOptional({
     example: 10,
-    description: 'Tỷ lệ chiết khấu thù lao cơ sở sàn (mặc định 10%)',
+    description: 'Tỷ lệ hoa hồng khởi tạo; Shop có thể chỉnh sửa',
   })
   @IsOptional()
   @IsNumber({}, { message: 'Tỷ lệ thù lao cơ sở phải là số' })
-  defaultCommissionRate?: number;
+  @Min(0)
+  @Max(25)
+  defaultCommissionRate!: number;
 
   @ApiPropertyOptional({
     example: 'Kho Mát Mỹ Phẩm GMP Thủ Đức',

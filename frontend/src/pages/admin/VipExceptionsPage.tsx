@@ -148,12 +148,14 @@ export default function VipExceptionsPage() {
 
       const rate = Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0);
       let matchRate = true;
-      if (selectedRateRange === "16-18") {
-        matchRate = rate > 16 && rate <= 18;
-      } else if (selectedRateRange === "18-21") {
-        matchRate = rate > 18 && rate <= 21;
-      } else if (selectedRateRange === "21-25") {
-        matchRate = rate > 21 && rate <= 25;
+      if (selectedRateRange === "0-10") {
+        matchRate = rate > 0 && rate <= 10;
+      } else if (selectedRateRange === "10-15") {
+        matchRate = rate > 10 && rate <= 15;
+      } else if (selectedRateRange === "15-20") {
+        matchRate = rate > 15 && rate <= 20;
+      } else if (selectedRateRange === "20-25") {
+        matchRate = rate > 20 && rate <= 25;
       }
 
       return matchSearch && matchStore && matchRate;
@@ -266,9 +268,10 @@ export default function VipExceptionsPage() {
             value={selectedRateRange === "ALL" ? "" : selectedRateRange}
             onChange={(value) => { setSelectedRateRange(value || "ALL"); setPage(1); }}
             placeholder="Mức thù lao" options={[
-              { value: "16-18", label: "Trên 16% đến 18%" },
-              { value: "18-21", label: "Trên 18% đến 21%" },
-              { value: "21-25", label: "Trên 21% đến 25%" },
+              { value: "0-10", label: "Đến 10%" },
+              { value: "10-15", label: "Trên 10% đến 15%" },
+              { value: "15-20", label: "Trên 15% đến 20%" },
+              { value: "20-25", label: "Trên 20% đến 25%" },
             ]} />
         </div>
         <button type="button" title="Quy chuẩn thù lao" aria-label="Quy chuẩn thù lao" aria-haspopup="dialog" onClick={() => setShowPolicyModal(true)}
@@ -421,7 +424,7 @@ export default function VipExceptionsPage() {
               <dl className="m-0 grid gap-3 border-y border-line py-3 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-line">
                 <div className="min-w-0 sm:pr-4">
                   <dt className="text-xs font-semibold text-[#805B27]">Thù lao tiêu chuẩn</dt>
-                  <dd className="m-0 mt-1 font-medium">10% + phần tăng theo bậc áp dụng</dd>
+                  <dd className="m-0 mt-1 font-medium">Tỷ lệ cơ bản sản phẩm/cửa hàng × hệ số bậc áp dụng</dd>
                   <dd className="m-0 mt-1 text-xs leading-5 text-muted">Mở khóa sau 14 ngày và đủ điều kiện đối soát.</dd>
                 </div>
                 <div className="min-w-0 sm:pl-4">
@@ -656,16 +659,16 @@ export default function VipExceptionsPage() {
               <h4 className="m-0 mb-3 text-[13px] font-semibold text-[#805B27]">Thẩm quyền phê duyệt</h4>
               <dl className="m-0 space-y-2.5">
                 {[
-                  ["Đến 16%", "Shop phê duyệt"],
-                  ["Trên 16% đến 25%", "Admin phê duyệt"],
-                  ["Trần tổng thù lao", "25%"],
+                  ["Đến ngưỡng cửa hàng", "Shop phê duyệt"],
+                  ["Trên ngưỡng cửa hàng", "Admin phê duyệt nếu không vượt trần cửa hàng"],
+                  ["Trần hệ thống", "25%; mỗi cửa hàng có thể đặt trần thấp hơn"],
                 ].map(([label, value]) => <div key={label} className="grid grid-cols-2 gap-4"><dt className="text-muted">{label}</dt><dd className="m-0 font-medium">{value}</dd></div>)}
               </dl>
             </section>
             <section className="py-4">
               <h4 className="m-0 mb-3 text-[13px] font-semibold text-[#805B27]">Thù lao &amp; đối soát</h4>
               <dl className="m-0 space-y-2.5">
-                <div className="grid grid-cols-2 gap-4"><dt className="text-muted">Tiêu chuẩn</dt><dd className="m-0 font-medium">10% + phần tăng theo bậc</dd></div>
+                <div className="grid grid-cols-2 gap-4"><dt className="text-muted">Tiêu chuẩn</dt><dd className="m-0 font-medium">Tỷ lệ cơ bản sản phẩm/cửa hàng × hệ số bậc</dd></div>
                 <div className="grid grid-cols-2 gap-4"><dt className="text-muted">Chênh lệch Deal</dt><dd className="m-0 font-medium">Mức Deal − mức tiêu chuẩn</dd></div>
               </dl>
               <div className="mt-3 grid grid-cols-2 divide-x divide-line rounded-lg border border-line bg-canvas py-2.5 text-center text-xs">

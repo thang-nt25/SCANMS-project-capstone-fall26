@@ -35,15 +35,19 @@ export class CreateShopDealOfferDto {
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(11, { message: 'Mức thù lao độc quyền phải từ 11% trở lên.' })
+  @Min(0.01, { message: 'Mức Deal phải lớn hơn 0%.' })
   @Max(25, { message: 'Mức thù lao tối đa là 25% (trần toàn hệ thống).' })
   proposedCommissionRate: number;
 
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(1000000)
-  targetOrders: number;
+  @Max(1000000000000)
+  targetRevenue: number;
+
+  @IsOptional()
+  @IsInt()
+  targetOrders?: number;
 
   @Type(() => Number)
   @IsInt()

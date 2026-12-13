@@ -587,7 +587,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
-                        <span>{busyId === item.id ? 'Đang xử lý…' : item.proposedCommissionRate > 16 ? 'Chấp thuận & trình Admin' : 'Phê duyệt'}</span>
+                        <span>{busyId === item.id ? 'Đang xử lý…' : item.requiresAdminApproval ? 'Chấp thuận & trình Admin' : 'Phê duyệt'}</span>
                       </button>
                     </div>
                   </div>

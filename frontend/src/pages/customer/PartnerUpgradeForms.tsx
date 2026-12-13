@@ -1017,7 +1017,7 @@ export function KolUpgradeForm({
             </h3>
             <ul className="mb-0 mt-3 list-none space-y-3 p-0">
               {[
-                { icon: Coins, title: 'Thù lao tiêu chuẩn 10–13%', description: 'Theo cấp bậc cộng tác viên.' },
+                { icon: Coins, title: 'Thù lao theo sản phẩm', description: 'Theo tỷ lệ Shop thiết lập và hệ số bậc cộng tác viên.' },
                 { icon: PackageCheck, title: 'Đăng ký mẫu trải nghiệm', description: 'Theo thỏa thuận với cửa hàng.' },
                 { icon: CreditCard, title: 'Rút thu nhập về ngân hàng', description: 'Từ số dư khả dụng đã đối soát.' },
               ].map(({ icon: Icon, title, description }) => (
