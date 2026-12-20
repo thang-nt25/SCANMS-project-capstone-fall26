@@ -14,7 +14,6 @@ import {
   X,
   ArrowUpRight,
   Store,
-  Users,
 } from 'lucide-react';
 import { leaderboardService } from '../../services/leaderboard.service';
 import type {
@@ -29,8 +28,28 @@ import { toast } from '../../utils/toast';
 import api from '../../services/api';
 import { authService } from '../../services/auth.service';
 import { workspaceButton } from '@/components/ui/FeatureWorkspace';
+import './leaderboard.css';
 
-export default function LeaderboardPage({ alignToContainer = false }: { alignToContainer?: boolean } = {}) {
+function WinnerLaurels() {
+  return (
+    <svg className="ranking-laurels" viewBox="0 0 148 96" aria-hidden="true">
+      {[1, -1].map(side => (
+        <g key={side} transform={side === 1 ? undefined : 'translate(148 0) scale(-1 1)'}>
+          <path d="M55 91 Q10 75 19 21" stroke="currentColor" fill="none" />
+          {[ [19,30,8], [18,41,-5], [19,52,-16], [23,63,-28], [29,73,-40], [38,82,-53], [49,89,-65] ].map(([x,y,angle]) => (
+            <path key={y} transform={`translate(${x} ${y}) rotate(${angle})`} fill="currentColor"
+              d="M0 0 Q-9 -4 -9 -15 Q-1 -10 0 0 M0 1 Q0 -8 8 -12 Q7 -3 0 1" />
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export default function LeaderboardPage({ alignToContainer = false, renderHeader }: {
+  alignToContainer?: boolean;
+  renderHeader?: (controls: React.ReactNode) => React.ReactNode;
+} = {}) {
   const [data, setData] = useState<LeaderboardFullResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState('');
@@ -210,18 +229,29 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
     ? (stores.find(store => store.id === selectedStoreId)?.name || 'Gian hàng')
     : 'Gian hàng của bạn';
 
-  return (
+  const summary = (
+      <section className={renderHeader ? 'ranking-header-stats' : 'ranking-summary'} aria-label="Tổng quan xếp hạng" aria-busy={loading}>
+        {!renderHeader && <div className="ranking-heading">
+          <Trophy size={34} aria-hidden="true" />
+          <div>
+            <h2>Bảng vinh danh đối tác</h2>
+            <span>{loading ? 'Đang tải…' : loadError ? scopeLabel : [data?.periodLabel, scopeLabel].filter(Boolean).join(' · ')}</span>
+          </div>
+        </div>}
+        <div>
+          <span>{renderHeader && <Award size={15} aria-hidden="true" />}KOL được xếp hạng</span>
+          <strong>{!loading && !loadError && data ? formatNumber(data.totalParticipants) : '—'}</strong>
+        </div>
+        <div>
+          <span>{renderHeader && <TrendingUp size={15} aria-hidden="true" />}Doanh số nhóm dẫn đầu</span>
+          <strong>{!loading && !loadError && data ? formatVND(allTop.reduce((sum, item) => sum + item.grossRevenue, 0)) : '—'}</strong>
+        </div>
+      </section>
+  );
+
+  const content = (
     <div className={`creator-leaderboard-page flex flex-col gap-3.5 w-full min-w-0 text-[#1A1612] ${alignToContainer ? 'p-0 pb-1 gap-3' : 'p-4 sm:p-5'}`}>
-      {!loading && !loadError && data && <div className="leaderboard-overview leaderboard-overview-compact" aria-label="Tổng quan xếp hạng">
-        {[
-          { label: 'KOL được xếp hạng', value: formatNumber(data.totalParticipants), detail: data.periodLabel, Icon: Users },
-          { label: 'Doanh số nhóm dẫn đầu', value: formatVND(allTop.reduce((sum, item) => sum + item.grossRevenue, 0)), detail: `${scopeLabel} · ${allTop.length} KOL`, Icon: TrendingUp },
-        ].map(({ label, value, detail, Icon }) => <article key={label} className="leaderboard-summary-card">
-          <span className="leaderboard-summary-icon"><Icon size={17} aria-hidden="true" /></span>
-          <div className="leaderboard-summary-caption"><h2>{label}</h2><p>{detail}</p></div>
-          <strong>{value}</strong>
-        </article>)}
-      </div>}
+      {!renderHeader && summary}
       <section className="leaderboard-controls p-3.5 sm:p-4 min-w-0 overflow-x-auto border border-[#EAE4D7] rounded-[15px] bg-white" data-scope-filter={canChangeScope} aria-label="Bộ lọc bảng vinh danh">
         <div className={`leaderboard-filter-row grid min-w-[780px] items-center gap-2.5 ${canChangeScope ? 'grid-cols-6' : 'grid-cols-5'}`}>
           <div className="contents">
@@ -361,119 +391,34 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
           )}
         </div>
       ) : (
-        <div className="leaderboard-podium grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch" aria-label="Các nhà sáng tạo dẫn đầu">
+        <div className="ranking-podium" aria-label="Các đối tác dẫn đầu">
           {podiumEntries.map(({ slot, creator }) => {
-            const rank = creator.rank;
-            const isRank1 = rank === 1;
-            const isRank2 = rank === 2;
-            const cleanHandle = (creator.primaryChannelHandle || '').replace(/^@+/, '@');
-
+            const handle = creator.primaryChannelHandle?.replace(/^@+/, '');
+            const tier = creator.tierName?.replace(/\s*\((Bronze|Silver|Gold|Diamond)\)$/i, '');
             return (
-              <article
-                key={creator.collaboratorId}
-                data-podium-rank={slot}
-                data-current={creator?.isCurrentUser || undefined}
-                className={`flex flex-col p-4 sm:p-4.5 rounded-2xl transition shadow-2xs ${
-                  isRank1
-                    ? 'order-1 md:order-2 border-2 border-[#C59B58] bg-[#FDFBF7] shadow-sm md:min-h-[286px]'
-                    : isRank2
-                    ? 'order-2 md:order-1 border border-slate-200 bg-white md:min-h-[286px]'
-                    : 'order-3 md:order-3 border border-orange-200 bg-white md:min-h-[286px]'
-                }`}
-              >
-                {/* Header: Avatar, Name, Tier & Rank badge */}
-                <button
-                  className="flex items-center gap-3 w-full text-left bg-transparent border-0 p-0 cursor-pointer min-h-[56px] disabled:cursor-default"
-                  type="button"
-                  disabled={!creator}
-                  aria-label={creator ? `Xem hồ sơ ${creator.fullName}` : 'Hồ sơ chưa có dữ liệu'}
-                  onClick={() => creator && handleOpenCreatorModal(creator.collaboratorId)}
-                >
-                  <span
-                    className={`relative grid place-items-center w-14 h-14 overflow-hidden shrink-0 border-2 rounded-full bg-[#FAF8F5] text-[#B88E4F] text-lg font-bold shadow-2xs ${
-                      isRank1 ? 'border-[#C59B58] ring-2 ring-[#C59B58]/20' : isRank2 ? 'border-slate-300' : 'border-orange-300'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    {creator?.fullName?.charAt(0) || rank}
-                    {creator?.avatarUrl && (
-                      <img
-                        src={creator.avatarUrl}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
-                  </span>
-                  <span className="flex flex-1 flex-col gap-0.5 min-w-0">
-                    <span className="text-sm font-bold text-[#1A1612] hover:text-[#B88E4F] transition-colors truncate">
-                      {creator?.fullName || (loading && !data ? 'Đang tải KOL…' : isRank1 ? 'Chưa có Quán Quân' : 'Chưa có đối tác')}
-                    </span>
-                    <span className="text-xs text-[#7D715E] leading-tight font-medium">{creator.tierName}</span>
-                    <span className="flex items-center flex-wrap gap-1.5 mt-1">
-                      {isRank1 ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#FEF08A] rounded-md text-[11px] font-bold bg-[#FEFCE8] text-[#A16207]">
-                          <Crown className="w-3.5 h-3.5 text-[#A16207]" /> Quán Quân • Hạng 1
-                        </span>
-                      ) : isRank2 ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-slate-200 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
-                          Á Quân • Hạng 2
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-orange-200 rounded-md text-[11px] font-bold bg-orange-50 text-orange-800">
-                          Quý Quân • Hạng 3
-                        </span>
-                      )}
-                      {creator?.isCurrentUser && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 border border-[#EEDFC6] rounded bg-[#FBF5EB] text-[#B88E4F] text-[10px] font-semibold">
-                          Bạn
-                        </span>
-                      )}
+              <article key={creator.collaboratorId} data-podium-rank={slot} data-current={creator.isCurrentUser || undefined}>
+                <span className="ranking-medal" aria-label={`Hạng ${slot}`}>{slot}</span>
+                <span className="ranking-tier">{tier && !/^(Bậc|Chưa)/i.test(tier) && 'Bậc '}{tier}</span>
+                <button type="button" className="ranking-profile"
+                  aria-label={`Xem hồ sơ ${creator.fullName}`}
+                  onClick={() => handleOpenCreatorModal(creator.collaboratorId)}>
+                  <span className="ranking-portrait" aria-hidden="true">
+                    {slot === 1 && <><WinnerLaurels /><Crown size={24} fill="currentColor" /></>}
+                    <span className="ranking-avatar">
+                      {creator.fullName?.trim().charAt(0).toUpperCase() || slot}
+                      {creator.avatarUrl && <img key={creator.avatarUrl} src={creator.avatarUrl} alt=""
+                        onError={event => { event.currentTarget.hidden = true; }} />}
                     </span>
                   </span>
+                  <strong title={creator.fullName}>{creator.fullName}</strong>
+                  <span className="ranking-handle">{[creator.isCurrentUser && 'Bạn', handle && '@' + handle].filter(Boolean).join(' · ')}</span>
                 </button>
-
-                {/* Score */}
-                <div className="mt-auto pt-3 border-t border-[#EAE4D7]">
-                  <span className="text-[11px] text-[#7D715E] block font-medium">
-                    {metric === 'REVENUE' ? 'Doanh số GMV' : metricLabels[metric]}
-                  </span>
-                  <strong className="text-xl sm:text-2xl font-bold tabular-nums text-[#1A1612] block mt-0.5">
-                    {formatMetricValue(creator)}
-                  </strong>
-                </div>
-
-                {/* Achievements (Horizontal 3-Column Grid) */}
-                <div className="mt-2.5 pt-2.5 border-t border-[#EAE4D7]">
-                  <div className="flex items-center justify-between text-xs text-[#7D715E] mb-1.5">
-                    <span className="font-semibold text-[#1A1612] text-[11px]">Thành tích</span>
-                    {cleanHandle && (
-                      <span className="font-mono text-[11px] text-[#B88E4F] truncate max-w-[140px]" title={cleanHandle}>
-                        {cleanHandle}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] text-center">
-                    <div>
-                      <span className="text-[10px] text-[#7D715E] block font-medium">Đơn hàng</span>
-                      <strong className="text-xs font-bold text-[#1A1612] tabular-nums mt-0.5 block">
-                        {formatNumber(creator.totalOrders)}
-                      </strong>
-                    </div>
-                    <div className="border-x border-[#EAE4D7]">
-                      <span className="text-[10px] text-[#7D715E] block font-medium">Lượt click</span>
-                      <strong className="text-xs font-bold text-[#1A1612] tabular-nums mt-0.5 block">
-                        {formatNumber(creator.totalClicks)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span title="Đơn đã giao/hoàn tất chia lượt nhấp hợp lệ trong kỳ; có thể vượt 100%." className="text-[10px] text-[#7D715E] block font-medium">Đơn / lượt nhấp</span>
-                      <strong className="text-xs font-bold text-[#B88E4F] tabular-nums mt-0.5 block">
-                        {creator.totalClicks > 0 ? `${formatNumber(creator.conversionRate)}%` : '—'}
-                      </strong>
-                    </div>
+                <div className="ranking-score">{metricLabels[metric]}<strong>{formatMetricValue(creator)}</strong></div>
+                <div className="ranking-stats">
+                  <div>Đơn hàng<strong>{formatNumber(creator.totalOrders)}</strong></div>
+                  <div>Lượt nhấp<strong>{formatNumber(creator.totalClicks)}</strong></div>
+                  <div title="Đơn đã giao/hoàn tất chia lượt nhấp hợp lệ trong kỳ, có thể vượt 100%.">
+                    Đơn / lượt nhấp<strong>{creator.totalClicks > 0 ? formatNumber(creator.conversionRate) + '%' : '—'}</strong>
                   </div>
                 </div>
               </article>
@@ -486,8 +431,8 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
         <div className="overflow-x-auto" role="region" aria-label="Danh sách Creator tiếp theo" tabIndex={0}>
           <table className="w-full min-w-[900px] border-collapse text-xs text-[#7D715E] text-left">
             <thead className="bg-[#FAF8F5]"><tr>
-              <th scope="col" className="text-center px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Hạng</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Creator / Đối tác</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Cấp bậc</th>
-              <th scope="col" className="text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Lượt click</th><th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'ORDERS' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Đơn hàng</th>
+              <th scope="col" className="text-center px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Hạng</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Đối tác</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Cấp bậc</th>
+              <th scope="col" className="text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Lượt nhấp</th><th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'ORDERS' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Đơn hàng</th>
               <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'CONVERSION_RATE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Đơn / lượt nhấp</th>
               <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'REVENUE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Doanh số GMV</th>
               <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'COMMISSION' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Hoa hồng đã duyệt</th><th scope="col" className="text-center px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Hồ sơ</th>
@@ -640,4 +585,6 @@ export default function LeaderboardPage({ alignToContainer = false }: { alignToC
       )}
     </div>
   );
+
+  return renderHeader ? <>{renderHeader(summary)}{content}</> : content;
 }

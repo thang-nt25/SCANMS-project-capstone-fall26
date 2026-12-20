@@ -1,3 +1,4 @@
+import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -35,6 +36,7 @@ interface ProductItem {
   storeId: string;
   storeName: string;
   baseRate: number;
+  standardRate?: number; maxRate?: number; approvalThreshold?: number; maxVoucherRate?: number; policyVersion?: string;
   activeDeal?: {
     id: string;
     status: string;
@@ -55,6 +57,8 @@ export function CreateExclusiveDealModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { data: globalPolicy } = useCommissionPolicy();
+
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -70,6 +74,12 @@ export function CreateExclusiveDealModal({
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const submitInFlight = useRef(false);
+
+  const selectedPolicyProducts=products.filter(product=>selectedProductIds.includes(product.id));
+  const policyProduct=selectedPolicyProducts[0]??products[0];
+  const policy=policyProduct?.maxRate!=null?{baseRate:Math.max(...(selectedPolicyProducts.length?selectedPolicyProducts:[policyProduct]).map(product=>product.standardRate??product.baseRate)),maxRate:policyProduct.maxRate,approvalThreshold:policyProduct.approvalThreshold??0}:globalPolicy;
+  const minRate=policy?Math.round((policy.baseRate+0.1)*10)/10:0, maxRate=policy?.maxRate??0, approvalThreshold=policy?.approvalThreshold??0;
+  useEffect(()=>{if(policy)setCommissionRate(value=>value===''?value:Math.min(maxRate,Math.max(minRate,Number(value))));},[minRate,maxRate]);
 
   // Load products with real-time deal & lock status
   useEffect(() => {
@@ -138,9 +148,9 @@ export function CreateExclusiveDealModal({
     const numOrders = Number(targetOrders) || 0;
     const numDays = Number(commitmentDays) || 0;
 
-    if (numRate < 11 || numRate > 25) {
+    if (numRate < minRate || numRate > maxRate) {
       setError(
-        'Mức thù lao độc quyền phải từ 11% đến 25% (trần toàn hệ thống).'
+        `Mức thù lao độc quyền phải từ ${minRate}% đến ${maxRate}%.`
       );
       return;
     }
@@ -184,10 +194,10 @@ export function CreateExclusiveDealModal({
   const numOrders = targetOrders === '' ? NaN : Number(targetOrders);
   const numDays = commitmentDays === '' ? NaN : Number(commitmentDays);
 
-  const isRateInvalid = !Number.isFinite(numRate) || numRate < 11 || numRate > 25;
+  const isRateInvalid = !Number.isFinite(numRate) || numRate < minRate || numRate > maxRate;
   const isOrdersInvalid = !Number.isFinite(numOrders) || numOrders < 1 || numOrders > 10000;
   const isDaysInvalid = !Number.isFinite(numDays) || numDays < 7 || numDays > 90;
-  const isEscalation = !isRateInvalid && numRate > 16;
+  const isEscalation = !isRateInvalid && numRate > approvalThreshold;
 
   const inputClass = 'h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white px-3 pr-12 text-sm font-semibold tabular-nums outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/10';
   const modalContent = (
@@ -226,9 +236,9 @@ export function CreateExclusiveDealModal({
             <h3 className="text-xs font-semibold">Điều khoản</h3>
             <div>
               <div className="mb-2 flex items-center gap-1.5"><label htmlFor="deal-offer-rate" className="text-[13px] font-medium">Thù lao tổng <span className="text-[#DC2626]">*</span></label><button type="button" aria-label="Quy định thù lao" aria-expanded={showHelpPopover} aria-controls="deal-offer-help" onClick={()=>setShowHelpPopover(value=>!value)} className="text-[#7D715E] hover:text-[#B88E4F]"><HelpCircle size={14}/></button></div>
-              {showHelpPopover && <p id="deal-offer-help" className="mb-2 rounded-lg bg-[#FBF5EB] p-2.5 text-xs leading-5 text-[#7D715E]">Mức Deal không cộng thêm bậc KOL. Trên 16% cần Admin phê duyệt; tối đa 25%.</p>}
-              <div className="relative"><input id="deal-offer-rate" type="number" min={11} max={25} step="0.5" value={commissionRate} disabled={submitting} onChange={e=>setCommissionRate(e.target.value===''?'':Number(e.target.value))} onBlur={()=>setCommissionRate(value=>value===''?14:Math.min(25,Math.max(11,Number(value))))} className={inputClass}/><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#7D715E]">%</span></div>
-              <div className="mt-2 grid grid-cols-4 gap-2">{[12,14,16,18].map(rate=><button key={rate} type="button" aria-pressed={commissionRate===rate} disabled={submitting} onClick={()=>setCommissionRate(rate)} className={`h-8 rounded-lg border text-xs font-semibold tabular-nums ${commissionRate===rate?'border-[#C59B58] bg-[#FBF5EB] text-[#79592C]':'border-[#EAE4D7] hover:bg-[#FAF8F5]'}`}>{rate}%</button>)}</div>
+              {showHelpPopover && <p id="deal-offer-help" className="mb-2 rounded-lg bg-[#FBF5EB] p-2.5 text-xs leading-5 text-[#7D715E]">Mức Deal không cộng thêm bậc KOL. Trên {approvalThreshold}% cần Admin phê duyệt; tối đa {maxRate}%.</p>}
+              <div className="relative"><input id="deal-offer-rate" type="number" min={minRate} max={maxRate} step="0.1" value={commissionRate} disabled={submitting} onChange={e=>setCommissionRate(e.target.value===''?'':Number(e.target.value))} onBlur={()=>setCommissionRate(value=>value===''?minRate:Math.min(maxRate,Math.max(minRate,Number(value))))} className={inputClass}/><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-[#7D715E]">%</span></div>
+              <div className="mt-2 grid grid-cols-4 gap-2">{[...new Set([minRate, Math.min(maxRate, minRate + 2), approvalThreshold, maxRate])].map(rate=><button key={rate} type="button" aria-pressed={commissionRate===rate} disabled={submitting} onClick={()=>setCommissionRate(rate)} className={`h-8 rounded-lg border text-xs font-semibold tabular-nums ${commissionRate===rate?'border-[#C59B58] bg-[#FBF5EB] text-[#79592C]':'border-[#EAE4D7] hover:bg-[#FAF8F5]'}`}>{rate}%</button>)}</div>
               {isEscalation && <p className="mt-2 flex items-center gap-1.5 text-xs text-[#90682F]"><ShieldAlert size={14}/>Cần Admin phê duyệt.</p>}
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -240,7 +250,7 @@ export function CreateExclusiveDealModal({
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] bg-white px-5 py-4">
           <div className="exclusive-deal-summary text-xs tabular-nums text-[#7D715E]">{selectedProductIds.length} sản phẩm · {commissionRate || 0}% · {targetOrders || 0} đơn · {commitmentDays || 0} ngày</div>
-          <div className="flex items-center gap-2"><button type="button" onClick={onClose} disabled={submitting} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-4 text-xs font-semibold hover:bg-[#FAF8F5] disabled:opacity-40">Quay lại</button><button type="button" onClick={handleSubmit} disabled={submitting || !selectedProductIds.length || loadingProducts || isRateInvalid || isOrdersInvalid || isDaysInvalid} className="flex h-[42px] items-center justify-center gap-2 rounded-lg border border-[#B88E4F] bg-[#C59B58] px-5 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:opacity-40">{submitting ? <Loader2 size={15} className="animate-spin"/> : <Handshake size={16}/>}<span>{submitting?'Đang gửi…':'Gửi đề xuất'}</span></button></div>
+          <div className="flex items-center gap-2"><button type="button" onClick={onClose} disabled={submitting} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-4 text-xs font-semibold hover:bg-[#FAF8F5] disabled:opacity-40">Quay lại</button><button type="button" onClick={handleSubmit} disabled={!policy || submitting || !selectedProductIds.length || loadingProducts || isRateInvalid || isOrdersInvalid || isDaysInvalid} className="flex h-[42px] items-center justify-center gap-2 rounded-lg border border-[#B88E4F] bg-[#C59B58] px-5 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:opacity-40">{submitting ? <Loader2 size={15} className="animate-spin"/> : <Handshake size={16}/>}<span>{submitting?'Đang gửi…':'Gửi đề xuất'}</span></button></div>
         </footer>
       </div>
     </div>

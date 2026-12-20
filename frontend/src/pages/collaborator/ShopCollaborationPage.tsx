@@ -1701,7 +1701,7 @@ setActiveTab('samples');
                           onClick={() => setCouponProposalStore({ id: selectedStore.id, name: selectedStore.name })}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer shrink-0 select-none disabled:opacity-45 disabled:cursor-not-allowed"
                           aria-label={`Xin mã ưu đãi từ ${selectedStore.name}`}
-                          title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOC toàn shop ${selectedStore.name}`}
+                          title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOL toàn shop ${selectedStore.name}`}
                         >
                           <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
                           <span>Xin mã ưu đãi</span>

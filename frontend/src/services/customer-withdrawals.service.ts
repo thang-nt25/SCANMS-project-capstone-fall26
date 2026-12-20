@@ -9,19 +9,21 @@ export interface CustomerWithdrawal {
   bankAccountName: string;
   createdAt: string;
   processedAt?: string;
+  claimedByMe?: boolean;
   bankRefCode?: string;
   note?: string;
   hasProof: boolean;
-  customer?: { fullName: string; email: string };
+  customer?: { fullName: string; email: string; avatarUrl?: string | null };
 }
-export interface WithdrawalPage { items: CustomerWithdrawal[]; total: number; page: number; limit: number; summary: Partial<Record<CustomerWithdrawal['status'], { amount: string; count: number }>> }
+export interface WithdrawalPage { items: CustomerWithdrawal[]; total: number; allCount?: number; carriedCount?: number; page: number; limit: number; summary: Partial<Record<CustomerWithdrawal['status'], { amount: string; count: number }>> }
 export interface WithdrawalInput { requestKey: string; amount: number; bankName: string; bankAccountNumber: string; bankAccountName: string }
 const prefix = (admin: boolean) => admin ? '/admin/customer-withdrawals' : '/customer/withdrawals';
 export const customerWithdrawals = {
-  async list(admin = false, page = 1, status = '', search = '') {
-    return (await api.get<never, { data: WithdrawalPage }>(prefix(admin), { params: { page, limit: 10, ...(status ? { status } : {}), ...(search ? { search } : {}) }, headers: { 'x-skip-cache': 'true' } })).data;
+  async list(admin = false, page = 1, status = '', search = '', range: { from?: string; to?: string } = {}) {
+    return (await api.get<never, { data: WithdrawalPage }>(prefix(admin), { params: { page, limit: 10, ...range, ...(status ? { status } : {}), ...(search ? { search } : {}) }, headers: { 'x-skip-cache': 'true' } })).data;
   },
   async create(input: WithdrawalInput) { return (await api.post<never, { data: CustomerWithdrawal }>(prefix(false), input)).data; },
+  async claim(id: string) { return api.post(`${prefix(true)}/${id}/claim`); },
   async approve(id: string, proof: File, bankRefCode: string, note: string) {
     const form = new FormData();
     form.append('proof', proof); form.append('bankRefCode', bankRefCode); form.append('note', note);

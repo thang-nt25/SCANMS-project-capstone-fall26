@@ -30,6 +30,7 @@ import { toast } from '../../utils/toast';
 import { ShopMonthlyBonusPanel } from './ShopMonthlyBonusPanel';
 import { IssueKolCouponModal } from './IssueKolCouponModal';
 import { ShopCouponPauseButton } from './ShopCouponPauseButton';
+import { useVisibleRefresh } from '@/hooks/useVisibleRefresh';
 
 interface CreatorCoupon {
   id: string;
@@ -214,6 +215,9 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     void loadData(false);
   }, [loadData]);
 
+  useVisibleRefresh(() => loadData(false), activeSection === 'coupons'
+    && !isApproving && !isRejecting && !issuingCoupon && !isUpdatingPolicy && !isBlockingCoupon);
+
   useEffect(() => {
     if (!reviewCouponId || coupons.length === 0) return;
     if (handledReviewCouponRef.current === reviewCouponId) return;
@@ -247,7 +251,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       return;
     }
     const kol = partnerKols.find((k) => k.id === kolId || k.userId === kolId);
-    const kolNameClean = (kol?.fullName || 'KOC')
+    const kolNameClean = (kol?.fullName || 'KOL')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9]/g, '')
@@ -260,7 +264,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     setCouponDiscountPercent(pct);
     if (selectedKolId) {
       const kol = partnerKols.find((k) => k.id === selectedKolId || k.userId === selectedKolId);
-      const kolNameClean = (kol?.fullName || 'KOC')
+      const kolNameClean = (kol?.fullName || 'KOL')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-zA-Z0-9]/g, '')
@@ -273,7 +277,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   const handleIssueCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedKolId) {
-      toast.error('Vui lòng chọn KOC cần cấp mã ưu đãi.');
+      toast.error('Vui lòng chọn KOL cần cấp mã ưu đãi.');
       return;
     }
     if (!currentStoreId) {
@@ -282,7 +286,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     }
 
     const kol = partnerKols.find((k) => k.id === selectedKolId || k.userId === selectedKolId);
-    const kolNameClean = (kol?.fullName || 'KOC')
+    const kolNameClean = (kol?.fullName || 'KOL')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-zA-Z0-9]/g, '')
@@ -383,7 +387,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     }
   };
 
-  // Filtered coupons: Lọc bỏ voucher freeship / voucher sàn rác cũ, chỉ hiển thị Coupon KOC Attribution hợp lệ
+  // Filtered coupons: Lọc bỏ voucher freeship / voucher sàn rác cũ, chỉ hiển thị Coupon KOL Attribution hợp lệ
   const validKolCoupons = useMemo(
     () =>
       coupons.filter((c: any) => {
@@ -461,7 +465,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       if (!group) {
         group = {
           kolId,
-          fullName: c.collaborator?.fullName || partner?.fullName || 'KOC Đối Tác',
+          fullName: c.collaborator?.fullName || partner?.fullName || 'KOL Đối Tác',
           email: c.collaborator?.email || partner?.email || '',
           avatarUrl:
             c.collaborator?.avatarUrl ||
@@ -586,7 +590,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       {loadError && <div role="alert" className="rounded-xl border border-[#EEDFC6] bg-white p-4 text-sm text-[#DC2626]">
         {loadError}<button type="button" disabled={isRefreshing} onClick={() => void loadData(true)} className="ml-2 inline-flex min-h-11 items-center font-semibold underline">Thử lại</button>
       </div>}
-      {/* Sub-navigation tabs: Chuẩn 2 Trụ Cột Đãi Ngộ KOC */}
+      {/* Sub-navigation tabs: Chuẩn 2 Trụ Cột Đãi Ngộ KOL */}
       {!hideNavigation && <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-2">
       <div className="w-full rounded-2xl border border-[#EAE4D7] bg-white p-2" role="group" aria-label="Chức năng đãi ngộ KOL">
         <div className="relative grid grid-cols-2 items-stretch gap-4 before:pointer-events-none before:absolute before:bottom-2 before:left-1/2 before:top-2 before:w-px before:-translate-x-1/2 before:bg-[#EAE4D7]">
@@ -596,7 +600,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
             className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium leading-5 transition-colors ${activeSection === 'coupons' ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-transparent bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}
           >
             <Tag className={`w-3.5 h-3.5 ${activeSection === 'coupons' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
-            <span>Mã ưu đãi KOC</span>
+            <span>Mã ưu đãi KOL</span>
             <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] leading-4 text-[#7D715E] tabular-nums">
               {validKolCoupons.length}
             </span>
@@ -615,7 +619,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       </div>
 
       </div>}
-      {/* SECTION 1: ATTRIBUTION COUPONS (GROUPED BY KOC) */}
+      {/* SECTION 1: ATTRIBUTION COUPONS (GROUPED BY KOL) */}
       {activeSection === 'coupons' && (
         <div className="space-y-4">
           {/* Search & Status Filter Bar */}
@@ -625,10 +629,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                 <input
                   type="text"
-                  placeholder="Tìm theo tên KOC, email hoặc mã coupon..."
+                  placeholder="Tìm theo tên KOL, email hoặc mã coupon..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Tìm theo mã coupon hoặc tên KOC"
+                  aria-label="Tìm theo mã coupon hoặc tên KOL"
                   className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white pl-9 pr-3 text-sm text-[#1A1612] outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"
                 />
               </div>
@@ -658,15 +662,15 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] px-4 text-xs font-bold text-[#1A1612] transition cursor-pointer shadow-2xs"
               >
                 <Plus className="w-4 h-4" />
-                <span>Phát hành mã cho KOC</span>
+                <span>Phát hành mã cho KOL</span>
               </button>
             </div>
 
           </div>
 
-          {/* KOC GROUP CARDS */}
+          {/* KOL GROUP CARDS */}
           {kolGroups.length > 0 ? (
-            <div aria-label="Danh sách mã ưu đãi theo KOC" className="shop-creator-coupon-list @container rounded-2xl border border-[#EAE4D7] bg-white p-2 sm:p-3">
+            <div aria-label="Danh sách mã ưu đãi theo KOL" className="shop-creator-coupon-list @container rounded-2xl border border-[#EAE4D7] bg-white p-2 sm:p-3">
               <div className="shop-creator-coupon-grid">
                 {kolGroups.map((group) => {
                   const showRealAvatar = Boolean(group.avatarUrl) && !avatarErrorByKol[group.kolId];
@@ -676,7 +680,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                       key={group.kolId}
                       className="shop-creator-coupon-card shop-creator-coupon-compact min-w-0 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white"
                     >
-                      {/* TẦNG 1: HEADER KOC (Avatar thật + Định danh + Nhắn tin KOC + Cấp mã) */}
+                      {/* TẦNG 1: HEADER KOL (Avatar thật + Định danh + Nhắn tin KOL + Cấp mã) */}
                       <header className="shop-creator-coupon-header flex flex-col justify-between gap-3 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3">
                         <div className="flex items-center gap-3 min-w-0">
                           {showRealAvatar ? (
@@ -725,20 +729,20 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                           )}
                           <button
                             type="button"
-                            aria-label={`Nhắn tin KOC ${group.fullName}`}
-                            title="Nhắn tin KOC"
+                            aria-label={`Nhắn tin KOL ${group.fullName}`}
+                            title="Nhắn tin KOL"
                             onClick={() =>
                               navigate(`/merchant/kol-hub?kol=${encodeURIComponent(group.kolId)}&tab=messages`)
                             }
                             className="inline-flex items-center h-8 gap-1.5 px-3 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#F3EFE6] text-[#1A1612] text-xs font-semibold transition cursor-pointer"
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-[#B88E4F]" />
-                            <span>Nhắn tin KOC</span>
+                            <span>Nhắn tin KOL</span>
                           </button>
                           <button
                             type="button"
-                            aria-label={`Cấp mã cho KOC ${group.fullName}`}
-                            title="Cấp mã cho KOC"
+                            aria-label={`Cấp mã cho KOL ${group.fullName}`}
+                            title="Cấp mã cho KOL"
                             onClick={() => {
                               setSelectedKolId(group.kolId);
                               setIsIssueCouponOpen(true);
@@ -746,7 +750,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                             className="inline-flex items-center h-8 gap-1.5 px-3 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#715126] text-xs font-bold transition cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>Cấp mã cho KOC</span>
+                            <span>Cấp mã cho KOL</span>
                           </button>
                         </div>
                       </header>
@@ -875,10 +879,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           ) : (
             <div className="rounded-2xl border border-[#EAE4D7] bg-white p-8 text-center text-xs text-[#7D715E]">
               {loading
-                ? 'Đang đồng bộ danh sách mã ưu đãi KOC...'
+                ? 'Đang đồng bộ danh sách mã ưu đãi KOL...'
                 : loadError
                 ? 'Chưa xác định được danh sách mã ưu đãi.'
-                : 'Chưa có mã ưu đãi định danh KOC nào phù hợp với bộ lọc.'}
+                : 'Chưa có mã ưu đãi định danh KOL nào phù hợp với bộ lọc.'}
             </div>
           )}
         </div>
@@ -894,7 +898,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           isOpen
           stickyHeader
           maxWidth="2xl"
-          title="Xét duyệt mã KOC"
+          title="Xét duyệt mã KOL"
           icon={<Ticket size={18} aria-hidden="true" />}
           onClose={() => { if (!isApproving) setReviewingProposal(null); }}
           bodyClassName="space-y-4"
@@ -916,8 +920,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
               <dd className="m-0 mt-1 break-all font-mono text-base font-bold text-[#79592C]">{reviewingProposal.displayCode || reviewingProposal.codeNormalized}</dd>
             </div>
             <div className="min-w-0 sm:px-4">
-              <dt className="text-xs text-[#7D715E]">KOC đề xuất</dt>
-              <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">{reviewingProposal.collaborator?.fullName || 'KOC đối tác'}</dd>
+              <dt className="text-xs text-[#7D715E]">KOL đề xuất</dt>
+              <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">{reviewingProposal.collaborator?.fullName || 'KOL đối tác'}</dd>
             </div>
             <div className="min-w-0 sm:px-4">
               <dt className="text-xs text-[#7D715E]">Phạm vi mã</dt>
@@ -998,7 +1002,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         </Modal>
       )}
 
-      {/* Modal Từ Chối Đề Xuất Mã KOC */}
+      {/* Modal Từ Chối Đề Xuất Mã KOL */}
       {rejectingProposal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl shadow-2xl border border-[#EAE4D7] w-full max-w-md p-5 sm:p-6 text-left animate-in zoom-in-95 duration-150">
@@ -1009,7 +1013,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 </span>
                 <div>
                   <h3 className="text-base font-extrabold text-[#1A1612] m-0">Từ chối đề xuất mã</h3>
-                  <p className="text-xs text-[#7D715E] m-0 mt-0.5">Nhập lý do gửi phản hồi tới KOC</p>
+                  <p className="text-xs text-[#7D715E] m-0 mt-0.5">Nhập lý do gửi phản hồi tới KOL</p>
                 </div>
               </div>
               <button
@@ -1023,7 +1027,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
 
             <div className="space-y-4">
               <p className="text-xs text-[#7D715E] m-0">
-                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do KOC <strong>{rejectingProposal.collaborator?.fullName}</strong> đề xuất.
+                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do KOL <strong>{rejectingProposal.collaborator?.fullName}</strong> đề xuất.
               </p>
 
               <div>
@@ -1117,13 +1121,13 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
         </Modal>
       )}
 
-      {/* Modal Xem Chi Tiết / Gia Hạn / Khóa Mã KOC */}
+      {/* Modal Xem Chi Tiết / Gia Hạn / Khóa Mã KOL */}
       {detailCoupon && (
         <Modal
           isOpen
           onClose={() => { if (!isUpdatingPolicy && !isBlockingCoupon) setDetailCoupon(null); }}
           title={`Chi tiết mã ${detailCoupon.displayCode || detailCoupon.codeNormalized}`}
-          subtitle={detailCoupon.collaborator?.fullName || 'Đối tác KOC'}
+          subtitle={detailCoupon.collaborator?.fullName || 'Đối tác KOL'}
           icon={<Ticket size={19} aria-hidden="true" />}
           maxWidth="xl"
           className="kol-cooperation-dialog shop-coupon-detail-dialog"

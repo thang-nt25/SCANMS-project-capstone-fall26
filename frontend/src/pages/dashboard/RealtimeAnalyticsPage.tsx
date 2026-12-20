@@ -1,3 +1,4 @@
+import { DateRangeDropdown } from '../../components/common/DateRangeDropdown';
 import { handleStoreImageError } from '@/utils/image-fallback.utils';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
@@ -16,14 +17,12 @@ import {
   Coins,
   ShoppingCart,
   CheckCircle2,
-  Calendar,
   Download,
   Scale,
   Wallet,
   Store,
   ChevronRight,
   ChevronDown,
-  Check,
   ArrowRight,
   Trophy,
 } from 'lucide-react';
@@ -36,7 +35,7 @@ import type {
 import { authService } from '../../services/auth.service';
 import { downloadReport, vietnamDateRange } from '@/utils/report-export';
 
-const chartMetricLabels = { revenue: 'Doanh thu', commission: 'Thù lao KOC' } as const;
+const chartMetricLabels = { revenue: 'Doanh thu', commission: 'Thù lao KOL' } as const;
 const chartMetrics = ['revenue', 'commission'] as const;
 
 // Ambient Golden Smooth Sparkline for KPI Cards
@@ -67,93 +66,12 @@ const Sparkline = ({ stroke = '#C59B58', id = 'spark' }: { stroke?: string; id?:
 );
 
 // Sleek Dropdown Pill for Quick Date Ranges
-const DateRangeDropdown: React.FC<{
-  range: string;
-  setRange: (r: string) => void;
-  onOpenCustom: () => void;
-}> = ({ range, setRange, onOpenCustom }) => {
-  const [open, setOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const rangeLabels: Record<string, string> = {
-    today: 'Hôm nay',
-    '7d': '7 ngày qua',
-    '30d': '30 ngày gần nhất',
-    this_quarter: 'Quý này',
-    this_year: 'Năm nay',
-    this_month: 'Tháng này',
-    custom: 'Tùy chỉnh khoảng ngày',
-  };
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  return (
-    <div className="relative min-w-0" ref={dropdownRef}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#EAE4D7] bg-white px-2 py-2 text-xs font-medium text-[#1A1612] hover:border-[#C59B58] hover:bg-[#FAF8F5] transition-colors cursor-pointer"
-      >
-        <Calendar className="w-3.5 h-3.5 text-[#C59B58]" />
-        <span>{rangeLabels[range] || '30 ngày gần nhất'}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-[#7D715E]" />
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[#EAE4D7] bg-white p-1.5 shadow-lg z-50 animate-in fade-in-50 zoom-in-95 duration-150">
-          {[
-            { key: 'today', label: 'Hôm nay' },
-            { key: '7d', label: '7 ngày qua' },
-            { key: '30d', label: '30 ngày gần nhất' },
-            { key: 'this_quarter', label: 'Quý này' },
-            { key: 'this_year', label: 'Năm nay' },
-          ].map((opt) => (
-            <button
-              key={opt.key}
-              onClick={() => {
-                setRange(opt.key);
-                setOpen(false);
-              }}
-              className={`flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                range === opt.key ? 'bg-[#FBF5EB] text-[#8C6226] font-bold' : 'text-[#4A3F33] hover:bg-[#FAF8F5]'
-              }`}
-            >
-              <span>{opt.label}</span>
-              {range === opt.key && <Check className="w-3.5 h-3.5 text-[#C59B58]" />}
-            </button>
-          ))}
-          <div className="my-1 border-t border-[#EAE4D7]" />
-          <button
-            onClick={() => {
-              setOpen(false);
-              onOpenCustom();
-            }}
-            className={`flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              range === 'custom' ? 'bg-[#FBF5EB] text-[#8C6226] font-bold' : 'text-[#4A3F33] hover:bg-[#FAF8F5]'
-            }`}
-          >
-            <span>Tùy chỉnh ngày...</span>
-            <Calendar className="w-3.5 h-3.5 text-[#7D715E]" />
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
 
 interface RealtimeAnalyticsPageProps {
-  headerTabs?: React.ReactNode;
-  headerColumnCount?: number;
+  renderHeader?: (controls: React.ReactNode) => React.ReactNode;
 }
 
-export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ headerTabs, headerColumnCount = 1 }) => {
+export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ renderHeader }) => {
   const user = authService.getCurrentUser();
   const isAdmin = user?.role === 'SYSTEM_ADMIN' || user?.role === 'SYSTEM_MANAGER';
   const [range, setRange] = useState<string>('30d');
@@ -164,6 +82,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [appliedDates, setAppliedDates] = useState<{ startDate: string; endDate: string } | null>(null);
   const [inHouseStores, setInHouseStores] = useState<any[]>([]);
+  const [showAllStores, setShowAllStores] = useState(false);
   const [payoutStats, setPayoutStats] = useState<any>(null);
   const [pendingDisputesCount, setPendingDisputesCount] = useState<number>(0);
   const requestSequence = useRef(0);
@@ -277,6 +196,9 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
       }));
   }, [overview, inHouseStores]);
 
+  const visibleStores = showAllStores ? storePerformanceList : storePerformanceList.slice(0, 5);
+  useEffect(() => { setShowAllStores(false); }, [range, appliedDates]);
+
   // Operational metrics from DB
   const activeStoresCount = overview?.operationsSummary?.activeStoresCount ?? inHouseStores.filter(s => !s.isDeleted).length ?? 5;
   const activeCollabsCount = overview?.operationsSummary?.activeCollaboratorsCount ?? overview?.metrics?.activeCollaboratorsCount ?? 16;
@@ -295,39 +217,39 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
   const netRatio = grossRevenue > 0 ? ((netRevenue / grossRevenue) * 100).toFixed(1) : '100';
   const completionRate = totalOrders > 0 ? ((completedOrders / totalOrders) * 100).toFixed(1) : '100';
 
+  const controls = (
+    <div className="analytics-report-toolbar grid w-full min-w-0 grid-cols-2 items-stretch gap-2.5" style={{ '--analytics-control-width': 'min(100%, 255px)' } as React.CSSProperties}>
+      <div className="min-w-0 xl:w-[var(--analytics-control-width)]">
+        <DateRangeDropdown
+          range={range}
+          setRange={(r) => { setRange(r); setIsCustomOpen(false); }}
+          onOpenCustom={() => setIsCustomOpen(true)}
+        />
+      </div>
+
+      <button
+        onClick={handleExportCsv}
+        disabled={loading || !!error || !timeSeries.length}
+        className="inline-flex h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-2 text-xs font-medium text-[#8F682E] transition-colors hover:border-[#C59B58] hover:bg-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer xl:w-[var(--analytics-control-width)] xl:justify-self-end"
+      >
+        <Download className="w-3.5 h-3.5 text-[#B88E4F]" />
+        <span>Xuất báo cáo</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="realtime-analytics-page space-y-4 pb-8">
+      {renderHeader ? renderHeader(controls) : (
+        <div className="py-1">
+          <div className="analytics-toolbar-frame w-full min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-2.5 shadow-2xs">{controls}</div>
+        </div>
+      )}
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
           {error}
         </div>
       )}
-
-      {/* 1. Unified Clean Header Row: Breadcrumbs, Title, Subtitle + Compact Actions (NO Giant Empty Box) */}
-      <div className="flex w-full min-w-0 flex-col gap-3 pt-1 pb-1">
-        {/* Right Action Controls: Tab Switcher + Date Dropdown + Refresh + Export */}
-        {headerTabs && <div className="w-full min-w-0">{headerTabs}</div>}
-        <div className="w-full min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-2.5 shadow-2xs">
-        <div className="analytics-report-toolbar grid w-full min-w-0 grid-cols-2 items-stretch gap-2.5" style={{ '--analytics-control-width': headerTabs ? `calc((100% - ${(headerColumnCount - 1) * 10}px) / ${headerColumnCount})` : 'min(100%, 255px)' } as React.CSSProperties}>
-          <div className="min-w-0 xl:w-[var(--analytics-control-width)]">
-            <DateRangeDropdown
-              range={range}
-              setRange={(r) => { setRange(r); setIsCustomOpen(false); }}
-              onOpenCustom={() => setIsCustomOpen(true)}
-            />
-          </div>
-
-          <button
-            onClick={handleExportCsv}
-            disabled={loading || !!error || !timeSeries.length}
-            className="inline-flex h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-2 text-xs font-medium text-[#8F682E] transition-colors hover:border-[#C59B58] hover:bg-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer xl:w-[var(--analytics-control-width)] xl:justify-self-end"
-          >
-            <Download className="w-3.5 h-3.5 text-[#B88E4F]" />
-            <span>Xuất báo cáo</span>
-          </button>
-        </div>
-        </div>
-      </div>
 
       {/* Custom Date Range Popover */}
       {isCustomOpen && (
@@ -363,7 +285,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
       {/* 2. Top 4 Metric KPI Cards - Exactly 4 in 1 Row, Smooth Ambient Wave Background */}
       {!overview && <div role="status" className="rounded-2xl border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">{loading ? 'Đang tải báo cáo…' : 'Chưa có báo cáo để hiển thị.'}</div>}
       <div className={`space-y-4 ${!overview ? 'hidden' : ''}`} aria-busy={isRefreshing}>
-        <div className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 ${isAdmin ? 'admin-stat-grid' : ''}`}>
+        <div className={`analytics-kpi-strip grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 ${isAdmin ? 'admin-stat-grid' : ''}`}>
           {/* Card 1: Doanh thu thực thu */}
           <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <Sparkline stroke="#C59B58" id="spark-rev" />
@@ -378,10 +300,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
                 {formatMillionShort(grossRevenue)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  ↗ +12,8%
-                </span>
-                <span className="text-[11px] text-[#7D715E]">({completedOrders} đơn giao xong)</span>
+                <span className="text-[11px] text-[#7D715E]">{completedOrders} đơn giao thành công</span>
               </div>
             </div>
           </div>
@@ -401,7 +320,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
               </p>
               <div className="mt-2 flex items-center gap-1.5">
                 <span className="inline-flex items-center text-[11px] font-bold text-[#8C6226] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-md">
-                  ▲ {commissionRatio}% doanh thu
+                  {commissionRatio}% doanh thu
                 </span>
               </div>
             </div>
@@ -422,7 +341,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
               </p>
               <div className="mt-2 flex items-center gap-1.5">
                 <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  ↗ +8,6% ({netRatio}% doanh thu)
+                  {netRatio}% doanh thu
                 </span>
               </div>
             </div>
@@ -443,7 +362,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
               </p>
               <div className="mt-2 flex items-center gap-1.5">
                 <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  ↗ {completionRate}% tỷ lệ hoàn tất
+                  {completionRate}% tỷ lệ hoàn tất
                 </span>
               </div>
             </div>
@@ -451,9 +370,9 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
         </div>
 
         {/* 3. Middle Section: Revenue Growth Chart (Left 65%) & Operations Status (Right 35%) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="analytics-chart-row grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Revenue Growth Chart Card — Smooth Spline Recharts Curve */}
-          <div className="space-y-4 rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
+          <div className="analytics-revenue-panel space-y-4 rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
               <div className="flex items-center gap-2">
                 {activeChartTab === 'revenue' ? (
@@ -464,7 +383,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
                 ) : (
                   <>
                     <Coins className="w-4 h-4 text-[#D97706]" />
-                    <h3 className="text-base font-bold text-[#1A1612]">Biến động thù lao KOC</h3>
+                    <h3 className="text-base font-bold text-[#1A1612]">Biến động thù lao KOL</h3>
                   </>
                 )}
               </div>
@@ -492,7 +411,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
             </div>
 
             {/* Chart Canvas with Smooth Spline Aesthetics (NO Jagged Dots) */}
-            <div className="h-64 w-full sm:h-72">
+            <div className="analytics-chart-canvas h-64 w-full sm:h-72">
               {loading ? (
                 <div className="h-full flex items-center justify-center text-[#7D715E] text-xs animate-pulse">
                   Đang nạp dữ liệu biểu đồ...
@@ -579,7 +498,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
           </div>
 
           {/* Operations Status Card — 100% Real Database Metrics */}
-          <div className="rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          <div className="analytics-operations-panel rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <span className="text-amber-500 font-bold">⚡</span>
@@ -644,19 +563,20 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
         {/* 4. Bottom Section: Store Performance Table (Left 60%) & Action Items (Right 40%) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Store Performance Table Card — 100% Real Revenue, Orders & Assigned Shop Managers */}
-          <div className="rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
+          <div className="analytics-store-panel rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-[#B88E4F]" />
                 <h3 className="text-base font-bold text-[#1A1612]">Hiệu quả cửa hàng trực thuộc</h3>
               </div>
               <span className="text-[11px] text-[#7D715E] font-medium">
-                {storePerformanceList.length} nhãn hàng kinh doanh
+                {storePerformanceList.length} cửa hàng
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="analytics-store-table-region overflow-x-auto" data-empty={storePerformanceList.length === 0}>
+              <table className="analytics-store-table w-full text-left text-xs">
+                <caption className="sr-only">Hiệu quả cửa hàng trực thuộc</caption>
                 <thead className="border-b border-[#EAE4D7] text-[11px] font-bold text-[#7D715E]">
                   <tr>
                     <th className="pb-3 font-semibold">Cửa hàng & Quản lý phụ trách</th>
@@ -665,8 +585,8 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
                     <th className="pb-3 font-semibold text-right">Tăng trưởng</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EAE4D7]/50">
-                  {storePerformanceList.map((st) => (
+                <tbody id="analytics-store-rows" className="divide-y divide-[#EAE4D7]/50">
+                  {visibleStores.map((st) => (
                     <tr key={st.id} className="hover:bg-[#FAF8F5] transition-colors group">
                       <td className="py-3">
                         <div className="flex items-center gap-2.5">
@@ -677,14 +597,14 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
                               st.avatar
                             )}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-[#1A1612] group-hover:text-[#B88E4F] transition-colors">{st.name}</span>
+                              <span className="line-clamp-2 font-bold text-[#1A1612] group-hover:text-[#B88E4F] transition-colors" title={st.name}>{st.name}</span>
                               <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-[#FAF5EB] text-[#8C6226] border border-[#EEDFC6]/60">
                                 {st.status}
                               </span>
                             </div>
-                            <p className="text-[11px] text-[#7D715E] mt-0.5">
+                            <p className="truncate text-[11px] text-[#7D715E] mt-0.5" title={st.managerName || 'Chưa gán quản lý'}>
                               Quản lý: <strong className="text-[#4A3F33] font-medium">{st.managerName || 'Chưa gán quản lý'}</strong>
                             </p>
                           </div>
@@ -697,16 +617,23 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ he
                         {formatNumber(st.orders)} đơn
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                        <div className={`inline-flex items-center gap-1 font-semibold ${Number.parseFloat(String(st.growth).replace(',', '.')) < 0 ? 'text-[#DC2626]' : Number.parseFloat(String(st.growth).replace(',', '.')) > 0 ? 'text-[#059669]' : 'text-[#7D715E]'}`}>
                           <span>{st.growth}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-[#7D715E] group-hover:text-[#B88E4F] transition-colors" />
                         </div>
                       </td>
                     </tr>
                   ))}
+                  {visibleStores.length === 0 && <tr><td colSpan={4} className="py-8 text-center text-[#7D715E]">Chưa có dữ liệu cửa hàng trong kỳ này.</td></tr>}
                 </tbody>
               </table>
             </div>
+            {storePerformanceList.length > 5 && <div className="analytics-store-footer">
+              <span aria-live="polite">Hiển thị {visibleStores.length} / {storePerformanceList.length} cửa hàng</span>
+              <button type="button" aria-expanded={showAllStores} aria-controls="analytics-store-rows" onClick={() => setShowAllStores(value => !value)}>
+                {showAllStores ? 'Thu gọn' : `Xem tất cả ${storePerformanceList.length} cửa hàng`}
+                <ChevronDown size={14} aria-hidden="true" className={showAllStores ? 'rotate-180' : ''}/>
+              </button>
+            </div>}
           </div>
 
           {/* Actionable Alerts Card — 100% Real Live Database Status */}

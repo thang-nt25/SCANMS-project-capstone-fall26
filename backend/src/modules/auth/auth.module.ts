@@ -4,7 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
-import { MailService } from './mail.service';
+import { MailModule } from './mail.module';
 import { JwtStrategy } from '../../common/strategies/jwt.strategy';
 import { PrismaModule } from '../../core/database/prisma.module';
 import { UsersModule } from '../users/users.module';
@@ -12,6 +12,7 @@ import { UsersModule } from '../users/users.module';
 @Module({
   imports: [
     UsersModule,
+    MailModule,
     PrismaModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
@@ -33,7 +34,7 @@ import { UsersModule } from '../users/users.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, MailService, JwtStrategy],
-  exports: [AuthService, MailService, JwtStrategy, PassportModule, JwtModule],
+  providers: [AuthService, JwtStrategy],
+  exports: [AuthService, MailModule, JwtStrategy, PassportModule, JwtModule],
 })
 export class AuthModule {}

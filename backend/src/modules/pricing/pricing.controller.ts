@@ -2,7 +2,7 @@ import {
   Body,
   Controller,
   Get,
-  Param,
+  Param, Query,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -32,6 +32,12 @@ export class PricingController {
   reviewCounts(@CurrentUser('role') role: UserRole) {
     return this.service.reviewCounts(role);
   }
+  @Get('history/:scope')
+  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  history(@Param('scope') scope:string, @Query('page') page='1') {
+    return this.service.reviewHistory(scope, Number(page));
+  }
+
   @Get('catalog') catalog(
     @CurrentUser('id') id: string,
     @CurrentUser('role') role: UserRole,

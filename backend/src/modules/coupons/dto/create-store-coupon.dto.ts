@@ -18,7 +18,7 @@ import {
 import { DiscountType, CouponScope, CouponBenefitType } from '@prisma/client';
 
 export class CreateStoreCouponDto {
-  @ApiPropertyOptional({ description: 'ID của KOC được gán mã định danh độc quyền (Attribution)' })
+  @ApiPropertyOptional({ description: 'ID của KOL được gán mã định danh độc quyền (Attribution)' })
   @IsOptional()
   @IsString()
   collaboratorId?: string;

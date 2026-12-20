@@ -10,7 +10,7 @@ import { api } from "../../services/api";
 import { useOperation } from "../../hooks/useOperation";
 import {
   applicationDraft,
-  ApplicationInput,
+  applicationSchema, PolicySchema,
   parseContentStyles,
   platforms,
   type KolApplication,
@@ -30,6 +30,9 @@ export function KolApplicationForm({
   saved(): Promise<unknown>;
   inline?: boolean;
 }) {
+  const [birthDate,setBirthDate]=useState(application?.socialLinksJson?.birthDate??"");
+  const policy=useResource("kol-review-policy","/kyc/policy",PolicySchema);
+  const rules=policy.data;
   const [draft, setDraft] = useState(() => applicationDraft(application)),
     [contentStylesInput, setContentStylesInput] = useState(() => applicationDraft(application).contentStyles.join(", ")),
     [followerInputs, setFollowerInputs] = useState(() => applicationDraft(application).channels.map(channel => String(channel.followerCount))),
@@ -72,6 +75,7 @@ export function KolApplicationForm({
         Hồ sơ được kích hoạt sau khi vận hành thẩm định. KOL mới bắt đầu ở bậc
         Đồng.
       </Caption>
+      {rules?.age ? <Caption>Từ {rules.age} tuổi · {rules.channels} kênh trở lên · Tối thiểu {rules.followers} lượt theo dõi{rules.bank?" · Cần tài khoản ngân hàng":""}{rules.phone?" · Cần số điện thoại":""}</Caption>:null}
       <Choice
         label="Hồ sơ gồm 3 bước"
         value={String(position)}
@@ -84,6 +88,7 @@ export function KolApplicationForm({
       />
       {step === 0 && (
         <>
+          {rules?.age ? <Field label="Ngày sinh theo CCCD (YYYY-MM-DD)" value={birthDate} onChangeText={setBirthDate}/>:null}
           {field("idCardNumber", "CCCD · 12 chữ số *")}
           {field("taxCode", "Mã số thuế cá nhân *")}
           {!inline && field("bio", "Giới thiệu năng lực")}
@@ -195,7 +200,7 @@ export function KolApplicationForm({
                 label="Nền tảng"
                 value={channel.platform}
                 disabled={busy}
-                options={platforms.map((value) => ({ value, label: value }))}
+                options={platforms.filter(p=>!rules||rules.platforms.includes(p)).map((value) => ({ value, label: value }))}
                 onChange={(platform) =>
                   setDraft((old) => ({
                     ...old,
@@ -244,7 +249,7 @@ export function KolApplicationForm({
                 />
               ))}
               <ImageUploadField
-                required
+                required={!rules?.age||rules.proof&&channel.isPrimary}
                 label="Ảnh quản trị chứng minh sở hữu kênh"
                 url={channel.channelProofUrl}
                 disabled={busy}
@@ -302,8 +307,8 @@ export function KolApplicationForm({
         <>
           <Caption>Điền tài khoản ngân hàng chính chủ để nhận thù lao.</Caption>
           <BankSelect value={draft.bankName} onChange={bankName => setDraft(old => ({ ...old, bankName }))} disabled={busy} />
-          {field("bankAccountNumber", "Số tài khoản *")}
-          {field("bankAccountName", "Tên chủ tài khoản *")}
+          {field("bankAccountNumber", rules?.age&&!rules.bank?"Số tài khoản":"Số tài khoản *")}
+          {field("bankAccountName", rules?.age&&!rules.bank?"Tên chủ tài khoản":"Tên chủ tài khoản *")}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: agreed, disabled: operation.busy }}
@@ -331,7 +336,8 @@ export function KolApplicationForm({
           disabled={!agreed || uploading}
           loading={operation.busy}
           onPress={() => {
-            const input = ApplicationInput.safeParse({
+            const input = applicationSchema(rules).safeParse({
+              ...(rules?.age?{birthDate}:{}),
               ...draft,
               bankAccountName: draft.bankAccountName.trim().toUpperCase(),
               contentStyles: parseContentStyles(contentStylesInput),
@@ -349,7 +355,7 @@ export function KolApplicationForm({
             }
             setFormError("");
             void operation.run(async () => {
-              await service.submit(input.data);
+              await service.submit(input.data,rules);
               await saved();
               if (!inline) close();
             });

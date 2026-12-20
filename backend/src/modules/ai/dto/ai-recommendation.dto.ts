@@ -3,13 +3,20 @@ import {
   IsString,
   IsEnum,
   IsInt,
+  IsIn,
   Min,
   Max,
   IsUUID,
   IsNumber,
   MaxLength,
+  IsObject,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
+import type {
+  CampaignGoal,
+  MatchingWeights,
+  MatchingAxes,
+} from '../matching-ranking.policy';
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 
 export enum PriceRangeFilter {
@@ -28,6 +35,33 @@ export enum KolRecommendationMode {
 
 export class RecommendKolsQueryDto {
   @ApiPropertyOptional({
+    enum: ['BALANCED', 'CONVERSION', 'AWARENESS', 'COLD_START'],
+  })
+  @IsOptional()
+  @IsEnum({
+    BALANCED: 'BALANCED',
+    CONVERSION: 'CONVERSION',
+    AWARENESS: 'AWARENESS',
+    COLD_START: 'COLD_START',
+  })
+  campaignGoal?: CampaignGoal;
+
+  @ApiPropertyOptional({
+    description:
+      'JSON gồm semantic, conversion, priceFit, social, trust; tổng bằng 1',
+  })
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  })
+  @IsObject()
+  weights?: MatchingWeights;
+  @ApiPropertyOptional({
     description: 'ID sản phẩm của Shop cần tìm KOLs phù hợp nhất',
     example: '77777777-3030-4000-8000-000000000001',
   })
@@ -44,7 +78,9 @@ export class RecommendKolsQueryDto {
   @IsString()
   category?: string;
 
-  @ApiPropertyOptional({ description: 'Tìm KOL theo tên, email, kênh, cấp bậc hoặc lĩnh vực' })
+  @ApiPropertyOptional({
+    description: 'Tìm KOL theo tên, email, kênh, cấp bậc hoặc lĩnh vực',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -93,6 +129,11 @@ export class RecommendKolsQueryDto {
   @Max(100)
   limit?: number = 5;
 
+  @ApiPropertyOptional({ enum: ['all'], description: 'Trả về mọi KOL phù hợp trong nhóm đã lọc' })
+  @IsOptional()
+  @IsIn(['all'])
+  resultScope?: 'all';
+
   @ApiPropertyOptional({
     description: 'Chế độ lọc theo nhóm KOL (ALL, PERFORMANCE, COLD_START)',
     enum: KolRecommendationMode,
@@ -104,6 +145,11 @@ export class RecommendKolsQueryDto {
 }
 
 export class ScoreBreakdownDto {
+  @ApiProperty({
+    description:
+      'Độ tin cậy vận hành: hoàn tiền, tín hiệu traffic và SLA hàng mẫu',
+  })
+  trustAndReliabilityScore: number;
   @ApiProperty({
     description: 'Điểm trùng khớp ngành hàng (0 - 100)',
     example: 95,
@@ -185,7 +231,50 @@ export class KolLifetimeStatsSummaryDto {
 }
 
 export class KolMatchResultDto {
-  @ApiPropertyOptional({ description: 'Trọng số áp dụng đúng các trục trong scoreBreakdown' })
+  dataConfidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+  contributionBreakdown?: MatchingAxes;
+  topsisScore?: number;
+  trustMultiplier?: number;
+  calculation?: {
+    norms: MatchingAxes;
+    weighted: number;
+    rawScore: number;
+    distanceToBest: number;
+    distanceToWorst: number;
+  };
+  evidence?: {
+    reachBands?: [number, number][];
+    followers?: number;
+    tierScore?: number | null;
+    specialtyScore?: number;
+    contentCount?: number;
+    contentMatches?: string[];
+    contentSimilarity?: number;
+    contentWeight?: number;
+    hasCategory?: boolean;
+    targetPrice?: number;
+    averagePrice?: number;
+    priorRate?: number;
+    conservativeRate?: number;
+    specialtyMatch?: 'EXACT' | 'RELATED' | 'PROFILE' | 'NONE';
+    semanticSimilarity?: number;
+    industryShare?: number;
+    industryWeight?: number;
+    profileScore?: number;
+    sampleOnTime?: number;
+    refundedOrders?: number;
+    deliveredOrders?: number;
+    returnRate: number;
+    fraudPenalty: number;
+    sampleSla: number;
+    sampleCount: number;
+    adjustedConversionRate: number;
+    semanticSource: string;
+    warnings: string[];
+  };
+  @ApiPropertyOptional({
+    description: 'Trọng số áp dụng đúng các trục trong scoreBreakdown',
+  })
   scoringWeights?: { [K in keyof ScoreBreakdownDto]: number };
   @ApiPropertyOptional({ enum: ['COLD_START', 'PERFORMANCE'] })
   scoringMode?: 'COLD_START' | 'PERFORMANCE';
@@ -232,20 +321,29 @@ export class KolMatchResultDto {
   })
   matchLevel: string;
 
-  @ApiPropertyOptional({ enum: ['SALES', 'PROFILE', 'NONE'], description: 'Căn cứ liên quan đến ngành hàng: lịch sử đơn hoặc hồ sơ/kênh.' })
+  @ApiPropertyOptional({
+    enum: ['SALES', 'PROFILE', 'NONE'],
+    description:
+      'Căn cứ liên quan đến ngành hàng: lịch sử đơn hoặc hồ sơ/kênh.',
+  })
   categoryMatchSource?: 'SALES' | 'PROFILE' | 'NONE';
 
-  @ApiPropertyOptional({ description: 'Nhà sáng tạo tiềm năng mới (Cold-Start / Rising Star)' })
+  @ApiPropertyOptional({
+    description: 'Nhà sáng tạo tiềm năng mới (Cold-Start / Rising Star)',
+  })
   isRisingStar?: boolean;
 
   @ApiPropertyOptional({ description: 'Ngành hàng đang được đối sánh.' })
   matchedCategory?: string;
 
-  @ApiPropertyOptional({ description: 'Lĩnh vực KOL đã khai trong hồ sơ', type: [String] })
+  @ApiPropertyOptional({
+    description: 'Lĩnh vực KOL đã khai trong hồ sơ',
+    type: [String],
+  })
   specialtyCategories?: string[];
 
   @ApiProperty({
-    description: 'Chi tiết điểm số 4 tiêu chí',
+    description: 'Chi tiết điểm số 5 tiêu chí',
     type: ScoreBreakdownDto,
   })
   scoreBreakdown: ScoreBreakdownDto;
@@ -279,13 +377,19 @@ export class KolMatchResultDto {
   })
   lifetimeStats: KolLifetimeStatsSummaryDto;
 
-  @ApiPropertyOptional({ description: 'ID bản ghi hợp tác hiện tại giữa Shop và KOL (nếu có)' })
+  @ApiPropertyOptional({
+    description: 'ID bản ghi hợp tác hiện tại giữa Shop và KOL (nếu có)',
+  })
   cooperationId?: string;
 
-  @ApiPropertyOptional({ description: 'Trạng thái hợp tác hiện tại giữa Shop và KOL' })
+  @ApiPropertyOptional({
+    description: 'Trạng thái hợp tác hiện tại giữa Shop và KOL',
+  })
   cooperationStatus?: string;
 
-  @ApiPropertyOptional({ description: 'True nếu KOL là người chủ động gửi đề nghị hợp tác' })
+  @ApiPropertyOptional({
+    description: 'True nếu KOL là người chủ động gửi đề nghị hợp tác',
+  })
   requestedByKol?: boolean;
 }
 
@@ -316,6 +420,15 @@ export class TargetProductSummaryDto {
 }
 
 export class AiRecommendationResponseDto {
+  matchingModel?: {
+    version: string;
+    campaignGoal: CampaignGoal;
+    weights: MatchingAxes;
+    semanticSource: string;
+    halfLifeDays: number;
+    priorConversionRate: number;
+    notes: string[];
+  };
   @ApiProperty({
     description: 'Thời điểm AI phân tích và tính toán',
     example: '2026-09-15T10:30:00.000Z',
@@ -342,7 +455,8 @@ export class AiRecommendationResponseDto {
   recommendedKols: KolMatchResultDto[];
 
   @ApiPropertyOptional({
-    description: 'Số lượng KOL theo từng nhóm chế độ chấm điểm (Hiệu suất vs Cold Start)',
+    description:
+      'Số lượng KOL theo từng nhóm chế độ chấm điểm (Hiệu suất vs Cold Start)',
   })
   summaryCounts?: {
     performanceCount: number;

@@ -50,6 +50,17 @@ describe('merchant order list exposes the replacement waybill separately', () =>
     ]);
   });
 
+  it('uses the same Vietnam date boundaries for paginated orders and totals', async () => {
+    const { service, prisma } = fixture();
+    await service.getMyStoreOrders('shop-1', UserRole.SHOP_MANAGER,
+      { storeId: 'store-1', from: '2026-12-01', to: '2026-12-02' });
+    const createdAt = { gte: new Date('2026-11-30T17:00:00Z'), lt: new Date('2026-12-02T17:00:00Z') };
+    expect(prisma.order.count.mock.calls[0][0].where.createdAt).toEqual(createdAt);
+    expect(prisma.order.count.mock.calls[1][0].where.createdAt).toEqual(createdAt);
+    await expect(service.getMyStoreOrders('shop-1', UserRole.SHOP_MANAGER,
+      { storeId: 'store-1', from: '2026-12-03', to: '2026-12-02' })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('counts pending return work across pages and shares that condition with the pending tab', async () => {
     const { service, prisma } = fixture();
     prisma.order.count.mockReset()

@@ -1,0 +1,69 @@
+@reference "tailwindcss";
+#admin-oversight-hub .marketing-actions:has(.config-open){@apply grid-cols-[repeat(3,minmax(max-content,154px))];@apply gap-[8px]}
+.match-policy-dialog {@apply max-w-[840px];@apply h-[604px];@apply text-[#1a1612];@apply text-[14px];@apply [font-variant-numeric:tabular-nums]}
+.match-policy-dialog .modal-header {@apply p-[12px_20px]}
+.match-policy-dialog .modal-header p {@apply m-[2px_0_0];@apply text-[12px];@apply [line-height:1.4];@apply text-[#7d715e]}
+.match-policy-dialog .modal-scroll-body {@apply flex;@apply flex-col;@apply p-[0_20px_16px];@apply [scrollbar-gutter:auto]!}
+.match-policy-dialog > nav {@apply flex-none;@apply m-[16px_20px_0]}
+.match-policy-dialog .modal-scroll-body > * {@apply shrink-0}
+.match-policy-dialog .modal-scroll-body fieldset,.match-policy-dialog .mp-history {@apply flex;@apply flex-col;@apply flex-[1_0_auto]}
+.match-policy-dialog .mp-scroll {@apply grid;@apply flex-[1_0_auto]}
+.match-policy-dialog .mp-scroll table {@apply h-full}
+.match-policy-dialog .mp-empty {@apply flex-1;@apply grid;@apply [align-content:center];@apply [justify-items:center];@apply gap-[6px];@apply text-center}
+.match-policy-dialog .mp-empty svg {@apply text-[#b88e4f];@apply mb-[6px]}
+.match-policy-dialog .mp-empty strong {@apply text-[16px];@apply text-[#1a1612]}
+.match-policy-dialog .modal-footer {@apply p-[10px_20px]}
+.match-policy-dialog nav {@apply grid;@apply grid-cols-[repeat(4,1fr)];@apply [background:#faf8f5];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply p-[3px];@apply gap-[3px]}
+.match-policy-dialog nav button,.match-policy-dialog .mp-actions button{@apply flex;@apply items-center;@apply justify-center;@apply gap-[8px];@apply p-[8px_12px];@apply min-h-[40px];@apply [border:1px_solid_transparent];@apply rounded-[5px]!;@apply [font-weight:600];@apply cursor-pointer}
+.match-policy-dialog nav button[aria-pressed=true]{@apply text-[#805923];@apply border-[#c59b58];@apply [background:#fbf5eb]}
+.match-policy-dialog fieldset{@apply min-w-[0];@apply [border:0];@apply m-[0];@apply p-[0]}
+.match-policy-dialog fieldset p,.match-policy-dialog .mp-history,.match-policy-dialog [role=alert],.match-policy-dialog details p{@apply m-[10px_0];@apply text-[#675b48];@apply [line-height:1.5];@apply text-[13px]}
+.match-policy-dialog .mp-scroll{@apply overflow-auto;@apply [border:1px_solid_#eae4d7];@apply rounded-[8px]}
+.match-policy-dialog table{@apply w-full;@apply min-w-[610px];@apply [table-layout:fixed];@apply [border-collapse:collapse]}
+.match-policy-dialog :is(td,th){@apply p-[6px];@apply text-center;@apply [border-bottom:1px_solid_#eae4d7]}
+.match-policy-dialog thead th{@apply py-[8px];@apply text-[13px]}
+.match-policy-dialog th:first-child{@apply text-left;@apply pl-[14px];@apply w-[22%]}
+.match-policy-dialog thead{@apply [background:#f3efe6]}
+.match-policy-dialog tfoot{@apply [background:#fbf5eb];@apply [font-weight:700];@apply text-[#805923]}
+.match-policy-dialog input[type=number]{@apply w-[72px];@apply h-[32px];@apply text-center;@apply [background:white];@apply [border:1px_solid_#eae4d7];@apply rounded-[5px]!;@apply [appearance:textfield]}
+.match-policy-dialog input[readonly]{@apply [background:#faf8f5];@apply text-[#675b48]}
+.match-policy-dialog .mp-bands th:first-child{@apply w-[12%];@apply pl-[6px];@apply text-center}
+.match-policy-dialog .mp-bands tr:last-child td,.match-policy-dialog .mp-bands tbody tr:last-child th{@apply [border-bottom:0]}
+.match-policy-dialog input::-webkit-inner-spin-button{@apply [appearance:none]}
+.match-policy-dialog tbody tr td:nth-child(2) input[aria-label^="Lượt"]{@apply w-[140px]}
+.match-policy-dialog [data-invalid=true],.match-policy-dialog [role=alert]{@apply text-[#dc2626]}
+.match-policy-dialog summary{@apply cursor-pointer;@apply p-[12px_0];@apply [font-weight:600];@apply text-[#805923]}
+.match-policy-dialog details+details{@apply [border-top:1px_solid_#eae4d7]}
+.match-policy-dialog .mp-actions{@apply flex;@apply justify-between;@apply gap-[8px];@apply flex-wrap}
+.match-policy-dialog .mp-actions button{@apply border-[#eae4d7];@apply [background:white]}
+.match-policy-dialog .mp-actions button:last-child{@apply [background:#c59b58];@apply text-[#231d15]}
+.match-policy-dialog .mp-actions button:disabled{@apply opacity-[.5];@apply [cursor:default]}
+@media(max-height:660px) and (min-width:761px){
+ .match-policy-dialog .modal-header,.match-policy-dialog .modal-footer{@apply py-[7px]}
+ .match-policy-dialog .modal-scroll-body{@apply pb-[10px]}
+ .match-policy-dialog > nav{@apply mt-[10px]}
+ .match-policy-dialog :is(td,th){@apply py-[4px]}
+ .match-policy-dialog input[type=number]{@apply h-[29px]}
+ .match-policy-dialog nav button,.match-policy-dialog .mp-actions button{@apply min-h-[34px];@apply py-[5px]}
+}
+@media(max-width:760px){
+ .match-policy-dialog :is(.modal-header,.modal-footer){@apply p-[10px_12px]}
+ .match-policy-dialog .modal-scroll-body{@apply p-[0_12px_10px]}
+ .match-policy-dialog > nav{@apply m-[10px_12px_0]}
+ #admin-oversight-hub .marketing-actions:has(.config-open){@apply grid-cols-[repeat(3,minmax(0,1fr))]}
+ .match-policy-dialog nav{@apply grid-cols-[1fr_1fr]}
+ .match-policy-dialog .mp-actions button{@apply p-[6px];@apply text-[12px];@apply flex-1}
+}
+.match-policy-dialog {@apply relative;--accent:#805923;--rule:1px solid #eae4d7}
+.match-policy-dialog .modal-header > div {@apply pr-[40px]}
+.match-policy-dialog .sg-wide aside {@apply w-[min(550px,_100vw_-_170px)]}
+.match-policy-dialog .sg-wide .sg-notes {@apply max-h-[min(465px,_100dvh_-_130px)];@apply p-[10px_14px]}
+.match-policy-dialog .sg-wide table {@apply min-w-[0];@apply [table-layout:auto];@apply text-[12px];@apply [overflow-wrap:anywhere]}
+.match-policy-dialog .sg-wide :is(td,th) {@apply p-[5px_4px];@apply text-left;@apply w-auto;@apply text-[12px]}
+.match-policy-dialog .sg-wide tr > :last-child {@apply text-right;@apply text-[#805923];@apply [font-weight:600]}
+.match-policy-dialog .mp-examples {@apply [background:#fbf5eb];@apply [border-left:3px_solid_#c59b58];@apply p-[7px_10px];@apply m-[10px_0]}
+@media(max-width:650px){
+ .match-policy-dialog .sg-wide aside {@apply w-[calc(100vw_-_56px)];@apply top-[44px];@apply right-[-44px]}
+ .match-policy-dialog .sg-wide {@apply right-[55px]}
+ .match-policy-dialog .sg-wide tr > :nth-child(2) {@apply hidden}
+}

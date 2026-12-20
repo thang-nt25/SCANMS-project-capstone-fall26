@@ -62,7 +62,10 @@ async function fixture(role = 'COLLABORATOR') {
       }
       if (url.pathname === '/api/stores/my-store') return json({ id: storeId, name: 'Shop Test', categoryName: 'Mỹ phẩm & Chăm sóc da', isVerified: true, onboardingStatus: 'VERIFIED' });
       if (url.pathname === '/api/products') return json({ items: [], pagination: { total: 0 } });
-      if (url.pathname === '/api/products/moderation') return json({ items: state.moderation.filter(product => product.moderationStatus === 'DRAFT') });
+      if (url.pathname === '/api/products/moderation') {
+        const status = url.searchParams.get('status');
+        return json({ items: state.moderation.filter(p => status === 'ALL' || p.moderationStatus === status) });
+      }
       if (/^\/api\/products\/[^/]+\/moderation$/.test(url.pathname)) {
         const id = url.pathname.split('/')[3];
         state.moderation.find(product => product.id === id).moderationStatus = JSON.parse(req.postData()).status;
@@ -209,15 +212,74 @@ test('merchant cover checks pixels before upload and prevents a fifth gallery up
   } finally { await f.browser.close(); }
 });
 
+test('moderation queue filters, counts, paging and responsive layout', options, async () => {
+  const f = await fixture('SYSTEM_MANAGER');
+  try {
+    const { page, state } = f;
+    state.moderation = Array.from({ length: 13 }, (_, i) => ({
+      ...state.moderation[1], id: String(i), sku: 'SP-' + i, title: 'Kem Dưỡng Da Dịu Nhẹ Vela',
+      createdAt: new Date(2026, 11, i+1).toISOString(),
+      moderationStatus: i === 12 ? 'REJECTED' : i === 11 ? 'APPROVED' : 'DRAFT',
+      store: { id: String(i%3), name: 'Shop ' + i%3, categoryName: i%3 ? 'Mỹ phẩm' : 'Thời trang' },
+    }));
+    await page.setViewport({ width: 1400, height: 800 });
+    await f.render('moderation');
+    await page.waitForSelector('.pq tbody');
+    assert.deepEqual(await page.$eval('.pq', root => {
+      const bar = root.querySelector('.pq-panel').getBoundingClientRect();
+      const results = root.querySelector('.pq-results').getBoundingClientRect();
+      return [results.top - bar.bottom, ...Array.from(root.querySelectorAll('.pq-tools input, .pq-filter'), el => el.offsetHeight)];
+    }), [12, 40, 40, 40, 40]);
+    const ids = () => page.$$eval('[data-moderation-product]', items => items.map(el => el.dataset.moderationProduct));
+    const status = '.pq-tools select[aria-label="Trạng thái kiểm duyệt"]';
+    assert.deepEqual(await page.$$eval(status + ' option', els => els.map(el => el.textContent)), ['Tất cả (13)','Chờ duyệt (11)','Đã phê duyệt (1)','Đã từ chối (1)']);
+    assert.ok(await page.$$eval('.pq-filter', els => els.length === 3 && els.every(el => {
+      const box = el.getBoundingClientRect();
+      const text = el.querySelector('span').getBoundingClientRect();
+      const icon = el.querySelector('svg').getBoundingClientRect();
+      return Math.abs(text.left + text.right - box.left - box.right) < 2
+        && [text, icon].every(r => Math.abs(r.top + r.bottom - box.top - box.bottom) < 2);
+    })));
+    assert.equal((await ids())[0], '10');
+    assert.equal(await page.$('.pq footer select, .pq footer span'), null);
+    await page.click('[aria-label="Trang sau"]');
+    assert.deepEqual(await ids(), ['0']);
+    await page.select(status, 'REJECTED');
+    assert.deepEqual(await ids(), ['12']);
+    await page.select(status, 'ALL');
+    await page.select('.pq-tools select[aria-label="Ngành hàng"]', 'Mỹ phẩm');
+    await page.select('.pq-tools select[aria-label="Cửa hàng"]', '2');
+    assert.deepEqual(await ids(), ['11','8','5','2']);
+    await page.type('.pq input', 'SP-11');
+    assert.deepEqual(await ids(), ['11']);
+    assert.equal(await page.$('.pq footer'), null);
+    for (const width of [1400, 980, 375]) {
+      await page.setViewport({ width, height: 800 });
+      assert.ok(await page.$eval('.pq', el => el.scrollWidth <= el.clientWidth));
+    }
+    assert.deepEqual(f.errors, []);
+  } finally { await f.browser.close(); }
+});
+
 test('reviewer UI disables its own submission and still allows independent review', options, async () => {
   const f = await fixture('SYSTEM_ADMIN');
   try {
     await f.render('moderation');
     await f.page.waitForSelector('[data-moderation-product="owned"]');
-    const buttons = await f.page.$eval('[data-moderation-product="owned"]', row => [...row.querySelectorAll('button')].filter(b => /Phê duyệt|Từ chối/.test(b.textContent)).map(b => b.disabled));
+    await f.page.click('[data-moderation-product="owned"] button');
+    await f.page.waitForSelector('.moderation-review-footer');
+    const buttons = await f.page.$$eval('.moderation-review-footer button', buttons => buttons.map(b => b.disabled));
     assert.deepEqual(buttons, [true, true]);
     assert.equal(await f.page.$eval('[data-moderation-product="owned"]', row => row.textContent.includes('Cần người kiểm duyệt khác.')), true);
-    await f.page.$eval('[data-moderation-product="independent"]', row => [...row.querySelectorAll('button')].find(b => b.textContent.includes('Phê duyệt')).click());
+    await f.page.keyboard.press('Escape');
+    await f.page.waitForSelector('.moderation-review-footer', { hidden: true });
+    await f.page.click('[data-moderation-product="independent"] button');
+    await f.page.waitForSelector('.moderation-review-reject');
+    assert.deepEqual(await f.page.$$eval('.moderation-review-footer button', buttons => buttons.map(b => b.disabled)), [false, false]);
+    await f.page.click('.moderation-review-reject');
+    await f.page.waitForSelector('form textarea');
+    await f.page.type('form textarea', 'Thiếu minh chứng');
+    await f.page.click('form button[type="submit"]');
     await f.page.waitForFunction(() => !document.querySelector('[data-moderation-product="independent"]'));
     assert.equal(f.state.requests.filter(row => row.method === 'PATCH').length, 1);
     assert.deepEqual(f.errors, []);

@@ -6,6 +6,7 @@ describe('escrow movement trace', () => {
       commission: { findUnique: jest.fn().mockResolvedValue(found ? { id: 'commission-a', collaboratorId: 'kol-a', order: { externalOrderSn: 'DH-A', refunds } } : null) },
       financialLedger: { findMany: jest.fn().mockResolvedValue([{ id: 'entry-a', amount: '-27500', balanceBucket: 'PENDING' }]), count: jest.fn().mockResolvedValue(11) },
       auditLog: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn((queries: Promise<unknown>[]) => Promise.all(queries)),
     };
     return { prisma, service: new FinanceReportService(prisma as never) };

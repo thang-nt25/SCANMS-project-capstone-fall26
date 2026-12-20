@@ -6,8 +6,8 @@ import * as backend from '../../backend/src/modules/pricing/pricing-math.ts';
 test('voucher and KOL commission both use the price before the voucher', () => {
   for (const math of [frontend, backend]) {
     assert.equal(math.estimateWorstCaseNet(200000, 0.1, 0.25), 130000);
-    assert.equal(math.calculateMinSafePrice(100000), 153847);
-    assert.equal(math.estimateMaxLossPerUnit(148149, 100000), 3703);
+    assert.equal(math.calculateMinSafePrice(100000), 181819);
+    assert.equal(math.estimateMaxLossPerUnit(148149, 100000), 18518);
   }
 });
 

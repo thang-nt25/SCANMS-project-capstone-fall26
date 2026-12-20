@@ -1,6 +1,15 @@
+import { downloadReport } from '@/utils/report-export';
+import { Download, Eye, EyeOff, CalendarDays } from 'lucide-react';
+import './product-workspace.css';
+import { Modal } from '../ui/Modal';
+import { Fragment, type ReactNode } from 'react';
+import { FilterMenu } from '../common/FilterMenu';
+import { periodRange, type Period } from '../wallet/FinancePeriod';
+import { OversightMetrics, OversightPager } from '@/pages/admin/OversightLayout';
+import { createPortal } from 'react-dom';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
-import { useEffect, useRef, useState } from 'react';
-import { Star, X, Search, ExternalLink, MessageSquareQuote, AlertTriangle, Send, Flag, Clock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { UserRound, Image as ImageIcon, Info, Link, ChevronLeft, ChevronRight, Pencil, Star, X, Search, ExternalLink, MessageSquareQuote, AlertTriangle, Flag } from 'lucide-react';
 import api from '@/services/api';
 import { toast } from '@/utils/toast';
 import { getSafeProductImageUrl } from '@/utils/marketplace.utils';
@@ -9,98 +18,41 @@ import { Select } from '@/components/ui/Select';
 const unwrap = (res: any) => res?.data?.data ?? res?.data ?? res;
 
 export function ReviewManagementDialog({ admin, onClose }: { admin: boolean; onClose: () => void }) {
-  const dialog = useRef<HTMLElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    dialog.current?.focus();
-
-    const keyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close.current();
-      }
-      if (event.key !== 'Tab') return;
-      const controls = [
-        ...(dialog.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]'
-        ) || []),
-      ].filter((el) => el.getClientRects().length);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-
-    document.addEventListener('keydown', keyboard);
-    return () => {
-      document.body.style.overflow = overflow;
-      document.removeEventListener('keydown', keyboard);
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/50 p-3 sm:p-4 backdrop-blur-xs">
-      <section
-        ref={dialog}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="review-management-title"
-        className="review-management-dialog flex max-h-[90dvh] w-full max-w-[1040px] flex-col overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white shadow-2xl"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#EAE4D7] px-5 py-4 bg-[#FAF8F5]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F]">
-              <MessageSquareQuote size={18} />
-            </div>
-            <div>
-              <h2 id="review-management-title" className="text-base font-bold text-[#1A1612] m-0">
-                Đánh giá khách hàng
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label="Đóng quản lý đánh giá"
-            onClick={onClose}
-            className="flex items-center justify-center w-8 h-8 rounded-full border border-[#EAE4D7] bg-white text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5] transition cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Body Content */}
-        <div className="review-dialog-body overflow-y-auto p-4 sm:p-5 space-y-4">
-          <ReviewManagementPanel admin={admin} />
-        </div>
-      </section>
-    </div>
-  );
+  const [total, setTotal] = useState<number | null>(null);
+  return <Modal isOpen onClose={onClose} title={<span className="review-dialog-title">Đánh giá sản phẩm{total !== null && <small>{total} đánh giá</small>}</span>} stickyHeader maxWidth="6xl"
+    className="review-management-dialog review-reference-dialog product-dialog-v2" bodyClassName="review-dialog-body" overlayClassName="review-reference-overlay">
+    <ReviewManagementPanel admin={admin} onClose={onClose} onTotalChange={setTotal}/>
+  </Modal>;
 }
 
-export function ReviewManagementPanel({ admin = false, standalone = false }: { admin?: boolean; standalone?: boolean }) {
-  const [reviews, setReviews] = useState<any[]>([]);
+export function ReviewManagementPanel({ onModerated, exportSlot, admin = false, standalone = false, period = "all", onClose, onTotalChange }: { onModerated?: () => void; exportSlot?: HTMLElement|null; admin?: boolean; standalone?: boolean; period?: Period; onClose?: () => void; onTotalChange?: (total: number) => void }) {
+  const [allReviews, setReviews] = useState<any[]>([]);
+  const [detailId,setDetailId] = useState('');
+  const dashboard = standalone && admin;
+  const Panel = dashboard ? 'div' : Fragment;
+  const {from,to}=periodRange(period);
+  const reviews = !from && !to ? allReviews : allReviews.filter(review=>{
+    const time=Date.parse(review.createdAt);
+    if (!Number.isFinite(time)) return false;
+    const day=new Date(time+7*3600000).toISOString().slice(0,10);
+    return (!from || day>=from) && (!to || day<=to);
+  });
   const [loading, setLoading] = useState(true);
   const [loadError,setLoadError] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [visibility, setVisibility] = useState('ALL');
   const [search,setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [productFilter, setProductFilter] = useState('ALL');
+  const [ratingFilter, setRatingFilter] = useState('ALL');
+  const [pageSize, setPageSize] = useState(dashboard ? 10 : 2);
+  useEffect(() => { setPage(1); }, [search, filter, visibility, productFilter, ratingFilter, pageSize, period]);
   const [action, setAction] = useState<{ id: string; kind: 'reply' | 'report' | 'resolve'; decision?: 'KEEP' | 'HIDE' } | null>(null);
   const [text, setText] = useState('');
-  const [reason, setReason] = useState('ABUSE');
+  const [reason, setReason] = useState('UNRELATED');
   const [evidence, setEvidence] = useState('');
+  const [reportImages, setReportImages] = useState<{url: string; name: string; size: number}[]>([]);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState('');
 
@@ -108,9 +60,17 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
     setLoading(true);
     setLoadError('');
     try {
-      const data = unwrap(await api.get('/products/reviews/moderation'));
-      if (!Array.isArray(data)) throw new Error('Không đọc được danh sách đánh giá.');
+      const byId = new Map<string,any>();
+      for(let page=1;;page++){
+        const batch=unwrap(await api.get('/products/reviews/moderation',dashboard?{params:{page}}:undefined));
+        if (!Array.isArray(batch)) throw new Error('Không đọc được danh sách đánh giá.');
+        const previous=byId.size;
+        for(const review of batch) byId.set(review.id,review);
+        if(!dashboard || batch.length<100 || previous===byId.size) break;
+      }
+      const data=Array.from(byId.values());
       setReviews(data);
+      onTotalChange?.(data.length);
     } catch (error: any) {
       setLoadError(error.message || 'Không tải được danh sách đánh giá');
       toast.error(error.message || 'Không tải được danh sách đánh giá');
@@ -125,19 +85,42 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
 
   const open = (id: string, kind: 'reply' | 'report' | 'resolve', decision?: 'KEEP' | 'HIDE') => {
     setAction({ id, kind, decision });
-    setText('');
+    setText(kind === 'reply' ? reviews.find(review => review.id === id)?.reply?.comment || '' : '');
     setEvidence('');
-    setReason('ABUSE');
+    setReportImages([]);
+    setReason('UNRELATED');
     setActionError('');
+  };
+
+  const uploadReportImages = async (files: FileList | null) => {
+    if (!files || !action || uploadingEvidence) return;
+    const selected = Array.from(files);
+    if (selected.length + reportImages.length > 5) { setActionError('Tối đa 5 ảnh minh chứng.'); return; }
+    if (selected.some(file => !['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) { setActionError('Chọn ảnh JPG, PNG hoặc WEBP, tối đa 5 MB/ảnh.'); return; }
+    setUploadingEvidence(true); setActionError('');
+    try {
+      for (const file of selected) {
+        const body = new FormData(); body.append('file', file);
+        const result = unwrap(await api.post(`/products/reviews/${action.id}/evidence`, body));
+        const url = result?.secureUrl || result?.url;
+        if (!url || !url.startsWith('https://')) throw new Error('Không nhận được liên kết ảnh hợp lệ.');
+        setReportImages(current => [...current, {url, name:file.name, size:file.size}]);
+      }
+    } catch (error: any) { setActionError(error.message || 'Không tải được ảnh minh chứng.'); }
+    finally { setUploadingEvidence(false); }
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!action || saving) return;
+    if (!action || saving || uploadingEvidence) return;
     const minimum = action.kind === 'reply' ? 3 : 10;
     if (text.trim().length < minimum) {
       setActionError(`Vui lòng nhập ${action.kind === 'reply' ? 'nội dung phản hồi' : 'lý do xử lý'} tối thiểu ${minimum} ký tự.`);
       return;
+    }
+    if (action.kind === 'report') {
+      const links = evidence.split(/\n/).map(value => value.trim()).filter(Boolean);
+      if (links.length > 3 || links.some(value => { try { return new URL(value).protocol !== 'https:'; } catch { return true; } })) { setActionError('Nhập tối đa 3 liên kết HTTPS hợp lệ.'); return; }
     }
     setActionError('');
     setSaving(true);
@@ -146,11 +129,13 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
         action.kind === 'reply'
           ? { comment: text.trim() }
           : action.kind === 'report'
-            ? { reason, details: text.trim(), evidence: evidence.split(/\n/).map((url) => url.trim()).filter(Boolean) }
+            ? { reason, details: text.trim(), evidence: evidence.split(/\n/).map((url) => url.trim()).filter(Boolean), images: reportImages.map(item => item.url) }
             : { decision: action.decision, reason: text.trim() };
       const data = unwrap(await api.post(`/products/reviews/${action.id}/${action.kind}`, body));
+      if (action.kind === 'resolve') onModerated?.();
       toast.success(data.message || 'Xử lý thành công');
       setAction(null);
+      setDetailId('');
       await load();
     } catch (error: any) {
       toast.error(error.message || 'Không xử lý được yêu cầu');
@@ -167,12 +152,17 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
   const countHidden = reviews.filter((r) => r.status === 'HIDDEN').length;
 
   const shown = reviews.filter((review) => {
+    if (productFilter !== 'ALL' && (review.product?.id || review.productId) !== productFilter) return false;
+    if (ratingFilter !== 'ALL' && (ratingFilter === 'LOW' ? review.rating > 2 : Number(review.rating) !== Number(ratingFilter))) return false;
     const term=search.trim().toLocaleLowerCase('vi');
     if(term && ![review.product?.title,review.customerName,review.comment].some(value=>String(value||'').toLocaleLowerCase('vi').includes(term)))return false;
     if (visibility !== 'ALL' && review.status !== visibility) return false;
     if (filter === 'ALL') return true;
     if (filter === 'PENDING') return admin ? pending(review) : !review.reply;
     if (filter === 'LOW') return review.rating <= 2;
+    if (filter === 'UNREPLIED') return !review.reply;
+    if (filter === 'REPLIED') return Boolean(review.reply);
+    if (filter === 'REPORTED') return review.reports?.some((report: any) => !report.resolved);
     return review.status === filter;
   });
 
@@ -183,17 +173,21 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
   const filterTabs = [
     { key: 'ALL', label: 'Tất cả', count: reviews.length },
     { key: 'PENDING', label: admin ? 'Cần xử lý' : 'Chưa phản hồi', count: admin ? countPending : countUnreplied },
-    { key: 'LOW', label: '1–2 sao', count: countLow },
+    { key: 'REPLIED', label: 'Đã phản hồi', count: reviews.length - countUnreplied },
+    { key: 'REPORTED', label: 'Có báo cáo', count: reviews.filter(review => review.reports?.some((report: any) => !report.resolved)).length },
+    ...(standalone ? [{ key: 'LOW', label: '1–2 sao', count: countLow }] : []),
   ];
+  const productOptions = Array.from(new Map(reviews.map(review => [review.product?.id || review.productId, {value: review.product?.id || review.productId, label: review.product?.title || 'Sản phẩm'}])).values()).filter(option => option.value);
 
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(shown.length / pageSize)));
   const hasMetrics = !loading && !(loadError && !reviews.length);
   const metrics = [
-    { label: 'Điểm trung bình', value: avgRating, icon: Star, rating: true },
-    { label: 'Tổng đánh giá', value: reviews.length, icon: MessageSquareQuote },
-    { label: admin ? 'Cần xử lý' : 'Chưa phản hồi', value: admin ? countPending : countUnreplied, icon: Clock },
+    { label: 'Điểm trung bình', value: avgRating, rating: true },
+    { label: 'Tổng đánh giá', value: reviews.length },
+    { label: admin ? 'Cần xử lý' : 'Chưa phản hồi', value: admin ? countPending : countUnreplied },
   ];
   const searchField = (
-    <label className={`review-search-field flex min-w-0 items-center gap-2 border border-[#EAE4D7] bg-white px-3 text-[#B88E4F] focus-within:border-[#C59B58] ${standalone ? 'h-[52px] rounded-[10px]' : 'h-10 rounded-lg'}`}>
+    <label className={`review-search-field flex min-w-0 items-center gap-2 border border-[#EAE4D7] bg-white px-3 text-[#7D715E] focus-within:border-[#C59B58] ${standalone ? 'h-[42px] rounded-[6px]' : 'h-10 rounded-lg'}`}>
       <Search size={16} aria-hidden="true" className="shrink-0" /><span className="sr-only">Tìm đánh giá</span>
       <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm sản phẩm, khách hàng, nội dung…" className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-[#1A1612] outline-none" />
       {search && <button type="button" aria-label="Xóa tìm kiếm" onClick={() => setSearch('')} className="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-[#FBF5EB]"><X size={14} /></button>}
@@ -201,31 +195,53 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
   );
 
   return (
-    <div className={`review-management space-y-4 text-left text-[#1A1612] ${standalone ? 'review-management-standalone' : ''}`}>
-      <section aria-label="Tổng quan và bộ lọc đánh giá" className={standalone ? 'grid gap-3' : 'review-overview-compact'}>
-        <dl className={`m-0 grid ${standalone ? 'w-full grid-cols-1 gap-3 sm:grid-cols-3' : 'grid-cols-3 divide-x divide-[#EAE4D7]'} ${admin && !standalone ? 'admin-stat-grid' : ''}`}>
-          {metrics.map(({ label, value, icon: Icon, rating }) => (
-            <div key={label} className={`flex min-w-0 ${standalone ? 'h-[126px] flex-col justify-between gap-2 rounded-2xl border border-[#EAE4D7] bg-white p-4' : 'min-h-20 flex-col items-center justify-center gap-2 px-3 py-3 sm:px-4'}`}>
-              <dt className="flex w-full min-w-0 items-center justify-between gap-2 text-xs font-semibold leading-snug text-[#655A49]">
+    <div className={dashboard ? 'ops-reviews' : `review-management product-reviews-v2 text-left text-[#1A1612] ${standalone ? 'review-management-standalone space-y-3' : 'space-y-4'}`}>
+      {dashboard && exportSlot && createPortal(<button type="button" className="review-export" disabled={loading || !!loadError || !shown.length}
+        onClick={()=>downloadReport('danh-gia-san-pham.csv',[
+          ['Ngày gửi','Khách hàng','Sản phẩm','SKU','Số sao','Nội dung','Trạng thái','Phản hồi'],
+          ...shown.map(r=>[new Date(r.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),r.customerName,r.product?.title,r.product?.sku,r.rating,r.comment,
+            ({APPROVED:'Công khai',HIDDEN:'Đã ẩn',PENDING:'Chờ duyệt',REJECTED:'Đã từ chối'} as Record<string,string>)[r.status] ?? r.status,r.reply?.comment])
+        ])}><Download size={16}/>Xuất đánh giá</button>,exportSlot)}
+      {dashboard && <OversightMetrics busy={!hasMetrics} items={[
+        ['Điểm trung bình',<>{avgRating} <small>/ 5</small></>,Star],
+        ['Tổng đánh giá',reviews.length,MessageSquareQuote],
+        ['Cần xử lý',countPending,Flag],
+        ['Đánh giá 1–2 sao',countLow,AlertTriangle],
+      ]}/>}
+      <Panel {...(dashboard ? {className:'ops-panel'} : {})}>
+      {dashboard ? <div className="ops-tools ops-review-tools">
+        <h2>Danh sách đánh giá</h2>
+        {searchField}
+        <FilterMenu label="Số sao" value={ratingFilter} onChange={setRatingFilter}
+          options={[[ 'ALL','Số sao'],['LOW','1–2 sao'],['5','5 sao'],['4','4 sao'],['3','3 sao'],['2','2 sao'],['1','1 sao']]}/>
+        <FilterMenu label="Trạng thái" value={visibility} onChange={setVisibility}
+          options={[[ 'ALL','Trạng thái'],['APPROVED','Công khai'],['PENDING','Chờ duyệt'],['HIDDEN','Đã ẩn'],['REJECTED','Đã từ chối']]}/>
+        <FilterMenu label="Phản hồi và báo cáo" value={filter} onChange={setFilter}
+          options={[[ 'ALL','Phản hồi'],['PENDING','Cần xử lý'],['REPLIED','Đã phản hồi'],['UNREPLIED','Chưa phản hồi'],['REPORTED','Có báo cáo']]}/>
+      </div> : <section aria-label="Tổng quan và bộ lọc đánh giá" className={standalone ? 'grid gap-3' : 'review-overview-compact'}>
+        {standalone && <dl className={`m-0 grid ${standalone ? 'w-full grid-cols-1 gap-3 sm:grid-cols-3' : 'grid-cols-3 divide-x divide-[#EAE4D7]'} ${admin && !standalone ? 'admin-stat-grid' : ''}`}>
+          {metrics.map(({ label, value, rating }) => (
+            <div key={label} className={`flex min-w-0 ${standalone ? 'h-[96px] flex-col justify-center gap-1 rounded-[7px] border border-[#EAE4D7] bg-white px-5' : 'min-h-20 flex-col items-center justify-center gap-2 px-3 py-3 sm:px-4'}`}>
+              <dt className="flex w-full min-w-0 items-center gap-2 text-xs font-normal leading-[18px] text-[#7D715E]">
                 <span>{label}</span>
-                {standalone && <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#FAF8F5] text-[#B88E4F]"><Icon size={16}/></span>}
               </dt>
-              <dd className="m-0 flex shrink-0 items-baseline gap-1.5 text-2xl font-bold leading-none tabular-nums text-[#1A1612]">
+              <dd className="m-0 flex shrink-0 items-baseline gap-1.5 text-[23px] font-[650] leading-7 tracking-[-0.4px] tabular-nums text-[#1A1612]">
                 {rating && !standalone && <Star size={16} aria-hidden="true" className="hidden shrink-0 self-center text-[#B88E4F] sm:block" />}
                 {hasMetrics ? value : '—'}
                 {rating && <span className="whitespace-nowrap text-xs font-normal text-[#7D715E] sm:text-sm">/ 5</span>}
               </dd>
             </div>
           ))}
-        </dl>
-        <div className={`grid items-center gap-3 ${standalone ? 'rounded-xl border border-[#EAE4D7] bg-white p-3 grid-cols-[minmax(280px,1fr)_minmax(330px,0.85fr)_220px] overflow-x-auto' : 'review-compact-toolbar'}`}>
+        </dl>}
+        <div className={`grid items-center gap-3 ${standalone ? 'review-standalone-toolbar rounded-[7px] border border-[#EAE4D7] bg-white p-3.5 grid-cols-[minmax(280px,1fr)_minmax(330px,0.85fr)_220px] overflow-x-auto' : 'review-compact-toolbar'}`}>
           <div className={`min-w-0 ${standalone ? 'order-1' : 'review-search-wrap'}`}>{searchField}</div>
-          <div role="group" aria-label="Bộ lọc đánh giá" className={`grid grid-cols-3 ${standalone ? 'order-2 gap-2' : 'review-quick-filters'}`}>
+          {!standalone && <div className="review-reference-filters"><Select aria-label="Lọc đánh giá theo sản phẩm" value={productFilter} onChange={event => setProductFilter(event.target.value)} options={[{value:'ALL', label:'Tất cả sản phẩm'}, ...productOptions]} portal/><Select aria-label="Lọc số sao" value={ratingFilter} onChange={event => setRatingFilter(event.target.value)} options={[{value:'ALL',label:'Tất cả số sao'}, ...[5,4,3,2,1].map(value => ({value:String(value),label:`${value} sao`}))]} portal/><Select aria-label="Số đánh giá mỗi trang" value={String(pageSize)} onChange={event => setPageSize(Number(event.target.value))} options={[2,5,10].map(value => ({value:String(value),label:`Hiển thị: ${value} / trang`}))} portal/></div>}
+          <div role="group" aria-label="Bộ lọc đánh giá" className={`grid grid-cols-3 ${standalone ? 'order-2 gap-2.5' : 'review-quick-filters'}`}>
             {filterTabs.map((tab) => (
               <div key={tab.key} className={standalone ? 'min-w-0' : 'min-w-0 px-1'}>
-                <button type="button" style={{ borderRadius: 8 }} onClick={() => setFilter(tab.key)} aria-pressed={filter === tab.key}
-                  className={`flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-1 text-xs font-medium transition-colors sm:text-[13px] ${standalone ? 'min-h-[52px]' : 'min-h-[38px]'} ${filter === tab.key ? 'border-[#EEDFC6] bg-[#FBF5EB] font-semibold text-[#805B27]' : `${standalone ? 'border-[#EAE4D7]' : 'border-transparent'} bg-white text-[#655A49] hover:bg-[#FAF8F5]`}`}>
-                  <span>{tab.label}</span>{tab.key === 'LOW' && <span className="tabular-nums">{hasMetrics ? tab.count : '—'}</span>}
+                <button type="button" style={{ borderRadius: standalone ? 5 : 8 }} onClick={() => setFilter(tab.key)} aria-pressed={filter === tab.key}
+                  className={`flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs transition-colors ${standalone ? 'min-h-[36px] text-xs' : 'min-h-[38px] font-medium sm:text-[13px]'} ${filter === tab.key ? 'border-[#EEDFC6] bg-[#FBF5EB] font-semibold text-[#8F682E]' : `${standalone ? 'border-[#EAE4D7] font-normal text-[#7D715E]' : 'border-transparent font-medium text-[#655A49]'} bg-white hover:bg-[#FAF8F5]`}`}>
+                  <span>{tab.label}</span><span className="tabular-nums">({hasMetrics ? tab.count : '—'})</span>
                 </button>
               </div>
             ))}
@@ -240,14 +256,14 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                 { value: 'APPROVED', label: `Đang hiển thị (${countApproved})` },
                 { value: 'HIDDEN', label: `Đã ẩn (${countHidden})` },
               ]}
-              className={`min-h-0 w-full rounded-lg px-3 py-0 shadow-none sm:text-[13px] ${standalone ? 'h-[52px] rounded-[10px]' : 'h-[38px]'}`}
+              className={`min-h-0 w-full rounded-lg px-3 py-0 shadow-none sm:text-[13px] ${standalone ? 'h-[42px] rounded-[6px]' : 'h-[38px]'}`}
               menuClassName="review-visibility-menu"
               align="right"
               portal
             />
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Danh sách bài đánh giá */}
       {loading ? (
@@ -258,8 +274,9 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
           <h4 className="text-xs font-medium text-[#1A1612] m-0">{search || filter!=='ALL' || visibility !== 'ALL' ? 'Không có đánh giá phù hợp' : 'Chưa có đánh giá'}</h4>
         </div>
       ) : (
-        <div className="review-list">
-          {shown.map((review) => {
+        <div className={dashboard?'ops-review-list':'review-list'}>
+          {dashboard && <div className="ops-review-row ops-labels"><span>Khách hàng</span><span>Sản phẩm</span><span>Nội dung đánh giá</span><span>Trạng thái</span><span>Thao tác</span></div>}
+          {shown.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((review) => {
             const statusConfig = {
               APPROVED: { label: 'Đang công khai', bg: 'bg-[#FBF5EB]', text: 'text-[#805B27]', border: 'border-[#EEDFC6]' },
               PENDING: { label: 'Chờ duyệt', bg: 'bg-[#FAF8F5]', text: 'text-[#D97706]', border: 'border-[#EAE4D7]' },
@@ -268,47 +285,42 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
             }[review.status as string] || { label: review.status, bg: 'bg-white', text: 'text-[#7D715E]', border: 'border-[#EAE4D7]' };
 
             return (
-              <article key={review.id} className="review-row rounded-xl border border-[#EAE4D7] bg-white p-4 space-y-3 shadow-2xs">
-                {/* Hàng thông tin khách + sản phẩm */}
-                <div className="review-row-header flex items-start gap-3">
-                  <img
-                    src={getSafeProductImageUrl(review.product?.imageUrl, review.product?.title)} onError={handleProductImageError}
-                    alt={review.product?.title || 'Sản phẩm'}
-                    className="h-12 w-12 shrink-0 rounded-lg border border-[#EAE4D7] object-contain bg-[#FAF8F5]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                      <h4 className="text-xs font-bold text-[#1A1612] truncate m-0">
-                        {review.product?.title || 'Sản phẩm trực thuộc'}
-                      </h4>
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${statusConfig.bg} ${statusConfig.text} ${statusConfig.border}`}>
-                        {statusConfig.label}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 mt-1 text-[11px] text-[#7D715E]">
-                      <span className="font-semibold text-[#1A1612]">{review.customerName || 'Khách hàng'}</span>
-                      <span>·</span>
-                      <span>{new Date(review.createdAt).toLocaleDateString('vi-VN')}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-0.5 text-[#B88E4F]" aria-label={`${review.rating} trên 5 sao`}>
-                        {[1, 2, 3, 4, 5].map((value) => (
-                          <Star
-                            size={12}
-                            key={value}
-                            className={value <= review.rating ? 'fill-[#C59B58] text-[#C59B58]' : 'text-[#EAE4D7]'}
-                          />
-                        ))}
-                        <span className="ml-1 font-semibold tabular-nums">{Number(review.rating).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
-                      </span>
-                    </div>
-                  </div>
+              <Fragment key={review.id}>
+              {dashboard && <div className="ops-review-row">
+                <div className="ops-person"><span>{review.order?.customer?.avatarUrl ? <img src={review.order.customer.avatarUrl} alt=""/> : String(review.customerName || 'KH').trim().split(/\s+/).map(part=>part[0]).slice(-2).join('').toUpperCase()}</span>
+                  <div><strong>{review.customerName || 'Khách hàng'}</strong><time><CalendarDays size={13}/>{new Date(review.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
                 </div>
-
+                <div className="ops-person"><img alt="" src={getSafeProductImageUrl(review.product?.imageUrl)} onError={handleProductImageError}/><strong>{review.product?.title || 'Sản phẩm trực thuộc'}</strong></div>
+                <div>
+                  <div className="flex gap-0.5 text-[#B88E4F]" aria-label={review.rating+' trên 5 sao'}>
+                    {[1,2,3,4,5].map(n=><Star key={n} size={15} fill={n<=review.rating?'#C59B58':'none'}/>)}
+                    {!!review.images?.length && <ImageIcon size={15} className="ml-2"/>}
+                    {review.reports?.some((r:any)=>!r.resolved) && <Flag size={15} className="ml-2 text-[#DC2626]"/>}
+                  </div>
+                  <p className="line-clamp-2 mt-1">{review.comment || 'Không có bình luận'}</p>
+                </div>
+                <span className={`ops-visibility ${statusConfig.bg} ${statusConfig.text}`}>{review.status==='HIDDEN'?<EyeOff size={14}/>:<i/>}{review.status==='HIDDEN'?'Đã ẩn':review.status==='APPROVED'?'Công khai':statusConfig.label}</span>
+                <button type="button" aria-haspopup="dialog" onClick={()=>setDetailId(review.id)}>
+                  <Eye size={15}/>Chi tiết
+                </button>
+              </div>}
+              {(!dashboard || detailId===review.id) && <ReviewDetail dashboard={dashboard} onClose={()=>setDetailId('')}>
+              <article className={dashboard ? "review-detail-body" : "review-row rounded-xl border border-[#EAE4D7] bg-white p-4 space-y-3 shadow-2xs"}>
+                {!dashboard && <div className="review-author"><span className="review-author-avatar">{String(review.customerName || 'KH').trim().split(/\s+/).map((part: string) => part[0]).slice(-2).join('')}</span><strong>{review.customerName || 'Khách hàng'}</strong><span className="review-rating-stars" aria-label={`${review.rating} trên 5 sao`}>{[1,2,3,4,5].map(value => <Star key={value} size={18} fill={value <= review.rating ? '#C59B58' : 'none'} color={value <= review.rating ? '#C59B58' : '#C9C0B2'}/>)}</span><time>{new Date(review.createdAt).toLocaleDateString('vi-VN')}</time></div>}
+                <div className="review-content">
+                {dashboard ? <>
+                  <ReviewReference review={review}/>
+                  <dl className="review-facts">
+                    <div><dt>Cửa hàng</dt><dd>{review.product?.store?.name || '—'}</dd></div>
+                    <div><dt>Ảnh đính kèm</dt><dd>{review.images?.length || 0}</dd></div>
+                    <div><dt>Phản hồi của cửa hàng</dt><dd>{review.reply ? 'Đã phản hồi' : 'Chưa phản hồi'}</dd></div>
+                    <div><dt>Báo cáo chờ xử lý</dt><dd>{review.reports?.filter((r:any)=>!r.resolved).length || 0}</dd></div>
+                  </dl>
+                </> : <><div className="review-product-heading"><img src={getSafeProductImageUrl(review.product?.imageUrl, review.product?.title)} onError={handleProductImageError} alt=""/><strong>{review.product?.title || 'Sản phẩm trực thuộc'}</strong></div>
                 {/* Nội dung nhận xét của khách */}
                 <p className="review-comment text-xs sm:text-[13px] text-[#1A1612] whitespace-pre-wrap break-words leading-relaxed m-0">
-                  {review.comment}
-                </p>
+                  {review.comment || 'Không có bình luận'}
+                </p></>}
 
                 {/* Ảnh khách hàng đính kèm */}
                 {review.images && review.images.length > 0 && (
@@ -327,8 +339,8 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
 
                 {/* Phản hồi từ Shop */}
                 {review.reply && (
-                  <div className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs space-y-1">
-                    <strong className="block text-[#8F682E] font-bold">Phản hồi từ Nhãn hàng:</strong>
+                  <div className="review-shop-reply rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs space-y-1">
+                    <MessageSquareQuote size={17} aria-hidden="true"/><strong className="block text-[#8F682E] font-bold">{review.product?.store?.name || 'Cửa hàng'}:</strong>
                     <p className="text-[#1A1612] m-0 leading-relaxed">{review.reply.comment}</p>
                   </div>
                 )}
@@ -347,8 +359,9 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                   </div>
                 ))}
 
+                </div>
                 {/* Hàng nút hành động */}
-                <div className="review-actions flex items-center gap-2">
+                <div className="review-actions flex items-center gap-2"><span className={`review-visibility-badge ${statusConfig.bg} ${statusConfig.text}`}>{statusConfig.label}</span>
                   {review.status === 'APPROVED' && (review.product?.sku || review.product?.id || review.productId) && <a className="review-public-link" href={`/products/${encodeURIComponent(review.product?.sku || review.product?.id || review.productId)}?review=${encodeURIComponent(review.id)}#review-${encodeURIComponent(review.id)}`} target="_blank" rel="noreferrer">Xem sản phẩm<ExternalLink size={13}/></a>}
                   {admin ? (
                     <>
@@ -372,9 +385,9 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                       <button
                         type="button"
                         onClick={() => open(review.id, 'reply')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FBF5EB] border border-[#EEDFC6] text-[#8F682E] hover:bg-[#F3EFE6] transition cursor-pointer"
+                        className={`${review.reply ? 'review-edit-reply' : 'review-new-reply'} inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FBF5EB] border border-[#EEDFC6] text-[#8F682E] hover:bg-[#F3EFE6] transition cursor-pointer`}
                       >
-                        <Send size={12} />
+                        {review.reply ? <Pencil size={16}/> : <MessageSquareQuote size={16}/>}
                         <span>{review.reply ? 'Sửa phản hồi' : 'Trả lời khách hàng'}</span>
                       </button>
                       <button
@@ -389,48 +402,30 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                   )}
                 </div>
 
-                {/* Form thao tác phản hồi / báo cáo */}
-                {action && action.id === review.id && (
-                  <form noValidate onSubmit={submit} className={`review-action-form ${action.kind === 'report' ? 'review-report-compact' : ''}`}>
-                    <div className="review-action-form-heading">
-                      <label htmlFor={`review-action-${review.id}`} className="block text-xs font-bold text-[#1A1612]">
-                        {action.kind === 'reply'
-                          ? 'Nội dung phản hồi công khai của Nhãn hàng'
-                          : action.kind === 'report'
-                            ? 'Báo cáo bình luận vi phạm'
-                            : action.decision === 'KEEP'
-                              ? 'Lý do phê duyệt công khai đánh giá'
-                              : 'Căn cứ ẩn nội dung vi phạm'}
-                      </label>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        aria-label="Đóng khung xử lý đánh giá"
-                        onClick={() => setAction(null)}
-                        className="text-xs text-[#7D715E] hover:text-[#1A1612]"
-                      >
-                        <X size={17}/>
-                      </button>
-                    </div>
-
+                </article>
+              </ReviewDetail>}
+              {/* Form thao tác phản hồi / báo cáo */}
+                {action && action.id === review.id && createPortal(<div onClick={event => event.stopPropagation()}>
+                  <Modal isOpen onClose={() => { if (!saving && !uploadingEvidence) setAction(null); }} stickyHeader maxWidth="2xl" overlayClassName={`!z-[70] ${action.kind === 'reply' ? 'review-reply-overlay' : ''}`} className={`product-review-action-dialog product-dialog-v2 ${action.kind === 'report' ? 'review-report-reference' : action.kind === 'reply' ? 'review-reply-reference' : ''}`}
+                    footer={action.kind === 'report' ? <div className="review-report-footer"><button type="button" disabled={saving || uploadingEvidence} onClick={() => setAction(null)}>Hủy</button><button type="submit" form={`review-report-form-${review.id}`} disabled={saving || uploadingEvidence}>{saving ? 'Đang gửi…' : 'Gửi báo cáo'}</button></div> : action.kind === 'reply' ? <div className="review-reply-footer"><small>Khi chỉnh sửa: Lưu phản hồi</small><button type="button" disabled={saving} onClick={() => setAction(null)}>Hủy</button><button type="submit" form={`review-report-form-${review.id}`} disabled={saving}>{saving ? 'Đang gửi…' : review.reply ? 'Lưu phản hồi' : 'Gửi phản hồi'}</button></div> : undefined}
+                    subtitle={action.kind === 'reply' ? `Phản hồi từ ${review.product?.store?.name || 'cửa hàng'}` : undefined} title={action.kind === 'reply' ? (review.reply ? 'Chỉnh sửa phản hồi' : 'Trả lời đánh giá') : action.kind === 'report' ? 'Báo cáo đánh giá' : action.decision === 'KEEP' ? 'Duyệt công khai đánh giá' : 'Ẩn đánh giá vi phạm'}>
+                    {action.kind === 'report' ? <div className="review-report-context"><div className="review-report-customer"><span className="review-report-avatar" aria-hidden="true">{String(review.customerName || 'KH').trim().split(/\s+/).map((part: string) => part[0]).slice(-2).join('')}</span><strong>{review.customerName || 'Khách hàng'}</strong><time>{new Date(review.createdAt).toLocaleDateString('vi-VN')}</time><span className="review-rating-stars" aria-label={`${review.rating} trên 5 sao`}>{[1,2,3,4,5].map(value => <Star key={value} size={15} color={value <= review.rating ? '#B88E4F' : '#C9C0B2'} fill={value <= review.rating ? '#C59B58' : 'none'}/>)}</span><p>{review.comment}</p></div><div className="review-report-product"><img src={getSafeProductImageUrl(review.product?.imageUrl)} onError={handleProductImageError} alt=""/><strong>{review.product?.title}</strong></div></div> : <ReviewReference review={review} reply={action.kind==='reply'}/> }
+                    <form id={`review-report-form-${review.id}`} noValidate onSubmit={submit} className={`review-action-form ${action.kind === 'report' ? 'review-report-compact' : ''}`}>
                     {action.kind === 'report' && (
-                      <div className="review-report-reason"><span>Loại vi phạm</span><Select
+                      <div className="review-report-reason"><span>Lý do báo cáo <small>*</small></span><Select
                         aria-label="Lý do báo cáo"
                         searchable={false}
-                        portal
                         placement="bottom"
-                        menuClassName="review-report-reason-menu"
+                        menuClassName="review-report-reason-menu review-report-reference-menu"
                         value={reason}
                         onChange={(event) => setReason(event.target.value)}
                         className="w-full rounded-lg border border-[#EAE4D7] bg-white p-2 text-xs text-[#1A1612] outline-none"
                       >
                         {[
-                          ['ABUSE', 'Xúc phạm, thóa mạ, ngôn từ không phù hợp'],
-                          ['PERSONAL_DATA', 'Lộ thông tin cá nhân, số điện thoại, địa chỉ'],
-                          ['SPAM', 'Spam, quảng cáo dịch vụ khác'],
-                          ['FAKE', 'Nghi ngờ cạnh tranh không lành mạnh / đánh giá ảo'],
-                          ['UNRELATED', 'Không liên quan đến chất lượng sản phẩm'],
-                          ['OTHER', 'Vi phạm quy chế khác'],
+                          ['UNRELATED', 'Nội dung không liên quan đến sản phẩm'],
+                          ['ABUSE', 'Ngôn từ không phù hợp'],
+                          ['SPAM', 'Quảng cáo / spam'],
+                          ['OTHER', 'Lý do khác'],
                         ].map(([key, label]) => (
                           <option key={key} value={key}>
                             {label}
@@ -440,37 +435,20 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                     )}
 
                     {action.kind === 'reply' && (
-                      <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        <span className="text-[#7D715E]">Mẫu nhanh:</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setText(
-                              'Dạ cảm ơn quý khách đã tin tưởng và ủng hộ sản phẩm của Nhãn hàng. Chúc bạn luôn có trải nghiệm tuyệt vời ạ!'
-                            )
-                          }
-                          className="px-2 py-0.5 rounded bg-white border border-[#EAE4D7] text-[#7D715E] hover:text-[#1A1612]"
-                        >
-                          Cảm ơn
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setText(
-                              'Dạ Shop rất tiếc vì sự cố đóng gói làm móp hộp sản phẩm. Shop đã liên hệ qua tin nhắn để gửi tặng sản phẩm bù mới ngay hôm nay ạ!'
-                            )
-                          }
-                          className="px-2 py-0.5 rounded bg-white border border-[#EAE4D7] text-[#7D715E] hover:text-[#1A1612]"
-                        >
-                          Hỗ trợ bù hàng
-                        </button>
+                      <div className="review-reply-templates" role="group" aria-label="Mẫu trả lời nhanh">
+                        <span>Trả lời nhanh</span>
+                        <div>{[
+                          ['Cảm ơn', `${review.product?.store?.name || 'Cửa hàng'} cảm ơn bạn đã tin tưởng và chia sẻ trải nghiệm. Rất mong tiếp tục được đồng hành cùng bạn!`],
+                          ['Ghi nhận góp ý', 'Cảm ơn bạn đã góp ý. Cửa hàng ghi nhận phản hồi để kiểm tra và cải thiện chất lượng sản phẩm, dịch vụ.'],
+                          ['Hỗ trợ khách hàng', 'Cửa hàng rất tiếc về trải nghiệm của bạn. Bạn vui lòng nhắn tin cho cửa hàng kèm mã đơn hàng để được kiểm tra và hỗ trợ theo chính sách.'],
+                        ].map(([label, content]) => <button key={label} type="button" disabled={saving} onClick={() => { setText(content); setActionError(''); document.getElementById(`review-action-${review.id}`)?.focus({preventScroll:true}); }}>{label}</button>)}</div>
                       </div>
                     )}
 
-                    <label className="review-action-description"><span>Nội dung {action.kind === 'reply' ? 'phản hồi' : 'báo cáo'} <small>*</small></span><textarea
+                    <label className="review-action-description"><span>{action.kind === 'reply' ? 'Nội dung phản hồi' : 'Mô tả chi tiết'} <small>*</small></span><textarea
                       id={`review-action-${review.id}`}
                       autoFocus
-                      disabled={saving}
+                      disabled={saving || uploadingEvidence}
                       aria-invalid={Boolean(actionError)}
                       aria-describedby={`review-action-help-${review.id}`}
                       required
@@ -488,11 +466,12 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                     /></label>
                     <div id={`review-action-help-${review.id}`} className="review-action-form-help">
                       <span className={actionError ? 'text-[#DC2626]' : ''} role={actionError ? 'alert' : undefined}>{actionError}</span>
-                      <span>{text.length.toLocaleString('vi-VN')} / {action.kind === 'reply' ? '1.000' : '2.000'}</span>
+                      <span>{action.kind === 'reply' ? `${text.length}/1000` : `${text.length.toLocaleString('vi-VN')} / 2.000`}</span>
                     </div>
 
+                    {action.kind === 'report' && <div className="review-evidence-files"><strong>Minh chứng</strong>{reportImages.length > 0 && <div className={`review-evidence-list ${reportImages.length > 1 ? 'review-evidence-list-multiple' : ''}`}>{reportImages.map((image,index) => <div key={image.url}><ImageIcon size={16} aria-hidden="true"/><span>{image.name} <small>({image.size >= 1024 * 1024 ? `${(image.size / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} MB` : `${Math.max(1, Math.ceil(image.size / 1024))} KB`})</small></span><button type="button" disabled={saving || uploadingEvidence} onClick={() => setReportImages(current => current.filter((_,itemIndex) => itemIndex !== index))} aria-label={`Xóa minh chứng ${index + 1}`}><X size={16}/></button></div>)}</div>}<label className={`review-evidence-upload ${reportImages.length ? 'review-evidence-additional' : ''}`}><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={saving || uploadingEvidence || reportImages.length >= 5} onChange={event => { void uploadReportImages(event.target.files); event.target.value=''; }}/><span>{uploadingEvidence ? 'Đang tải ảnh…' : 'Thêm ảnh minh chứng'}</span><small>JPG, PNG, WEBP · Tối đa 5 MB/ảnh</small></label></div>}
                     {action.kind === 'report' && (
-                      <label className="review-report-evidence block text-[11px] text-[#7D715E]">
+                      <details className="review-report-links"><summary><Link size={14} aria-hidden="true"/>Thêm liên kết <span>(không bắt buộc)</span></summary><label className="review-report-evidence block text-[11px] text-[#7D715E]">
                         <span>Bằng chứng <small>(không bắt buộc)</small></span>
                         <textarea
                           rows={3}
@@ -502,12 +481,12 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                           placeholder="https://..."
                         />
                         <small>Tối đa 3 liên kết HTTPS, mỗi dòng một liên kết.</small>
-                      </label>
+                      </label></details>
                     )}
 
-                    <div className="review-action-form-buttons">
+                    {action.kind === 'resolve' && <div className="review-action-form-buttons">
                       <button
-                        disabled={saving}
+                        disabled={saving || uploadingEvidence}
                         type="button"
                         onClick={() => setAction(null)}
                         className="px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-xs text-[#7D715E] hover:text-[#1A1612]"
@@ -515,20 +494,39 @@ export function ReviewManagementPanel({ admin = false, standalone = false }: { a
                         Hủy
                       </button>
                       <button
-                        disabled={saving}
+                        disabled={saving || uploadingEvidence}
                         type="submit"
-                        className="px-4 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-bold transition shadow-2xs disabled:opacity-50"
+                        className="px-4 py-1.5 rounded-lg text-[#1A1612] text-xs font-bold transition shadow-2xs disabled:opacity-50"
                       >
-                        {saving ? 'Đang gửi…' : action.kind === 'reply' ? 'Gửi phản hồi' : action.kind === 'report' ? 'Gửi báo cáo' : action.decision === 'HIDE' ? 'Xác nhận ẩn' : 'Xác nhận công khai'}
+                        {saving ? 'Đang gửi…' : action.decision === 'HIDE' ? 'Xác nhận ẩn' : 'Xác nhận công khai'}
                       </button>
-                    </div>
+                    </div>}
+                    <p className="review-action-notice">{action.kind === 'report' && <Info size={16} aria-hidden="true"/>}{action.kind === 'reply' ? 'Phản hồi được hiển thị công khai cùng đánh giá của khách hàng.' : action.kind === 'report' ? 'Báo cáo được gửi đến bộ phận vận hành xem xét. Việc gửi báo cáo không tự động ẩn đánh giá.' : 'Quyết định xử lý và lý do được lưu lại để đối chiếu.'}</p>
                   </form>
-                )}
-              </article>
+                  </Modal>
+                </div>, document.body)}
+              </Fragment>
             );
           })}
         </div>
       )}
+      {!loading && !loadError && <div className={dashboard ? "contents" : "review-workspace-footer"}>{standalone ? <OversightPager page={currentPage} total={shown.length} size={pageSize} showRange={!dashboard} onChange={setPage}/> : <nav className="review-pagination" aria-label="Phân trang đánh giá"><button type="button" aria-label="Trang đánh giá trước" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={20}/></button><span aria-live="polite">{currentPage} / {Math.max(1, Math.ceil(shown.length / pageSize))}</span><button type="button" aria-label="Trang đánh giá sau" disabled={currentPage >= Math.ceil(shown.length / pageSize)} onClick={() => setPage(currentPage + 1)}><ChevronRight size={20}/></button></nav>}{onClose && <button type="button" onClick={onClose}>Đóng</button>}</div>}
+      </Panel>
     </div>
   );
+}
+
+function ReviewDetail({dashboard, onClose, children}: {dashboard:boolean; onClose:()=>void; children:ReactNode}) {
+  if (!dashboard) return <>{children}</>;
+  return createPortal(
+    <Modal isOpen stickyHeader title="Chi tiết đánh giá" 
+      maxWidth="2xl" className="admin-review-detail product-review-action-dialog product-dialog-v2" overlayClassName="!z-[60]"
+      onClose={onClose}>
+      {children}
+    </Modal>, document.body
+  );
+}
+
+function ReviewReference({review, reply=false}: {review:any; reply?:boolean}) {
+  return <div className="review-action-reference"><div className="review-reference-customer">{reply && <span className="review-reply-avatar" aria-hidden="true"><UserRound size={22} fill="white" stroke="white"/></span>}<strong>{review.customerName || 'Khách hàng'}</strong><span>{[1,2,3,4,5].map(value => <Star key={value} size={17} color={value <= review.rating ? '#B88E4F' : '#C9C0B2'} fill={value <= review.rating ? '#C59B58' : 'none'}/>)}</span><time>{new Date(review.createdAt).toLocaleDateString('vi-VN', {day:'2-digit', month:'2-digit', year:'numeric'})}</time></div><div className="review-reference-product"><img src={getSafeProductImageUrl(review.product?.imageUrl)} onError={handleProductImageError} alt=""/><div><strong>{review.product?.title}</strong>{(review.variantName || review.variant?.name) && <small className="review-reply-variant">{review.variantName || review.variant?.name}</small>}<p>{review.comment || 'Không có bình luận'}</p></div></div></div>;
 }

@@ -1,0 +1,78 @@
+@reference "tailwindcss";
+#fraud-oversight-page .ops-pager { @apply justify-end; }
+#fraud-oversight-page td[data-label] > .fraud-state {
+  @apply inline-flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[6px];
+  @apply text-[#564b3e];
+  @apply text-[12px];
+  @apply [font-weight:500];
+  @apply [line-height:16px];
+  @apply p-[0];
+  @apply whitespace-normal;
+  @apply [overflow-wrap:normal];
+}
+.fraud-state svg { @apply w-[15px]; @apply h-[15px]; @apply flex-none; @apply text-[#b88e4f]; }
+[data-state="RESOLVED"] .fraud-state svg {@apply text-[#059669]}
+[data-state="DISMISSED"] .fraud-state svg {@apply text-[#7d715e]}
+[data-state="FROZEN"] .fraud-state svg {@apply text-[#d97706]}
+@media (min-width:1001px) {
+  #fraud-oversight-page .fraud-table-region col:nth-last-child(2) {@apply w-[clamp(122px,12vw,148px)]!}
+  #fraud-oversight-page .fraud-table-region col:last-child {@apply w-[clamp(132px,13vw,176px)]!}
+  #fraud-oversight-page .ops-panel table tr :is(th,td):last-child {@apply px-[8px_16px];@apply text-center}
+}
+.fraud-detail-dialog { @apply h-[min(620px,90dvh)] }
+.fraud-detail-body { @apply flex-1; @apply [overscroll-behavior:contain]; @apply [overflow-wrap:anywhere] }
+.fraud-detail-body > div { @apply min-h-full }
+.fraud-detail-dialog [aria-haspopup=listbox] {
+  @apply min-h-[38px]!;
+  @apply h-[38px]!;
+  @apply rounded-[6px]!;
+  @apply text-[13px]!;
+}
+.fraud-detail-dialog textarea {@apply block;@apply text-[13px]}
+@media(max-width:767px) {
+  .fraud-detail-dialog .fraud-detail-body {@apply p-[10px]}
+  .fraud-detail-dialog footer {@apply gap-[6px]}
+}
+
+#fraud-oversight-page .fraud-detail-body > div > div,
+#fraud-oversight-page .fraud-detail-body section[class*="rounded"] {@apply rounded-[8px]!}
+
+#fraud-oversight-page .fraud-detail-body > div > div:last-child > section:first-child > div:first-child > :last-child {@apply mx-[0]}
+@media(min-width:768px) {
+  #fraud-oversight-page .fraud-detail-dialog textarea {@apply h-[clamp(120px,21vh,172px)]}
+}
+
+
+.fraud-evidence-heading, .fraud-evidence-result, .fraud-actions {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[8px];
+}
+.fraud-evidence-heading { @apply text-[12px]; @apply [font-weight:600]; @apply text-[#7d715e] }
+.fraud-evidence-heading button {
+  @apply grid; @apply place-items-center; @apply w-[30px]; @apply h-[30px]; @apply text-[#805b27]; @apply cursor-pointer;
+}
+.fraud-evidence-heading button:is(:hover,[aria-expanded=true]) { @apply [background:#fbf5eb] }
+.fraud-evidence-result { @apply justify-between; @apply p-[5px_0]; @apply text-[13px] }
+.fraud-evidence-result span { @apply text-right; @apply text-[#805b27]; @apply [font-weight:600] }
+#fraud-evidence-info {
+  @apply mt-[8px]; @apply p-[10px_12px]; @apply [border-left:2px_solid_#c59b58];
+  @apply [background:#faf8f5]; @apply text-[#675b49]; @apply text-[12px]; @apply [line-height:1.6];
+}
+#fraud-evidence-info h4 { @apply m-[8px_0_2px]; @apply text-[#1a1612]; @apply [font-weight:600] }
+#fraud-evidence-info p + p { @apply mt-[6px] }
+.fraud-actions { @apply ml-auto }
+#fraud-oversight-page .fraud-detail-dialog .fraud-actions button {
+  @apply h-[38px]; @apply min-w-[86px]; @apply p-[0_16px]; @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[0]!; @apply [background:white]; @apply text-[#231d15]; @apply text-[13px];
+  @apply [font-weight:600]; @apply cursor-pointer;
+}
+#fraud-oversight-page .fraud-detail-dialog .fraud-actions button:last-child {
+  @apply [background:#c59b58]; @apply border-[#c59b58]; @apply min-w-[112px];
+}
+#fraud-oversight-page .fraud-detail-dialog .fraud-actions button:enabled:hover { @apply border-[#b88e4f]; @apply [background:#fbf5eb] }
+#fraud-oversight-page .fraud-detail-dialog .fraud-actions button:last-child:enabled:hover { @apply [background:#b88e4f] }
+#fraud-oversight-page .fraud-detail-dialog .fraud-actions button:disabled { @apply [background:#f3efe6]; @apply text-[#7d715e]; @apply [cursor:not-allowed] }

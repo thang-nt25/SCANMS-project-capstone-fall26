@@ -1,4 +1,4 @@
-export const DEFAULT_MAX_VOUCHER_RATE = 0.1;
+export const DEFAULT_MAX_VOUCHER_RATE = 0.2;
 export const DEFAULT_MAX_COMMISSION_RATE = 0.25;
 
 /**
@@ -15,10 +15,11 @@ export function calculateMinSafePrice(
   promoReserveRate = 0,
 ): number {
   if (!Number.isFinite(floorPrice) || floorPrice <= 0) return 0;
-  const channelFactor =
-    (1 - maxVoucherRate - maxCommissionRate) * (1 - promoReserveRate);
+  // Remove binary noise before rounding up to whole VND (e.g. 1 - .05 - .15).
+  const channelFactor = Number(((1 - maxVoucherRate - maxCommissionRate) * (1 - promoReserveRate)).toFixed(12));
   if (channelFactor <= 0) return 0;
-  return Math.ceil(floorPrice / channelFactor);
+  const price = floorPrice / channelFactor;
+  return Math.ceil(price - Number.EPSILON * price);
 }
 
 /**

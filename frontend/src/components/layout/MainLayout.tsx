@@ -7,6 +7,7 @@ import { applyTheme } from '../../utils/theme.utils';
 import { SeedDataNotice } from '../common/SeedDataNotice';
 import { WorkspaceMobileNavigation } from './WorkspaceMobileNavigation';
 import { Menu, X } from 'lucide-react';
+import './admin-workspace-geometry.css';
 
 export default function MainLayout() {
   const location = useLocation();
@@ -102,7 +103,7 @@ export default function MainLayout() {
           onClick={() => setMobileMenuOpen(open => !open)}
           className="flex min-h-11 w-full items-center justify-between rounded-xl border border-[#EAE4D7] bg-white px-4 text-sm font-semibold text-[#795A2D] shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
           <span className="flex items-center gap-2">{mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />} {mobileMenuOpen ? 'Đóng menu chức năng' : 'Mở menu chức năng'}</span>
-          <span className="text-xs font-normal text-[#7D715E]">{currentUser?.role === 'SHOP_MANAGER' ? 'Gian hàng' : currentUser?.role === 'COLLABORATOR' ? 'KOL/KOC' : 'Quản lý'}</span>
+          <span className="text-xs font-normal text-[#7D715E]">{currentUser?.role === 'SHOP_MANAGER' ? 'Gian hàng' : currentUser?.role === 'COLLABORATOR' ? 'KOL' : 'Quản lý'}</span>
         </button>
       </div>
 
@@ -117,6 +118,17 @@ export default function MainLayout() {
           {/* Cột phải: Khung nội dung chính của vai trò */}
           <div ref={pageColumnRef} className={`workspace-page-column w-full flex-1 min-w-0 min-h-0 lg:px-3 pt-4 sm:pt-5 pb-5 [scrollbar-gutter:stable] flex flex-col gap-4 text-left [scrollbar-width:thin] [scrollbar-color:rgba(180,140,75,0.45)_transparent] ${isKycPage ? '' : 'lg:h-full lg:overflow-y-auto'}`}>
             <SeedDataNotice user={currentUser} />
+            {currentUser?.role === 'COLLABORATOR' && !currentUser.phoneNumber?.trim() && (
+              <aside className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-sm text-[#231D15]">
+                <span>Hồ sơ của bạn còn thiếu số điện thoại liên hệ.</span>
+                {location.pathname === '/collaborator/profile' && [null, 'profile'].includes(new URLSearchParams(location.search).get('tab')) ? (
+                  <span>Chọn “Thay đổi” ở mục Số điện thoại rồi lưu hồ sơ.</span>
+                ) : <button type="button" className="font-semibold text-[#805B27] underline underline-offset-4"
+                  onClick={() => navigate('/collaborator/profile?tab=profile')}>
+                  Bổ sung số điện thoại
+                </button>}
+              </aside>
+            )}
             <Suspense
               fallback={
                 <div className="w-full py-20 flex flex-col items-center justify-center text-[#7D715E] gap-3 animate-in fade-in duration-200">

@@ -21,6 +21,7 @@ describe('TiersService applied tier and previous-month progression', () => {
 
   beforeEach(() => {
     prisma = {
+      auditLog: { findMany: jest.fn().mockResolvedValue([]) },
       collaboratorTier: { findMany: jest.fn().mockResolvedValue(policies) },
       collaboratorProfile: {
         findUnique: jest.fn().mockResolvedValue({

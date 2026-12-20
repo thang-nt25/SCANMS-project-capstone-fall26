@@ -1,0 +1,37 @@
+@reference "tailwindcss";
+.coupon-history[role=dialog] { @apply text-[#1a1612] }
+.coupon-history .modal-header { @apply p-[12px_20px] }
+.coupon-history .modal-scroll-body > p { @apply p-[28px]; @apply text-center; @apply text-[#7d715e] }
+.coupon-history table { @apply w-full; @apply text-left; @apply text-[13px]; @apply [font-variant-numeric:tabular-nums]; @apply [border-collapse:separate]; @apply [border-spacing:0] }
+.coupon-history :is(th,td) { @apply p-[7px_10px]; @apply [overflow-wrap:anywhere] }
+.coupon-history thead th { @apply sticky; @apply top-[0]; @apply [background:#f3efe6]; @apply [font-weight:600]; @apply z-1 }
+.coupon-history tr > :last-child { @apply text-right }
+.coupon-history tbody tr + tr > * { @apply [border-top:1px_solid_#eae4d7] }
+.coupon-history tbody tr:hover { @apply [background:#faf8f5] }
+.coupon-history tbody span { @apply inline-flex; @apply align-middle; @apply items-center; @apply gap-[7px] }
+.coupon-history tbody svg { @apply text-[#b88e4f]; @apply flex-none }
+.coupon-history td span { @apply text-[#805b27]; @apply [font-weight:550] }
+.coupon-history .rejected,.coupon-history .rejected svg { @apply text-[#dc2626] }
+.coupon-history tbody th small { @apply block; @apply text-[#7d715e]; @apply [font-weight:400]; @apply text-[12px]; @apply mt-[3px] }
+.coupon-history time small:not(.sm\:hidden) { @apply block; @apply text-[12px]; @apply text-[#7d715e] }
+.coupon-history .modal-footer .ops-pager { @apply [border:0]; @apply p-[0]; @apply justify-end }
+@media(min-width:801px) {
+  .coupon-history time small:not(.sm\:hidden) { @apply [display:inline]; @apply ml-[8px] }
+  .coupon-history tbody :is(th,td) { @apply py-[5px] }
+}
+#admin-oversight-hub .kol-coupon-card-grid + .ops-pager { @apply justify-end }
+#admin-oversight-hub [data-stop-pending] { @apply [background:#fffcf7]; @apply [box-shadow:inset_3px_0_#c59b58] }
+#admin-oversight-hub [data-stop-pending] .kol-coupon-status { @apply inline-flex; @apply items-center; @apply gap-[5px]; @apply [border:0]; @apply [background:transparent]; @apply p-[0]; @apply text-[#805b27] }
+#admin-oversight-hub [data-stop-pending] .coupon-detail-action { @apply [background:#fbf5eb]; @apply border-[#c59b58] }
+@media(min-width:801px) and (min-height:602px) {
+  .coupon-history tbody :is(th,td) { @apply p-[7px_14px] }
+  .coupon-history thead th { @apply px-[14px] }
+}
+@media(max-width:650px) {
+  .coupon-history thead { @apply absolute; @apply [clip-path:inset(50%)]; @apply w-[1px]; @apply h-[1px]; @apply overflow-hidden }
+  .coupon-history :is(table,tbody) { @apply block }
+  .coupon-history tbody tr { @apply grid; @apply grid-cols-[1fr_1fr]; @apply gap-[6px]; @apply p-[14px]; @apply [border-top:1px_solid_#eae4d7] }
+  .coupon-history tbody tr > :is(th,td) { @apply [border:0]; @apply p-[0] }
+  .coupon-history td:first-of-type { @apply text-right }
+  .coupon-history .modal-footer { @apply p-[10px] }
+}

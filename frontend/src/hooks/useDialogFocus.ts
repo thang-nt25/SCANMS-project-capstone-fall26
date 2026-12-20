@@ -12,7 +12,7 @@ export function useDialogFocus(open: boolean, onClose: () => void) {
     const previous = document.activeElement as HTMLElement | null;
     if (!dialogs.length) { previousOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
     dialogs.push(id);
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     const keydown = (event: KeyboardEvent) => {
       if (dialogs.at(-1) !== id) return;
       if (event.key === 'Escape') { event.preventDefault(); close.current(); }
@@ -31,7 +31,7 @@ export function useDialogFocus(open: boolean, onClose: () => void) {
       const index = dialogs.indexOf(id);
       if (index >= 0) dialogs.splice(index, 1);
       if (!dialogs.length) document.body.style.overflow = previousOverflow;
-      if (previous?.isConnected) previous.focus();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [open, id]);
   return { dialogId: id, dialog: ref };

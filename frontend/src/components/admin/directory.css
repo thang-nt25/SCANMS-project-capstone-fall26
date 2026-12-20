@@ -1,0 +1,91 @@
+@reference "tailwindcss";
+/* Shared geometry for the four directory sections; deliberately scoped away from the sidebar. */
+.directory-page { --directory-radius: 5px; }
+.directory-page .directory-toolbar .directory-tabs { @apply rounded-[6px]!; @apply p-[6px]; }
+.directory-page .directory-toolbar .directory-tabs button { @apply rounded-[5px]!; @apply flex; @apply items-center; @apply justify-center; @apply gap-[8px]; }
+.directory-page .directory-tabs button:not([aria-selected=true]):hover { @apply [background:#FAF8F5]; }
+.directory-page .directory-toolbar .directory-filters { @apply rounded-[6px]!; @apply p-[14px_16px]; }
+.directory-page .directory-filters :is(input,button) { @apply rounded-[4px]!; @apply h-[42px]!; @apply min-h-[42px]!; }
+.directory-page :is(.store-status-tabs,[aria-label="Danh sách cửa hàng"],[aria-label="Danh sách tài khoản"],.directory-store-card) { @apply rounded-[6px]!; }
+.directory-page .store-status-tabs { @apply p-[6px]; }
+.directory-page .store-status-tabs button { @apply rounded-[4px]!; }
+.directory-page .directory-store-card { @apply p-[16px]; @apply [box-shadow:none]; }
+.directory-page .directory-store-card header { @apply min-h-[62px]; }
+.directory-page .directory-store-card header > span { @apply rounded-[4px]!; }
+.directory-page .directory-store-card header :is(img,[aria-hidden=true]) { @apply rounded-[4px]!; @apply w-[44px]; @apply h-[44px]; }
+.directory-page .directory-store-card footer button { @apply rounded-[4px]!; @apply h-[38px]; }
+.directory-page .directory-store-card dl { @apply m-[12px_0]; @apply pt-[12px]; }
+.directory-page [aria-label="Danh sách tài khoản"] table th { @apply h-[48px]; @apply whitespace-nowrap; }
+.directory-page [aria-label="Danh sách tài khoản"] button { @apply rounded-[4px]!; @apply min-h-[34px]; @apply whitespace-nowrap; @apply text-[12px]; }
+.directory-page [aria-label="Danh sách tài khoản"] td:last-child button { @apply shrink-0; @apply px-[10px]; }
+.directory-page [aria-label="Danh sách tài khoản"] button[aria-haspopup=menu] { @apply p-[0]!; @apply w-[36px]; @apply h-[36px]; }
+.directory-page .directory-role-badge { @apply rounded-[0]!; @apply [box-shadow:none]!; }
+.directory-page [aria-label="Danh sách tài khoản"] article [aria-hidden=true] { @apply rounded-[4px]!; }
+.directory-pagination { @apply flex; @apply items-center; @apply justify-end; @apply gap-[8px]; @apply p-[12px_16px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[5px]; @apply [background:white]; @apply text-[#7D715E]; @apply text-[12px]; }
+.directory-pagination button { @apply inline-flex; @apply items-center; @apply justify-center; @apply h-[34px]; @apply min-w-[60px]; @apply p-[0_12px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[4px]!; @apply [background:white]; }
+.directory-pagination button:disabled { @apply opacity-[.4]; }
+.directory-dialog { @apply rounded-[6px]!; @apply text-[#1A1612]; }
+.directory-dialog .modal-header { @apply p-[16px_20px]!; }
+.directory-dialog .modal-header h3 { @apply text-[19px]!; @apply [line-height:26px]; }
+.directory-dialog .modal-footer { @apply p-[12px_20px]!; @apply [background:#FAF8F5]; }
+.directory-dialog .modal-footer button { @apply inline-flex; @apply justify-center; @apply items-center; @apply h-[40px]!; @apply min-h-[40px]!; @apply rounded-[4px]!; @apply p-[0_18px]!; @apply text-[13px]; }
+.directory-dialog input:not([type=checkbox]):not([type=file]):not(.sr-only),
+.directory-dialog button[aria-haspopup=listbox] { @apply box-border; @apply rounded-[4px]!; @apply h-[42px]!; @apply min-h-[42px]!; @apply p-[0_12px]!; @apply text-[13px]!; @apply [font-weight:400]; @apply [line-height:normal]!; @apply [background:#FFFFFF]; }
+.directory-dialog button[aria-haspopup=listbox] { @apply flex!; @apply items-center!; @apply justify-center!; @apply gap-[8px]; @apply [box-shadow:none]!; }
+.directory-dialog button[aria-haspopup=listbox] > span { @apply block; @apply flex-1; @apply text-center; @apply [line-height:20px]; }
+.directory-dialog button[aria-haspopup=listbox] > svg { @apply shrink-0; }
+.directory-dialog textarea { @apply rounded-[4px]!; @apply text-[13px]!; @apply [line-height:20px]; }
+.directory-dialog .custom-select-menu { @apply rounded-[4px]!; }
+.directory-dialog .custom-select-menu button { @apply rounded-[3px]!; }
+.directory-label { @apply block; @apply mb-[7px]; @apply text-[13px]; @apply [font-weight:500]; }
+.directory-identity { @apply flex; @apply items-center; @apply gap-[12px]; @apply mb-[18px]; @apply p-[14px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[4px]; @apply [background:#FAF8F5]; }
+.directory-identity p { @apply mb-[0]; }
+.directory-avatar { @apply flex; @apply items-center; @apply justify-center; @apply w-[44px]; @apply h-[44px]; @apply shrink-0; @apply [border:1px_solid_#EEDFC6]; @apply rounded-[4px]; @apply [background:#F3EFE6]; @apply text-[#805B27]; @apply text-[16px]; @apply [font-weight:600]; }
+.directory-state { @apply inline-flex; @apply items-center; @apply justify-center; @apply shrink-0; @apply gap-[6px]; @apply p-[6px_9px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[4px]; @apply [background:white]; @apply text-[11px]; @apply text-[#655A49]; }
+.directory-state i { @apply w-[5px]; @apply h-[5px]; @apply rounded-[50%]; }
+.directory-detail-grid { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-[12px]; @apply m-[0]; }
+.directory-detail-grid > div { @apply p-[14px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[4px]; @apply min-w-[0]; }
+.directory-detail-grid dt { @apply mb-[7px]; @apply text-[12px]; @apply text-[#7D715E]; }
+.directory-detail-grid dd { @apply m-[0]; @apply text-[13px]; @apply [line-height:21px]; @apply [font-weight:500]; @apply [overflow-wrap:anywhere]; }
+.directory-note { @apply m-[0]; @apply p-[10px_12px]; @apply [border-left:2px_solid_#C59B58]; @apply [background:#FBF5EB]; @apply text-[#7D715E]; @apply text-[12px]; @apply [line-height:20px]; }
+.directory-detail-grid + .directory-note { @apply mt-[14px]; }
+.staff-create-grid { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-[16px]; }
+.staff-create-grid > .staff-create-role,.staff-create-grid > .staff-create-store { @apply col-[1_/_-1]; }
+.staff-create-grid > div:first-of-type > div { @apply gap-[6px]; }
+.staff-create-grid button { @apply rounded-[4px]!; }
+.staff-create-grid > div:first-of-type button { @apply text-[12px]; @apply p-[0_6px]; }
+.staff-management-dialog #staff-management > div:only-of-type { @apply col-[1_/_-1]; }
+.directory-dialog.store-profile-dialog { @apply max-h-[calc(100dvh_-_32px)]; @apply w-[min(1040px,calc(100vw_-_32px))]; @apply max-w-[1040px]; }
+.directory-dialog .store-profile-header { @apply p-[16px_20px]; }
+.directory-dialog .store-profile-header h2 { @apply text-[19px]; @apply [line-height:26px]; }
+.directory-dialog .store-profile-header > div:first-child > :first-child { @apply h-[44px]; @apply w-[44px]; @apply rounded-[4px]!; }
+.directory-dialog .store-profile-header h2 + span { @apply rounded-[4px]!; }
+.directory-dialog .store-profile-header button { @apply flex; @apply items-center; @apply justify-center; @apply w-[36px]; @apply h-[36px]; @apply rounded-[4px]!; }
+.directory-dialog.store-profile-edit .store-profile-body { @apply p-[16px]; @apply [background:#FAF8F5]; @apply [scrollbar-gutter:auto]; }
+.store-edit-panel { @apply grid; @apply grid-rows-[36px_72px_repeat(3,64px)_104px]; @apply [align-content:start]; @apply gap-[12px]; @apply p-[16px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[5px]; @apply [background:white]; @apply min-w-[0]; }
+.store-edit-panel > div { @apply min-w-[0]; }
+.store-edit-heading { @apply flex; @apply items-center; @apply gap-[8px]; @apply pb-[12px]; @apply [border-bottom:1px_solid_#EAE4D7]; }
+.store-edit-heading svg { @apply text-[#B88E4F]; }
+.store-edit-panel .relative.w-12 { @apply w-[44px]; @apply h-[44px]; @apply rounded-[4px]!; }
+.store-edit-panel label.inline-flex { @apply rounded-[4px]!; @apply [box-shadow:none]; }
+.store-edit-panel textarea { @apply h-[80px]!; @apply min-h-[80px]!; @apply p-[10px_12px]!; }
+.store-edit-contact { @apply p-[7px_10px]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[4px]; @apply [background:#FAF8F5]; }
+.directory-dialog.store-profile-dialog > .border-t { @apply p-[12px_20px]!; @apply [background:#FAF8F5]; }
+.directory-dialog.store-profile-dialog > .border-t button, .directory-dialog .store-profile-actions button { @apply h-[40px]!; @apply min-h-[40px]!; @apply p-[0_16px]!; @apply rounded-[4px]!; @apply text-[13px]; }
+.directory-dialog .store-profile-content section, .directory-dialog .store-profile-shipping-codes, .directory-dialog .store-profile-manager [aria-hidden=true] { @apply rounded-[4px]!; }
+@media (max-width: 639px) {
+ .directory-page .directory-toolbar .directory-filters { @apply p-[12px]; }
+ .directory-dialog .modal-header { @apply p-[12px_16px]!; }
+ .directory-dialog .modal-footer { @apply p-[12px_16px]!; }
+ .directory-identity { @apply grid; @apply grid-cols-[44px_minmax(0,1fr)]; @apply gap-[8px_10px]; @apply p-[12px]; }
+ .directory-identity .directory-avatar { @apply col-1; @apply row-[1_/_3]; }
+ .directory-identity > div { @apply col-2; }
+ .directory-identity .directory-state { @apply col-2; @apply [justify-self:start]; @apply m-[0]!; }
+ .directory-detail-grid { @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-[8px]; }
+ .directory-detail-grid > div { @apply p-[10px]; }
+ .staff-create-grid { @apply grid-cols-[minmax(0,1fr)]; }
+ .staff-create-grid > div { @apply col-1!; }
+ .store-edit-panel { @apply grid-rows-none; @apply gap-[14px]; @apply p-[12px]; }
+ .directory-dialog.store-profile-dialog { @apply max-h-[calc(100dvh_-_24px)]; @apply w-[calc(100vw_-_24px)]; }
+ .directory-dialog .store-profile-header { @apply p-[12px_16px]; }
+}

@@ -7,6 +7,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
+import './shop-header.css';
 import { ProductSearchBox } from './ProductSearchBox';
 import { ScanMSLogo } from '../common/ScanMSLogo';
 import { HeaderAccountButton } from './HeaderAccountButton';
@@ -193,7 +194,7 @@ export function PublicHeader({
     : role === 'COLLABORATOR'
     ? currentUser?.collaboratorProfile?.tier?.name
       ? `KOL Hạng ${currentUser.collaboratorProfile.tier.name}`
-      : 'KOL / KOC Đối Tác'
+      : 'KOL Đối Tác'
     : 'Khách mua sắm';
   const isMarketplace = layout === 'marketplace' || Boolean(navigation);
   const hasShortcuts = Boolean(navigation);
@@ -209,12 +210,12 @@ export function PublicHeader({
     : '/login?role=shop&returnUrl=' + encodeURIComponent('/merchant/dashboard');
 
   const renderTopHeader = () => (
-    <div className="h-12 bg-gradient-to-r from-[#3a2a12] via-[#5a3d19] to-[#3a2a12] text-[#fff8ed] hidden sm:flex items-center justify-between px-4 sm:px-10 text-[13px] border-b border-[#d4af70]/30 relative z-50">
+    <div className="commerce-tools relative z-50 hidden h-12 items-center justify-between overflow-x-clip border-b border-[#eedfc6] bg-[#fffaf2] px-4 text-[13px] text-[#352516] sm:flex lg:px-10">
       {/* Left: Ecosystem links */}
-      <div className="flex items-center gap-4 font-medium">
-        <Link to={kocLink} className="flex items-center gap-1.5" title="Bàn làm việc KOC / Cổng Tiếp thị liên kết">
+      <div className="relative isolate flex h-full items-center gap-2 text-[#fff8ed] font-medium lg:gap-4 before:absolute before:inset-y-0 before:-left-12 before:-right-4 before:-z-10 before:-skew-x-12 before:bg-[#2a1e11]">
+        <Link to={kocLink} className="flex items-center gap-1.5" title="Bàn làm việc KOL / Cổng Tiếp thị liên kết">
           <Shield size={14} className="text-[#d4af70]" />
-          <span>Kênh KOC Tiếp Thị</span>
+          <span>Kênh KOL Tiếp Thị</span>
         </Link>
         <span className="text-[#d4af70]/40 select-none mx-1">·</span>
         <Link to={shopLink} className="flex items-center gap-1.5" title="Quản trị gian hàng nội bộ">
@@ -224,15 +225,15 @@ export function PublicHeader({
       </div>
 
       {/* Right: Utilities */}
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-2 lg:gap-3.5">
         {showShoppingActions && (
           <button
             type="button"
             onClick={handleOrdersClick}
-            className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-[#fff8ed] hover:text-[#d4af70] transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[5px] bg-[#c59b58] px-2 cursor-pointer font-semibold text-[#1a1612] hover:bg-[#b88e4f] transition-colors"
             title="Xem danh sách và tiến độ đơn hàng"
           >
-            <ShoppingBag size={14} className="text-[#d4af70]" />
+            <ShoppingBag size={14} />
             <span>Đơn hàng</span>
           </button>
         )}
@@ -242,7 +243,7 @@ export function PublicHeader({
         {/* Notifications */}
         <div className="flex items-center gap-3">
           <AccountConnectionStatus userId={currentUser?.id} />
-          <NotificationDropdown darkMode={true} />
+          <NotificationDropdown darkMode={false} />
         </div>
 
         <span className="text-[#d4af70]/30 select-none">|</span>
@@ -250,7 +251,7 @@ export function PublicHeader({
         {/* Account Trigger */}
         {currentUser ? (
           <div
-            className="relative z-50 flex items-center"
+            className="commerce-account relative z-50 flex items-center"
             ref={userMenuRef}
           >
             <HeaderAccountButton
@@ -278,7 +279,7 @@ export function PublicHeader({
         ) : (
           <Link
             to={loginUrl}
-            className="inline-flex items-center gap-1.5 font-bold text-[#fff8ed] hover:text-[#d4af70] transition-colors"
+            className="commerce-account inline-flex items-center gap-1.5 font-bold text-[#fff8ed] hover:text-[#d4af70] transition-colors"
           >
             <User size={14} className="text-[#d4af70]" />
             <span>Đăng nhập / Đăng ký</span>

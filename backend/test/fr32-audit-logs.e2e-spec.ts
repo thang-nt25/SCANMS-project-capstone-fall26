@@ -294,9 +294,9 @@ describe('FR-32 — Comprehensive Audit Logs & Security Trail E2E Suite (Real Po
     expect(res.headers['content-disposition']).toContain(
       'attachment; filename=',
     );
-    expect(res.text).toContain('Mã Log (ID)');
-    expect(res.text).toContain('Hành động (Action)');
-    expect(res.text).toContain('USER_STATUS_UPDATED');
+    expect(res.text).toContain('Thời gian Việt Nam');
+    expect(res.text).toContain('Hoạt động');
+    expect(res.text).not.toMatch(/USER_STATUS_UPDATED|Chi tiết JSON|Địa chỉ IP/);
   });
 
   // TC10: Quyền hạn SYSTEM_ADMIN truy cập toàn diện

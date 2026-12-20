@@ -48,13 +48,13 @@ describe('Sandbox order delivery reconciliation', () => {
       order: {
         findMany: jest.fn(async (query: any) => query.select
           ? status === 'SHIPPING' ? [{ id: 'order', rawPayload: snapshot }] : []
-          : query.where.status === status ? [{ id: 'order', status }] : []),
+          : query.where.status === status ? [{ id: 'order', status, productReviews: [] }] : []),
         updateMany: jest.fn(async () => { status = 'DELIVERED'; return { count: 1 }; }),
       },
     };
     const service = Object.assign(Object.create(CustomerService.prototype), { prisma }) as CustomerService;
     expect((await service.getOrders('customer', { status: 'SHIPPING' })).orders).toEqual([]);
-    expect((await service.getOrders('customer', { status: 'DELIVERED' })).orders).toEqual([{ id: 'order', status: 'DELIVERED', returnRequest: null }]);
+    expect((await service.getOrders('customer', { status: 'DELIVERED' })).orders).toEqual([{ id: 'order', status: 'DELIVERED', productReviews: [], returnRequest: null }]);
     expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,10 +12,11 @@ describe('Manager review of historical Shop rejections', () => {
 
   function setup(status = ReturnRequestStatus.SHOP_REJECTED, updatedCount = 1) {
     const tx = {
-      returnRequest: { updateMany: jest.fn().mockResolvedValue({ count: updatedCount }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'order-1' }]),
+      returnRequest: { findMany: jest.fn().mockResolvedValue([{ ...detail, status: 'DISPUTED', items: [] }]), updateMany: jest.fn().mockResolvedValue({ count: updatedCount }) },
       returnEvent: { create: jest.fn().mockResolvedValue({}) },
       dispute: { create: jest.fn().mockResolvedValue({}) },
-      order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: { findUnique: jest.fn().mockResolvedValue({ orderItems: [] }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
@@ -42,7 +43,7 @@ describe('Manager review of historical Shop rejections', () => {
       reason: 'MANAGER_REVIEW_SHOP_REJECTION', returnRequestId: detail.id,
     }) });
     expect(tx.order.updateMany).toHaveBeenCalledWith({
-      where: { id: detail.orderId, status: OrderStatus.COMPLETED },
+      where: { id: detail.orderId, status: { in: expect.arrayContaining([OrderStatus.COMPLETED, OrderStatus.RETURN_REQUESTED, OrderStatus.DISPUTED]) } },
       data: { status: OrderStatus.DISPUTED },
     });
     expect(tx.notification.create).toHaveBeenCalledTimes(2);

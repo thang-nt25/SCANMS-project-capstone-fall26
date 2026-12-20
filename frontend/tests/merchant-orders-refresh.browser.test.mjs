@@ -90,11 +90,11 @@ test('merchant order polling preserves the table and focus, prevents overlapping
         ]); }
         if (url.pathname === '/api/orders/my-store') {
           orderQueries.push(Object.fromEntries(url.searchParams));
-          const data = () => ({ items: [order(), { ...order(), id: 'qa-completed', externalOrderSn: 'QA-COMPLETE', status: 'COMPLETED', trackingNumber: null,
+          const data = () => ({ metrics:{total:2,pending:1,shipping:0,delivered:1}, items: [order(), { ...order(), id: 'qa-completed', externalOrderSn: 'QA-COMPLETE', status: 'COMPLETED', trackingNumber: null,
             discountAmount: 10000, finalAmount: 269001, couponCode: 'SHOP10',
             returnRequest: { id: 'qa-return', status: 'APPROVED', reason: 'DAMAGED', details: 'Chai sản phẩm bị rò trong kiện hàng.',
               submittedAt: '2026-10-21T08:00:00Z', imageUrls: ['https://example.com/return-proof.jpg'], unboxingVideoUrl: 'https://example.com/unboxing.mp4', shopResponse: 'Đã tiếp nhận bằng chứng của khách hàng.' } }], pagination: { total: 2, totalPages: 1, page: 1 } });
-          if (url.searchParams.get('limit') === '12') {
+          if (url.searchParams.get('limit') === '10') {
             listRequests++;
             if (hold) { release = (status = 200) => respond(status === 200 ? data() : { message: 'Temporary failure' }, status); return; }
           }
@@ -115,10 +115,10 @@ test('merchant order polling preserves the table and focus, prevents overlapping
       return { aligned: buttons.every(rect => Math.abs(rect.top - input.top) < 2 && Math.abs(rect.height - input.height) < 2), equal: buttons.every(rect => Math.abs(rect.width - buttons[0].width) < 2), fits: el.scrollWidth <= el.clientWidth };
     });
     assert.deepEqual(filterLayout, { aligned: true, equal: true, fits: true });
-    assert.equal(await page.$$eval('.merchant-orders-data th', els => els.length), 6);
+    assert.equal(await page.$$eval('.merchant-orders-data th', els => els.length), 7);
     const headings = await page.$$eval('.merchant-orders-data th', els => els.map(el => el.textContent));
-    assert.ok(!headings.includes('Mã đơn & Ngày tạo') && !headings.includes('Vận đơn'));
-    assert.doesNotMatch(await page.$eval('.merchant-orders-data tbody', el => el.textContent), /QA-REFRESH|QA-GHN123/);
+    assert.ok(headings.includes('Mã đơn') && headings.includes('Vận chuyển'));
+    assert.match(await page.$eval('.merchant-orders-data tbody', el => el.textContent), /QA-REFRESH.*QA-GHN123/s);
     const menuButton = '[aria-label="Thông tin và thao tác đơn QA-REFRESH"]';
     const menu = '[aria-label="Thông tin đơn QA-REFRESH"]';
     for (const width of [1440, 390]) {
@@ -137,10 +137,10 @@ test('merchant order polling preserves the table and focus, prevents overlapping
       assert.match(await page.$eval(menu, el => el.textContent), /QA-REFRESH/);
       assert.match(await page.$eval(menu, el => el.textContent), /20\/10\/2026/);
       assert.match(await page.$eval(menu, el => el.textContent), /QA-GHN123/);
-      assert.match(await page.$eval(menu, el => el.textContent), /Giao Hàng Nhanh/);
+      assert.match(await page.$eval(menu, el => el.textContent), /Giao Hàng Nhanh|GHN/);
       assert.ok(await page.$eval(menu, el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'menu must fit the viewport without being clipped by the table');
       await page.screenshot({ path: join(tmpdir(), `scanms-order-actions-${width}.png`) });
-      await page.click('[aria-label="Sao chép mã vận đơn QA-GHN123"]');
+      await page.click(menu+' [aria-label^="Sao chép mã"][aria-label$="QA-GHN123"]');
       assert.equal(await page.evaluate(() => window.copiedTracking), 'QA-GHN123');
       assert.ok(await page.$(menu), 'copying a tracking code keeps its menu open');
       await page.keyboard.press('Escape');
@@ -209,7 +209,7 @@ test('merchant order polling preserves the table and focus, prevents overlapping
     assert.equal(await page.evaluate(() => document.body.textContent.includes('Đang tải đơn hàng...')), false);
 
     assert.equal(await page.$$eval('button', buttons => buttons.some(button => button.textContent.trim() === 'Làm mới')), false, 'commercial toolbar no longer displays a refresh button');
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Tạo đơn thủ công').click());
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Tạo đơn thủ công').click());
     await page.waitForSelector('[data-manual-order-map] .leaflet-container');
     await page.$eval('dialog[open]', el => { el.scrollTop = 500; });
     assert.ok(await page.$eval('dialog[open] button[aria-label="Đóng"]', el => {

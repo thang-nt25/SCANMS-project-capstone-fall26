@@ -1,0 +1,118 @@
+@reference "tailwindcss";
+#vip-exceptions-workspace {
+  @apply grid;
+  @apply grid-cols-[minmax(0,1fr)];
+  @apply gap-[12px];
+  @apply text-[#1a1612];
+  @apply text-[13px];
+  --edge:1px solid #eae4d7;
+
+  & :is(.exception-head,.exception-workspace,.deal-review-metrics>div) {
+    @apply [border:var(--edge)];@apply [background:white];@apply rounded-[8px];@apply min-w-[0];
+  }
+  & :is(.exception-title,.exception-title h1,.exception-title>button,.deal-review-tabs button,.exception-state,.exception-table-row>button,.exception-pages,.exception-pages button) {
+    @apply flex;@apply items-center;@apply gap-[8px];
+  }
+  & :is(h1,h2) {@apply m-[0];@apply text-[19px];@apply [font-weight:700];@apply [letter-spacing:-.4px]}
+  & .exception-title {@apply p-[12px_18px];@apply gap-[12px];@apply [border-bottom:var(--edge)];@apply flex-wrap}
+  & .exception-title h1 {@apply mr-auto}
+  & :is(h1,.deal-review-tabs,.payout-period) svg:first-child {@apply text-[#b88e4f]}
+  & .exception-title>button,.payout-period select {
+    @apply w-[158px];@apply h-[42px];@apply justify-center;@apply rounded-[6px];@apply [border:var(--edge)];
+    @apply [background:#fff];@apply text-[13px];@apply [font-weight:600];@apply cursor-pointer;
+  }
+  & .exception-title>button {@apply [background:#c59b58];@apply border-[#c59b58]}
+  & .exception-title>button:hover {@apply [background:#b88e4f]}
+  & .payout-period {@apply relative;@apply flex}
+  & .payout-period select {@apply flex;@apply items-center;@apply justify-center;@apply p-[0_23px];@apply whitespace-nowrap;@apply text-[12px];@apply text-center}
+  & .payout-period select::picker-icon {@apply hidden!}
+  & .payout-period svg {@apply absolute;@apply top-[50%];@apply [transform:translateY(-50%)];@apply left-[9px];@apply pointer-events-none}
+  & .payout-period svg:last-child {@apply left-auto;@apply right-[8px]}
+  & .deal-review-tabs,.deal-review-metrics {@apply grid;@apply grid-cols-[repeat(4,minmax(0,1fr))];@apply gap-[12px];@apply m-[0]}
+  & .deal-review-tabs {@apply p-[6px_12px_8px]}
+  & .deal-review-tabs button {
+    @apply justify-center;@apply relative;@apply min-h-[44px];@apply [border:1px_solid_transparent];@apply rounded-[8px];@apply [font-weight:600];
+  }
+  & .deal-review-tabs button+button:before {@apply [content:''];@apply absolute;@apply left-[-7px];@apply h-[22px];@apply [border-left:var(--edge)]}
+  & .deal-review-tabs small {@apply [border:1px_solid_#eedfc6];@apply [background:#fbf5eb];@apply rounded-[6px];@apply p-[2px_6px];@apply text-[#895b21];@apply text-[11px]}
+  & .deal-review-tabs button[aria-selected=true],.deal-review-metrics>div:first-child,.exception-pages [aria-current] {
+    @apply [background:#fbf5eb];@apply border-[#c59b58];
+  }
+  & .deal-review-metrics>div {@apply relative;@apply p-[16px];@apply min-h-[119px]}
+  & .deal-review-metrics svg {@apply absolute;@apply right-[13px];@apply top-[13px];@apply [background:#fbf5eb];@apply text-[#99631b];@apply rounded-[7px];@apply p-[7px];@apply w-[34px];@apply h-[34px]}
+  & .deal-review-metrics>div:first-child svg {@apply [background:#f7e7cb]}
+  & .deal-review-metrics dt {@apply text-[14px];@apply [font-weight:600];@apply pr-[32px];@apply [line-height:22px]}
+  & .deal-review-metrics dd {@apply m-[4px_0_0];@apply text-[#715126];@apply [line-height:20px]}
+  & .deal-review-metrics dt+dd {@apply text-[25px];@apply [font-weight:700];@apply [line-height:34px];@apply text-[#1a1612];@apply [font-variant-numeric:tabular-nums];@apply [overflow-wrap:anywhere]}
+  & .deal-review-metrics dt+.long-value {@apply text-[17px];@apply [line-height:22px]}
+  & .deal-review-filters {@apply grid;@apply items-center;@apply grid-cols-[1fr_minmax(210px,30%)_19%_minmax(218px,20%)];@apply p-[16px_18px];@apply gap-[12px]}
+  & .deal-review-filters :is(input[type=search],.exception-select>div>button) {@apply h-[42px]!;@apply min-h-[42px]!;@apply rounded-[5px]!;@apply text-[13px];@apply [box-shadow:none]}
+  & .exception-table-heading {@apply items-center;@apply min-h-[46px];@apply [background:#f3efe6];@apply text-[#1a1612];@apply text-[13px]}
+  & .exception-table-row {@apply min-h-[67px];@apply p-[8px_10px];@apply text-[13px];@apply [overflow-wrap:anywhere]}
+  & .exception-table-row:hover,.deal-review-tabs button:hover {@apply [background:#faf8f5]}
+  & .exception-table-row>div:nth-child(4) {@apply text-center}
+  & .exception-person {@apply grid;@apply items-center;@apply grid-cols-[34px_minmax(0,1fr)];@apply gap-x-[10px]}
+  & .exception-person :is(img,b) {@apply row-[span_2];@apply grid;@apply place-items-center;@apply rounded-[50%];@apply w-[34px];@apply h-[34px];@apply object-cover;@apply [background:#fbf5eb];@apply text-[#895b21]}
+  & .exception-person :is(strong,span) {@apply whitespace-nowrap;@apply text-ellipsis;@apply overflow-hidden}
+  & .exception-state,.exception-table-row>button {@apply [font-weight:600];@apply justify-center;@apply text-[12px];@apply gap-[6px]}
+  & .exception-state svg {@apply text-[#d97706]}
+  & .exception-state[data-state=APPROVED] svg {@apply text-[#059669]}
+  & .exception-state[data-state=REJECTED],.exception-state[data-state=REJECTED] svg {@apply text-[#dc2626]}
+  & .exception-table-row>button {@apply min-h-[36px];@apply [border:1px_solid_#eedfc6];@apply rounded-[5px];@apply [background:white]}
+  & button[data-state=REJECTED] {@apply text-[#b91c1c];@apply [background:#fff5f5];@apply border-[#fecaca]}
+  & button[data-state=PENDING_ADMIN_APPROVAL] {@apply [background:#c59b58];@apply border-[#c59b58]}
+  & button:enabled {@apply cursor-pointer}
+  & .exception-table-row>button:hover {@apply [filter:brightness(.96)]}
+  & .exception-pages {@apply justify-end;@apply p-[12px_16px];@apply [border-top:var(--edge)]}
+  & .exception-pages button {@apply justify-center;@apply w-[32px];@apply h-[32px];@apply [border:var(--edge)];@apply rounded-[6px]}
+  & .exception-pages button:disabled {@apply opacity-[.4]}
+}
+@container exceptions (min-width:850px) {
+  #vip-exceptions-workspace :is(.exception-table-heading,.exception-table-row) {
+    @apply grid;@apply grid-cols-[minmax(130px,1fr)_minmax(125px,1.2fr)_7%_11%_82px_115px_min(15%,155px)];
+    @apply gap-[10px];@apply px-[10px];
+  }
+  #vip-exceptions-workspace .exception-table-row>div:nth-child(5){@apply text-center}
+}
+@container exceptions (max-width:970px) {
+  #vip-exceptions-workspace .deal-review-filters {@apply grid-cols-[1.4fr_1fr_218px]}
+  #vip-exceptions-workspace h2 {@apply col-[1/-1]}
+}
+@container exceptions (max-width:760px) {
+  #vip-exceptions-workspace :is(.deal-review-metrics,.deal-review-tabs) {@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[6px]}
+  #vip-exceptions-workspace .deal-review-tabs button:before {@apply hidden}
+  #vip-exceptions-workspace .exception-title h1 {@apply w-full}
+  #vip-exceptions-workspace .exception-title {@apply p-[10px];@apply gap-[6px]}
+  #vip-exceptions-workspace .exception-title>button,#vip-exceptions-workspace .payout-period {@apply flex-1;@apply w-auto}
+  #vip-exceptions-workspace .payout-period select {@apply w-full;@apply min-w-[0]}
+  #vip-exceptions-workspace .deal-review-filters {@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply p-[12px]}
+  #vip-exceptions-workspace .deal-review-filters>.relative {@apply col-[1/-1]}
+  #vip-exceptions-workspace .deal-review-metrics>div {@apply p-[10px]}
+  #vip-exceptions-workspace .deal-review-metrics svg {@apply right-[6px];@apply top-[7px];@apply w-[26px];@apply h-[26px];@apply p-[5px]}
+}
+@container exceptions (max-width:849px) {
+  #vip-exceptions-workspace .exception-table-row>div:nth-child(-n+2),#vip-exceptions-workspace .exception-table-row>button {@apply col-[1/-1]}
+}
+
+.deal-rules {@apply text-[#1a1612];@apply text-[13px];@apply [line-height:1.55]}
+.deal-rules h4 {@apply flex;@apply items-center;@apply gap-[8px];@apply m-[0];@apply text-[14px];@apply [font-weight:650]}
+.deal-rules h4 svg {@apply text-[#b88e4f]}
+.deal-rules p {@apply m-[6px_0_0];@apply text-[#655a49];@apply [text-wrap:pretty]}
+.deal-rules table {
+  @apply w-full;@apply m-[14px_0_16px];@apply [border:1px_solid_#eae4d7];@apply rounded-[9px];
+  @apply [border-collapse:separate];@apply [border-spacing:0];@apply overflow-hidden;@apply [font-variant-numeric:tabular-nums];
+}
+.deal-rules :is(td,th) {@apply p-[10px_14px];@apply text-center;@apply align-middle}
+.deal-rules th:first-child {@apply w-[46%];@apply text-left}
+.deal-rules thead {@apply [background:#f3efe6];@apply text-[12px]}
+.deal-rules tbody :is(td,th) {@apply [border-top:1px_solid_#eae4d7]}
+.deal-rules tbody th {@apply [font-weight:500]}
+.deal-rules td {@apply [font-weight:600];@apply text-[14px]}
+.deal-rules td:last-child {@apply text-[#895b21]}
+.deal-rule-notes {@apply grid;@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[12px]}
+.deal-rule-notes section {@apply [border:1px_solid_#eae4d7];@apply rounded-[9px];@apply [background:#faf8f5];@apply p-[12px_14px]}
+.deal-rule-notes p {@apply text-[12px];@apply [line-height:1.65]}
+@media(max-width:600px) {
+  .deal-rules :is(td,th) {@apply p-[8px_5px];@apply text-[12px]}
+  .deal-rule-notes {@apply grid-cols-[1fr]}
+}

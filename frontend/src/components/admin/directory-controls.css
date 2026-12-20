@@ -1,0 +1,82 @@
+@reference "tailwindcss";
+.directory-page .directory-toolbar {
+  @apply block; @apply [background:white]; @apply [border:1px_solid_#EAE4D7]; @apply rounded-[8px];
+}
+.directory-page .directory-toolbar .directory-tabs {@apply [border:0]; @apply m-[0]; @apply p-[6px_12px];}
+.dir-heading, .dir-filters, .dir-heading h1, .dir-pages, .dir-role {
+  @apply flex; @apply items-center; @apply gap-[12px];
+}
+.dir-heading, .dir-filters {
+  @apply justify-between; @apply p-[12px_18px]; @apply flex-wrap;
+}
+.dir-heading {@apply min-h-[67px]; @apply [border-bottom:1px_solid_#EAE4D7];}
+.directory-page .dir-heading h1, .directory-page .dir-filters h2 {
+  @apply m-[0]; @apply text-[20px]; @apply [font-weight:700]; @apply [letter-spacing:-.025em]; @apply text-[#1A1612];
+}
+.dir-heading svg, .dir-role svg {@apply text-[#B88E4F];}
+.directory-page .dir-heading button {@apply [background:#C59B58]; @apply rounded-[6px]!;}
+.dir-heading button svg {@apply text-inherit;}
+.dir-metrics {@apply grid; @apply [grid-auto-columns:1fr]; @apply [grid-auto-flow:column]; @apply gap-[12px];}
+.directory-page .dir-metrics button {
+  @apply flex; @apply flex-col; @apply items-start; @apply justify-center;
+  @apply relative; @apply [background:white]; @apply text-[#231D15]; @apply p-[16px]; @apply gap-[6px];
+  @apply [border:1px_solid_#EAE4D7]; @apply rounded-[8px]!; @apply min-h-[119px];
+  @apply text-[14px]; @apply [font-weight:600]; @apply text-left;
+}
+.dir-metrics strong {@apply text-[28px]; @apply [line-height:36px]; @apply [font-variant-numeric:tabular-nums];}
+.dir-metrics svg {
+  @apply absolute; @apply right-[14px]; @apply top-[14px]; @apply w-[34px]; @apply h-[34px];
+  @apply p-[7px]; @apply [background:#FBF5EB]; @apply text-[#98651E]; @apply rounded-[8px];
+}
+.directory-page .dir-metrics button:is(:hover,[aria-pressed=true]),
+.directory-page .dir-pages button:is(:hover,[aria-current]),
+.directory-page button.dir-manage[aria-expanded=true] {
+  @apply [background:#FBF5EB]; @apply border-[#C59B58];
+}
+.dir-metrics [aria-pressed=true] svg {@apply [background:#F6E8CE];}
+.dir-filters {
+  @apply min-h-[74px]; @apply [background:white]; @apply [border:1px_solid_#EAE4D7];
+  @apply [border-bottom:none]; @apply rounded-[8px_8px_0_0];
+}
+.directory-page .dir-filters h2 {@apply mr-auto; @apply pr-[16px];}
+.dir-filters > :is(label,div.relative) {@apply max-w-[430px]; @apply ml-auto;}
+.directory-page .dir-list .dir-filters :is(input,button[aria-expanded]) {
+  @apply h-[42px]!;
+  @apply min-h-[42px]!;
+  @apply rounded-[5px]!;
+  @apply bg-[#fff]!;
+  @apply text-[13px];
+}
+.directory-page .dir-filters button[aria-expanded=false]:not(:focus-visible) {
+  @apply [box-shadow:none];
+  @apply [font-weight:400];
+  @apply text-[#7D715E];
+}
+.directory-page .dir-list :is(section,[aria-label="Danh sách cửa hàng"]) {@apply rounded-[0_0_8px_8px]!;}
+.directory-page .dir-list table :is(th,td) {@apply p-[8px_12px]; @apply align-middle;}
+.directory-page .dir-list table th {@apply [background:#F3EFE6]; @apply text-[#1A1612]; @apply h-[46px]; @apply text-[13px];}
+.directory-page .dir-list tbody tr {@apply h-[67px];}
+.dir-avatar {
+  @apply grid; @apply place-items-center; @apply flex-none; @apply rounded-[50%]; @apply overflow-hidden;
+  @apply w-[35px]; @apply h-[35px]; @apply [background:#FBF5EB]; @apply text-[#916129]; @apply [font-weight:600];
+}
+.dir-avatar img {@apply w-full;@apply h-full;@apply object-cover;}
+.dir-role {@apply gap-[7px];@apply [font-weight:500];}
+.directory-page .dir-list button.dir-manage[aria-haspopup] {
+  @apply w-[96px]!; @apply h-[36px]; @apply p-[0]!; @apply gap-[8px];
+  @apply rounded-[5px]!; @apply text-[12px]; @apply [font-weight:600]; @apply flex-none;
+}
+.dir-manage[aria-expanded=true] svg {@apply [transform:rotate(180deg)];}
+.dir-pages {@apply justify-end; @apply [background:white]; @apply p-[12px_16px]; @apply gap-[6px]; @apply [border-top:1px_solid_#EAE4D7];}
+.dir-pages button {
+  @apply grid; @apply place-items-center; @apply w-[32px]; @apply h-[32px]; @apply [border:1px_solid_#EAE4D7];
+  @apply rounded-[5px]; @apply text-[13px];
+}
+.dir-pages button:disabled {@apply opacity-[.4];}
+@media(max-width:850px) {
+  .dir-metrics {@apply [grid-auto-flow:row]; @apply grid-cols-[repeat(2,minmax(0,1fr))];}
+  .dir-metrics button:nth-child(3):last-child {@apply col-[span_2];}
+  .dir-filters h2 {@apply w-full;}
+  .dir-filters > :is(label,div.relative) {@apply max-w-none; @apply basis-full;}
+  .dir-metrics svg {@apply right-[6px];@apply top-[6px];@apply w-[28px];@apply h-[28px];}
+}

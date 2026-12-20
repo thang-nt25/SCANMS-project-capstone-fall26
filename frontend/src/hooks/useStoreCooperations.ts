@@ -24,7 +24,7 @@ export interface StoreCooperation {
 
 const EMPTY_COOPERATIONS: StoreCooperation[] = [];
 
-/** Cards and the KOC workspace share one account-scoped source of relationships. */
+/** Cards and the KOL workspace share one account-scoped source of relationships. */
 export function useStoreCooperations(userId?: string, enabled = true) {
   const queryClient = useQueryClient();
   const queryKey = ['my-store-cooperations', userId];

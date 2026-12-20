@@ -1,0 +1,130 @@
+@reference "tailwindcss";
+.coupon-action-dialog.coupon-inspection-dialog {
+  @apply max-w-[680px];
+  @apply max-h-[min(92dvh,_calc(100dvh_-_32px))];
+  @apply flex;
+  @apply flex-col;
+  @apply overflow-hidden;
+  @apply text-[#1a1612];
+  @apply [box-shadow:0_20px_64px_#231d1526];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [outline:none];
+  --inset: 16px;
+}
+.coupon-action-dialog.coupon-inspection-dialog > header { @apply p-[14px_var(--inset)]; @apply flex-none }
+.coupon-inspection-title { @apply flex; @apply items-center; @apply gap-[10px]; @apply flex-1; @apply flex-wrap }
+.coupon-inspection-title .coupon-oversight-icon { @apply w-[34px]; @apply h-[34px]; @apply [border:0]; @apply [background:#fbf5eb]; @apply text-[#b88e4f] }
+.coupon-inspection-dialog > header .coupon-inspection-title h2 { @apply text-[18px]; @apply [font-weight:700] }
+.coupon-inspection-status { @apply ml-auto; @apply flex; @apply gap-[7px]; @apply items-center; @apply text-[#805b27]; @apply text-[12px]; @apply [font-weight:600] }
+.coupon-inspection-status::before { @apply [content:'']; @apply w-[7px]; @apply h-[7px]; @apply rounded-[50%]; @apply [background:#c59b58] }
+.coupon-action-dialog.coupon-inspection-dialog > .coupon-oversight-details {
+  @apply p-[16px_var(--inset)_0]; @apply gap-[0]; @apply grid-cols-[minmax(0,1fr)];
+  @apply flex-1; @apply grid-rows-[auto_auto_minmax(0,1fr)]; @apply min-h-[0]; @apply [overflow-wrap:anywhere];
+}
+.coupon-inspection-dialog > [role] { @apply p-[20px] }
+.coupon-identity { @apply grid; @apply grid-cols-[.85fr_.8fr_1.2fr_1.45fr]; @apply [background:#fbf5eb]; @apply [border:1px_solid_#eedfc6]; @apply rounded-[10px]; @apply items-center; @apply p-[14px_0] }
+.coupon-identity > div { @apply min-w-[0]; @apply p-[0_9px]; @apply grid; @apply gap-[4px] }
+.coupon-identity > div + div { @apply [border-left:1px_solid_#eedfc6] }
+.coupon-identity span,.coupon-views button,.coupon-inspection-columns h3,.coupon-approval { @apply flex; @apply items-center; @apply gap-[7px] }
+.coupon-identity span { @apply text-[12px]; @apply text-[#7d715e] }
+.coupon-identity strong { @apply text-[13px]; @apply [line-height:18px] }
+.coupon-identity > div:nth-child(-n+2) strong { @apply text-[#805b27]; @apply text-[16px] }
+.coupon-identity svg,.coupon-views svg,.coupon-inspection-columns svg,.coupon-approval svg { @apply w-[16px]; @apply h-[16px]; @apply flex-none }
+.coupon-views { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply p-[3px]; @apply gap-[4px]; @apply mt-[12px]; @apply [background:#faf8f5]; @apply [border:1px_solid_#eae4d7]; @apply rounded-[8px] }
+.coupon-views button { @apply justify-center; @apply min-h-[38px]; @apply p-[5px]; @apply [font-weight:600]; @apply text-[#1a1612]; @apply [border:1px_solid_transparent]; @apply rounded-[6px]; @apply cursor-pointer }
+.coupon-views button:hover { @apply [background:#f3efe6] }
+.coupon-views button[aria-pressed=true] { @apply [background:#fbf5eb]; @apply border-[#c59b58]; @apply text-[#805b27] }
+.coupon-views button span { @apply text-[11px]; @apply [background:#f3efe6]; @apply rounded-[5px]; @apply p-[1px_6px] }
+.coupon-view { @apply h-full; @apply max-h-full; @apply overflow-auto; @apply [overscroll-behavior:contain]; @apply py-[16px]; @apply [scrollbar-width:thin] }
+.coupon-inspection-columns { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-[10px] }
+.coupon-inspection-columns section + section { @apply pl-[20px]; @apply [border-left:1px_solid_#eae4d7] }
+.coupon-inspection-columns h3 { @apply text-[14px]; @apply [font-weight:700]; @apply mb-[6px] }
+.coupon-inspection-columns svg,.coupon-approval svg { @apply text-[#b88e4f] }
+.coupon-inspection-columns dl > div { @apply flex; @apply justify-between; @apply gap-[10px]; @apply p-[6px_0]; @apply [line-height:20px] }
+.coupon-inspection-columns section:first-child dl > div { @apply py-[10px] }
+.coupon-inspection-columns dt { @apply text-[#7d715e]; @apply flex-none }
+.coupon-inspection-columns dd { @apply [font-weight:600]; @apply text-right }
+.coupon-decision-row { @apply flex; @apply flex-wrap; @apply gap-[12px]; @apply mt-[12px] }
+.coupon-approval,.coupon-reason {
+  @apply flex-[1_1_270px]; @apply grid; @apply grid-cols-[auto_1fr]; @apply gap-[3px_8px];
+  @apply [align-content:center]; @apply items-center; @apply p-[10px_12px]; @apply rounded-[8px];
+  @apply [background:#faf8f5]; @apply [border:1px_solid_#eae4d7];
+}
+.coupon-reason { @apply [background:#fbf5eb]; @apply border-[#eedfc6]; @apply [align-items:start] }
+.coupon-reason svg { @apply mt-[2px]; @apply text-[#b88e4f] }
+.coupon-reason p { @apply mt-[3px] }
+.coupon-approval { @apply grid-cols-[auto_1fr_auto] }
+.coupon-approval span { @apply col-2 }
+.coupon-approval time { @apply text-[#7d715e]; @apply text-[12px]; @apply col-3; @apply row-[1_/_3] }
+.coupon-history-view { @apply flex; @apply flex-col }
+.coupon-history-view .coupon-history-pagination { @apply mt-auto; @apply pt-[8px] }
+@media(min-width:741px) {
+  .coupon-inspection-columns { @apply gap-[12px] }
+  .coupon-inspection-columns > section { @apply [border:1px_solid_#eae4d7]; @apply rounded-[8px]; @apply p-[0_14px_6px] }
+  .coupon-inspection-columns section + section { @apply pl-[14px] }
+  .coupon-inspection-columns h3 { @apply p-[9px_0]; @apply m-[0_0_3px]; @apply [border-bottom:1px_solid_#eae4d7] }
+  .coupon-inspection-columns dl > div { @apply p-[5px_0] }
+  .coupon-inspection-columns section:first-child dl > div { @apply py-[8px] }
+  .coupon-view { @apply py-[12px] }
+}
+.coupon-uses { @apply w-full; @apply text-[13px]; @apply text-left }
+.coupon-uses :is(th,td) { @apply p-[10px_12px]; @apply [border-bottom:1px_solid_#eae4d7] }
+.coupon-uses thead th { @apply [background:#f3efe6]; @apply text-[12px]; @apply [font-weight:600]; @apply text-[#675b49] }
+.coupon-uses tr > :nth-child(n+3) { @apply text-right }
+.coupon-uses td span { @apply text-[#805b27]; @apply [font-weight:600] }
+.coupon-no-uses { @apply text-center; @apply text-[#7d715e]; @apply pt-[80px] }
+#admin-oversight-hub .coupon-inspection-dialog > .kol-coupon-card-actions { @apply flex-none; @apply p-[12px_var(--inset)]; @apply items-center }
+#admin-oversight-hub .coupon-inspection-dialog .coupon-close { @apply [background:#231d15]; @apply text-[white]; @apply min-w-[92px] }
+#admin-oversight-hub .coupon-inspection-dialog .coupon-block-action { @apply m-[0_auto_0_0]; @apply flex; @apply items-center; @apply gap-[7px] }
+@media(max-width:740px),(max-height:500px) {
+  .coupon-action-dialog.coupon-inspection-dialog { --inset:14px }
+  .coupon-action-dialog.coupon-inspection-dialog > .coupon-oversight-details { @apply block; @apply overflow-auto }
+  .coupon-view { @apply max-h-none; @apply h-auto; @apply min-h-[280px]; @apply overflow-visible }
+}
+@media(max-width:740px) {
+  .coupon-inspection-title .coupon-oversight-icon { @apply hidden }
+  .coupon-inspection-title { @apply gap-[3px] }
+  .coupon-inspection-status { @apply ml-[0] }
+  .coupon-identity { @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-y-[10px] }
+  .coupon-identity > div:nth-child(3) { @apply [border:0] }
+  .coupon-identity > div { @apply p-[0_10px] }
+  .coupon-views { @apply grid-cols-[2fr_3fr] }
+  .coupon-views button { @apply text-[12px]; @apply gap-[4px] }
+  .coupon-inspection-columns { @apply grid-cols-[minmax(0,1fr)]; @apply gap-[14px] }
+  .coupon-inspection-columns section + section { @apply [border:0]; @apply [border-top:1px_solid_#eae4d7]; @apply p-[14px_0_0] }
+  .coupon-inspection-columns dt { @apply flex-[0_1_auto] }
+  .coupon-uses thead { @apply absolute; @apply [clip-path:inset(50%)]; @apply w-[1px]; @apply h-[1px]; @apply overflow-hidden }
+  .coupon-uses,.coupon-uses tbody { @apply block }
+  .coupon-uses tbody tr { @apply grid; @apply grid-cols-[1.5fr_1fr]; @apply p-[8px_0]; @apply [border-bottom:1px_solid_#eae4d7] }
+  .coupon-uses tbody :is(th,td) { @apply p-[4px]; @apply [border:0]; @apply text-[12px] }
+  .coupon-uses td:nth-child(2) { @apply [grid-area:2/1]; @apply text-[#7d715e] }
+}
+
+@media(min-width:741px) {
+  .coupon-action-dialog.coupon-inspection-dialog > header { @apply py-[9px] }
+  .coupon-action-dialog.coupon-inspection-dialog > .coupon-oversight-details { @apply pt-[10px] }
+  .coupon-identity { @apply py-[9px] }
+  .coupon-views,.coupon-decision-row { @apply mt-[8px] }
+  .coupon-inspection-columns dl > div { @apply py-[3px] }
+  .coupon-inspection-columns section:first-child dl > div { @apply py-[6px] }
+  .coupon-inspection-columns h3 { @apply py-[6px] }
+  .coupon-view { @apply py-[9px] }
+  .coupon-uses :is(th,td) { @apply py-[7px] }
+}
+@media(min-width:741px) {
+  #admin-oversight-hub .coupon-inspection-dialog > .kol-coupon-card-actions { @apply py-[6px] }
+  .coupon-approval,.coupon-reason { @apply py-[7px] }
+  .coupon-uses :is(th,td) { @apply py-[6px] }
+}
+@media(max-width:740px) {
+  .coupon-approval { @apply grid-cols-[auto_1fr] }
+  .coupon-approval time { @apply [grid-area:auto_/_2] }
+}
+
+@media(min-width:741px) and (min-height:602px) {
+  .coupon-action-dialog.coupon-inspection-dialog { --inset:20px }
+  .coupon-inspection-columns dl > div { @apply py-[6px] }
+  .coupon-inspection-columns section:first-child dl > div { @apply py-[10px] }
+  .coupon-view { @apply py-[14px] }
+  .coupon-decision-row { @apply mt-[12px] }
+}

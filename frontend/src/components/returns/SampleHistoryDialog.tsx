@@ -3,6 +3,8 @@ import { Modal } from '../ui/Modal';
 import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketplace.utils';
 
 const labels: Record<string,string> = {
+  SAMPLE_ADMIN_DELIVERY_ISSUE_RESOLVED:'Xử lý sự cố giao hàng', SAMPLE_VIOLATION_CONFIRMED:'Xác nhận vi phạm',
+  SAMPLE_APPEAL_FORCE_COMPLETE:'Nghiệm thu sau khiếu nại', SAMPLE_APPEAL_UPHOLD_REVISION:'Giữ yêu cầu sửa video',
   SAMPLE_VIOLATION_REPORTED:'Shop gửi báo cáo vi phạm', SAMPLE_VIOLATION_DISMISSED:'Không chấp nhận đề nghị khóa',
   SAMPLE_REQUESTS_BLOCKED:'Khóa quyền nhận mẫu', SAMPLE_ADMIN_DEADLINE_EXTENDED:'Manager/Admin gia hạn nộp video',
   SAMPLE_SHOP_DEADLINE_EXTENDED:'Shop gia hạn nộp video', SAMPLE_ADMIN_OBLIGATION_CANCELLED:'Miễn nghĩa vụ video',

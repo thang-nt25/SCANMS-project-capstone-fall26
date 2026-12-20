@@ -1,3 +1,4 @@
+import { readStoreCommissionPolicy, monthlyRewardLimit } from '../commissions/store-commission-policy';
 import { allocateItemClawback, type RefundLine } from './item-clawback';
 import {
   Injectable,
@@ -38,6 +39,16 @@ export class CommissionRulesService {
     @Optional() private readonly cache: CacheService = NOOP_CACHE_SERVICE,
   ) {}
 
+  private async assertIndustryReward(tx:Prisma.TransactionClient,storeId:string,target:Prisma.Decimal,amount:Prisma.Decimal,percent:Prisma.Decimal,userId?:string,reason?:string) {
+    const policy=await readStoreCommissionPolicy(tx,storeId,true);
+    const limit=monthlyRewardLimit(policy,target);
+    if(limit==null||amount.lte(limit)&&percent.lte(policy.maxMonthlyBonusRate!))return;
+    const actor=userId?await tx.user.findUnique({where:{id:userId},select:{role:true,isActive:true,isDeleted:true}}):null;
+    if(actor?.role!==UserRole.SYSTEM_ADMIN||!actor.isActive||actor.isDeleted)
+      throw new BadRequestException(`Thưởng vượt ngân sách ${policy.maxMonthlyBonusRate}% của ngành. Gửi đề nghị ở Thưởng doanh số tháng để Admin duyệt ngoại lệ.`);
+    if((reason?.trim().length??0)<10)throw new BadRequestException('Admin cần ghi lý do ít nhất 10 ký tự khi cho phép thưởng vượt ngân sách ngành.');
+    await tx.auditLog.create({data:{userId,action:'MONTHLY_REWARD_INDUSTRY_OVERRIDE',details:{storeId,policyVersion:policy.version,maxMonthlyBonusRate:policy.maxMonthlyBonusRate,target:target.toString(),amount:amount.toString(),percent:percent.toString(),reason}}});
+  }
   private lockBonusLedger(
     tx: Prisma.TransactionClient,
     storeId: string,
@@ -505,6 +516,7 @@ export class CommissionRulesService {
 
     // Sử dụng transaction để đảm bảo toàn vẹn dữ liệu và ghi audit log
     const result = await this.prisma.$transaction(async (tx) => {
+      await this.assertIndustryReward(tx,storeId,minMonthlyRevenue,achievementBonus,bonusPercentage,userId,dto.description);
       // Khóa advisory lock theo store để chống race condition tạo trùng mốc
       const policyKey = `commission-policy:${storeId}`;
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${policyKey}, 0))`;
@@ -715,6 +727,7 @@ export class CommissionRulesService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await this.assertIndustryReward(tx,storeId,targetMinRevenue,targetAchievementBonus,targetBonusPercentage,userId,dto.description??currentRule.description??undefined);
       // 1. Kiểm tra trùng ngưỡng với các mốc khác
       await this.lockRuleVersion(tx, currentRule);
       if (dto.minMonthlyRevenue) {
@@ -882,6 +895,7 @@ export class CommissionRulesService {
     }
 
     return await this.prisma.$transaction(async (tx) => {
+      if(isActive)await this.assertIndustryReward(tx,storeId,currentRule.minMonthlyRevenue,currentRule.achievementBonus,currentRule.bonusPercentage,userId,currentRule.description??undefined);
       await this.lockRuleVersion(tx, currentRule);
       const updated = await tx.commissionRule.update({
         where: { id: ruleId },

@@ -1,0 +1,58 @@
+@reference "tailwindcss";
+
+.reward-log-trigger, #admin-finance-payouts-page .reward-admin-actions button {
+  @apply inline-flex; @apply items-center; @apply justify-center; @apply gap-[7px]; @apply min-h-[38px];
+  @apply rounded-[7px]; @apply cursor-pointer; @apply text-[13px]; @apply [font-weight:600]; @apply [transition:background-color_.15s];
+}
+.reward-log-trigger {@apply p-[0_13px]; @apply [background:white]; @apply [border:1px_solid_#eae4d7]; @apply text-[#231d15]}
+.reward-log-trigger:hover, .reward-year button:hover:enabled {@apply [background:#fbf5eb]}
+#admin-finance-payouts-page .reward-admin-actions {@apply gap-[10px]; @apply flex-wrap}
+#admin-finance-payouts-page .reward-admin-actions .monthly-reward-action-reject {@apply [background:#fff5f5];@apply [border:1px_solid_#fecaca];@apply text-[#b91c1c]}
+#admin-finance-payouts-page .reward-admin-actions .monthly-reward-action-reject:hover:enabled {@apply [background:#fee2e2]}
+#admin-finance-payouts-page .reward-admin-actions button:disabled {@apply [cursor:not-allowed];@apply opacity-[.55]}
+.reward-log.reward-log,.reward-calendar.reward-calendar {
+  @apply w-[min(var(--dialog-width),calc(100vw_-_28px))]!; @apply max-w-none!;
+  @apply h-auto!; @apply max-h-[calc(100dvh_-_32px)]; @apply rounded-[16px]; @apply text-[#1a1612];
+}
+.reward-log {--dialog-width:680px}
+.reward-calendar {--dialog-width:520px}
+.reward-event {@apply relative;@apply ml-[7px];@apply p-[0_0_18px_21px]}
+.reward-event:last-child {@apply pb-[0]}
+.reward-event:not(:last-child)::before {@apply [content:""];@apply absolute;@apply left-[0];@apply top-[17px];@apply h-full;@apply w-[1px];@apply [background:#c59b58]}
+.reward-event summary {@apply flex;@apply items-center;@apply gap-[10px];@apply cursor-pointer;@apply text-[15px];@apply min-h-[34px];@apply [list-style:none]}
+.reward-event summary::before {@apply [content:""];@apply absolute;@apply left-[-6px];@apply top-[10px];@apply [background:white];@apply [border:2px_solid_#c59b58];@apply rounded-[50%];@apply w-[13px];@apply h-[13px]}
+.reward-event summary em {@apply [background:#fbf5eb];@apply text-[#875b1f];@apply [font-weight:600];@apply [font-style:normal];@apply text-[11px];@apply p-[3px_7px];@apply rounded-[5px]}
+.reward-event time {@apply ml-auto;@apply text-[#7d715e];@apply text-[12px]}
+.reward-event[open] summary svg {@apply [transform:rotate(180deg)]}
+.reward-reason {@apply m-[12px_0];@apply flex;@apply gap-[9px];@apply p-[12px];@apply [background:#fff6f5];@apply text-[#991b1b];@apply [border:1px_solid_#fecaca];@apply rounded-[8px];@apply text-[13px];@apply [overflow-wrap:anywhere]}
+.reward-reason svg {@apply flex-none;@apply mt-[2px]}
+.reward-reason p {@apply text-[#231d15];@apply m-[4px_0_0];@apply whitespace-pre-wrap}
+.reward-event table {@apply w-full;@apply [table-layout:fixed];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply [border-collapse:separate];@apply [border-spacing:0];@apply overflow-hidden;@apply text-[13px];@apply [font-variant-numeric:tabular-nums]}
+.reward-event :is(th,td) {@apply p-[10px];@apply text-right;@apply [overflow-wrap:anywhere]}
+.reward-event th {@apply [background:#f3efe6];@apply [font-weight:600]}
+.reward-event td {@apply [border-top:1px_solid_#eae4d7]}
+.reward-event :is(th,td):first-child {@apply text-left;@apply w-[29%]}
+.reward-event td:last-child {@apply text-[#875b1f];@apply [font-weight:700]}
+.reward-year,.reward-year button {@apply flex;@apply items-center;@apply justify-center}
+.reward-year {@apply gap-[25px];@apply mb-[16px];@apply text-[18px]}
+.reward-year button {@apply w-[34px];@apply h-[34px];@apply [border:1px_solid_#eae4d7];@apply rounded-[7px]}
+.reward-year button:disabled {@apply opacity-[.4]}
+.reward-months {@apply grid;@apply grid-cols-[repeat(3,minmax(0,1fr))];@apply gap-[9px]}
+.reward-months button {@apply [border:1px_solid_#eae4d7];@apply rounded-[10px];@apply p-[12px];@apply text-left;@apply text-[14px]}
+.reward-months strong,.reward-months span {@apply flex;@apply items-center;@apply gap-[5px]}
+.reward-months strong {@apply justify-between}
+.reward-months span {@apply text-[12px];@apply mt-[5px];@apply text-[#715126]}
+.reward-months svg {@apply text-[#d97706];@apply flex-none}
+.reward-months strong svg {@apply text-[white];@apply [background:#b88e4f];@apply rounded-[50%];@apply p-[2px]}
+.reward-months button:disabled {@apply [background:#faf8f5];@apply text-[#7d715e]}
+.reward-months button:hover:enabled,.reward-months button[aria-pressed=true] {@apply [background:#fbf5eb];@apply border-[#c59b58]}
+.reward-months button:enabled,.reward-year button:enabled {@apply cursor-pointer}
+@media(max-width:520px) {
+  .reward-months {@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[6px]}
+  .reward-months button {@apply p-[7px]}
+  .reward-event summary {@apply flex-wrap;@apply gap-[5px];@apply text-[13px]}
+  .reward-event time {@apply order-3;@apply w-full}
+  .reward-event summary svg {@apply ml-auto}
+  .reward-event {@apply pl-[12px]}
+  .reward-event :is(th,td) {@apply p-[7px_3px];@apply text-[11px]}
+}

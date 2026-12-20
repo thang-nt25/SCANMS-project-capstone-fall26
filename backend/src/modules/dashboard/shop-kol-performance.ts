@@ -21,7 +21,7 @@ export function shopKolOrderFilter(
       kolId,
     )
   )
-    throw new BadRequestException('Mã KOC không hợp lệ.');
+    throw new BadRequestException('Mã KOL không hợp lệ.');
   if (
     query.status &&
     query.status !== 'ALL' &&

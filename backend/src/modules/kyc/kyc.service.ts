@@ -1,10 +1,15 @@
+import { Cron } from '@nestjs/schedule';
 import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  ForbiddenException,
-} from '@nestjs/common';
+  enforcePolicy,
+  forSubmission,
+  originalRules,
+  policyAction,
+  PolicyInput,
+  type Rules,
+} from './review-policy';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
+import { JwtStrategy } from '../../common/strategies/jwt.strategy';
 import { SubmitKycDto } from './dto/submit-kyc.dto';
 import { ReviewKycDto } from './dto/review-kyc.dto';
 import {
@@ -13,12 +18,7 @@ import {
   ReviewUpgradeApplicationDto,
   ReviewShopApplicationDto,
 } from './dto/apply-upgrade.dto';
-import {
-  KycStatus,
-  UserRole,
-  SocialPlatform,
-  ShopOnboardingStatus,
-} from '@prisma/client';
+import { KycStatus, UserRole, SocialPlatform, ShopOnboardingStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
 const KOL_REVIEW_ACTION = 'KOL_APPLICATION_REVIEWED';
@@ -39,10 +39,12 @@ function legacyKolReview(value: unknown): {
   const time = saved?.reviewedAt ?? (status === 'VERIFIED' ? metadata.verifiedAt : metadata.reviewedAt);
   if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return null;
   const actor = saved?.reviewerId ?? metadata.reviewedById;
-  const reviewerId = status === 'VERIFIED' && typeof actor === 'string'
-    && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(actor)
-    ? actor
-    : null;
+  const reviewerId =
+    status === 'VERIFIED' &&
+    typeof actor === 'string' &&
+    /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(actor)
+      ? actor
+      : null;
   const reason = saved?.note ?? metadata.rejectionReason;
   return {
     status,
@@ -70,6 +72,136 @@ function slugify(text: string): string {
 @Injectable()
 export class KycService {
   constructor(private readonly prisma: PrismaService) {}
+
+  @Cron('0 */15 * * * *')
+  async remindOverdue() {
+    const profiles = await this.prisma.collaboratorProfile.findMany({
+      where: {
+        kycStatus: KycStatus.UNVERIFIED,
+        socialLinksJson: { path: ['reviewPolicy', 'reminders'], equals: true },
+      },
+      select: { id: true, userId: true, socialLinksJson: true },
+    });
+    if (!profiles.length) return;
+    const reviewers = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        role: { in: [UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER] },
+      },
+      select: { id: true },
+    });
+    for (const p of profiles) {
+      const meta = p.socialLinksJson as any;
+      const due = meta.needsInfo
+        ? Date.parse(meta.reviewedAt) + meta.reviewPolicy.supplementDays * 86400000
+        : Date.parse(meta.submittedAt) + meta.reviewPolicy.hours * 3600000;
+      if (!Number.isFinite(due) || Date.now() < due) continue;
+      const recipients = meta.needsInfo ? [{ id: p.userId }] : reviewers;
+      const title = meta.needsInfo ? 'Hồ sơ KOL quá hạn bổ sung' : 'Hồ sơ KOL quá hạn thẩm định';
+      await this.prisma.notification.createMany({
+        skipDuplicates: true,
+        data: recipients.map(({ id }) => {
+          const hash = createHash('sha256').update(['kyc', p.id, due, id, title].join(':')).digest('hex');
+          const key = [
+            hash.slice(0, 8),
+            hash.slice(8, 12),
+            '5' + hash.slice(13, 16),
+            '8' + hash.slice(17, 20),
+            hash.slice(20, 32),
+          ].join('-');
+          return {
+            id: key,
+            userId: id,
+            title,
+            type: 'KOL_REVIEW_OVERDUE',
+            data: { profileId: p.id },
+            message: meta.needsInfo
+              ? 'Vui lòng bổ sung hồ sơ theo yêu cầu của bộ phận vận hành.'
+              : 'Vui lòng kiểm tra hồ sơ ' + p.id.slice(0, 8).toUpperCase() + ' trong Duyệt hồ sơ đối tác.',
+          };
+        }),
+      });
+    }
+  }
+
+  private async activeRules() {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: policyAction },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true, details: true },
+    });
+    return this.resolveRules(rows);
+  }
+
+  private resolveRules(rows: { id: string; createdAt: Date; details: unknown }[]): Rules {
+    let cutoff = Date.now();
+    for (const row of rows) {
+      const entry = row.details as { rules: Rules; starts: string };
+      if (Date.parse(entry.starts) <= cutoff) return { ...entry.rules, version: row.id };
+      cutoff = Math.min(cutoff, row.createdAt.getTime());
+    }
+    // New submissions require a contact number. Keep originalRules for legacy supplements.
+    return { ...originalRules, phone: true };
+  }
+
+  async policyHistory() {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: policyAction },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: { user: { select: { fullName: true } } },
+    });
+    const history = rows.map((row) => {
+      const { rules, reason, starts } = row.details as unknown as {
+        rules: Rules;
+        reason: string;
+        starts: string;
+      };
+      return {
+        rules: { ...rules, version: row.id },
+        reason,
+        starts,
+        author: row.user?.fullName,
+        createdAt: row.createdAt,
+      };
+    });
+    const active = this.resolveRules(rows);
+    return { active, history, platforms: originalRules.platforms };
+  }
+
+  async savePolicy(userId: string, input: PolicyInput) {
+    const { reason, starts, ...rules } = input;
+    if (reason.trim().length < 10) throw new BadRequestException('Nhập lý do ít nhất 10 ký tự.');
+    if (rules.platforms.length < rules.channels)
+      throw new BadRequestException('Chọn đủ nền tảng cho số kênh tối thiểu.');
+    if (starts && (!starts.endsWith('Z') || Date.parse(starts) <= Date.now()))
+      throw new BadRequestException('Chọn thời điểm áp dụng trong tương lai.');
+    await this.prisma.auditLog.create({
+      data: {
+        action: policyAction,
+        userId,
+        details: { rules, reason: reason.trim(), starts: starts || new Date().toISOString() },
+      },
+    });
+    return this.policyHistory();
+  }
+
+  async applicantPolicy(userId: string) {
+    const profile = await this.prisma.collaboratorProfile.findUnique({ where: { userId } });
+    const meta = profile?.socialLinksJson as any;
+    const current = await this.activeRules();
+    if (profile?.kycStatus === 'REJECTED' && meta?.reviewPolicy) {
+      const previous = meta.reviewPolicy;
+      return {
+        ...current,
+        retryAllowed: previous.retry,
+        retryAfter: Date.parse(meta.reviewedAt) + previous.retryDays * 86400000,
+      };
+    }
+    if (profile?.kycStatus === 'UNVERIFIED' && (meta?.submittedAt || meta?.needsInfo))
+      return meta.reviewPolicy ?? originalRules;
+    return current;
+  }
 
   /**
    * Lấy hồ sơ KYC của chính KOL
@@ -105,7 +237,10 @@ export class KycService {
       throw new BadRequestException('Nền tảng mạng xã hội không hợp lệ.');
     }
     const followers = dto.followerCount === undefined ? undefined : Number(dto.followerCount);
-    if (followers !== undefined && (!Number.isInteger(followers) || followers < 0 || followers > 2147483647)) {
+    if (
+      followers !== undefined &&
+      (!Number.isInteger(followers) || followers < 0 || followers > 2147483647)
+    ) {
       throw new BadRequestException('Số người theo dõi phải là số nguyên không âm hợp lệ.');
     }
     dto = { ...dto, platform, followerCount: followers };
@@ -113,14 +248,51 @@ export class KycService {
       throw new BadRequestException('Vui lòng tải lên đầy đủ ảnh CCCD mặt trước và mặt sau.');
     }
 
+    const currentPolicy = await this.activeRules();
     return this.prisma.$transaction(async (tx) => {
       let profile = await tx.collaboratorProfile.findUnique({
         where: { userId },
       });
 
       const existingMeta = (profile?.socialLinksJson as any) || {};
+      if (
+        profile?.kycStatus === 'UNVERIFIED' &&
+        existingMeta.submittedAt &&
+        !existingMeta.needsInfo &&
+        existingMeta.reviewStatus !== 'NEEDS_INFO'
+      )
+        throw new BadRequestException('Hồ sơ đang chờ thẩm định.');
+      const reviewPolicy = forSubmission(currentPolicy, existingMeta, profile?.kycStatus);
+      const saved =
+        reviewPolicy.version === 'original'
+          ? []
+          : await tx.collaboratorSocialChannel.findMany({
+              where: { collaboratorId: userId, platformName: { not: platform as SocialPlatform } },
+            });
+      const channels = [
+        {
+          platform,
+          channelUrl: dto.channelUrl,
+          channelName: dto.channelName,
+          channelProofUrl: dto.channelProofUrl,
+          followerCount: followers,
+        },
+        ...saved.map((ch) => ({
+          platform: ch.platformName,
+          channelUrl: ch.channelUrl,
+          channelName: ch.channelName,
+          followerCount: ch.followerCount,
+          channelProofUrl: existingMeta.channels?.find((old: any) => old.channelUrl === ch.channelUrl)
+            ?.channelProofUrl,
+        })),
+      ];
+      const user = reviewPolicy.phone ? await tx.user.findUnique({ where: { id: userId } }) : null;
+      enforcePolicy(reviewPolicy, dto, channels, user?.phoneNumber);
       const updatedMeta = {
         ...existingMeta,
+        reviewPolicy,
+        birthDate: dto.birthDate ?? null,
+        ...(reviewPolicy.version !== 'original' ? { channels: JSON.parse(JSON.stringify(channels)) } : {}),
         ...preserveLegacyKolReview(existingMeta),
         reviewStatus: 'PENDING_APPROVAL',
         needsInfo: false,
@@ -132,9 +304,7 @@ export class KycService {
         ...(dto.platform ? { platform: dto.platform } : {}),
         ...(dto.channelName ? { channelName: dto.channelName.trim() } : {}),
         ...(dto.channelUrl ? { channelUrl: dto.channelUrl.trim() } : {}),
-        ...(dto.followerCount !== undefined
-          ? { followerCount: Number(dto.followerCount) }
-          : {}),
+        ...(dto.followerCount !== undefined ? { followerCount: Number(dto.followerCount) } : {}),
         submittedAt: new Date().toISOString(),
       };
 
@@ -149,8 +319,7 @@ export class KycService {
             bankAccountName: dto.bankAccountName?.trim().toUpperCase() || '',
             bio: dto.bio?.trim() || null,
             socialLinksJson: updatedMeta,
-            totalFollowers:
-              dto.followerCount !== undefined ? Number(dto.followerCount) : 0,
+            totalFollowers: dto.followerCount !== undefined ? Number(dto.followerCount) : 0,
             kycStatus: KycStatus.UNVERIFIED,
           },
         });
@@ -163,21 +332,16 @@ export class KycService {
           data: {
             idCardNumber: dto.idCardNumber.trim(),
             taxCode: dto.taxCode?.trim() || null,
-            bankName:
-              dto.bankName !== undefined ? dto.bankName.trim() : profile.bankName,
+            bankName: dto.bankName !== undefined ? dto.bankName.trim() : profile.bankName,
             bankAccountNumber:
-              dto.bankAccountNumber !== undefined
-                ? dto.bankAccountNumber.trim()
-                : profile.bankAccountNumber,
+              dto.bankAccountNumber !== undefined ? dto.bankAccountNumber.trim() : profile.bankAccountNumber,
             bankAccountName:
               dto.bankAccountName !== undefined
                 ? dto.bankAccountName.trim().toUpperCase()
                 : profile.bankAccountName,
             bio: dto.bio?.trim(),
             socialLinksJson: updatedMeta,
-            ...(dto.followerCount !== undefined
-              ? { totalFollowers: Number(dto.followerCount) }
-              : {}),
+            ...(dto.followerCount !== undefined ? { totalFollowers: Number(dto.followerCount) } : {}),
             kycStatus: targetStatus,
           },
         });
@@ -186,10 +350,9 @@ export class KycService {
       // Tự động đồng bộ vào danh mục Kênh Mạng Xã Hội (FR-07)
       if (dto.platform && dto.channelUrl) {
         const platformEnum = dto.platform as SocialPlatform;
-        const existingChannel =
-          await tx.collaboratorSocialChannel.findFirst({
-            where: { collaboratorId: userId, platformName: platformEnum },
-          });
+        const existingChannel = await tx.collaboratorSocialChannel.findFirst({
+          where: { collaboratorId: userId, platformName: platformEnum },
+        });
 
         if (existingChannel) {
           await tx.collaboratorSocialChannel.update({
@@ -198,9 +361,7 @@ export class KycService {
               channelName: dto.channelName?.trim() || existingChannel.channelName,
               channelUrl: dto.channelUrl.trim(),
               followerCount:
-                dto.followerCount !== undefined
-                  ? Number(dto.followerCount)
-                  : existingChannel.followerCount,
+                dto.followerCount !== undefined ? Number(dto.followerCount) : existingChannel.followerCount,
               isPrimary: true,
             },
           });
@@ -211,8 +372,7 @@ export class KycService {
               platformName: platformEnum,
               channelName: dto.channelName?.trim() || `${dto.platform} Creator`,
               channelUrl: dto.channelUrl.trim(),
-              followerCount:
-                dto.followerCount !== undefined ? Number(dto.followerCount) : 0,
+              followerCount: dto.followerCount !== undefined ? Number(dto.followerCount) : 0,
               isPrimary: true,
             },
           });
@@ -220,8 +380,7 @@ export class KycService {
       }
 
       return {
-        message:
-          'Hồ sơ KYC đã được nộp thành công! Hệ thống sẽ xem xét và phê duyệt.',
+        message: 'Hồ sơ KYC đã được nộp thành công! Hệ thống sẽ xem xét và phê duyệt.',
         profile,
       };
     });
@@ -282,19 +441,26 @@ export class KycService {
           : [];
 
     if (incomingChannels.length === 0) {
-      throw new BadRequestException(
-        'Vui lòng thêm ít nhất một kênh mạng xã hội',
-      );
+      throw new BadRequestException('Vui lòng thêm ít nhất một kênh mạng xã hội');
     }
 
-    const totalFollowers = incomingChannels.reduce(
-      (sum, ch) => sum + (Number(ch.followerCount) || 0),
-      0,
-    );
-    const primaryChannel =
-      incomingChannels.find((ch) => ch.isPrimary) || incomingChannels[0];
+    const totalFollowers = incomingChannels.reduce((sum, ch) => sum + (Number(ch.followerCount) || 0), 0);
+    const primaryChannel = incomingChannels.find((ch) => ch.isPrimary) || incomingChannels[0];
 
+    const reviewPolicy = forSubmission(
+      await this.activeRules(),
+      user.collaboratorProfile?.socialLinksJson,
+      user.collaboratorProfile?.kycStatus,
+    );
+    enforcePolicy(
+      reviewPolicy,
+      dto,
+      [primaryChannel, ...incomingChannels.filter((c) => c !== primaryChannel)],
+      user.phoneNumber,
+    );
     const proofData = {
+      reviewPolicy,
+      birthDate: dto.birthDate ?? null,
       platform: primaryChannel.platform,
       channelName: primaryChannel.channelName.trim(),
       channelUrl: primaryChannel.channelUrl.trim(),
@@ -319,73 +485,81 @@ export class KycService {
       rejectionReason: null,
     };
 
-    // 1. Upsert CollaboratorProfile
-    const profile = await this.prisma.collaboratorProfile.upsert({
-      where: { userId },
-      create: {
-        userId,
-        idCardNumber: dto.idCardNumber.trim(),
-        taxCode: dto.taxCode?.trim() || null,
-        bankName: dto.bankName?.trim() || '',
-        bankAccountNumber: dto.bankAccountNumber?.trim() || '',
-        bankAccountName: dto.bankAccountName?.trim().toUpperCase() || '',
-        bio: dto.bio?.trim() || null,
-        socialLinksJson: proofData,
-        totalFollowers,
-        kycStatus: KycStatus.UNVERIFIED,
-      },
-      update: {
-        idCardNumber: dto.idCardNumber.trim(),
-        taxCode: dto.taxCode?.trim() || null,
-        bankName: dto.bankName?.trim() || '',
-        bankAccountNumber: dto.bankAccountNumber?.trim() || '',
-        bankAccountName: dto.bankAccountName?.trim().toUpperCase() || '',
-        bio: dto.bio?.trim() || null,
-        socialLinksJson: proofData,
-        totalFollowers,
-        kycStatus: KycStatus.UNVERIFIED,
-      },
-    });
-
-    // 2. Tạo/cập nhật tất cả kênh mạng xã hội của KOL
-    for (let i = 0; i < incomingChannels.length; i++) {
-      const ch = incomingChannels[i];
-      const isPrimary = Boolean(
-        ch.isPrimary || (i === 0 && !incomingChannels.some((c) => c.isPrimary)),
-      );
-      const existingChannel =
-        await this.prisma.collaboratorSocialChannel.findFirst({
-          where: { collaboratorId: userId, platformName: ch.platform },
-        });
-
-      if (existingChannel) {
-        await this.prisma.collaboratorSocialChannel.update({
-          where: { id: existingChannel.id },
-          data: {
-            channelName: ch.channelName.trim(),
-            channelUrl: ch.channelUrl.trim(),
-            followerCount: Number(ch.followerCount) || 0,
-            isPrimary,
+    const profile = await this.prisma.$transaction(
+      async (tx) => {
+        const latest = await tx.collaboratorProfile.findUnique({ where: { userId } });
+        if (latest?.updatedAt.getTime() !== user.collaboratorProfile?.updatedAt.getTime())
+          throw new BadRequestException('Hồ sơ đã thay đổi. Vui lòng tải lại.');
+        // 1. Upsert CollaboratorProfile
+        const profile = await tx.collaboratorProfile.upsert({
+          where: { userId },
+          create: {
+            userId,
+            idCardNumber: dto.idCardNumber.trim(),
+            taxCode: dto.taxCode?.trim() || null,
+            bankName: dto.bankName?.trim() || '',
+            bankAccountNumber: dto.bankAccountNumber?.trim() || '',
+            bankAccountName: dto.bankAccountName?.trim().toUpperCase() || '',
+            bio: dto.bio?.trim() || null,
+            socialLinksJson: proofData,
+            totalFollowers,
+            kycStatus: KycStatus.UNVERIFIED,
+          },
+          update: {
+            idCardNumber: dto.idCardNumber.trim(),
+            taxCode: dto.taxCode?.trim() || null,
+            bankName: dto.bankName?.trim() || '',
+            bankAccountNumber: dto.bankAccountNumber?.trim() || '',
+            bankAccountName: dto.bankAccountName?.trim().toUpperCase() || '',
+            bio: dto.bio?.trim() || null,
+            socialLinksJson: proofData,
+            totalFollowers,
+            kycStatus: KycStatus.UNVERIFIED,
           },
         });
-      } else {
-        await this.prisma.collaboratorSocialChannel.create({
-          data: {
-            collaboratorId: userId,
-            platformName: ch.platform,
-            channelName: ch.channelName.trim(),
-            channelUrl: ch.channelUrl.trim(),
-            followerCount: Number(ch.followerCount) || 0,
-            isPrimary,
-          },
-        });
-      }
-    }
+
+        // 2. Tạo/cập nhật tất cả kênh mạng xã hội của KOL
+        for (let i = 0; i < incomingChannels.length; i++) {
+          const ch = incomingChannels[i];
+          const isPrimary = Boolean(ch.isPrimary || (i === 0 && !incomingChannels.some((c) => c.isPrimary)));
+          const existingChannel = await tx.collaboratorSocialChannel.findFirst({
+            where: { collaboratorId: userId, platformName: ch.platform },
+          });
+
+          if (existingChannel) {
+            await tx.collaboratorSocialChannel.update({
+              where: { id: existingChannel.id },
+              data: {
+                channelName: ch.channelName.trim(),
+                channelUrl: ch.channelUrl.trim(),
+                followerCount: Number(ch.followerCount) || 0,
+                isPrimary,
+              },
+            });
+          } else {
+            await tx.collaboratorSocialChannel.create({
+              data: {
+                collaboratorId: userId,
+                platformName: ch.platform,
+                channelName: ch.channelName.trim(),
+                channelUrl: ch.channelUrl.trim(),
+                followerCount: Number(ch.followerCount) || 0,
+                isPrimary,
+              },
+            });
+          }
+        }
+
+        return profile;
+      },
+      { isolationLevel: 'Serializable' },
+    );
 
     return {
       success: true,
       message:
-        'Đơn đăng ký nâng cấp KOL đã được gửi thành công. Quản trị viên SCANMS sẽ xét duyệt trong vòng 24 giờ.',
+        'Đã gửi hồ sơ KOL.' +
+        (reviewPolicy.hours ? ' Thời hạn thẩm định: ' + reviewPolicy.hours + ' giờ.' : ''),
       profile,
     };
   }
@@ -435,8 +609,7 @@ export class KycService {
     const submittedAt = new Date();
 
     const legalDocs = {
-      representativeName:
-        user.fullName?.trim() || dto.bankAccountName.trim().toUpperCase(),
+      representativeName: user.fullName?.trim() || dto.bankAccountName.trim().toUpperCase(),
       businessType: dto.businessType,
       taxCode: dto.taxCode.trim(),
       bankName: dto.bankName.trim(),
@@ -518,8 +691,7 @@ export class KycService {
     ]);
 
     const kolMeta =
-      kolProfile?.socialLinksJson &&
-      typeof kolProfile.socialLinksJson === 'object'
+      kolProfile?.socialLinksJson && typeof kolProfile.socialLinksJson === 'object'
         ? (kolProfile.socialLinksJson as Record<string, any>)
         : {};
     const kolReviewStatus =
@@ -569,11 +741,9 @@ export class KycService {
               onboardingReviewedAt: userStores[0].onboardingReviewedAt,
               onboardingReviewNote: userStores[0].onboardingReviewNote,
               warehouseAddress:
-                ((userStores[0].onboardingData as Record<string, any> | null)
-                  ?.warehouseAddress as string | undefined) ||
-                userStores[0].policyShipping,
-              submittedAt:
-                userStores[0].onboardingSubmittedAt || userStores[0].createdAt,
+                ((userStores[0].onboardingData as Record<string, any> | null)?.warehouseAddress as
+                  string | undefined) || userStores[0].policyShipping,
+              submittedAt: userStores[0].onboardingSubmittedAt || userStores[0].createdAt,
               updatedAt: userStores[0].updatedAt,
             }
           : null,
@@ -661,7 +831,8 @@ export class KycService {
 
   async getKolReviewDetail(id: string) {
     const log = await this.prisma.auditLog.findFirst({
-      where: { id, action: KOL_REVIEW_ACTION }, select: { details: true },
+      where: { id, action: KOL_REVIEW_ACTION },
+      select: { details: true },
     });
     const details = log?.details as { profileId?: string } | null;
     // New events carry the immutable profile ID; legacy event IDs are profile IDs.
@@ -670,17 +841,38 @@ export class KycService {
     const profile = await this.prisma.collaboratorProfile.findUnique({
       where: { id: details?.profileId || id },
       select: {
-        id: true, userId: true, avatarUrl: true, idCardNumber: true, taxCode: true,
-        bankName: true, bankAccountNumber: true, bankAccountName: true,
-        bio: true, kycStatus: true, socialLinksJson: true, updatedAt: true,
+        id: true,
+        userId: true,
+        avatarUrl: true,
+        idCardNumber: true,
+        taxCode: true,
+        bankName: true,
+        bankAccountNumber: true,
+        bankAccountName: true,
+        bio: true,
+        kycStatus: true,
+        socialLinksJson: true,
+        updatedAt: true,
         tier: { select: { id: true, name: true, extraBonusPercentage: true } },
-        user: { select: {
-          id: true, fullName: true, email: true, phoneNumber: true, avatarUrl: true,
-          socialChannels: { select: {
-            id: true, platformName: true, channelName: true, channelUrl: true,
-            followerCount: true, isPrimary: true,
-          } },
-        } },
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phoneNumber: true,
+            avatarUrl: true,
+            socialChannels: {
+              select: {
+                id: true,
+                platformName: true,
+                channelName: true,
+                channelUrl: true,
+                followerCount: true,
+                isPrimary: true,
+              },
+            },
+          },
+        },
       },
     });
     if (!log && (!profile || !legacyKolReview(profile.socialLinksJson))) {
@@ -690,22 +882,32 @@ export class KycService {
   }
 
   async getKolReviewHistory() {
-    const [logs, profiles] = await this.prisma.$transaction([
-      this.prisma.auditLog.findMany({
-        where: { action: KOL_REVIEW_ACTION },
-        select: { id: true, createdAt: true, details: true, user: { select: { fullName: true } } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      }),
-      this.prisma.collaboratorProfile.findMany({
-        select: { id: true, socialLinksJson: true, user: { select: { fullName: true } } },
-      }),
-    ], { isolationLevel: 'RepeatableRead' });
-    const entries = logs.map(log => {
+    const [logs, profiles] = await this.prisma.$transaction(
+      [
+        this.prisma.auditLog.findMany({
+          where: { action: KOL_REVIEW_ACTION },
+          select: { id: true, createdAt: true, details: true, user: { select: { fullName: true } } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+        this.prisma.collaboratorProfile.findMany({
+          select: { id: true, socialLinksJson: true, user: { select: { fullName: true } } },
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const entries = logs.map((log) => {
       const details = log.details as {
-        applicantName: string; status: KolReviewStatus; note: string | null; legacyReviewerId?: string | null;
+        profileId?: string;
+        submittedAt?: string;
+        applicantName: string;
+        status: KolReviewStatus;
+        note: string | null;
+        legacyReviewerId?: string | null;
       };
       return {
         id: log.id,
+        profileId: details.profileId,
+        submittedAt: details.submittedAt,
         applicantName: details.applicantName,
         status: details.status,
         note: details.note,
@@ -719,6 +921,8 @@ export class KycService {
       if (!legacy) continue;
       entries.push({
         id: profile.id,
+        profileId: profile.id,
+        submittedAt: undefined,
         applicantName: profile.user.fullName,
         status: legacy.status,
         note: legacy.note,
@@ -727,28 +931,29 @@ export class KycService {
         legacyReviewerId: legacy.reviewerId,
       });
     }
-    const reviewerIds = [...new Set(entries.flatMap(entry => entry.legacyReviewerId ? [entry.legacyReviewerId] : []))];
-    const reviewers = reviewerIds.length ? await this.prisma.user.findMany({
-      where: { id: { in: reviewerIds } },
-      select: { id: true, fullName: true },
-    }) : [];
-    const reviewerNames = new Map(reviewers.map(user => [user.id, user.fullName]));
+    const reviewerIds = [
+      ...new Set(entries.flatMap((entry) => (entry.legacyReviewerId ? [entry.legacyReviewerId] : []))),
+    ];
+    const reviewers = reviewerIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: reviewerIds } },
+          select: { id: true, fullName: true },
+        })
+      : [];
+    const reviewerNames = new Map(reviewers.map((user) => [user.id, user.fullName]));
     return entries
       .sort((a, b) => b.reviewedAt.getTime() - a.reviewedAt.getTime() || b.id.localeCompare(a.id))
       .map(({ legacyReviewerId, ...entry }) => ({
         ...entry,
-        reviewerName: entry.reviewerName ?? (legacyReviewerId ? reviewerNames.get(legacyReviewerId) ?? null : null),
+        reviewerName:
+          entry.reviewerName ?? (legacyReviewerId ? (reviewerNames.get(legacyReviewerId) ?? null) : null),
       }));
   }
 
   /**
    * Admin duyệt hồ sơ KOL
    */
-  async reviewKolApplication(
-    profileId: string,
-    dto: ReviewUpgradeApplicationDto,
-    reviewerId?: string,
-  ) {
+  async reviewKolApplication(profileId: string, dto: ReviewUpgradeApplicationDto, reviewerId?: string) {
     const profile = await this.prisma.collaboratorProfile.findUnique({
       where: { id: profileId },
       include: { user: true },
@@ -771,16 +976,26 @@ export class KycService {
     }
 
     const currentJson =
-      profile.socialLinksJson && typeof profile.socialLinksJson === 'object' && !Array.isArray(profile.socialLinksJson)
+      profile.socialLinksJson &&
+      typeof profile.socialLinksJson === 'object' &&
+      !Array.isArray(profile.socialLinksJson)
         ? profile.socialLinksJson
         : {};
+    if (currentJson.reviewPolicy && (profile.kycStatus !== 'UNVERIFIED' || currentJson.needsInfo === true)) {
+      throw new BadRequestException('Hồ sơ không ở trạng thái chờ thẩm định.');
+    }
+    const rules = currentJson.reviewPolicy as unknown as Rules | undefined;
+    if (dto.status === 'NEEDS_INFO' && rules?.supplement === false)
+      throw new BadRequestException('Chính sách hồ sơ này không cho phép yêu cầu bổ sung.');
     let bronzeTierId: string | undefined;
     const reviewedAt = new Date();
     const priorReview = legacyKolReview(currentJson);
     const recordReview = async (tx: Pick<PrismaService, 'auditLog'>, note: string | null) => {
       const applicantName = profile.user.fullName;
       if (priorReview) {
-        const digest = createHash('sha256').update(`${profileId}:${priorReview.reviewedAt.toISOString()}`).digest('hex');
+        const digest = createHash('sha256')
+          .update(`${profileId}:${priorReview.reviewedAt.toISOString()}`)
+          .digest('hex');
         const eventId = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
         await tx.auditLog.upsert({
           where: { eventId },
@@ -789,7 +1004,13 @@ export class KycService {
             eventId,
             action: KOL_REVIEW_ACTION,
             createdAt: priorReview.reviewedAt,
-            details: { profileId, applicantName, status: priorReview.status, note: priorReview.note, legacyReviewerId: priorReview.reviewerId },
+            details: {
+              profileId,
+              applicantName,
+              status: priorReview.status,
+              note: priorReview.note,
+              legacyReviewerId: priorReview.reviewerId,
+            },
           },
         });
       }
@@ -798,7 +1019,10 @@ export class KycService {
           action: KOL_REVIEW_ACTION,
           userId: reviewerId,
           createdAt: reviewedAt,
-          details: { profileId, applicantName, status: dto.status, note },
+          details: {
+            profileId, applicantName, status: dto.status, note,
+            ...(typeof currentJson.submittedAt === 'string' ? { submittedAt: currentJson.submittedAt } : {}),
+          },
         },
       });
     };
@@ -871,6 +1095,7 @@ export class KycService {
         return updated;
       });
 
+      JwtStrategy.invalidateUser(profile.userId);
       return {
         success: true,
         message: 'Đã phê duyệt hồ sơ KOL thành công',
@@ -879,15 +1104,19 @@ export class KycService {
     }
 
     const needsInfo = dto.status === 'NEEDS_INFO';
-    const requestedItems = [...new Set((dto.requestedItems ?? []).map(item => item.trim()).filter(Boolean))];
-    const note = dto.note?.trim() || (needsInfo
-      ? 'Vui lòng bổ sung thông tin để tiếp tục thẩm định.'
-      : 'Hồ sơ nâng cấp KOL chưa đáp ứng điều kiện của SCANMS.');
+    const requestedItems = [
+      ...new Set((dto.requestedItems ?? []).map((item) => item.trim()).filter(Boolean)),
+    ];
+    const note =
+      dto.note?.trim() ||
+      (needsInfo
+        ? 'Vui lòng bổ sung thông tin để tiếp tục thẩm định.'
+        : 'Hồ sơ nâng cấp KOL chưa đáp ứng điều kiện của SCANMS.');
     const message = requestedItems.length
-      ? `${note}\n\nMục cần chỉnh sửa:\n${requestedItems.map(item => `• ${item}`).join('\n')}`
+      ? `${note}\n\nMục cần chỉnh sửa:\n${requestedItems.map((item) => `• ${item}`).join('\n')}`
       : note;
 
-    const updatedProfile = await this.prisma.$transaction(async tx => {
+    const updatedProfile = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.collaboratorProfile.update({
         where: { id: profileId },
         data: {
@@ -927,11 +1156,7 @@ export class KycService {
   /**
    * Admin duyệt hồ sơ Gian Hàng (Shop)
    */
-  async reviewShopApplication(
-    reviewerId: string,
-    storeId: string,
-    dto: ReviewShopApplicationDto,
-  ) {
+  async reviewShopApplication(reviewerId: string, storeId: string, dto: ReviewShopApplicationDto) {
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
       include: { owner: true },
@@ -947,15 +1172,11 @@ export class KycService {
         ShopOnboardingStatus.NEEDS_INFO,
       ]).includes(store.onboardingStatus)
     ) {
-      throw new BadRequestException(
-        'Chỉ có thể xử lý hồ sơ đang chờ duyệt hoặc chờ bổ sung.',
-      );
+      throw new BadRequestException('Chỉ có thể xử lý hồ sơ đang chờ duyệt hoặc chờ bổ sung.');
     }
 
     if (dto.status !== 'VERIFIED' && !dto.note?.trim()) {
-      throw new BadRequestException(
-        'Vui lòng ghi rõ lý do từ chối hoặc nội dung cần Shop bổ sung.',
-      );
+      throw new BadRequestException('Vui lòng ghi rõ lý do từ chối hoặc nội dung cần Shop bổ sung.');
     }
 
     const updatedStore = await this.prisma.$transaction(async (tx) => {
@@ -971,9 +1192,7 @@ export class KycService {
           ShopOnboardingStatus.NEEDS_INFO,
         ]).includes(current.onboardingStatus)
       ) {
-        throw new BadRequestException(
-          'Hồ sơ đã được xử lý bởi một quản trị viên khác.',
-        );
+        throw new BadRequestException('Hồ sơ đã được xử lý bởi một quản trị viên khác.');
       }
 
       const reviewedAt = new Date();
@@ -1049,12 +1268,9 @@ export class KycService {
           data: {
             userId: current.ownerId,
             title:
-              dto.status === 'NEEDS_INFO'
-                ? 'Hồ sơ gian hàng cần bổ sung'
-                : 'Hồ sơ gian hàng chưa được duyệt',
+              dto.status === 'NEEDS_INFO' ? 'Hồ sơ gian hàng cần bổ sung' : 'Hồ sơ gian hàng chưa được duyệt',
             message: dto.note!.trim(),
-            type:
-              dto.status === 'NEEDS_INFO' ? 'SHOP_NEEDS_INFO' : 'SHOP_REJECTED',
+            type: dto.status === 'NEEDS_INFO' ? 'SHOP_NEEDS_INFO' : 'SHOP_REJECTED',
           },
         });
       }
@@ -1077,9 +1293,13 @@ export class KycService {
    * Phê duyệt hoặc từ chối KYC cũ
    */
   async reviewKyc(profileId: string, dto: ReviewKycDto, reviewerId: string) {
-    return this.reviewKolApplication(profileId, {
-      status: dto.status === KycStatus.VERIFIED ? 'VERIFIED' : 'REJECTED',
-      note: dto.note,
-    }, reviewerId);
+    return this.reviewKolApplication(
+      profileId,
+      {
+        status: dto.status === KycStatus.VERIFIED ? 'VERIFIED' : 'REJECTED',
+        note: dto.note,
+      },
+      reviewerId,
+    );
   }
 }

@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { CreateExclusiveDealDto } from './create-exclusive-deal.dto';
 import { ApproveExclusiveDealDto } from './approve-exclusive-deal.dto';
 
-/** Same product, rate and order KPI contract as a KOC proposal. */
+/** Same product, rate and order KPI contract as a KOL proposal. */
 export class InviteExclusiveDealDto extends CreateExclusiveDealDto {
   @IsUUID()
   collaboratorId: string;

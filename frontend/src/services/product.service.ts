@@ -89,7 +89,7 @@ export const productService = {
   },
 
   async getModerationProducts(status: 'DRAFT' | 'APPROVED' | 'REJECTED' | 'ALL' = 'DRAFT') {
-    const res: any = await api.get('/products/moderation', { params: { status } });
+    const res: any = await api.get('/products/moderation', { params: { status }, headers: { 'x-skip-cache': 'true' } });
     return res.data;
   },
 
@@ -97,8 +97,9 @@ export const productService = {
     id: string,
     status: 'APPROVED' | 'REJECTED',
     reason?: string,
+    verification?:Array<{field:string;result:string;note:string}>,
   ) {
-    const res: any = await api.patch('/products/' + id + '/moderation', { status, reason });
+    const res: any = await api.patch('/products/' + id + '/moderation', { status, reason, verification });
     return res.data;
   },
 

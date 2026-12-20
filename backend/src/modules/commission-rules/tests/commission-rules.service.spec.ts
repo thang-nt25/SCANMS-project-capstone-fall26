@@ -145,6 +145,16 @@ describe('CommissionRulesService', () => {
     }),
   };
 
+  it('blocks industry reward overruns for Shop and permits audited Admin exceptions',async()=>{
+    const db:any={store:{findUnique:jest.fn(async()=>({id:mockStoreId,categoryName:'Điện tử & Gia dụng'}))},$queryRaw:jest.fn(async()=>[]),
+      user:{findUnique:jest.fn(async()=>({role:UserRole.SHOP_MANAGER,isActive:true,isDeleted:false}))},
+      auditLog:{findMany:jest.fn(async()=>[]),findFirst:jest.fn(async()=>({id:'industry-v1',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}})),create:jest.fn()}};
+    const args=[db,mockStoreId,new Prisma.Decimal(10000000),new Prisma.Decimal(300000),new Prisma.Decimal(3),mockUserId,'Approve launch budget exception'];
+    await expect((service as any).assertIndustryReward(...args)).rejects.toThrow('2%');
+    db.user.findUnique.mockResolvedValue({role:UserRole.SYSTEM_ADMIN,isActive:true,isDeleted:false});
+    await expect((service as any).assertIndustryReward(...args)).resolves.toBeUndefined();
+    expect(db.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({action:'MONTHLY_REWARD_INDUSTRY_OVERRIDE'})}));
+  });
   beforeEach(async () => {
     jest.clearAllMocks();
 

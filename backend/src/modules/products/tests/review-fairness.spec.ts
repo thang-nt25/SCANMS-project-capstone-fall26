@@ -68,6 +68,17 @@ describe('fair verified reviews and platform moderation', () => {
     expect(result.review).toMatchObject({ rating, status: 'APPROVED', isApproved: true, rejectionReason: null });
     expect(result.message).toBe('Đánh giá đã được đăng');
   });
+  it('masks profanity at the verified-review API while preserving stars and photos', async () => {
+    const { customer, prisma } = fixture();
+    const images = ['https://example.com/proof.jpg'];
+    const result = await customer.createVerifiedReview('buyer', 'order', {
+      productId: 'product', rating: 1, comment: 'DM, giao hàng quá chậm!', images,
+    });
+    expect(result.review).toMatchObject({ comment: 'D*, giao hàng quá chậm!', rating: 1, images, status: 'APPROVED' });
+    expect(prisma.productReview.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ comment: 'D*, giao hàng quá chậm!' }),
+    }));
+  });
   it.each(['APPROVED', 'HIDDEN', 'REJECTED'])('blocks even the owning Shop from setting review status to %s', async status => {
     const { service, prisma } = fixture();
     await expect(service.moderateReview('shop', UserRole.SHOP_MANAGER, 'review', { status: status as any, reason: 'Muốn ẩn đánh giá thấp' })).rejects.toMatchObject({ status: 403 });
@@ -104,6 +115,16 @@ describe('fair verified reviews and platform moderation', () => {
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({ action: 'PRODUCT_REVIEW_REPLY' });
     await expect(service.replyToReview('shop', 'review', { comment: 'Số điện thoại khách là 0901234567' })).rejects.toMatchObject({ status: 400 });
   });
+  it('pages the moderation list in stable batches and rejects invalid pages', async () => {
+    const { service, prisma } = fixture();
+    prisma.productReview.findMany = jest.fn().mockResolvedValue([]);
+    await service.listReviewsForModeration('admin', UserRole.SYSTEM_ADMIN, 2);
+    expect(prisma.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 100, take: 100, orderBy: [{ isApproved: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    }));
+    await expect(service.listReviewsForModeration('admin', UserRole.SYSTEM_ADMIN, -1)).rejects.toMatchObject({ status: 400 });
+  });
+
   it('keeps an old reported review reachable, scopes the Shop list and shows platform decisions', async () => {
     const { service, prisma } = fixture();
     prisma.$queryRaw = jest.fn().mockResolvedValue([{ reviewId: 'old-review' }]);

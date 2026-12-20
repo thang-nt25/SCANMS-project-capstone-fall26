@@ -69,6 +69,7 @@ export const authService = {
     const user = res?.data?.user || res?.user;
     if (accessToken) {
       localStorage.setItem('token', accessToken);
+      sessionStorage.removeItem('policy-notices-seen');
       if (user) {
         localStorage.setItem('user', JSON.stringify(user));
         const uiRole =
@@ -95,6 +96,7 @@ export const authService = {
     const user = res?.data?.user || res?.user;
     if (accessToken) {
       localStorage.setItem('token', accessToken);
+      sessionStorage.removeItem('policy-notices-seen');
       if (user) {
         localStorage.setItem('user', JSON.stringify(user));
         const uiRole =

@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../core/database/prisma.service';
 import type { Notification, Prisma } from '@prisma/client';
 import { CacheService, NOOP_CACHE_SERVICE } from '../../core/cache/cache.service';
+import { kolDisplayTerminology } from './kol-display-terminology';
 
 export type NotificationCategory = 'ALL' | 'ORDER' | 'PROMOTION' | 'SYSTEM';
 
@@ -233,7 +234,11 @@ export class NotificationsService {
       }),
     ]);
 
-    const items = await this.withOrderProductImages(userId, notifications);
+    const items = (await this.withOrderProductImages(userId, notifications)).map(item => ({
+      ...item,
+      title: kolDisplayTerminology(item.title),
+      message: kolDisplayTerminology(item.message),
+    }));
 
     return {
       items,

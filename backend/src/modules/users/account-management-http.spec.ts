@@ -13,6 +13,7 @@ describe('Account management HTTP authorization and validation (no database)', (
     listAccounts: jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 }),
     getAccount: jest.fn().mockResolvedValue({ id }),
     changeAccountStatus: jest.fn().mockResolvedValue({ id, isActive: false }),
+    resendStaffInvitation: jest.fn().mockResolvedValue({status:'SENT'}),
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -33,6 +34,13 @@ describe('Account management HTTP authorization and validation (no database)', (
   it('requires authentication', async () => {
     await request(app.getHttpServer()).get('/users/accounts?role=CUSTOMER').expect(401);
     expect(service.listAccounts).not.toHaveBeenCalled();
+  });
+  it('allows only Admin to resend appointment emails', async () => {
+    await request(app.getHttpServer()).post(`/users/staff/${id}/invitation`).expect(401);
+    for (const role of ['CUSTOMER','COLLABORATOR','SHOP_MANAGER','SYSTEM_MANAGER']) await request(app.getHttpServer()).post(`/users/staff/${id}/invitation`).set('x-test-role',role).expect(403);
+    expect(service.resendStaffInvitation).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).post(`/users/staff/${id}/invitation`).set('x-test-role','SYSTEM_ADMIN').expect(201);
+    expect(service.resendStaffInvitation).toHaveBeenCalledWith(id);
   });
   it.each(['CUSTOMER', 'COLLABORATOR', 'SHOP_MANAGER', 'SYSTEM_MANAGER'])('denies %s access to list, detail and lock', async role => {
     await request(app.getHttpServer()).get('/users/accounts?role=CUSTOMER').set('x-test-role', role).expect(403);

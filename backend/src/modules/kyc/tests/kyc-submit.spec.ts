@@ -12,6 +12,7 @@ describe('KYC submission with legacy channel data', () => {
   let service: KycService;
   beforeEach(() => {
     tx = {
+      user: { findUnique: jest.fn().mockResolvedValue({ phoneNumber: '0900000000' }) },
       collaboratorProfile: {
         findUnique: jest.fn().mockResolvedValue({ socialLinksJson: { platform: 'tiktok' } }),
         update: jest.fn().mockResolvedValue({ id: 'profile-1', kycStatus: 'UNVERIFIED' }),
@@ -20,7 +21,7 @@ describe('KYC submission with legacy channel data', () => {
         findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'channel-1' }),
       },
     };
-    prisma = { $transaction: jest.fn(async callback => callback(tx)) };
+    prisma = { auditLog: {findMany:jest.fn().mockResolvedValue([])}, $transaction: jest.fn(async callback => callback(tx)) };
     service = new KycService(prisma);
   });
   it('normalizes lowercase legacy platform before profile and channel writes in one transaction', async () => {
@@ -32,6 +33,12 @@ describe('KYC submission with legacy channel data', () => {
     expect(tx.collaboratorSocialChannel.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ platformName: 'TIKTOK' }),
     }));
+  });
+  it('blocks a new submission without a contact number before writing', async () => {
+    tx.user.findUnique.mockResolvedValue({ phoneNumber: null });
+    await expect(service.submitKyc('user-1', dto)).rejects.toThrow('số điện thoại');
+    expect(tx.collaboratorProfile.update).not.toHaveBeenCalled();
+    expect(tx.collaboratorSocialChannel.create).not.toHaveBeenCalled();
   });
   it('rejects invalid platforms before any writes', async () => {
     await expect(service.submitKyc('user-1', { ...dto, platform: 'INVALID' })).rejects.toThrow(BadRequestException);

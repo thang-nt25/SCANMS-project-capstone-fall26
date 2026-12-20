@@ -14,9 +14,9 @@ describe('Best-benefit remuneration contract', () => {
   it.each(combinations)('takes max of tier %s, deal %s, campaign %s', (tier, deal, sale) => {
     expect(precedenceCommissionRate(tier, deal, sale)).toBe(Math.max(10 + tier, deal, sale, 10));
   });
-  it('caps at 25% and takes a 16% VIP rate without tier or campaign stacking', () => {
+  it('honors a grandfathered approved Deal without stacking tier or campaign', () => {
     expect(precedenceCommissionRate(3, 16, 12)).toBe(16);
-    expect(precedenceCommissionRate(3, 30, 20)).toBe(25);
+    expect(precedenceCommissionRate(3, 30, 20)).toBe(30);
   });
   it('correctly splits funding between shop and platform (tier funded by platform)', () => {
     // Basic KOL (tier 0): Shop pays 10%, platform 0%

@@ -8,6 +8,7 @@ import { isNewCreator, newestCreatorsFirst } from '../../utils/creator-directory
 import { CreatorDirectoryProfileDialog, type DirectoryCreator } from '../../components/affiliate/CreatorDirectoryProfileDialog';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useId, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useVisibleRefresh } from '@/hooks/useVisibleRefresh';
 import { createPortal } from 'react-dom';
 import { StoreCooperationPanel } from '../../components/affiliate/StoreCooperationPanel';
 import { WithdrawCooperationButton } from '../../components/affiliate/WithdrawCooperationButton';
@@ -456,6 +457,7 @@ export default function ShopKolHubPage() {
   // Samples management
   const [samplesMap, setSamplesMap] = useState<Record<string, SampleRequestItem[]>>(() => lastShopKolHubSnapshot?.samplesMap || {});
   const sampleLoadSequence = useRef(0);
+  const sampleLoadPending = useRef(false);
   const [loadingBackendData, setLoadingBackendData] = useState(() => !lastShopKolHubSnapshot);
   const [sampleRequestsUnavailable, setSampleRequestsUnavailable] = useState(false);
   const [sampleFilter, setSampleFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'SHIPPED' | 'RECEIVED' | 'VIDEO_SUBMITTED' | 'REVISION_REQUIRED' | 'OVERDUE' | 'DELIVERY_ISSUE' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'>('ALL');
@@ -602,22 +604,25 @@ export default function ShopKolHubPage() {
 
   // Load real data from backend
   // Load real data from backend
-  const loadBackendData = useCallback(async () => {
+  const loadBackendData = useCallback(async (silent = false) => {
+    if (silent && sampleLoadPending.current) return;
+    sampleLoadPending.current = true;
     const sequence = ++sampleLoadSequence.current;
-    setLoadingBackendData(true);
+    if (!silent) setLoadingBackendData(true);
     try {
 // 1. Fetch conversations, sample requests, and store members in parallel
       const [sampleRes, statsRes, convsRes, membersRes]: [any, any, any, any] = await Promise.all([
-        api.get('/sample-requests/shop').catch(() => null),
-        api.get('/sample-requests/shop/stats').catch(() => null),
-        api.get('/chat/conversations').catch(() => []),
-        api.get('/store-collaborators/shop', { headers: { 'x-skip-cache': '1' } }).catch(() => ({})),
+        api.get('/sample-requests/shop', { headers: { 'x-skip-cache': 'true' } }).catch(error => { if (silent) throw error; return null; }),
+        api.get('/sample-requests/shop/stats', { headers: { 'x-skip-cache': 'true' } }).catch(error => { if (silent) throw error; return null; }),
+        api.get('/chat/conversations', { headers: { 'x-skip-cache': 'true' } }).catch(error => { if (silent) throw error; return []; }),
+        api.get('/store-collaborators/shop', { headers: { 'x-skip-cache': 'true' } }).catch(error => { if (silent) throw error; return {}; }),
       ]);
 
       const parsedConvs = Array.isArray(convsRes) ? convsRes : convsRes?.data || [];
-      setRawConversations(parsedConvs);
-      if (sequence !== sampleLoadSequence.current) return;
+      if (!isMountedRef.current || sequence !== sampleLoadSequence.current) return;
       const sampleResponse = sampleRes?.data ?? sampleRes;
+      if (silent && !Array.isArray(sampleResponse)) return;
+      setRawConversations(parsedConvs);
       const sampleData = Array.isArray(sampleResponse) ? sampleResponse : [];
       setSampleRequestsUnavailable(!Array.isArray(sampleResponse));
       const sampleStatsByKol: Record<string, { total: number; pending: number; completed: number }> = {};
@@ -1079,6 +1084,7 @@ export default function ShopKolHubPage() {
       }
     } catch {
       if (!isMountedRef.current || sequence !== sampleLoadSequence.current) return;
+      if (silent) return;
       setKols([]);
       setSamplesMap({});
       setSampleRequestsUnavailable(true);
@@ -1086,6 +1092,7 @@ export default function ShopKolHubPage() {
       toast.error('Chưa tải được thông tin nhận hàng mới nhất. Vui lòng làm mới danh sách mẫu.');
     } finally {
       if (isMountedRef.current && sequence === sampleLoadSequence.current) {
+        sampleLoadPending.current = false;
         setLoadingBackendData(false);
       }
     }
@@ -1097,6 +1104,9 @@ export default function ShopKolHubPage() {
     window.addEventListener('scanms_cooperation_changed', onCoopChanged);
     return () => window.removeEventListener('scanms_cooperation_changed', onCoopChanged);
   }, [loadBackendData]);
+
+  useVisibleRefresh(() => loadBackendData(true), viewMode === 'CRM'
+    && !loadingBackendData && !updatingSample && processingSampleIds.length === 0 && !actingCoopKolId);
 
   // A DOM event from another account/browser cannot reach this window.
   // Refresh only cooperation state, keeping chat, selection and drafts intact.
@@ -1219,7 +1229,7 @@ export default function ShopKolHubPage() {
         })
         .catch((err) => {
           if (!active) return;
-          setPerformanceError(err?.message || 'Không tải được hiệu suất KOC.');
+          setPerformanceError(err?.message || 'Không tải được hiệu suất KOL.');
           if (!cached) setKolOrders([]);
         })
         .finally(() => {
@@ -1530,7 +1540,7 @@ export default function ShopKolHubPage() {
   };
 
   // Handler: Submit Shipping Tracking
-  const handleSaveTracking = async (e: React.FormEvent) => {
+  const handleSaveTracking = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!trackingModalItem || (carrierInput !== 'GHN' && !trackingCodeInput.trim())) return;
 
@@ -1539,10 +1549,10 @@ export default function ShopKolHubPage() {
     let savedTrackingCode = trackingCodeInput.trim();
     try {
       if (carrierInput === 'GHN') {
-        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { environment: 'TEST' });
+        const response: any = await api.post(`/shipping/ghn/create-sample/${trackingModalItem.id}`, { ...Object.fromEntries(new FormData(e.currentTarget)), environment: 'TEST', allowSimulation: true });
         const result = response?.data?.data || response?.data || response;
         savedTrackingCode = result.trackingNumber;
-        toast.success(`${result.reused ? 'Dùng lại mã' : 'Đã tạo mã'} GHN sandbox: ${savedTrackingCode}.`);
+        toast.success(`${result.reused ? 'Dùng lại mã' : 'Đã tạo mã'} ${result.carrier === 'SCANMS' ? 'mô phỏng nội bộ' : 'GHN sandbox'}: ${savedTrackingCode}.`);
         setTrackingModalItem(null);
         await loadBackendData();
         return;
@@ -2285,7 +2295,7 @@ export default function ShopKolHubPage() {
                       onClick={() => setShowDiscoveryModal(true)}
                       className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#EAE4D7] bg-white text-[#7D715E] shadow-2xs transition hover:border-[#B88E4F] hover:bg-[#FBF5EB] hover:text-[#B88E4F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
                       title="Khám phá và kết nối nhà sáng tạo mới trên hệ thống"
-                      aria-label="Tìm nhà sáng tạo KOL/KOC"
+                      aria-label="Tìm nhà sáng tạo KOL"
                       aria-haspopup="dialog"
                       aria-expanded={showDiscoveryModal}
                     >
@@ -3258,6 +3268,8 @@ export default function ShopKolHubPage() {
           sample={trackingModalItem}
           manualTracking={carrierInput === 'GHN' ? undefined : { value: trackingCodeInput, onChange: setTrackingCodeInput }}
           busy={updatingSample}
+          key={trackingModalItem.id}
+          onAddressChange={() => setSampleShippingError('')}
           error={sampleShippingError}
           onClose={() => {
             setTrackingModalItem(null);
@@ -3267,7 +3279,7 @@ export default function ShopKolHubPage() {
         />
       )}
 
-      {/* MODAL 4: Danh Bạ & Khám Phá Nhà Sáng Tạo (KOL/KOC) SCANMS */}
+      {/* MODAL 4: Danh Bạ & Khám Phá Nhà Sáng Tạo (KOL) SCANMS */}
       {discoveryModal}
 
       {showExclusiveDealModal && selectedKol && (

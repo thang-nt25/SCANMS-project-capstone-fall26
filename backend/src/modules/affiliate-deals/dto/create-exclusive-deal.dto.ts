@@ -57,8 +57,8 @@ export class CreateExclusiveDealDto {
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(10)
-  @Max(25)
+  @Min(0)
+  @Max(99.99)
   proposedCommissionRate: number;
 
   @IsBoolean()

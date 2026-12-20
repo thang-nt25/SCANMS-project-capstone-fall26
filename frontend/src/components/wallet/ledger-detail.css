@@ -1,0 +1,154 @@
+@reference "tailwindcss";
+#admin-finance-payouts-page .reconciliation-dialog.ledger-detail {
+  @apply relative;
+  @apply w-[min(880px,_100%)];
+  @apply max-w-[880px];
+  @apply h-[min(621px,_calc(100dvh_-_32px))];
+  @apply [transition:none];
+  --edge: 18px;
+  .modal-header { @apply p-[12px_var(--edge)]; }
+  .modal-header h3 { @apply text-[17px]; @apply m-[0]; }
+  .modal-scroll-body { @apply p-[14px_var(--edge)]; @apply [scrollbar-gutter:auto]; }
+  .modal-footer { @apply p-[10px_var(--edge)]; }
+  .reconciliation-account-picker {
+    @apply absolute;
+    @apply right-[78px];
+    @apply top-[15px];
+    @apply grid-cols-[256px];
+    @apply gap-[12px];
+  }
+  .reconciliation-account-picker button[aria-haspopup] { @apply h-[38px]; @apply min-h-[38px]; }
+  .reconciliation-detail { @apply gap-[12px]; @apply grid-cols-[minmax(0,_1fr)]; }
+  .ledger-loading {
+    @apply grid;
+    @apply grid-cols-[repeat(2,_minmax(0,_1fr))];
+    @apply gap-[12px];
+  }
+  .ledger-loading section { @apply [border:1px_solid_#eae4d7]; @apply rounded-[8px]; @apply overflow-hidden; }
+  .ledger-loading h4 { @apply m-[0]; @apply p-[0_12px]; @apply [line-height:36px]; @apply text-[13px]; @apply [background:#f3efe6]; }
+  .ledger-loading section > div {
+    @apply h-[86px];
+    @apply [border-top:1px_solid_#eae4d7];
+    @apply [background:linear-gradient(#f3efe6_0_0)_left_12px_top_13px_/_28%_12px,_______linear-gradient(#f3efe6_0_0)_right_12px_top_13px_/_20%_12px,_______linear-gradient(#faf8f5_0_0)_left_12px_top_38px_/_58%_10px];
+    @apply [background-repeat:no-repeat];
+  }
+  .reconciliation-detail-totals { @apply p-[10px_0]; @apply rounded-[8px]; }
+  .reconciliation-detail-totals > div { @apply p-[0_16px]; }
+  .reconciliation-detail-totals dd { @apply text-[18px]; @apply m-[2px_0_0]; @apply [line-height:1.4]; @apply [overflow-wrap:anywhere]; }
+  .reconciliation-evidence-columns {
+    @apply grid-rows-[auto_repeat(4,_auto)];
+    @apply gap-[0_12px];
+    @apply items-stretch;
+  }
+  .reconciliation-evidence-columns > section {
+    @apply grid;
+    @apply grid-rows-subgrid;
+    @apply row-[span_5];
+    @apply rounded-[8px];
+    @apply min-w-[0];
+  }
+  .reconciliation-evidence-columns h4 {
+    @apply p-[8px_12px];
+    @apply min-h-[36px];
+    @apply [background:#f3efe6];
+    @apply text-[13px];
+  }
+  .reconciliation-evidence-columns h4 span { @apply [background:white]; @apply p-[1px_7px]; }
+  .reconciliation-evidence-row { @apply relative; @apply p-[7px_13px]; @apply gap-[5px]; @apply [align-content:start]; }
+  .reconciliation-evidence-row .ledger-row-title {
+    @apply justify-start;
+    @apply items-center;
+    @apply gap-[12px];
+    @apply [line-height:20px];
+    @apply min-h-[20px];
+  }
+  .ledger-row-title b { @apply ml-auto; }
+  .ledger-row-title button {
+    @apply inline-flex;
+    @apply items-center;
+    @apply justify-center;
+    @apply text-[12px];
+    @apply h-[20px];
+    @apply min-h-[0];
+    @apply text-[#895919];
+    @apply cursor-pointer;
+    @apply p-[0];
+    @apply whitespace-nowrap;
+  }
+  .ledger-row-title .ledger-payout-link {
+    @apply gap-[3px];
+    @apply [font-weight:600];
+    @apply pl-[12px];
+    @apply [border-left:1px_solid_#dfd6c5];
+    @apply rounded-[0];
+    @apply h-[16px];
+  }
+  .ledger-payout-link:hover { @apply [text-decoration:underline]; }
+  .ledger-times {
+    @apply absolute;
+    @apply top-[29px];
+    @apply right-[8px];
+    @apply w-[min(216px,_calc(100%_-_16px))];
+    @apply p-[5px_10px];
+    @apply m-[0];
+    @apply [line-height:19px];
+    @apply text-[12px];
+    @apply [background:white];
+    @apply [border:1px_solid_#eedfc6];
+    @apply rounded-[7px];
+    @apply [box-shadow:0_3px_12px_#231d151a];
+    @apply z-1;
+  }
+  .ledger-times div { @apply flex; @apply justify-between; }
+  .ledger-times dt { @apply text-[#675b48]; }
+  .ledger-times dd { @apply m-[0]; @apply [font-variant-numeric:tabular-nums]; }
+  @media (min-width: 661px) {
+    .reconciliation-evidence-columns[data-paged=true] { @apply grid-rows-[auto_repeat(4,_minmax(86px,_auto))]; }
+    .reconciliation-evidence-columns[data-paged=true] > section { @apply row-[1_/_6]; }
+  }
+  .reconciliation-evidence-row strong { @apply text-[14px]; @apply [font-weight:650]; }
+  .reconciliation-evidence-row b { @apply text-[15px]; @apply [font-variant-numeric:tabular-nums]; @apply whitespace-nowrap; }
+  .reconciliation-reference { @apply gap-[6px]; @apply flex-wrap; }
+  .reconciliation-reference :is(time,code) { @apply text-[#514737]; @apply text-[12px]; @apply [line-height:18px]; }
+  .reconciliation-reference time { @apply [font-variant-numeric:tabular-nums]; }
+  .reconciliation-reference code { @apply ml-auto; @apply [font-weight:500]; }
+  .reconciliation-reference button { @apply w-[22px]; @apply h-[22px]; @apply [border:0]; @apply [background:#fbf5eb]; @apply cursor-pointer; }
+  .reconciliation-reference button:hover { @apply [background:#eedfc6]; }
+  .reconciliation-posting {
+    @apply grid;
+    @apply grid-cols-[repeat(2,minmax(0,1fr))];
+    @apply gap-[10px];
+    @apply m-[0];
+    @apply text-[12px];
+    @apply [line-height:18px];
+  }
+  .reconciliation-posting > div {
+    @apply grid;
+    @apply grid-cols-[22px_minmax(0,_1fr)];
+    @apply [align-items:baseline];
+    @apply gap-[6px];
+    @apply min-w-[0];
+  }
+  .reconciliation-posting dt { @apply [font-weight:700]; @apply text-[#85591f]; }
+  .reconciliation-posting dd { @apply m-[0]; @apply text-[#30291f]; @apply whitespace-normal; @apply [overflow-wrap:anywhere]; }
+  .reconciliation-pagination button { @apply p-[6px_10px]; }
+  @media (max-width: 800px) {
+    .reconciliation-account-picker { @apply grid-cols-[230px]; }
+    .reconciliation-posting { @apply grid-cols-[1fr]; @apply gap-[4px]; }
+    .ledger-times { @apply top-auto; @apply bottom-[2px]; }
+    .reconciliation-reference button.ledger-time-toggle { @apply relative; @apply z-2; }
+  }
+  @media (max-width: 660px) {
+    --edge: 12px;
+    @apply h-[calc(100dvh_-_24px)];
+    .ledger-loading { @apply grid-cols-[1fr]; }
+    .reconciliation-account-picker { @apply [position:static]; @apply grid-cols-[minmax(0,1fr)]; @apply p-[10px_var(--edge)_0]; }
+    .reconciliation-evidence-columns { @apply flex; @apply flex-col; @apply gap-[10px]; }
+    .reconciliation-evidence-columns > section { @apply block; }
+    .ledger-row-title { @apply flex-wrap; }
+    .reconciliation-evidence-row:has(.ledger-time-toggle) { @apply min-h-[86px]; }
+    .reconciliation-detail-totals { @apply grid-cols-[1fr]; @apply p-[6px_0]; }
+    .reconciliation-detail-totals > div { @apply flex; @apply justify-between; @apply items-center; @apply p-[2px_10px]; }
+    .reconciliation-detail-totals dd { @apply text-[14px]; @apply m-[0]; }
+  }
+}

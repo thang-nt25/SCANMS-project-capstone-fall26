@@ -5,10 +5,11 @@ import { PricingService } from './pricing.service';
 describe('PricingService promotion creation', () => {
   function setup() {
     const tx = {
+      store:{findUnique:jest.fn(async()=>({id:'store',categoryName:null}))},
       $queryRaw: jest.fn().mockResolvedValue([]),
       product: { findFirst: jest.fn().mockResolvedValue({ id: 'product', storeId: 'store', moderationStatus: 'APPROVED', isActive: true, title: 'Cleanser', floorPrice: 150000, listPrice: 235000, variants: [] }) },
       productPricePromotion: { create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'promotion', ...data })) },
-      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      auditLog: { findMany:jest.fn(async()=>[]), create: jest.fn().mockResolvedValue({}) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const prisma = { $transaction: jest.fn().mockImplementation(callback => callback(tx)) };

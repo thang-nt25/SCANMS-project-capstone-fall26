@@ -174,6 +174,8 @@ export const orderService = {
     return response.data;
   },
   async getMyStoreOrders(params?: {
+    from?: string;
+    to?: string;
     customerId?: string;
     searchField?: 'ALL' | 'ORDER_SN' | 'CUSTOMER_NAME' | 'PHONE' | 'TRACKING' | 'PRODUCT';
     status?: string;

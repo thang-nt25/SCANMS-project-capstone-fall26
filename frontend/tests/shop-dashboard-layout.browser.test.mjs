@@ -22,14 +22,21 @@ test('shop overview has one detail panel and counts pending orders independently
       if(url.pathname==='/api/products') data={items:Array.from({length:5},(_,i)=>({id:'product-'+i,title:'Serum '+i,price:390000,stockQuantity:10,isActive:true,sku:'SKU-'+i}))};
       if(url.pathname==='/api/store-collaborators/shop') data={members:[{id:'member',collaborator:{id:'kol',fullName:'KOL Sora',collaboratorProfile:{tier:{name:'SILVER'}}},stats:{totalRevenue:1000000,totalOrders:3}}]};
       if(url.pathname==='/api/orders/my-store') {
-        pendingRead ||= url.searchParams.get('status')==='PENDING';
-        data={pagination:{total:url.searchParams.get('status')==='PENDING'?2:228},items:Array.from({length:5},(_,i)=>({id:'order-'+i,externalOrderSn:'DH-'+i,createdAt:'2026-11-15T08:00:00Z',customerName:'Khách hàng',finalAmount:411001,status:'PENDING',items:[{}]}))};
+        pendingRead = true;
+        data={metrics:{pending:2},pagination:{total:228},items:Array.from({length:5},(_,i)=>({id:'order-'+i,externalOrderSn:'DH-'+i,createdAt:'2026-11-15T08:00:00Z',customerName:'Khách hàng',finalAmount:411001,status:'PENDING',items:[{}]}))};
       }
       return req.respond({contentType:'application/json',body:JSON.stringify({success:true,data})});
     });
     await page.setViewport({width:1440,height:1000}); await page.goto(origin+'/shop-dashboard-fixture');
     await page.waitForSelector('#shop-detail-panel-orders');
     assert.equal(pendingRead,true);
+    for(const index of [2,1]){
+      await page.click('.shop-dashboard-middle [role=group] button:nth-of-type('+index+')');
+      assert.equal(await page.$eval('.shop-dashboard-toolbar h1',el=>el.textContent),index===2?'Thù lao KOL':'Doanh số');
+      assert.equal(await page.$eval('.shop-report-export',b=>b.textContent),index===2?'Xuất thù lao KOL':'Xuất doanh số');
+      assert.equal(await page.$eval('.shop-report-export',b=>getComputedStyle(b).backgroundColor),'rgb(197, 155, 88)');
+      assert.ok(await page.$eval('.shop-dashboard-toolbar',el=>[...el.querySelectorAll('button')].every(b=>getComputedStyle(b).borderRadius==='0px')));
+    }
     assert.match(await page.$eval('.shop-dashboard-middle',e=>e.textContent),/2 đơn/);
     assert.doesNotMatch(await page.$eval('.shop-dashboard-middle',e=>e.textContent),/228 đơn/);
     assert.equal(await page.$$eval('[role="tabpanel"]',e=>e.length),1);

@@ -1,13 +1,18 @@
+import { BankLogo, PayoutStatement } from './PayoutStatement';
+import { PayoutStatus, customerPayoutLabels, payoutIcons } from './PayoutStatus';
+import { allPages, localDate, useFinanceExport, type ReportRange, type ExportSlot } from './finance-export';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock3, Copy, FileText, Loader2, Search, X, XCircle } from 'lucide-react';
+import { ArrowRight, UserRound, ReceiptText, CheckCircle2, Copy, FileText, Loader2, XCircle } from 'lucide-react';
+import { WithdrawalAction } from './WithdrawalAction';
 import { customerWithdrawals, type CustomerWithdrawal, type WithdrawalPage } from '../../services/customer-withdrawals.service';
-import { withdrawalButtonClass, withdrawalInputClass, withdrawalCode, withdrawalMoney, withdrawalStatus } from './CustomerWithdrawals';
-import { PayoutBankAccount } from './PayoutBankAccount';
+import { withdrawalButtonClass, withdrawalCode, withdrawalMoney } from './CustomerWithdrawals';
+import { PayoutToolbar } from './PayoutToolbar';
+import { findBankByQuery } from '../../config/banks.config';
 import { Modal } from '../ui/Modal';
 import { PayoutCompactSummary, PayoutProofField } from './PayoutCompactFields';
 import { toast } from '../../utils/toast';
 
-export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: () => void } = {}) {
+export default function AdminCustomerWithdrawals({ onChanged, active = true, range = {}, exportSlot }: { range?: ReportRange; exportSlot?: ExportSlot; onChanged?: () => void; active?: boolean } = {}) {
   const [data, setData] = useState<WithdrawalPage | null>(null);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
@@ -15,8 +20,10 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const requestVersion = useRef(0);
+  const loadedScope = useRef('');
   useEffect(() => { const timer = setTimeout(() => { setPage(1); setQuery(search.trim()); }, 300); return () => clearTimeout(timer); }, [search]);
   const [error, setError] = useState('');
+  const [detail, setDetail] = useState<CustomerWithdrawal | null>(null);
   const [selected, setSelected] = useState<CustomerWithdrawal | null>(null);
   const [action, setAction] = useState<'approve' | 'reject'>('approve');
   const [file, setFile] = useState<File | null>(null);
@@ -24,22 +31,61 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const { from, to } = range;
+  useEffect(() => { setPage(1); }, [from, to]);
+  useFinanceExport(exportSlot, active, loading || error || query !== search.trim() ? null : async () => {
+    const rows = await allPages<CustomerWithdrawal>(page => customerWithdrawals.list(true, page, status, query, range));
+    return { name: 'Rút tiền khách hàng', columns: ['Mã lệnh', 'Ngày gửi', 'Khách hàng', 'Ngân hàng', 'Cuối STK', 'Số tiền', 'Trạng thái', 'Mã giao dịch'],
+      rows: rows.map(row => [withdrawalCode(row), localDate(row.createdAt), row.customer?.fullName, row.bankName,
+        row.bankAccountNumber.slice(-4), Number(row.amount), customerPayoutLabels[row.status], row.bankRefCode]) };
+  });
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
+    const scope = JSON.stringify([page, status, query, from, to]);
+    if (loadedScope.current !== scope) setData(null);
     setLoading(true);
     try {
-      const next = await customerWithdrawals.list(true, page, status, query);
-      if (version === requestVersion.current) { setData(next); setError(''); }
+      const next = await customerWithdrawals.list(true, page, status, query, { from, to });
+      if (version === requestVersion.current) { loadedScope.current = scope; setData(next); setError(''); }
     } catch { if (version === requestVersion.current) setError('Không tải được yêu cầu rút tiền Customer.'); }
     finally { if (version === requestVersion.current) setLoading(false); }
-  }, [page, status, query]);
-  useEffect(() => { void load(); return () => { requestVersion.current++; }; }, [load]);
+  }, [page, status, query, from, to]);
+  useEffect(() => {
+    if (!active) return;
+    void load();
+    const refresh = () => {
+      if (!lock.current && document.visibilityState === 'visible') void load();
+    };
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      requestVersion.current++;
+    };
+  }, [load, active]);
   const copy = async (value: string) => {
     try { await navigator.clipboard.writeText(value); toast.success('Đã sao chép đầy đủ'); }
     catch { toast.error('Không thể sao chép. Vui lòng chọn mã để sao chép thủ công.'); }
   };
   const open = (row: CustomerWithdrawal, next: 'approve' | 'reject') => {
-    setSelected(row); setAction(next); setFile(null); setReference(''); setNote('');
+    setDetail(null); setSelected(row); setAction(next); setFile(null); setReference(''); setNote('');
+  };
+  const claim = async (row: CustomerWithdrawal) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await customerWithdrawals.claim(row.id);
+      setDetail({ ...row, status: 'PROCESSING', claimedByMe: true });
+      onChanged?.();
+      toast.success('Đã tiếp nhận yêu cầu. Chưa ghi nhận chuyển khoản.');
+    } catch (err) {
+      setDetail(null);
+      toast.error(err instanceof Error ? err.message : 'Không thể tiếp nhận. Hãy kiểm tra lại trạng thái.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+      await load();
+    }
   };
   const submit = async () => {
     if (!selected || lock.current) return;
@@ -61,37 +107,48 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
     catch { tab?.close(); toast.error('Không tải được chứng từ'); }
   };
   const tabs = [
-    { value: '', label: 'Tất cả' },
-    { value: 'PENDING', label: 'Chờ duyệt' },
-    { value: 'PROCESSING', label: 'Đang xử lý' },
-    { value: 'APPROVED', label: 'Hoàn tất' },
-    { value: 'REJECTED', label: 'Từ chối' },
+    { value: '', label: 'Tất cả trạng thái' },
+    ...Object.entries(customerPayoutLabels).map(([value,label])=>({value,label})),
   ];
   const metrics = [
-    { key: 'PENDING', label: 'Chờ duyệt', caption: 'yêu cầu chờ duyệt', icon: Clock3 },
-    { key: 'PROCESSING', label: 'Đang xử lý', caption: 'lệnh đang xử lý', icon: Loader2 },
-    { key: 'APPROVED', label: 'Đã hoàn tất', caption: 'lệnh đã xác nhận chuyển khoản', icon: CheckCircle2 },
-    { key: 'REJECTED', label: 'Đã từ chối', caption: 'yêu cầu đã từ chối', icon: XCircle },
+    { key: 'PENDING', label: customerPayoutLabels.PENDING, icon: payoutIcons.PENDING },
+    { key: 'PROCESSING', label: customerPayoutLabels.PROCESSING, icon: payoutIcons.PROCESSING },
+    { key: 'APPROVED', label: customerPayoutLabels.APPROVED, icon: payoutIcons.APPROVED },
+    { key: 'REJECTED', label: customerPayoutLabels.REJECTED, icon: payoutIcons.REJECTED },
   ] as const;
-  return <section className="grid gap-5 text-[#1A1612]">
-    <div className="customer-withdrawal-kpis grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  return <section className="finance-customer-workspace grid gap-5 text-[#1A1612]" aria-busy={loading}>
+    <div className="kol-metrics customer-metrics" data-filtered={!!status}>
       {metrics.map(metric => {
         const total = data?.summary?.[metric.key];
         const Icon = metric.icon;
-        return <div key={metric.key} className="flex min-h-36 flex-col justify-between rounded-2xl border border-[#EAE4D7] bg-white p-5">
-          <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium text-[#7D715E]">{metric.label}</span><span className="rounded-xl bg-[#FBF5EB] p-2 text-[#8F682E]"><Icon size={18}/></span></div>
-          <div className="mt-4"><strong className="block text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{!data ? '—' : metric.key === 'REJECTED' ? (total?.count ?? 0).toLocaleString('vi-VN') : withdrawalMoney(total?.amount ?? '0')}</strong><p className="mb-0 mt-2 text-xs text-[#7D715E]">{!data ? 'Đang tải thống kê…' : `${total?.count ?? 0} ${metric.caption}`}</p></div>
-        </div>;
+        const activeFilter = status === metric.key;
+        return <article key={metric.key} data-selected={activeFilter}>
+          <Icon aria-hidden="true"/><h3>{metric.label}</h3>
+          <strong>{!data ? '—' : metric.key === 'REJECTED' ? (total?.count ?? 0).toLocaleString('vi-VN') : withdrawalMoney(total?.amount ?? '0')}</strong>
+          <button type="button" className="customer-card-filter" aria-pressed={activeFilter} aria-label={metric.label}
+            title={activeFilter ? 'Bỏ lọc trạng thái' : 'Xem yêu cầu theo trạng thái'}
+            onClick={() => {
+              setSearch(''); setQuery(''); setPage(1);
+              setStatus(activeFilter ? '' : metric.key);
+            }}/>
+          <span className="customer-card-note">
+            {!data ? 'Đang tải…' : metric.key === 'REJECTED' ? 'yêu cầu'
+              : (total?.count ?? 0) + (metric.key === 'PENDING' ? ' yêu cầu cần duyệt' : ' yêu cầu')}
+            <ArrowRight size={15} aria-hidden="true"/>
+          </span>
+        </article>;
       })}
     </div>
     <div className="finance-customer-table overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white">
-      <div className="customer-withdrawal-toolbar">
-        <div role="group" aria-label="Lọc trạng thái yêu cầu" className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-5">{tabs.map(tab => <button key={tab.value} aria-pressed={status === tab.value} onClick={() => { setPage(1); setStatus(tab.value); }} className={`min-h-11 whitespace-nowrap rounded-xl border px-3 text-sm font-medium transition-colors ${status === tab.value ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#805B27]' : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}>{tab.label}</button>)}</div>
-        <label className="relative block w-full"><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]"/><input aria-label="Tìm tên khách, số tài khoản hoặc mã yêu cầu" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm tên khách, STK, mã yêu cầu…" className={`${withdrawalInputClass} !min-h-11 !pl-10 !pr-9`}/>{search && <button aria-label="Xóa tìm kiếm" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#7D715E]"><X size={15}/></button>}</label>
-      </div>
-    {error ? <p role="alert">{error} <button onClick={() => void load()} className="underline">Thử lại</button></p> : loading ? <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[#7D715E]"><Loader2 size={18} className="animate-spin"/>Đang tải yêu cầu…</p> : !data?.items.length ? <p className="px-5 py-10 text-sm text-[#7D715E]">Không có yêu cầu phù hợp với bộ lọc.</p> : <div className="overflow-x-auto border-t border-[#EAE4D7]">
-      <table className="w-full min-w-[1120px] table-fixed border-collapse text-left text-sm">
-        <caption className="sr-only">Danh sách yêu cầu rút tiền của khách hàng</caption>
+      <PayoutToolbar
+        title="Yêu cầu rút tiền"
+        search={search} placeholder="Tìm tên khách, số tài khoản hoặc mã yêu cầu"
+        onSearch={setSearch} status={{label:'Lọc trạng thái yêu cầu', value:status, options:tabs,
+          onChange:value=>{setPage(1); setStatus(value);}}}/>
+    {error ? <p role="alert">{error} <button onClick={() => void load()} className="underline">Thử lại</button></p> : loading && !data ? <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[#7D715E]"><Loader2 size={18} className="animate-spin"/>Đang tải yêu cầu…</p> : !data?.items.length ? <p role="status" className="px-5 py-10 text-sm text-[#7D715E]">
+      {status === 'PROCESSING' && !query ? 'Không có yêu cầu rút tiền đang xử lý trong kỳ đã chọn.' : 'Không có yêu cầu phù hợp với bộ lọc.'}
+    </p> : <div className="overflow-x-auto border-t border-[#EAE4D7]">
+      <table aria-label="Danh sách yêu cầu rút tiền của khách hàng" className="w-full min-w-[1120px] table-fixed border-collapse text-left text-sm">
         <thead className="bg-[#FAF8F5] text-[#7D715E]"><tr>
           <th scope="col" className="w-[15%] px-4 py-4 font-medium">Mã / Ngày</th>
           <th scope="col" className="w-[18%] px-4 py-4 font-medium">Khách hàng</th>
@@ -102,21 +159,46 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
         </tr></thead>
         <tbody>{data.items.map(row => {
           const created = new Date(row.createdAt);
-          const StatusIcon = row.status === 'APPROVED' ? CheckCircle2 : row.status === 'REJECTED' ? XCircle : Clock3;
+          const bank = findBankByQuery(row.bankName);
           return <tr key={row.id} className="border-t border-[#EAE4D7] align-top transition-colors hover:bg-[#FAF8F5]/60">
             <td className="px-4 py-4"><div className="flex items-center gap-1"><span title={`RKH-${row.id.toUpperCase()}`} className="font-mono text-xs font-semibold">{withdrawalCode(row)}</span><button title="Sao chép mã yêu cầu đầy đủ" aria-label="Sao chép mã yêu cầu đầy đủ" onClick={() => void copy(`RKH-${row.id.toUpperCase()}`)} className="rounded p-1 text-[#7D715E] hover:bg-[#F3EFE6]"><Copy size={13}/></button></div><time dateTime={row.createdAt} className="mt-2 block whitespace-nowrap text-xs tabular-nums text-[#7D715E]">{created.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}{' · '}{created.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}</time></td>
-            <td className="px-4 py-4"><strong className="block break-words">{row.customer?.fullName || 'Khách mua hàng'}</strong><span title={row.customer?.email} className="mt-2 block truncate whitespace-nowrap text-xs text-[#7D715E]">{row.customer?.email || 'Chưa có email'}</span></td>
-            <td className="px-4 py-4"><PayoutBankAccount bankName={row.bankName} accountNumber={row.bankAccountNumber} accountName={row.bankAccountName}/></td>
+            <td><div className="withdraw-person"><UserRound size={17}/><div>
+              <strong>{row.customer?.fullName || 'Khách mua hàng'}</strong>
+              <small title={row.customer?.email}>{row.customer?.email || 'Chưa có email'}</small>
+            </div></div></td>
+            <td><div className="withdraw-person">
+              <BankLogo bank={bank}/>
+              <div><strong>{bank?.shortName || row.bankName} •••• {row.bankAccountNumber.slice(-4)}</strong>
+                <small title={row.bankAccountName}>{row.bankAccountName}</small></div>
+            </div></td>
             <td className="px-4 py-4 text-right"><strong className="whitespace-nowrap tabular-nums">{withdrawalMoney(row.amount)}</strong></td>
-            <td className="px-4 py-4"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${row.status === 'REJECTED' ? 'border-red-200 text-red-600' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#7D715E]'}`}><StatusIcon size={14} className="shrink-0"/>{row.status === 'APPROVED' ? 'Hoàn tất' : withdrawalStatus[row.status]}</span>{row.bankRefCode && <div className="mt-2 text-xs text-[#7D715E]"><span className="block">Mã ngân hàng</span><div className="mt-1 flex items-start gap-1"><span className="break-all font-mono">{row.bankRefCode}</span><button aria-label="Sao chép mã ngân hàng" onClick={() => void copy(row.bankRefCode!)} className="shrink-0 rounded p-1 hover:bg-[#F3EFE6]"><Copy size={12}/></button></div></div>}{row.status === 'REJECTED' && row.note && <span className="mt-2 block break-words text-xs text-[#7D715E]">{row.note}</span>}</td>
-            <td className="px-3 py-4"><div className={row.status === 'PENDING' ? 'customer-payout-actions' : 'flex flex-col gap-2'}>{row.status === 'PENDING' ? <><button className={`${withdrawalButtonClass} !px-2 !text-xs hover:!bg-[#F3EFE6]`} title="Xác nhận chuyển khoản" aria-label="Xác nhận chuyển khoản" onClick={() => open(row, 'approve')}>Xác nhận</button><button className="min-h-10 rounded-xl border border-red-200 bg-white px-2 text-xs font-medium text-red-600" onClick={() => open(row, 'reject')}>Từ chối</button></> : <span className="inline-flex items-center justify-center gap-1 text-xs text-[#7D715E]"><StatusIcon size={14}/>{row.status === 'PROCESSING' ? 'Đang xử lý' : 'Đã xử lý'}</span>}{row.hasProof && <button className={`${withdrawalButtonClass} !px-2 !text-xs hover:!bg-[#F3EFE6]`} onClick={() => void proof(row)}><FileText size={14}/>Chứng từ</button>}</div></td>
+            <td className="px-4 py-4"><PayoutStatus status={row.status} customer/></td>
+            <td><WithdrawalAction status={row.status} onClick={() => setDetail(row)}/></td>
           </tr>;
         })}</tbody>
       </table>
-      <div className="border-t border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3 text-xs text-[#7D715E]">{data.total} yêu cầu{status ? ` · ${withdrawalStatus[status as CustomerWithdrawal['status']]}` : ''}</div>
     </div>}
     </div>
-    {!loading && !error && data && data.total > data.limit && <div className="flex items-center justify-end gap-3"><button disabled={page === 1} className={withdrawalButtonClass} onClick={() => setPage(page - 1)}>Trước</button><span className="text-sm">Trang {page}</span><button disabled={page * data.limit >= data.total} className={withdrawalButtonClass} onClick={() => setPage(page + 1)}>Sau</button></div>}
+    {!loading && !error && data && data.total > data.limit && <div className="flex items-center justify-end gap-3"><button disabled={page === 1} className={withdrawalButtonClass} onClick={() => setPage(page - 1)}>Trước</button><span className="text-sm">Trang {page} / {Math.ceil(data.total / data.limit)}</span><button disabled={page * data.limit >= data.total} className={withdrawalButtonClass} onClick={() => setPage(page + 1)}>Sau</button></div>}
+    {detail && <Modal isOpen title="Yêu cầu rút tiền khách hàng" subtitle={withdrawalCode(detail)}
+      icon={<ReceiptText size={19}/>} maxWidth="2xl" onClose={() => { if (!lock.current) setDetail(null); }} className="kol-statement customer-statement" stickyHeader
+      footer={<>
+        {detail.status === 'PENDING' || (detail.status === 'PROCESSING' && detail.claimedByMe) ? <div className="kol-statement-decisions">
+          <button type="button" disabled={busy} className="kol-decline" onClick={() => open(detail,'reject')}><XCircle size={17}/>Từ chối</button>
+          {detail.status === 'PENDING'
+            ? <button type="button" disabled={busy} className="kol-approve" onClick={() => void claim(detail)}><payoutIcons.PROCESSING size={17}/>{busy ? 'Đang tiếp nhận…' : 'Tiếp nhận'}</button>
+            : <button type="button" className="kol-approve" onClick={() => open(detail,'approve')}><CheckCircle2 size={17}/>Xác nhận chuyển khoản</button>}
+        </div> : <div className="kol-statement-actions justify-end">
+          <button type="button" onClick={() => setDetail(null)}>Đóng</button>
+          {detail.hasProof && <button className="kol-statement-bill" onClick={() => void proof(detail)}><FileText size={15}/>Xem chứng từ</button>}
+        </div>}
+      </>}>
+      <PayoutStatement customer avatar={detail.customer?.avatarUrl} name={detail.customer?.fullName || 'Khách mua hàng'} email={detail.customer?.email}
+        item={{ ...detail, taxAmount: '0', netAmount: detail.amount, rejectedReason: detail.note,
+          refundedAmount: detail.status === 'REJECTED' ? detail.amount : null }}/>
+      {detail.status === 'PROCESSING' && <p role="status" className="mt-3 text-sm">{detail.claimedByMe ? 'Bạn đã tiếp nhận. Chỉ xác nhận sau khi chuyển khoản thành công.' : 'Nhân viên khác đang xử lý. Không chuyển khoản lại.'}</p>}
+      {detail.status !== 'REJECTED' && detail.note && <p className="mt-3 mb-0 break-words text-sm">{detail.note}</p>}
+    </Modal>}
     {selected && <Modal isOpen onClose={() => { if (!lock.current) setSelected(null); }} title={action === 'approve' ? 'Xác nhận chuyển khoản' : 'Từ chối yêu cầu'} className="payout-review-dialog finance-approval-modal" maxWidth="2xl" stickyHeader footer={
       <div className="payout-review-actions">
         <button disabled={busy} className="payout-secondary" onClick={() => setSelected(null)}>Hủy</button>
@@ -135,7 +217,7 @@ export default function AdminCustomerWithdrawals({ onChanged }: { onChanged?: ()
             }}/>
           </div>
           <details className="compact-payout-note"><summary>+ Thêm ghi chú</summary><label className="compact-payout-field"><span className="sr-only">Ghi chú nội bộ</span><input disabled={busy} placeholder="Ghi chú nội bộ" maxLength={500} value={note} onChange={event => setNote(event.target.value)}/></label></details>
-        </> : <label className="compact-payout-field">Lý do từ chối *<textarea rows={2} disabled={busy} maxLength={500} value={note} onChange={event => setNote(event.target.value)}/></label>}
+        </> : <label className="compact-payout-field">{selected.status === 'PROCESSING' && <span>Chỉ từ chối và hoàn tiền khi đã kiểm tra chưa chuyển khoản.</span>}Lý do từ chối *<textarea rows={2} disabled={busy} maxLength={500} value={note} onChange={event => setNote(event.target.value)}/></label>}
       </div>
     </Modal>}
   </section>;

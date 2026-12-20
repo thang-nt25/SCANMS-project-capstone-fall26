@@ -25,8 +25,10 @@ export interface DateTimePickerProps {
   'aria-label'?: string;
   popoverAlign?: 'start' | 'end';
   smallCalendar?: boolean;
+  earliestShortcut?: boolean;
   compact?: boolean;
   popoverTitle?: string;
+  popoverClassName?: string;
   inlinePopoverRef?: RefObject<HTMLDivElement | null>;
   popoverPortalRef?: RefObject<HTMLElement | null>;
   inline?: boolean;
@@ -91,7 +93,9 @@ export function DateTimePicker({
   popoverAlign = 'start',
   smallCalendar = false,
   compact = false,
+  earliestShortcut = false,
   popoverTitle,
+  popoverClassName = '',
   inlinePopoverRef,
   popoverPortalRef,
   inline = false,
@@ -332,7 +336,7 @@ export function DateTimePicker({
 
   const handleSetNow = () => {
     const now = getCurrentDate();
-    if (minDate && now < minDate) {
+    if (minDate && (earliestShortcut || now < minDate)) {
       setSelectedDate(minDate);
       setSelectedHour(minDate.getHours());
       setSelectedMinute(minDate.getMinutes());
@@ -494,7 +498,7 @@ export function DateTimePicker({
           role="group"
           aria-label={popoverTitle || 'Chọn ngày giờ'}
           onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setIsOpen(false); triggerRef.current?.focus(); } }}
-          className={`${smallCalendar ? 'scanms-small-calendar' : ''} ${
+          className={`${popoverClassName} ${smallCalendar ? 'scanms-small-calendar' : ''} ${
             inline ? 'relative mt-1.5 shadow-sm' : inlinePopoverRef ? 'relative inset-auto shadow-none' : popoverPortalRef ? 'fixed' : 'absolute top-[calc(100%+6px)]'
           } ${!inline && !inlinePopoverRef && !popoverPortalRef ? (popoverAlign === 'end' ? 'right-0' : 'left-0') : ''} ${popoverPortalRef ? 'z-[100]' : 'z-50'} ${
             compact ? `${smallCalendar ? 'p-2.5' : 'p-3.5'} rounded-[14px] border border-[#EEDFC6]` : 'rounded-2xl border border-[#EEDFC6] p-4 shadow-2xl shadow-[#C59B58]/10'
@@ -582,6 +586,7 @@ export function DateTimePicker({
                   <button
                     type="button"
                     onClick={handlePrevMonth}
+                    disabled={Boolean(earliestShortcut && minDate && new Date(currentYear, currentMonth, 1) <= minDate)}
                     className="w-7 h-7 flex items-center justify-center rounded-lg border border-[#EEDFC6] bg-white text-[#7D715E] hover:text-[#B88E4F] hover:bg-[#FAF8F5] transition cursor-pointer shadow-2xs"
                     title="Tháng trước"
                   >
@@ -745,7 +750,7 @@ export function DateTimePicker({
                 onClick={handleSetNow}
                 className="px-3 py-1.5 rounded-xl border border-[#EEDFC6] bg-white text-[#B88E4F] font-bold hover:bg-[#FAF8F5] transition cursor-pointer text-xs shadow-2xs"
               >
-                Bây giờ
+                {earliestShortcut && minDate ? 'Ngày sớm nhất' : 'Bây giờ'}
               </button>
               <button
                 type="button"

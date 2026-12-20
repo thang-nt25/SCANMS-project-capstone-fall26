@@ -9,6 +9,7 @@ export interface RewardGrant {
   paidAt?: string;
 }
 export interface RewardMember {
+  avatarUrl?: string | null;
   collaboratorId: string;
   name: string;
   validRevenue: string | null;
@@ -19,6 +20,7 @@ export interface RewardMember {
   grant: RewardGrant | null;
 }
 export interface RewardPolicy {
+  requiresAdminOverride?: boolean; maxMonthlyBonusRate?: number|null;
   id: string;
   storeId: string;
   storeName: string;
@@ -30,7 +32,7 @@ export interface RewardPolicy {
   reviewNote?: string;
   isDemo: boolean;
   reviewedAt?: string | null;
-  reviewHistory?: { id: string; resubmittedAt: string; name: string | null; targetRevenue: string | null; rewardAmount: string | null; reviewNote: string | null; reviewedAt: string | null }[];
+  reviewHistory?: { submitted?: { name: string | null; targetRevenue: string | null; rewardAmount: string | null } | null; id: string; resubmittedAt: string; name: string | null; targetRevenue: string | null; rewardAmount: string | null; reviewNote: string | null; reviewedAt: string | null }[];
   members: RewardMember[];
 }
 export interface RewardOverview {
@@ -82,7 +84,9 @@ async function mutate(work: () => Promise<unknown>) {
   invalidate();
   try { return await work(); } finally { invalidate(); }
 }
+export interface MonthlyBaseline {maxMonthlyBonusRate:number|null;sampleOrders:number;sampleMonth:string;note:string;suggestions:Array<{name:string;targetRevenue:number;maxReward:number|null}>;}
 export const monthlyRewards = {
+  async recommendedBaseline(storeId:string):Promise<MonthlyBaseline>{return unwrap<MonthlyBaseline>(await api.get(`/monthly-rewards/stores/${storeId}/recommended-baseline`,{headers:{'x-skip-cache':'true'}}));},
   async policyHistory(storeId: string, page = 1): Promise<RewardPolicyHistory> {
     return unwrap<RewardPolicyHistory>(await api.get(`/monthly-rewards/stores/${storeId}/policies`, { params: { page }, headers: { 'x-skip-cache': 'true' } }));
   },

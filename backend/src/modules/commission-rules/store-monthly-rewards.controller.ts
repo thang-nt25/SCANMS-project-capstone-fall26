@@ -33,6 +33,9 @@ import {
 )
 export class StoreMonthlyRewardsController {
   constructor(private readonly rewards: StoreMonthlyRewardsService) {}
+  @Get('stores/:storeId/recommended-baseline')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  recommended(@CurrentUser() user: AuthenticatedUser,@Param('storeId',ParseUUIDPipe) storeId:string){return this.rewards.recommendedBaseline(user,storeId);}
   @Get('stores/:storeId/policies')
   @Roles(UserRole.SHOP_MANAGER)
   policyHistory(

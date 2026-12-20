@@ -1,0 +1,100 @@
+@reference "tailwindcss";
+.shop-returns-queue .shop-returns-content :is(header button, .shop-returns-toolbar, .shop-returns-open, .shop-returns-status, .shop-returns-image, .shop-returns-image img, nav button) {
+  @apply rounded-[5px]!;
+}
+.shop-returns-queue .shop-returns-content > header button {
+  @apply h-[42px];
+  @apply whitespace-nowrap;
+}
+.shop-returns-queue .shop-returns-content > header button:last-child {
+  @apply [background:#c59b58]!;
+  @apply border-[#c59b58]!;
+  @apply text-[#1a1612]!;
+}
+.shop-returns-queue .shop-returns-statistics article {
+  @apply min-h-[118px];
+  @apply justify-between;
+  @apply p-[16px];
+}
+.shop-returns-queue .shop-returns-statistics article h2 { @apply text-[14px]; @apply text-[#1a1612]; }
+.shop-returns-queue .shop-returns-statistics article strong { @apply text-[28px]; }
+.shop-returns-queue .shop-returns-content .shop-returns-search-toolbar {
+  @apply grid-cols-[minmax(0,2fr)_repeat(2,minmax(185px,1fr))];
+  @apply gap-[12px];
+}
+.shop-returns-queue .shop-returns-search-toolbar .payout-period-control {
+  @apply w-full; @apply min-w-[0]; @apply max-w-none;
+}
+.shop-returns-queue .shop-returns-content .shop-returns-search-toolbar :is(.period-button,.shop-returns-search,button[aria-haspopup=listbox]) {
+  @apply w-full; @apply h-[44px]!; @apply rounded-[5px]!;
+}
+.shop-returns-queue .shop-returns-list .shop-returns-columns {
+  @apply [background:#f3efe6]; @apply text-[13px]; @apply [font-weight:600]; @apply text-[#1a1612];
+}
+.shop-returns-queue .shop-returns-list .shop-returns-open {
+  @apply w-[122px]; @apply max-w-full; @apply h-[32px]; @apply gap-[6px]; @apply text-[12px]; @apply whitespace-nowrap;
+}
+@media (min-width: 768px) {
+  .shop-returns-queue .shop-returns-content > header button { @apply w-[158px]; @apply px-[6px]; }
+}
+@media (max-width: 767px) {
+  .shop-returns-queue .shop-returns-content .shop-returns-search-toolbar { @apply grid-cols-[1fr]; }
+  .shop-returns-queue .shop-returns-content > header > div { @apply grid; @apply w-full; @apply grid-cols-[1fr_1fr]; }
+  .shop-returns-queue .shop-returns-content > header button { @apply p-[0]; @apply text-[12px]; @apply gap-[4px]; @apply whitespace-normal; }
+}
+
+.shop-returns-queue .shop-returns-content > header,
+.shop-returns-queue .shop-returns-statistics article { @apply rounded-[8px]!; }
+@media (min-width:900px) {
+  .shop-returns-queue .shop-returns-content .shop-returns-toolbar:has(+ .shop-returns-list) { @apply rounded-[7px_7px_0_0]!; }
+  .shop-returns-queue .shop-returns-list { @apply rounded-[0_0_7px_7px]; }
+}
+.shop-returns-queue .shop-return-policy[role=dialog],
+.shop-returns-queue .shop-return-policy[role=dialog] * {@apply rounded-[0]!;}
+.shop-return-policy .modal-header {@apply p-[12px_20px];}
+.shop-return-policy .modal-header h3 {@apply text-[19px];}
+
+.shop-returns-queue .shop-returns-list {@apply [container-type:inline-size]}
+.shop-returns-queue .shop-returns-list :is(.shop-returns-columns,.shop-returns-row) {
+  @apply grid;
+  @apply grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.12fr)_144px_106px];
+  @apply gap-[14px]; @apply p-[10px_16px]; @apply items-center;
+}
+.shop-returns-list .shop-returns-row {@apply min-h-[84px]; @apply text-[13px]; @apply [line-height:1.45]; @apply [overflow-wrap:anywhere]}
+.shop-returns-list .shop-returns-row:hover {@apply [background:#fdfbf8]}
+.shop-returns-list .shop-returns-row > div {@apply min-w-[0];@apply [grid-area:auto]}
+.shop-returns-list .shop-returns-order {@apply gap-[10px]}
+.shop-returns-list .shop-returns-order strong {@apply [font-weight:600]}
+.shop-returns-list .shop-returns-order p,.case-reference time {@apply block;@apply text-[#7d715e];@apply text-[12px];@apply m-[3px_0_0];@apply [font-variant-numeric:tabular-nums]}
+.shop-returns-list .shop-returns-image {@apply h-[54px];@apply basis-[54px]}
+.shop-returns-list .shop-returns-status {@apply gap-[6px];@apply w-full;@apply min-h-[32px];@apply text-[12px];@apply [font-weight:600];@apply [line-height:16px];@apply text-center;@apply [border:0];@apply p-[5px_7px]}
+.shop-returns-list .shop-returns-status {@apply whitespace-nowrap;@apply [overflow-wrap:normal];@apply px-[4px];@apply gap-[4px]}
+.shop-returns-status svg {@apply shrink-0}
+.shop-returns-status[data-tone=waiting] {@apply [background:#fff1df];@apply text-[#a24405]}
+.shop-returns-status[data-tone=done] {@apply [background:#fbf5eb];@apply text-[#79592c]}
+.shop-returns-status[data-tone=active] {@apply [background:#edf5ff];@apply text-[#215a91]}
+.shop-returns-status[data-tone=alert] {@apply [background:#fff1f1];@apply text-[#b42323]}
+.shop-returns-queue .shop-returns-list .shop-returns-open {@apply h-[34px];@apply border-[#dfc190];@apply text-[13px]}
+.shop-returns-queue .shop-returns-list .shop-returns-open-primary,
+.case-pages button[aria-current=page] {@apply [background:#c59b58];@apply text-[#231d15];@apply border-[#c59b58];@apply [font-weight:600]}
+.case-resolution span,.case-reason span {@apply hidden}
+.case-pages {@apply flex;@apply justify-end;@apply gap-[6px];@apply p-[12px_16px]}
+.case-pages button {@apply grid;@apply place-items-center;@apply min-w-[32px];@apply h-[32px];@apply text-[#79592c];@apply [border:1px_solid_#eae4d7];@apply cursor-pointer}
+.case-pages button:disabled {@apply opacity-[.45];@apply [cursor:default]}
+.case-pages button:enabled:hover,.shop-returns-queue .shop-returns-list .shop-returns-open:hover {@apply [background:#fbf5eb];@apply text-[#231d15]}
+@container (max-width: 940px) {
+  .shop-returns-queue .shop-returns-list .shop-returns-columns {@apply hidden}
+  .shop-returns-queue .shop-returns-list .shop-returns-row {
+    @apply grid-cols-[minmax(0,1fr)_auto];@apply gap-[10px];@apply p-[14px];
+  }
+  .shop-returns-list .shop-returns-row .shop-returns-status-cell {@apply [grid-area:1/2];@apply max-w-[144px]}
+  .shop-returns-list .shop-returns-row :is(.shop-returns-order,.case-resolution,.case-reason,.shop-returns-action-cell) {@apply col-[1/-1]}
+  .case-resolution span,.case-reason span {@apply inline-block;@apply min-w-[76px];@apply text-[#7d715e]}
+  .shop-returns-queue .shop-returns-list .shop-returns-open {@apply w-full;@apply h-[40px]}
+  .case-pages {@apply p-[10px];@apply flex-wrap}
+}
+.shop-returns-list .shop-returns-open[data-attention] {@apply relative;@apply overflow-visible}
+.shop-returns-list .shop-returns-open[data-attention]::after {
+  @apply [content:""];@apply absolute;@apply top-[-4px];@apply right-[-4px];@apply pointer-events-none;
+  @apply w-[8px];@apply h-[8px];@apply [background:#dc2626];@apply rounded-[50%];@apply [box-shadow:0_0_0_2px_white];
+}

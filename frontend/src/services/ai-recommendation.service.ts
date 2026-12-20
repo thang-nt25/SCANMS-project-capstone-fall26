@@ -1,6 +1,7 @@
 import api from './api';
 
 export interface ScoreBreakdown {
+  trustAndReliabilityScore?: number;
   categoryScore: number;
   conversionRateScore: number;
   tierAndSocialScore: number;
@@ -26,6 +27,40 @@ export interface KolLifetimeStatsSummary {
 }
 
 export interface KolMatchResult {
+  dataConfidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+  contributionBreakdown?: ScoreBreakdown;
+  topsisScore?: number;
+  trustMultiplier?: number;
+  calculation?: {
+    norms: ScoreBreakdown;
+    weighted: number;
+    rawScore: number;
+    distanceToBest: number;
+    distanceToWorst: number;
+  };
+  evidence?: {
+    reachBands?: [number, number][];
+    followers?: number;
+    tierScore?: number | null;
+    specialtyScore?: number;
+    contentCount?: number;
+    contentMatches?: string[];
+    contentSimilarity?: number;
+    contentWeight?: number;
+    hasCategory?: boolean;
+    targetPrice?: number;
+    averagePrice?: number;
+    priorRate?: number;
+    conservativeRate?: number;
+    specialtyMatch?: 'EXACT' | 'RELATED' | 'PROFILE' | 'NONE';
+    semanticSimilarity?: number;
+    industryShare?: number;
+    industryWeight?: number;
+    profileScore?: number;
+    sampleOnTime?: number;
+    refundedOrders?: number;
+    deliveredOrders?: number;
+    returnRate: number; fraudPenalty: number; sampleSla: number; sampleCount: number; adjustedConversionRate: number; semanticSource: string; warnings: string[] };
   scoringMode?: 'COLD_START' | 'PERFORMANCE';
   scoringWeights?: { [K in keyof ScoreBreakdown]: number };
   isRisingStar?: boolean;
@@ -39,6 +74,7 @@ export interface KolMatchResult {
   matchLevel: string;
   categoryMatchSource?: 'SALES' | 'PROFILE' | 'NONE';
   matchedCategory?: string;
+  specialtyCategories?: string[];
   scoreBreakdown: ScoreBreakdown;
   aiReasoning: string;
   keyStrengths: string[];
@@ -59,6 +95,7 @@ export interface TargetProductSummary {
 }
 
 export interface AiRecommendationResponse {
+  matchingModel?: { version: string; campaignGoal: CampaignGoal; weights: ScoreBreakdown; semanticSource: string; halfLifeDays: number; priorConversionRate: number; notes: string[] };
   calculatedAt: string;
   targetProduct?: TargetProductSummary;
   totalKolsScanned: number;
@@ -70,14 +107,23 @@ export interface AiRecommendationResponse {
 }
 
 export interface RecommendKolsParams {
+  campaignGoal?: CampaignGoal;
+  weights?: MatchingWeights;
   productId?: string;
   category?: string;
   priceRange?: 'ALL' | 'UNDER_200K' | 'FROM_200K_TO_500K' | 'FROM_500K_TO_1M' | 'OVER_1M';
   minTier?: string;
   minConversionRate?: number;
   limit?: number;
+  resultScope?: 'all';
   mode?: 'ALL' | 'PERFORMANCE' | 'COLD_START';
 }
+
+export type CampaignGoal = 'BALANCED' | 'CONVERSION' | 'AWARENESS' | 'COLD_START';
+export type MatchingWeights = { semantic: number; conversion: number; priceFit: number; social: number; trust: number };
+
+// The first CPU inference on the production VPS can take longer while loading the model.
+const MATCHING_REQUEST_TIMEOUT = 45_000;
 
 export const aiRecommendationService = {
   // Gợi ý Top KOLs cho 1 sản phẩm cụ thể
@@ -86,7 +132,7 @@ export const aiRecommendationService = {
     params?: RecommendKolsParams,
     fresh = false,
   ): Promise<AiRecommendationResponse> => {
-    const res = await api.get(`/ai/recommend-kols/${productId}`, { params, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
+    const res = await api.get(`/ai/recommend-kols/${productId}`, { timeout: MATCHING_REQUEST_TIMEOUT, params: { ...params, weights: params?.weights ? JSON.stringify(params.weights) : undefined }, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
     return res.data?.data || res.data || res;
   },
 
@@ -95,13 +141,13 @@ export const aiRecommendationService = {
     params?: RecommendKolsParams,
     fresh = false,
   ): Promise<AiRecommendationResponse> => {
-    const res = await api.get('/ai/recommend-kols', { params, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
+    const res = await api.get('/ai/recommend-kols', { timeout: MATCHING_REQUEST_TIMEOUT, params: { ...params, weights: params?.weights ? JSON.stringify(params.weights) : undefined }, headers: fresh ? { 'x-skip-cache': 'true', 'x-refresh-recommendations': '1' } : undefined });
     return res.data?.data || res.data || res;
   },
 
   // Phân tích đối sánh 1-1 chuyên sâu
   analyzeMatch: async (productId: string, collaboratorId: string) => {
-    const res = await api.post('/ai/match-analysis', { productId, collaboratorId });
+    const res = await api.post('/ai/match-analysis', { productId, collaboratorId }, { timeout: MATCHING_REQUEST_TIMEOUT });
     return res.data?.data || res.data || res;
   },
 };

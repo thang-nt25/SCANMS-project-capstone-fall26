@@ -1,3 +1,4 @@
+import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -34,6 +35,7 @@ interface ProductItem {
   storeId: string;
   storeName: string;
   baseRate: number;
+  standardRate?: number; maxRate?: number; approvalThreshold?: number; maxVoucherRate?: number; policyVersion?: string;
   activeDeal?: {
     id: string;
     status: string;
@@ -55,6 +57,8 @@ export function ExclusiveOfferModal({
   mode = 'proposal',
   initialProductIds = [],
 }: Props) {
+  const { data: globalPolicy } = useCommissionPolicy();
+
   const currentUser = authService.getCurrentUser();
   const collaboratorId =
     collaborator?.id || (currentUser?.role === 'COLLABORATOR' ? currentUser.id : '');
@@ -76,6 +80,12 @@ export function ExclusiveOfferModal({
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const lock = useRef(false);
+
+  const selectedPolicyProducts=products.filter(product=>selectedProductIds.includes(product.id));
+  const policyProduct=selectedPolicyProducts[0]??products[0];
+  const policy=policyProduct?.maxRate!=null?{baseRate:Math.max(...(selectedPolicyProducts.length?selectedPolicyProducts:[policyProduct]).map(product=>product.standardRate??product.baseRate)),maxRate:policyProduct.maxRate,approvalThreshold:policyProduct.approvalThreshold??0}:globalPolicy;
+  const minRate=policy?Math.round((policy.baseRate+0.1)*10)/10:0, maxRate=policy?.maxRate??0, approvalThreshold=policy?.approvalThreshold??0;
+  useEffect(()=>{if(policy)setRate(value=>value===''?value:Math.min(maxRate,Math.max(minRate,Number(value))));},[minRate,maxRate]);
 
   // Load products with lock status (khóa chặt theo cửa hàng được chọn)
   useEffect(() => {
@@ -243,7 +253,7 @@ export function ExclusiveOfferModal({
     }
   }
 
-  const presetPills = [12, 14, 16, 18];
+  const presetPills = [...new Set([minRate, Math.min(maxRate, minRate + 2), approvalThreshold, maxRate])];
 
   const modalContent = <div className="exclusive-deal-overlay" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="koc-deal-title" className="exclusive-deal-dialog">
@@ -259,7 +269,7 @@ export function ExclusiveOfferModal({
                 const locked = Boolean(p.activeDeal?.isLocked);
                 return <button key={p.id} type="button" disabled={locked || busy} aria-pressed={selected} className="exclusive-deal-product" onClick={() => toggleProduct(p)}>
                   <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
-                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}<span className="exclusive-deal-base"> · Theo bậc {p.baseRate ?? 10}%</span></span>{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
+                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}<span className="exclusive-deal-base"> · Theo bậc {p.baseRate ?? minRate}%</span></span>{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
                   <span className="exclusive-deal-check" aria-hidden="true">{locked ? <Lock size={13} /> : selected ? <Check size={14} /> : null}</span>
                 </button>;
               })}
@@ -267,19 +277,19 @@ export function ExclusiveOfferModal({
           </section>
           <section className="exclusive-deal-terms" aria-label="Điều kiện Deal">
             <h3>Điều kiện Deal</h3>
-            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Thù lao đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" min="10" max="25" step="0.5" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={() => setRate(prev => prev === '' ? 14 : Math.min(25, Math.max(10, Number(prev))))} required /><span>%</span></div>
+            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Hoa hồng Deal đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" min={minRate} max={maxRate} step="0.1" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={() => setRate(prev => prev === '' ? minRate : Math.min(maxRate, Math.max(minRate, Number(prev))))} required /><span>%</span></div>
               <div className="exclusive-deal-presets" role="group" aria-label="Mức thù lao gợi ý">{presetPills.map(value => <button key={value} type="button" aria-pressed={rate === value} onClick={() => handleRatePreset(value)}>{value}%</button>)}</div>
-              {Number(rate) > 16 && <p className="exclusive-deal-admin-note">Cần Admin phê duyệt</p>}
+              {Number(rate) > approvalThreshold && <p className="exclusive-deal-admin-note">Cần Admin phê duyệt</p>}
             </div>
             <div className="exclusive-deal-targets">
               <div className="exclusive-deal-field"><label htmlFor="deal-orders">KPI đơn hàng *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="10000" step="1" value={targetOrders} onChange={e => setTargetOrders(e.target.value === '' ? '' : Math.max(1, Math.min(10000, Math.round(Number(e.target.value)))))} onBlur={() => setTargetOrders(prev => prev === '' ? 30 : Math.max(1, Math.min(10000, Math.round(Number(prev)))))} required /><span>đơn</span></div></div>
-              <div className="exclusive-deal-field"><label htmlFor="deal-days">Thời hạn *</label><div className="exclusive-deal-unit"><input id="deal-days" type="number" min="7" max="90" value={days} onChange={e => setDays(e.target.value === '' ? '' : Number(e.target.value))} onBlur={() => setDays(prev => prev === '' ? 14 : Math.max(7, Math.min(90, Number(prev))))} required /><span>ngày</span></div></div>
+              <div className="exclusive-deal-field"><label htmlFor="deal-days">Thời hạn *</label><div className="exclusive-deal-unit"><input id="deal-days" type="number" min="7" max="90" value={days} onChange={e => setDays(e.target.value === '' ? '' : Number(e.target.value))} onBlur={() => setDays(prev => prev === '' ? minRate : Math.max(7, Math.min(90, Number(prev))))} required /><span>ngày</span></div></div>
             </div>
             <div className="exclusive-deal-field"><label htmlFor="deal-plan">Kế hoạch nội dung *</label><textarea id="deal-plan" value={plan} onChange={e => setPlan(e.target.value)} placeholder="Nội dung review và kênh chia sẻ (tối thiểu 5 ký tự)…" rows={3} minLength={5} maxLength={1000} required /></div>
             {error && <p className="exclusive-deal-error" role="alert"><AlertCircle size={16} />{error}</p>}
           </section>
         </div>
-        <footer className="exclusive-deal-footer"><span>{selectedProductIds.length} sản phẩm đã chọn</span><div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={busy || loading || !selectedProductIds.length}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Handshake size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
+        <footer className="exclusive-deal-footer"><span>{selectedProductIds.length} sản phẩm đã chọn</span><div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={!policy || busy || loading || !selectedProductIds.length}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Handshake size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
       </form>
     </div>
   </div>;

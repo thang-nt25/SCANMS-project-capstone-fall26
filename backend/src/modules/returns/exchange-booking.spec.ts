@@ -54,9 +54,12 @@ function fixture() {
   const stock = { product: 8, variant: 8 };
   let tail = Promise.resolve();
   const tx: any = {
+    orderItem: { findMany: jest.fn().mockResolvedValue([{ id: "item", productId: "product", quantity: 1 }]) },
+    productUnitCost: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRaw: jest.fn().mockResolvedValue([]),
     returnRequest: {
       findUnique: jest.fn(async () => current),
+      findMany: jest.fn(async () => [current]),
       updateMany: jest.fn(async ({ where, data }) => {
         if (current.status !== where.status) return { count: 0 };
         Object.assign(current, data);
@@ -105,7 +108,7 @@ function fixture() {
       }),
     },
     notification: { create: jest.fn() },
-    order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    order: { findUnique: jest.fn(async () => current.order), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   };
   for (const [model, bucket] of [
     ['product', 'product'],

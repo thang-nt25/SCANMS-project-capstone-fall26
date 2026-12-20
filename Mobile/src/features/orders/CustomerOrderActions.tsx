@@ -17,11 +17,13 @@ import { SelectField } from "../common/SelectField";
 import { validateInput } from "../../utils/validate-input";
 import { CancelOrderSheet } from "./CancelOrderSheet";
 import { orderPayment } from "./order-presentation";
+import { mayRequestItemReturn, remainingReturnItems } from './return-availability';
 const ReturnInput = z.object({
   reason: z.enum(["DAMAGED", "WRONG_ITEM", "EXPIRED", "OTHER"]),
   details: z.string().trim().max(1000),
   imageUrls: z.array(https).min(1, "Thêm ít nhất một ảnh bằng chứng.").max(5),
   unboxingVideoUrl: https,
+  items: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int().min(1) })).min(1, 'Chọn ít nhất một sản phẩm cần đổi trả.'),
 });
 const ReviewInput = z.object({
   productId: z.string().uuid(),
@@ -38,6 +40,9 @@ export function CustomerOrderActions({ order }: { order: Order }) {
     [images, setImages] = useState<string[]>([]),
     [video, setVideo] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
+  const availableReturns = remainingReturnItems(order);
+  const returnCases = order.returnRequests?.length ? order.returnRequests : order.returnRequest ? [order.returnRequest] : [];
   const mediaBusy = command.busy || uploading;
   const [productId, setProductId] = useState(""),
     [rating, setRating] = useState("5");
@@ -67,6 +72,7 @@ export function CustomerOrderActions({ order }: { order: Order }) {
     setImages([]);
     setVideo("");
     setProductId("");
+    setReturnQuantities({});
     setMode(value);
   };
   return (
@@ -84,25 +90,25 @@ export function CustomerOrderActions({ order }: { order: Order }) {
           onPress={() => open("review")}
         />
       )}
-      {order.returnRequest ? (
+      {returnCases.map((request, index) => (
         <Button
-          title="Xem hồ sơ đổi trả"
+          key={request.id}
+          title={returnCases.length > 1 ? `Hồ sơ đổi trả ${index + 1}` : 'Xem hồ sơ đổi trả'}
           secondary
           onPress={() =>
             navigation.navigate("Business", {
               feature: "returns",
-              id: order.returnRequest!.id,
+              id: request.id,
             })
           }
         />
-      ) : (
-        ["DELIVERED", "COMPLETED"].includes(order.status) && (
+      ))}
+      {mayRequestItemReturn(order) && (
           <Button
-            title="Yêu cầu trả hàng/hoàn tiền"
+            title={returnCases.length ? 'Đổi trả sản phẩm còn lại' : 'Yêu cầu trả hàng/hoàn tiền'}
             secondary
             onPress={() => open("return")}
           />
-        )
       )}
       {mode === "cancel" && (
         <CancelOrderSheet
@@ -127,6 +133,13 @@ export function CustomerOrderActions({ order }: { order: Order }) {
             if (!mediaBusy) setMode(null);
           }}
         >
+          {mode === 'return' && <>
+            <Caption>Nhập số lượng cần đổi trả cho từng món, để 0 nếu không chọn. Phần đang xử lý hoặc đã hoàn tất không thể gửi trùng.</Caption>
+            {availableReturns.filter(item => item.remaining > 0).map(item => <Field key={item.id}
+              label={`${item.product?.title || 'Sản phẩm'} · còn ${item.remaining}`}
+              value={returnQuantities[item.id] || ''} placeholder="0" keyboardType="number-pad" editable={!mediaBusy}
+              onChangeText={value => setReturnQuantities(current => ({ ...current, [item.id]: value.replace(/\D/g, '') }))} />)}
+          </>}
           {mode === "review" ? (
             <>
               <SelectField
@@ -230,6 +243,11 @@ export function CustomerOrderActions({ order }: { order: Order }) {
                         details,
                         imageUrls: images,
                         unboxingVideoUrl: video,
+                        items: availableReturns.filter(item => Number(returnQuantities[item.id]) > 0).map(item => {
+                          const quantity = Number(returnQuantities[item.id]);
+                          if (quantity > item.remaining) throw new Error('Số lượng đổi trả vượt phần còn lại của sản phẩm.');
+                          return { orderItemId: item.id, quantity };
+                        }),
                       }),
                 () => setMode(null),
               )

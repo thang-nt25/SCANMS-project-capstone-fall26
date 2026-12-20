@@ -45,6 +45,8 @@ function Dossier({ item }: { item: KolApplication }) {
     : item.channels || item.user?.socialChannels || [];
   return (
     <>
+      {meta?.birthDate&&<InfoLine label="Ngày sinh khai báo" value={meta.birthDate}/>}
+      {meta?.reviewPolicy?.age ? <Caption>Từ {meta.reviewPolicy.age} tuổi · {meta.reviewPolicy.channels} kênh · {meta.reviewPolicy.followers} lượt theo dõi</Caption>:null}
       <InfoLine label="CCCD" value={item.idCardNumber} />
       <InfoLine label="Mã số thuế" value={item.taxCode} />
       <InfoLine label="Ngân hàng" value={item.bankName} />
@@ -237,8 +239,9 @@ export function KycScreen({
             )}
             {status === "REJECTED" && (
               <Caption>
-                Hồ sơ đã bị từ chối. Liên hệ vận hành nếu cần giải thích quyết
-                định.
+                {current?.socialLinksJson?.reviewPolicy?.retry && current.socialLinksJson.reviewedAt
+                  ? 'Có thể gửi lại từ '+new Date(Date.parse(current.socialLinksJson.reviewedAt)+current.socialLinksJson.reviewPolicy.retryDays*86400000).toLocaleString("vi-VN")
+                  : "Hồ sơ đã bị từ chối. Liên hệ vận hành nếu cần giải thích quyết định."}
               </Caption>
             )}
             {canEditApplication(current) && (

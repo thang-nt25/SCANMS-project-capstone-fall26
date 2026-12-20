@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 // Operating fee on each withdrawal. Tax-named fields/exports are compatibility
 // aliases for persisted payout snapshots and existing mobile clients, not PIT.
+export const CUSTOM_FEE_POLICY = 'KOL_WITHDRAWAL_FEE_V2';
 export const PAYOUT_TAX_THRESHOLD = '0.00';
 export const PAYOUT_TAX_RATE = '0.10';
 export const PAYOUT_TAX_POLICY = 'SYSTEM_OPERATING_FEE_10_PERCENT_V1';
@@ -27,11 +28,11 @@ export function payoutTaxMonth(now = new Date()) {
 
 @Injectable()
 export class PayoutTaxService {
-  calculateTax(grossAmount: Prisma.Decimal, monthlyGross = new Prisma.Decimal(0)) {
+  calculateTax(grossAmount: Prisma.Decimal, monthlyGross = new Prisma.Decimal(0), rate = PAYOUT_TAX_RATE) {
     if (!grossAmount.isFinite() || grossAmount.lte(0) || grossAmount.decimalPlaces() > 2 || !monthlyGross.isFinite() || monthlyGross.lt(0) || monthlyGross.decimalPlaces() > 2)
       throw new BadRequestException('Số tiền tính phí không hợp lệ');
-    const taxAmount = grossAmount.mul(PAYOUT_TAX_RATE).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
-    return { grossAmount, taxAmount, netAmount: grossAmount.minus(taxAmount), segments: [{ amount: grossAmount.toFixed(2), rate: PAYOUT_TAX_RATE }] };
+    const taxAmount = grossAmount.mul(rate).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    return { grossAmount, taxAmount, netAmount: grossAmount.minus(taxAmount), segments: [{ amount: grossAmount.toFixed(2), rate }] };
   }
   private calculateLegacyMonthlyTax(grossAmount: Prisma.Decimal, monthlyGross = new Prisma.Decimal(0)) {
     if (
@@ -58,6 +59,11 @@ export class PayoutTaxService {
   }
 
   calculateSnapshot(gross: Prisma.Decimal, context?: Prisma.JsonValue | null) {
+    if (context && typeof context === 'object' && !Array.isArray(context) && context.policy === CUSTOM_FEE_POLICY) {
+      if (typeof context.rate !== 'string' || !/^0\.\d{2,4}$/.test(context.rate))
+        throw new BadRequestException('Tỷ lệ phí đã lưu không hợp lệ');
+      return this.calculateTax(gross, undefined, context.rate);
+    }
     if (context == null) {
       const taxAmount = gross.mul('0.10').toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       return { taxAmount, netAmount: gross.minus(taxAmount) };

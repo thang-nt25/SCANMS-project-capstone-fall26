@@ -23,8 +23,8 @@ interface Slide {
 const brandSlides: Slide[] = [
   {
     eyebrow: 'Khám phá cùng nhà sáng tạo',
-    title: 'Chọn sản phẩm hay, cùng KOC bạn thích.',
-    description: 'Mua qua link giới thiệu của KOC.',
+    title: 'Chọn sản phẩm hay, cùng KOL bạn thích.',
+    description: 'Mua qua link giới thiệu của KOL.',
     href: '/search',
     label: 'Xem tất cả sản phẩm',
     scene: 'discovery',

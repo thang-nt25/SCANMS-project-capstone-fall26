@@ -44,6 +44,7 @@ const Payout = z.object({
   bankAccountNumber: z.string().nullish(),
   storeName: z.string().nullish(),
   transferProvider: z.string().nullish(),
+  approvedById: z.string().nullish(),
   bankRefCode: z.string().nullish(),
   createdAt: z.string().nullish(),
 });
@@ -54,7 +55,7 @@ const Payouts = z.object({
   limit: z.number(),
 });
 export function PayoutsScreen() {
-  const { store, reviewer } = useActor(),
+  const { store, reviewer, user } = useActor(),
     [page, setPage] = useState(1),
     [status, setStatus] = useState(""),
     [form, setForm] = useState<CommandFormSpec | null>(null);
@@ -100,7 +101,7 @@ export function PayoutsScreen() {
           { value: "", label: "Tất cả" },
           ...["PENDING", "PROCESSING", "APPROVED", "REJECTED"].map((value) => ({
             value,
-            label: statusText(value),
+            label: value === "PROCESSING" ? "Chờ đối soát" : statusText(value),
           })),
         ]}
         onChange={(value) => {
@@ -118,9 +119,18 @@ export function PayoutsScreen() {
       {result.data?.requests.map((item) => (
         <Card key={item.id}>
           <PayoutSummary item={item} />
-          {reviewer && ["PENDING", "PROCESSING"].includes(item.status) && !item.transferProvider && (
+          {reviewer && item.status === "PENDING" && !item.transferProvider && (
+            <Button title="Tiếp nhận" disabled={command.busy} onPress={() =>
+              confirmAction("Tiếp nhận lệnh rút tiền KOL", `Thực nhận ${money(item.netAmount)}. Lệnh sẽ chuyển sang chờ đối soát và không thể từ chối trực tiếp.`, () => {
+                void command.execute(`${base}/${item.id}/claim`, "POST", { expectedNetAmount: String(item.netAmount) },
+                  () => { setPage(1); setStatus("PROCESSING"); });
+              })}/>
+          )}
+          {reviewer && item.status === "PROCESSING" && item.transferProvider === "MANUAL" && item.approvedById !== user.id &&
+            <Caption>Nhân viên khác đã tiếp nhận. Không chuyển khoản lại.</Caption>}
+          {reviewer && item.status === "PROCESSING" && (!item.transferProvider || (item.transferProvider === "MANUAL" && item.approvedById === user.id)) && (
             <Button
-              title="Xác nhận đã chuyển tiền / đính kèm bill"
+              title="Đối soát và đính kèm chứng từ"
               onPress={() => {
                 setBill(null);
                 setBankRefCode("");
@@ -231,6 +241,7 @@ export function PayoutsScreen() {
                       "bankRefCode",
                       bankRefCode.trim().toUpperCase(),
                     );
+                    data.append("expectedNetAmount", String(approval.netAmount));
                     await appendPickedMedia(data, "bill", bill!, 5 * 1024 * 1024);
                     await api.request(`${base}/${approval.id}/approve`, {
                       method: "PATCH",
@@ -265,7 +276,7 @@ function PayoutSummary({ item }: { item: z.infer<typeof Payout> }) {
       <View style={p.avatar}><Icon name="user" size={19} color={colors.strong} /></View>
       <View style={{ flex: 1, gap: 4 }}><Text style={p.name}>{item.collaboratorName || "Nhà sáng tạo"}</Text><Text selectable style={p.meta}>#{item.id.slice(0, 8).toUpperCase()}{date && Number.isFinite(date.getTime()) ? ` · ${date.toLocaleDateString("vi-VN")}` : ""}</Text></View>
     </View>
-    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" ? "Hoàn tất" : statusText(item.status)}</Text></View>
+    <View style={p.status}><Icon name={statusIcon} size={13} color={colors.strong} /><Text style={p.statusText}>{item.status === "APPROVED" ? "Đã giải ngân" : item.status === "PROCESSING" ? "Chờ đối soát" : statusText(item.status)}</Text></View>
     <View style={p.amounts}>
       <View style={p.cell}><Text style={p.meta}>Yêu cầu rút</Text><Text style={p.value}>{money(item.amount)}</Text></View>
       <View style={p.cell}><Text style={p.meta}>{sandbox ? "Phí vận hành mô phỏng" : "Phí vận hành"}</Text><Text style={p.value}>{money(item.taxAmount)}</Text></View>

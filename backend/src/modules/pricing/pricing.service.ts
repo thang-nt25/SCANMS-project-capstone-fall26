@@ -1,3 +1,5 @@
+import { readStoreCommissionPolicy } from '../commissions/store-commission-policy';
+import { assertConfiguredRetainedFloors } from './retained-floor.policy';
 import {
   BadRequestException,
   ConflictException,
@@ -83,7 +85,7 @@ export class PricingService {
       },
       include: {
         variants: { where: { isActive: true } },
-        store: { select: { id: true, name: true } },
+        store: { select: { id: true, name: true, categoryName: true } },
       },
       orderBy: { title: 'asc' },
     });
@@ -114,20 +116,22 @@ export class PricingService {
     const rows = await this.prisma.productPricePromotion.findMany({
       where: this.reviewer(role) ? {} : { store: managedStoreWhere(actorId) },
       include: {
-        product: { select: { id: true, title: true, sku: true, imageUrl: true, floorPrice: true, listPrice: true, price: true } },
+        product: { select: { id: true, title: true, categoryName: true, sku: true, imageUrl: true, floorPrice: true, listPrice: true, price: true } },
         variant: { select: { id: true, name: true, sku: true, imageUrl: true, floorPrice: true, listPrice: true, price: true } },
-        store: { select: { id: true, name: true, slug: true, logoUrl: true } },
+        store: { select: { id: true, name: true, categoryName: true, slug: true, logoUrl: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    return rows.map((row) => {
+    return Promise.all(rows.map(async (row) => {
+      const industry=await readStoreCommissionPolicy(this.prisma,row.storeId);
+      const voucher=industry.pricing.voucherPercent/100, commission=(industry.pricing.commissionPercent+industry.pricing.monthlyBonusPercent)/100;
       const floor = Number(row.variant?.floorPrice ?? row.product?.floorPrice ?? 0);
-      const minSafePrice = calculateMinSafePrice(floor);
+      const minSafePrice = calculateMinSafePrice(floor,voucher,commission);
       const proposed = Number(row.proposedPrice || 0);
       const isClearanceBelowSafeFloor = minSafePrice > 0 && proposed < minSafePrice;
       const maxLossPerUnit = isClearanceBelowSafeFloor
-        ? estimateMaxLossPerUnit(proposed, floor)
+        ? estimateMaxLossPerUnit(proposed, floor,voucher,commission)
         : 0;
       return {
         ...row,
@@ -135,7 +139,35 @@ export class PricingService {
         isClearanceBelowSafeFloor,
         maxLossPerUnit,
       };
+    }));
+  }
+
+  async reviewHistory(scope: string, page: number) {
+    const actions = scope === 'pricing' ? ['PRODUCT_MAP_CONFIGURED']
+      : scope === 'promotions' ? ['PRICE_PROMOTION_APPROVED','PRICE_PROMOTION_REJECTED']
+      : scope === 'reports' ? ['PRODUCT_REPORT_REVIEWED'] : [];
+    if (!actions.length || !Number.isInteger(page) || page < 1 || page > 100000)
+      throw new BadRequestException('Bộ lọc lịch sử không hợp lệ.');
+    const logs = await this.prisma.auditLog.findMany({
+      where: {action: {in: actions}}, orderBy: [{createdAt:'desc'},{id:'desc'}],
+      skip: (page-1)*10, take:11,
+      select:{id:true,createdAt:true,action:true,details:true,user:{select:{fullName:true}}}
     });
+    const events=logs.slice(0,10).map(log=>({...log,details:(log.details??{}) as Prisma.JsonObject}));
+    const promotionIds=events.map(e=>String(e.details.promotionId||'')).filter(id=>/^[a-f0-9-]{36}$/i.test(id));
+    const promotions=promotionIds.length?await this.prisma.productPricePromotion.findMany({
+      where:{id:{in:promotionIds}},select:{id:true,productId:true}
+    }):[];
+    const productId=(details:Prisma.JsonObject)=>String(details.productId??promotions.find(p=>p.id===details.promotionId)?.productId??'');
+    const ids=events.map(e=>productId(e.details)).filter(id=>/^[a-f0-9-]{36}$/i.test(id));
+    const products=ids.length?await this.prisma.product.findMany({
+      where:{id:{in:ids}},select:{id:true,title:true,sku:true}
+    }):[];
+    return {hasMore:logs.length>10,items:events.map(({id,createdAt,action,details,user})=>({
+      id,createdAt,actor:user?.fullName,action:details.decision??action,
+      product:products.find(p=>p.id===productId(details)),reference:details.reportId??details.promotionId??details.productId,
+      note:details.note??details.reason,previousFloor:details.previousFloor,floorPrice:details.floorPrice,variants:details.variants
+    }))};
   }
 
   async setFloor(
@@ -227,16 +259,20 @@ export class PricingService {
           },
         },
       });
+      await assertConfiguredRetainedFloors(tx, product.storeId, { productIds: [productId] });
       return updated;
     });
     await this.products.invalidateLandingCache(productId);
     return result;
   }
 
-  private validatePrice(
+  private async validatePrice(
     product: Awaited<ReturnType<PricingService['access']>>,
     dto: { variantId?: string | null; proposedPrice: Prisma.Decimal | number },
-  ): { isClearanceBelowSafeFloor: boolean; minSafePrice: number; maxLossPerUnit: number } {
+    tx:Prisma.TransactionClient,
+  ) {
+    const industry=await readStoreCommissionPolicy(tx,product.storeId);
+    const voucher=industry.pricing.voucherPercent/100, commission=(industry.pricing.commissionPercent+industry.pricing.monthlyBonusPercent)/100;
     const targets = dto.variantId
       ? product.variants.filter((variant) => variant.id === dto.variantId)
       : product.variants;
@@ -263,10 +299,10 @@ export class PricingService {
           'Giá khuyến mãi phải thấp hơn giá niêm yết.',
         );
       const floorNum = Number(product.floorPrice);
-      maxMinSafePrice = calculateMinSafePrice(floorNum);
+      maxMinSafePrice = calculateMinSafePrice(floorNum,voucher,commission);
       if (proposedNum < maxMinSafePrice) {
         isClearanceBelowSafeFloor = true;
-        maxLossPerUnit = estimateMaxLossPerUnit(proposedNum, floorNum);
+        maxLossPerUnit = estimateMaxLossPerUnit(proposedNum, floorNum,voucher,commission);
       }
     }
     for (const variant of targets) {
@@ -285,13 +321,13 @@ export class PricingService {
           `Giá khuyến mãi SKU ${variant.sku} phải thấp hơn giá niêm yết.`,
         );
       const floorNum = Number(floor);
-      const safePrice = calculateMinSafePrice(floorNum);
+      const safePrice = calculateMinSafePrice(floorNum,voucher,commission);
       if (safePrice > maxMinSafePrice) maxMinSafePrice = safePrice;
       if (proposedNum < safePrice) {
         isClearanceBelowSafeFloor = true;
         maxLossPerUnit = Math.max(
           maxLossPerUnit,
-          estimateMaxLossPerUnit(proposedNum, floorNum),
+          estimateMaxLossPerUnit(proposedNum, floorNum,voucher,commission),
         );
       }
     }
@@ -329,10 +365,10 @@ export class PricingService {
         if (product.moderationStatus !== 'APPROVED' || !product.isActive)
           throw new BadRequestException(`Sản phẩm "${product.title}" chưa được duyệt hoặc đang ngừng bán.`);
 
-        this.validatePrice(product, {
+        await this.validatePrice(product, {
           variantId: item.variantId,
           proposedPrice: item.proposedPrice,
-        });
+        },tx);
 
         const promotion = await tx.productPricePromotion.create({
           data: {
@@ -396,7 +432,7 @@ export class PricingService {
         throw new BadRequestException(
           'Chỉ gửi khuyến mãi cho sản phẩm đang bán đã kiểm duyệt.',
         );
-      this.validatePrice(product, dto);
+      await this.validatePrice(product, dto,tx);
       const promotion = await tx.productPricePromotion.create({
         data: {
           storeId: product.storeId,
@@ -468,7 +504,7 @@ export class PricingService {
           throw new BadRequestException(
             'Khoảng thời gian đề xuất đã kết thúc.',
           );
-        const priceCheck = this.validatePrice(product, promotion);
+        const priceCheck = await this.validatePrice(product, promotion,tx);
         if (
           priceCheck.isClearanceBelowSafeFloor &&
           role !== UserRole.SYSTEM_ADMIN

@@ -608,7 +608,7 @@ export function customerOrdersScreen() {
         <div class="card" style="text-align:center;padding:48px;color:var(--muted)">
           <i class="ph ph-receipt" style="font-size:40px;display:block;margin-bottom:12px;color:var(--muted)"></i>
           <h3 style="margin:0;font-size:16px;color:var(--text)">Chưa có đơn hàng nào ở trạng thái này</h3>
-          <p style="font-size:13px;margin:6px 0 16px">Khám phá các sản phẩm hot đang được các KOL/KOC ưu đãi ngay hôm nay!</p>
+          <p style="font-size:13px;margin:6px 0 16px">Khám phá các sản phẩm hot đang được các KOL ưu đãi ngay hôm nay!</p>
           <button class="btn" data-cust-goto="storefront"><i class="ph ph-shopping-bag"></i> Mua sắm ngay</button>
         </div>
       `}

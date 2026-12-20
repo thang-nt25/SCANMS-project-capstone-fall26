@@ -1,13 +1,20 @@
+import { allPages, localDate, useFinanceExport, type ReportRange, type ExportSlot } from './finance-export';
 import { escrowDealStatus, escrowSettlementStatus, escrowStandardStatus } from '../../utils/escrow-status';
-import { escrowAmounts, escrowMoney, escrowNumber, escrowTotal, escrowStandardDisplayAmount } from '../../utils/escrow-amounts';
+import { ReceiptText, RotateCcw } from 'lucide-react';
+import { escrowAmounts, escrowMoney, escrowNumber, escrowStandardDisplayAmount } from '../../utils/escrow-amounts';
+import './escrow-finance.css';
+import './executive-finance-report.css';
 import { useEffect, useRef, useState } from "react";
 import api from "../../services/api";
 import { Modal } from "../ui/Modal";
+import { Select } from '../ui/Select';
 import { VietnamMonthPicker } from "../ui/VietnamMonthPicker";
-import { ArrowRight, History, Copy, Info, Check, MoreHorizontal } from "lucide-react";
+import { ArrowLeftRight, Minus, Clock3, ShieldAlert, Hourglass, Handshake, ArrowRight, Copy, Info, Check, Search, Wallet, ShoppingCart, Calculator } from "lucide-react";
 import { returnStatusLabel } from '../../utils/return-status.utils';
 import { DealKpiProgress } from '../affiliate/DealKpiProgress';
 import { EscrowMovements } from './EscrowMovements';
+import { prefetchEscrowMovements } from '../../services/escrow-movements.service';
+import { cachedEscrowReport, loadEscrowReport } from '../../services/escrow-report.service';
 import { EscrowProductRow } from './EscrowProductRow';
 import type { ReturnStatus } from '../../services/return.service';
 
@@ -67,7 +74,7 @@ export function StoreFinanceReport({ storeId }: { storeId: string }) {
           <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 my-4">
             {Object.entries({
               "Doanh thu hàng hóa sau hoàn trả": data.netRevenue,
-              "Thu nhập KOC phát sinh": data.commissions,
+              "Thu nhập KOL phát sinh": data.commissions,
               "Hoa hồng đơn chưa hoàn tất (ngoài tỷ lệ)": data.unrecognizedCommissions,
               "Thưởng tháng đã cộng ví": data.monthlyBonuses,
               "Vận chuyển mẫu thử": data.sampleShipping,
@@ -148,7 +155,7 @@ const METRIC_DEFINITIONS = {
     badge: "Nghĩa vụ thù lao",
     meaning: "Tổng số tiền thù lao (10% Gốc + Thưởng Bậc + Thưởng KPI Deal) đã phát sinh và ghi nhận cho đội ngũ đối tác tiếp thị trên các đơn hàng thành công trong kỳ.",
     formula: "Chi phí thù lao = Thù lao đơn thành công + Thưởng KPI Deal + Thưởng mốc tháng - Thu hồi Clawback",
-    impact: "Chi phí bán hàng trực tiếp của doanh nghiệp chi trả cho đội ngũ CTV / KOC.",
+    impact: "Chi phí bán hàng trực tiếp của doanh nghiệp chi trả cho đội ngũ CTV / KOL.",
   },
   unrecognizedCommissions: {
     title: "Hoa hồng chưa ghi nhận",
@@ -206,14 +213,14 @@ const METRIC_DEFINITIONS = {
   },
 } satisfies Record<string, MetricDefinition>;
 
-export function ExecutiveFinanceReport() {
+export function ExecutiveFinanceReport({ renderHeader }: { renderHeader?: (controls: React.ReactNode) => React.ReactNode } = {}) {
   const currentMonth = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
   const [data, setData] = useState<Executive | null>(() => executiveSummaryCache.get(currentMonth) ?? null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!data);
   const [selectedMetric, setSelectedMetric] = useState<MetricDefinition | null>(null);
-  const [openSection, setOpenSection] = useState<"sandbox" | "method" | null>(null);
+  const [openSection, setOpenSection] = useState<"method" | null>(null);
   const currentYear = Number(currentMonth.slice(0, 4));
 
   useEffect(() => {
@@ -254,7 +261,7 @@ export function ExecutiveFinanceReport() {
     value: string | null | undefined,
   ) {
     return (
-      <div key={key} className="flex min-h-[88px] min-w-0 flex-col justify-center gap-2 px-4 py-3 @min-[1000px]/executive-finance:px-5">
+      <div key={key} data-metric={key} className="finance-metric flex min-h-[88px] min-w-0 flex-col justify-center gap-2 px-4 py-3 @min-[1000px]/executive-finance:px-5">
         <dt className="flex items-start justify-between gap-2 text-[13px] font-medium leading-5 text-muted">
           <span className="min-w-0">{label}</span>
           <button
@@ -279,53 +286,85 @@ export function ExecutiveFinanceReport() {
     : "Toàn thời gian";
   const updatedAt = data ? new Date(data.asOf) : null;
 
+  const available = Number(data?.availableEarnings ?? 0);
+  const held = Number(data?.escrowPending ?? 0);
+  const walletTotal = available + held;
+  const methodButton = (
+    <button type="button" aria-haspopup="dialog" className={financeFooterButton}
+      disabled={!data} onClick={() => setOpenSection("method")}>
+      <Calculator size={15} aria-hidden="true" /> Cách tính
+    </button>
+  );
+
+  const monthPicker = (
+    <VietnamMonthPicker
+      value={month}
+      min={`${currentYear - 5}-01`}
+      max={`${currentYear + 5}-12`}
+      label="Kỳ báo cáo"
+      compact
+      onChange={changeMonth}
+    />
+  );
+
+  const controls = <div className="finance-controls">{monthPicker}{methodButton}</div>;
+
   return (
-    <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612]" aria-label="Báo cáo tài chính" aria-busy={loading}>
-      <div className="flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <span className="text-sm font-semibold text-ink">Báo cáo tài chính</span>
-        <VietnamMonthPicker
-          value={month}
-          min={`${currentYear - 5}-01`}
-          max={`${currentYear + 5}-12`}
-          label="Kỳ báo cáo"
-          compact
-          onChange={changeMonth}
-        />
-      </div>
+    <section className="executive-finance-report w-full min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612]" aria-label="Báo cáo tài chính" aria-busy={loading}>
+      {renderHeader ? renderHeader(controls) : (
+        <div className="executive-report-toolbar flex flex-wrap items-center justify-between">
+          <span className="text-sm font-semibold text-ink">Báo cáo tài chính</span>
+          {controls}
+        </div>
+      )}
 
       {error && <p role="alert" className="m-0 px-4 pb-3 text-xs font-medium text-[#DC2626]">{error}</p>}
       {loading && !data && <p role="status" className="m-0 px-4 pb-3 text-xs text-[#7D715E]">Đang tải báo cáo…</p>}
 
       {data && (
         <>
-          <div className="finance-overview @container/executive-finance grid gap-5 bg-white p-4 sm:p-5">
-            <dl className="finance-report-highlights">
-              {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
-              {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
-              {renderMetric("taxWithheld", "Doanh thu phí vận hành", money(data.operatingFeeRevenue ?? data.taxWithheld))}
-            </dl>
-            <div className="finance-report-details">
-              <section aria-labelledby="finance-period-detail">
-                <header><h3 id="finance-period-detail">Đối soát trong kỳ</h3><span>{period}</span></header>
-                <dl className="finance-report-ledger">
+          <div className="finance-overview @container/executive-finance grid gap-3">
+            <div className="finance-statement">
+              <section className="finance-period" aria-label={period}>
+                <h3>Doanh thu và tiếp thị</h3>
+                <dl>
                   {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
+                  {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
+                  {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
                   {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
+                </dl>
+                <h3>Thù lao và phí</h3>
+                <dl>
                   {renderMetric("unrecognizedCommissions", "Thù lao chưa ghi nhận", formatAmount(data.unrecognizedCommissions))}
                   {renderMetric("netPaid", "Chi trả sau phí", money(data.netPaid))}
+                  {renderMetric("taxWithheld", "Doanh thu phí vận hành", money(data.operatingFeeRevenue ?? data.taxWithheld))}
                 </dl>
               </section>
-              <section aria-labelledby="finance-current-balances">
-                <header><h3 id="finance-current-balances">Số dư ví hiện tại</h3><span>Tại lần cập nhật</span></header>
-                <dl className="finance-report-ledger">
-                  {renderMetric("availableEarnings", "Khả dụng của KOL", money(data.availableEarnings))}
-                  {renderMetric("escrowPending", `Thù lao đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
+              <section className="finance-wallet" aria-labelledby="finance-current-balances">
+                <header>
+                  <h3 id="finance-current-balances"><Wallet size={21} aria-hidden="true" />Ví KOL</h3>
+                  <span>Hiện tại</span>
+                </header>
+                <div className="finance-wallet-total">
+                  Khả dụng và đang giữ
+                  <strong>{money(walletTotal)}</strong>
+                </div>
+                {walletTotal > 0 && available >= 0 && held >= 0 && (
+                  <div className="finance-wallet-bar" aria-hidden="true">
+                    <div style={{ width: `${available / walletTotal * 100}%` }} />
+                  </div>
+                )}
+                <dl>
+                  {renderMetric("availableEarnings", "Khả dụng", money(data.availableEarnings))}
+                  {renderMetric("escrowPending", `Đang giữ · ${data.holdDays} ngày`, money(data.escrowPending))}
                 </dl>
-                <p className="finance-report-scope">Số dư toàn bộ ví KOL, không giới hạn theo kỳ báo cáo.</p>
+                <p><Info size={15} aria-hidden="true" />Số dư toàn hệ thống tại thời điểm cập nhật.</p>
               </section>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 bg-canvas px-4 py-2.5 @min-[1000px]/executive-finance:px-5">
+            <div className="executive-report-footer flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 bg-canvas px-4 py-2.5 @min-[1000px]/executive-finance:px-5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="m-0 text-xs font-medium text-muted">
+                <p className="m-0 flex items-center gap-2 text-xs font-medium text-muted">
+                  <ShoppingCart size={16} aria-hidden="true" />
                   <strong className="tabular-nums text-ink">{data.ordersCount.toLocaleString("vi-VN")} đơn</strong>
                 </p>
                 {updatedAt && Number.isFinite(updatedAt.getTime()) && (
@@ -334,28 +373,8 @@ export function ExecutiveFinanceReport() {
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" aria-haspopup="dialog" className={financeFooterButton} onClick={() => setOpenSection("method")}>
-                  Cách tính
-                </button>
-                <details className="relative">
-                  <summary aria-label="Thao tác báo cáo khác" className={`${financeFooterButton} flex size-9 cursor-pointer list-none items-center justify-center p-0 [&::-webkit-details-marker]:hidden`}><MoreHorizontal size={18} /></summary>
-                  <div className="absolute bottom-full right-0 z-10 mb-2 w-52 rounded-lg border border-[#EAE4D7] bg-white p-1.5 shadow-lg">
-                    <button type="button" aria-haspopup="dialog" className="min-h-10 w-full rounded-md px-3 text-left text-[13px] text-[#655A49] hover:bg-[#FBF5EB]" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setOpenSection('sandbox'); }}>Đối soát thử nghiệm</button>
-                  </div>
-                </details>
-              </div>
             </div>
           </div>
-          {openSection === "sandbox" && !selectedMetric && (
-            <Modal isOpen title="Đối soát thử nghiệm" subtitle={period} maxWidth="lg" onClose={() => setOpenSection(null)}>
-              <dl className="m-0 grid grid-cols-1 divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                {renderMetric("sandboxNetPaid", "Chi trả thử nghiệm", formatAmount(data.sandboxNetPaid))}
-                {renderMetric("sandboxTaxWithheld", "Phí thử nghiệm", formatAmount(data.sandboxTaxWithheld))}
-              </dl>
-            </Modal>
-          )}
-
           {openSection === "method" && (
             <Modal isOpen title="Cách tính báo cáo" stickyHeader maxWidth="3xl" className="max-w-[720px]" bodyClassName="p-0 sm:p-0" onClose={() => setOpenSection(null)}
               footer={<div className="flex items-center justify-between gap-3"><span className="text-xs text-[#7D715E]">Giờ Việt Nam · UTC+7</span><button type="button" className="h-[42px] rounded-lg bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F]" onClick={() => setOpenSection(null)}>Đã hiểu</button></div>}>
@@ -439,7 +458,8 @@ export function ExecutiveFinanceReport() {
   );
 }
 
-interface Escrow {
+export interface Escrow {
+  summary?: { pendingStandardAmount: string; pendingDealAmount: string; waitingCount: number; reviewCount: number; stores: { id: string; name: string }[] };
   total: number;
   page: number;
   limit: number;
@@ -470,7 +490,7 @@ interface Escrow {
       shopConfirmedAt?: string | null;
       handedToShippingAt?: string | null;
       referralLink?: { createdAt: string; shortCode: string } | null;
-      attributedCollaborator?: { fullName: string } | null;
+      attributedCollaborator?: { fullName: string; avatarUrl?: string | null } | null;
       hasReturnHistory?: boolean;
       orderItems?: { quantity: number; unitPrice: string; appliedCommissionRate: string | null; incomeState?: string; refundedQuantity?: number; remainingQuantity?: number; returnId?: string | null; product: { title: string; imageUrl?: string | null }; variant?: { name: string } | null }[];
       store: { name: string };
@@ -483,10 +503,34 @@ interface Escrow {
     };
   }>;
 }
-export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount = 0 }: {
+function EscrowAvatar({ name, url }: { name: string; url?: string | null }) {
+  const [failedUrl, setFailedUrl] = useState('');
+  if (url && url !== failedUrl && !url.endsWith('/avatar-placeholder.svg')) {
+    return <img alt="" src={url} onError={() => setFailedUrl(url)} />;
+  }
+  const initials = name.trim().split(/\s+/).slice(-2).map(word => word.charAt(0)).join('');
+  return <span className="escrow-initials" aria-hidden="true">{initials.toLocaleUpperCase('vi')}</span>;
+}
+
+function EscrowReturnTag({ order }: { order: Escrow['items'][number]['order'] }) {
+  const status = order.returnRequest?.status;
+  const exchanged = status === 'COMPLETED' && order.orderItems?.some(line=>line.incomeState === 'EXCHANGED');
+  const pending = status && ['REQUESTED','SHOP_APPROVED','PICKUP_BOOKED','RETURN_SHIPPED','RETURN_RECEIVED','INSPECTING','REFUND_PENDING','REFUND_PROCESSING','EXCHANGE_PENDING','EXCHANGE_SHIPPED','AWAITING_CUSTOMER_CONFIRMATION'].includes(status);
+  const text = status ? returnStatusLabel(status as ReturnStatus) : 'Không phát sinh';
+  const Icon = pending ? Clock3 : exchanged ? ArrowLeftRight : !status ? Minus : null;
+  return <span className="escrow-return-tag" data-pending={!!pending} title={exchanged ? 'Đã đổi hàng' : text}>
+    {Icon && <Icon size={13} aria-hidden="true"/>}
+    {pending ? 'Đang xử lý' : exchanged ? 'Đã đổi hàng' : text}
+  </span>;
+}
+
+export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount = 0, exchangeCount = 0, active = true }: {
   onChanged?: () => void;
+  range?: ReportRange;
+  exportSlot?: ExportSlot;
   reviewCount?: number;
   exchangeCount?: number;
+  active?: boolean;
 } = {}) {
   const [historyItem, setHistoryItem] = useState<Escrow["items"][number] | null>(null);
   const [historyTab, setHistoryTab] = useState<'money' | 'order'>('money');
@@ -499,21 +543,49 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
   }, []);
   const timestamp = (value?: string | null) => value && Number.isFinite(Date.parse(value))
     ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hourCycle: 'h23' }) : 'Chưa ghi nhận';
-  const [data, setData] = useState<Escrow | null>(null);
+  const [initialSnapshot] = useState(() => cachedEscrowReport(range));
+  const [data, setData] = useState<Escrow | null>(() => initialSnapshot?.data ?? null);
   const [page, setPage] = useState(1);
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all'|'waiting'|'kpi'|'review'>('all');
+  const reviewOnly = statusFilter === 'review';
+  const [search, setSearch] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [storeId, setStoreId] = useState('');
+  const [yearMonth, setYearMonth] = useState('');
+  const [storeOptions, setStoreOptions] = useState<{id:string;name:string}[]>(() => initialSnapshot?.data.summary?.stores ?? []);
+  useEffect(() => {
+    const next = search.trim();
+    if (next === searchQuery) return;
+    const timer = setTimeout(() => { setPage(1); setSearchQuery(next); }, 300);
+    return () => clearTimeout(timer);
+  }, [search, searchQuery]);
   const reportRef = useRef<HTMLElement>(null);
   const reviewRowRef = useRef<HTMLTableRowElement>(null);
   const jumpToReview = useRef(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const { from, to } = range ?? {};
+  useEffect(() => { setPage(1); }, [from, to]);
+  useFinanceExport(exportSlot, active, loading || error || searchQuery !== search.trim() ? null : async () => {
+    const rows = await allPages<Escrow['items'][number]>(page => loadEscrowReport({
+      page, from, to, reviewOnly: reviewOnly || undefined, state: reviewOnly ? undefined : statusFilter,
+      search: searchQuery || undefined, storeId: storeId || undefined, yearMonth: yearMonth || undefined,
+    }, true));
+    return { name: 'Đối soát thù lao', columns: ['Mã đơn', 'Ngày đặt', 'Cửa hàng', 'KOL', 'Thù lao tiêu chuẩn', 'Deal đang giữ', 'Ngày giải tỏa', 'Trạng thái'],
+      rows: rows.map(item => [item.order.externalOrderSn || item.order.id, localDate(item.order.createdAt), item.order.store.name,
+        item.order.attributedCollaborator?.fullName, escrowStandardDisplayAmount(item), escrowAmounts(item).deal,
+        localDate(item.availableAt), escrowSettlementStatus(item, now)]) };
+  });
   const refreshedOldSnapshot = useRef(false);
-  const loadedScope = useRef<string | null>(null);
+  const loadedScope = useRef<string | null>(initialSnapshot ? JSON.stringify([1, 'all', '', '', '', active, range?.from, range?.to]) : null);
+  const lastLoadedAt = useRef(initialSnapshot?.at ?? 0);
+  const fetching = useRef(false);
+  const requestedRefresh = useRef(0);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const reload = () => {
-      if (document.visibilityState === 'visible') {
+      if (active && document.visibilityState === 'visible' && !fetching.current && Date.now() - lastLoadedAt.current >= 10_000) {
         clearTimeout(timer);
         timer = setTimeout(() => setRefresh(value => value + 1), 150);
       }
@@ -525,7 +597,7 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
       window.removeEventListener('focus', reload);
       document.removeEventListener('visibilitychange', reload);
     };
-  }, []);
+  }, [active]);
   useEffect(() => {
     if (data?.items.some(item => escrowNumber(item.pendingStandardAmount) === null) && !refreshedOldSnapshot.current) {
       refreshedOldSnapshot.current = true;
@@ -533,39 +605,43 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
     }
   }, [data]);
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const scope = `${page}:${reviewOnly}`;
+    if (!active) return;
+    let live = true;
+    const scope = JSON.stringify([page, statusFilter, searchQuery, storeId, yearMonth, active, from, to]);
     const background = loadedScope.current === scope;
+    const forced = requestedRefresh.current !== refresh;
+    requestedRefresh.current = refresh;
+    if (background && !forced && Date.now() - lastLoadedAt.current < 10_000) return;
+    fetching.current = true;
     if (!background) setData(null);
     setLoading(true);
     setError("");
-    api
-      .get("/admin/payouts/escrow", {
-        params: { page, reviewOnly: reviewOnly || undefined },
-        headers: { "x-skip-cache": "true" },
-        signal: controller.signal,
-      })
+    loadEscrowReport({ page, from, to, reviewOnly: reviewOnly || undefined, state: reviewOnly ? undefined : statusFilter,
+      search: searchQuery || undefined, storeId: storeId || undefined, yearMonth: yearMonth || undefined }, forced)
       .then((response) => {
-        if (active) {
+        if (live) {
           loadedScope.current = scope;
-          setData(unwrap<Escrow>(response));
+          lastLoadedAt.current = Date.now();
+          const next = unwrap<Escrow>(response);
+          setData(next);
+          if (next.summary?.stores) setStoreOptions(next.summary.stores);
         }
       })
       .catch(() => {
-        if (active) {
+        if (live) {
           if (!background) setData(null);
           setError(background ? "Chưa cập nhật được dữ liệu mới. Bảng đang hiển thị lần tải thành công gần nhất." : "Không tải được dữ liệu Escrow.");
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (live) { fetching.current = false; setLoading(false); }
       });
     return () => {
-      active = false;
-      controller.abort();
+      live = false;
+      fetching.current = false;
+      setLoading(false);
     };
-  }, [page, refresh, reviewOnly]);
+  }, [page, refresh, statusFilter, reviewOnly, searchQuery, storeId, yearMonth, active, from, to]);
   useEffect(() => {
     if (!reviewOnly || !jumpToReview.current || loading || (!data && !error)) return;
     jumpToReview.current = false;
@@ -574,158 +650,151 @@ export function EscrowFinanceReport({ onChanged, reviewCount = 0, exchangeCount 
     target?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [data, error, loading, reviewOnly]);
   const changeReviewFilter = (enabled: boolean) => {
+    if (statusFilter === (enabled ? 'review' : 'all')) return;
     jumpToReview.current = enabled;
-    setData(null);
     setError('');
     setPage(1);
-    setReviewOnly(enabled);
+    setStatusFilter(enabled ? 'review' : 'all');
   };
   return (
     <>
-    {(reviewCount > 0 || exchangeCount > 0) && (
-      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-1.5 text-sm text-[#725426]">
-        <div role="status" className="flex min-w-0 items-center gap-2">
-          <Info size={16} className="shrink-0 text-[#8F682E]" aria-hidden="true" />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {reviewCount > 0 && <strong className="font-semibold tabular-nums">{reviewCount} khoản cần xem xét</strong>}
-            {exchangeCount > 0 && <span className="tabular-nums text-[#7D715E]">{exchangeCount} khoản chờ hoàn tất đổi hàng</span>}
-          </div>
+    <div className="kol-metrics escrow-metrics" aria-label="Tổng hợp theo bộ lọc">
+      <article>
+        <ShieldAlert aria-hidden="true"/><h3>Cần xem xét</h3>
+        <strong>{data?.summary?.reviewCount ?? reviewCount} <small>đơn</small></strong>
+        <button type="button" onClick={()=>changeReviewFilter(!reviewOnly)}>
+          {reviewOnly ? 'Xem tất cả' : 'Xem danh sách'} <ArrowRight size={15}/>
+        </button>
+      </article>
+      <article>
+        <Hourglass aria-hidden="true"/><h3>Chờ đủ 14 ngày</h3>
+        <strong>{data?.summary ? data.summary.waitingCount.toLocaleString('vi-VN') : '—'} <small>đơn</small></strong>
+        <span>{exchangeCount > 0 ? exchangeCount + ' khoản chờ hoàn tất đổi hàng' : 'Trong thời hạn đổi trả'}</span>
+      </article>
+      <article>
+        <Wallet aria-hidden="true"/><h3>Thù lao tiêu chuẩn</h3>
+        <strong>{data?.summary ? escrowMoney(data.summary.pendingStandardAmount) : '—'}</strong>
+        <span>Đang tạm giữ</span>
+      </article>
+      <article>
+        <Handshake aria-hidden="true"/><h3>Chênh lệch Deal</h3>
+        <strong>{data?.summary ? escrowMoney(data.summary.pendingDealAmount) : '—'}</strong>
+        <span>Đang tạm giữ</span>
+      </article>
+    </div>
+    <section ref={reportRef} tabIndex={-1} className={`${panel} finance-escrow escrow-workspace scroll-mt-24`} aria-label="Đối soát thù lao" aria-busy={loading}>
+      <div className="escrow-controls">
+        <h3>Đối soát thù lao</h3>
+        <label className="escrow-search">
+          <Search size={17} aria-hidden="true"/>
+          <input type="search" aria-label="Tìm mã đơn, tên KOL hoặc sản phẩm" placeholder="Tìm mã đơn, KOL, sản phẩm…"
+            maxLength={200} value={search} onChange={event=>setSearch(event.target.value)}/>
+        </label>
+        <div className="escrow-store-filter">
+          <Select aria-label="Lọc cửa hàng" value={storeId}
+            options={[{value:'',label:'Tất cả cửa hàng'}, ...storeOptions.map(store=>({value:store.id,label:store.name}))]}
+            onChange={event=>{setPage(1);setStoreId(event.target.value);}}
+            className="escrow-store-select w-full" menuClassName="escrow-store-menu" portal searchable={false}/>
         </div>
-        {reviewCount > 0 && !reviewOnly && (
-          <button type="button" className="ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#B88E4F]" onClick={() => changeReviewFilter(true)}>
-            {reviewCount === 1 ? 'Xem khoản' : 'Xem danh sách'} <ArrowRight size={14} aria-hidden="true" />
-          </button>
-        )}
+        {!range && <div className="escrow-month-filter" data-empty={!yearMonth}><VietnamMonthPicker compact label="tháng đặt hàng" value={yearMonth||new Date(now+7*3600000).toISOString().slice(0,7)} max={new Date(now+7*3600000).toISOString().slice(0,7)} onChange={value=>{setPage(1);setYearMonth(value);}}/>{!yearMonth&&<span className="escrow-month-placeholder" aria-hidden="true">Tất cả tháng</span>}{yearMonth&&<button type="button" className="escrow-month-clear" aria-label="Bỏ lọc tháng" onClick={()=>{setPage(1);setYearMonth('');}}>×</button>}</div>}
+        <div className="escrow-store-filter">
+          <Select aria-label="Lọc trạng thái đối soát" value={statusFilter}
+            options={[
+              {value:'all',label:'Tất cả trạng thái'},
+              {value:'waiting',label:'Chờ đủ 14 ngày'},
+              {value:'kpi',label:'Đã đủ ngày, chờ KPI'},
+              {value:'review',label:'Cần xem xét'},
+            ]}
+            onChange={event=>{
+              const value = event.target.value;
+              if (value === 'review') return changeReviewFilter(true);
+              if (value === 'all' || value === 'waiting' || value === 'kpi') {
+                jumpToReview.current = false;
+                setPage(1);
+                setStatusFilter(value);
+              }
+            }}
+            className="escrow-store-select w-full" menuClassName="escrow-store-menu" portal searchable={false}/>
+        </div>
       </div>
-    )}
-    <section ref={reportRef} tabIndex={-1} className={`${panel} finance-escrow scroll-mt-24`} aria-label="Các khoản hoa hồng đang bảo chứng" aria-busy={loading}>
-      {reviewOnly && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] pb-3 text-sm">
-        <strong className="font-semibold">Khoản cần xem xét{data ? ` · ${data.total}` : ''}</strong>
-        <button type="button" className={button} onClick={() => changeReviewFilter(false)}>Bỏ lọc</button>
-      </div>}
-      {error && (
-        <div className="flex items-center gap-3 text-[#DC2626]">
-          <p role="alert">{error}</p>
-          <button type="button" className={button} onClick={() => setRefresh(value => value + 1)}>Thử lại</button>
-        </div>
-      )}
-      {loading && !data && <p role="status">Đang tải…</p>}
-      {data && (
-        <>
-          {data.items.some(item => escrowAmounts(item).standard === null) && <p role="alert" className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#805b27]">Chưa có dữ liệu tiền chờ đối soát. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Tải lại dữ liệu</button></p>}
-          <div className="min-w-0 w-full [overflow-wrap:anywhere]" hidden={!data.items.length}>
-            <table className="block w-full min-w-0! table-fixed text-left text-sm xl:table [&_td]:min-w-0 [&_td]:align-top">
-              <colgroup>
-                <col className="w-[15%]" />
-                <col className="w-[23%]" />
-                <col className="w-[9%]" />
-                <col className="w-[11%]" />
-                <col className="w-[14%]" />
-                <col className="w-[18%]" />
-                <col className="w-[10%]" />
-              </colgroup>
-              <thead className="hidden bg-[#FAF8F5] xl:table-header-group">
-                <tr>
-                  {[
-                    "Đơn hàng",
-                    "Sản phẩm / Gian hàng",
-                    "Đơn giá",
-                    "Thù lao tiêu chuẩn",
-                    "Deal đang giữ",
-                    "Mốc đủ 14 ngày",
-                    "Đổi trả",
-                  ].map((label, index) => (
-                    <th className={`px-3 py-4 font-medium text-[#7D715E] ${index === 3 ? 'whitespace-nowrap min-w-[160px]' : ''} ${[2,3,4].includes(index) ? 'text-right' : index === 6 ? 'text-center' : ''}`} key={label}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="block xl:table-row-group">
-                {data.items.map((item) => (
-                  <tr key={item.id} ref={reviewOnly && data.total === 1 ? reviewRowRef : undefined} tabIndex={reviewOnly && data.total === 1 ? -1 : undefined}
-                    className={`grid scroll-mt-24 grid-cols-2 border-b border-[#EAE4D7] xl:table-row [&>td]:block xl:[&>td]:table-cell ${reviewOnly && data.total === 1 ? 'bg-[#FBF5EB]' : ''}`}>
-                    <td className="p-3">
-                      <strong className="block font-semibold leading-6">{item.order.externalOrderSn || item.order.id.slice(0, 8)}</strong>
-                      {item.order.testFixture && <small className="text-[#8F682E]">Đơn kiểm thử Escrow</small>}
-                      {item.order.attributedCollaborator && <small className="mt-1 block text-[#7D715E]">KOL: {item.order.attributedCollaborator.fullName}</small>}
-                      <button type="button" onClick={() => setHistoryItem(item)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#8F682E] transition hover:border-[#C59B58] hover:bg-[#FBF5EB]" aria-label={`Xem lịch sử đơn ${item.order.externalOrderSn || item.order.id}`}>
-                        <History size={14} /> Lịch sử
-                      </button>
-                    </td>
-                    <td colSpan={2} className="col-span-2 p-3"><div className="grid gap-1">{item.order.orderItems?.map((line,index) => <EscrowProductRow key={index} line={line} showIncome={item.order.hasReturnHistory} />)}</div><small className="escrow-store-name">{item.order.store.name}</small></td>
-                    <td className="p-3 text-right tabular-nums">
-                      <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Thù lao tiêu chuẩn</span>
-                      <strong className="block leading-6">{escrowMoney(escrowStandardDisplayAmount(item))}</strong>
-                      {escrowStandardStatus(item) && <small className="text-[#7D715E]">{escrowStandardStatus(item)}</small>}
-                    </td>
-                    <td className="p-3 text-right tabular-nums">
-                      <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Chênh lệch Deal đang giữ</span>
-                      {item.dealProposalId && (escrowAmounts(item).deal ?? 0) > 0 ? <DealKpiProgress id={item.dealProposalId} product={item.order.orderItems?.[0]?.product} storeName={item.order.store.name} triggerLabel={`${escrowMoney(escrowAmounts(item).deal)} ↗`} readOnly collaboratorName={item.order.attributedCollaborator?.fullName} heldAmount={escrowAmounts(item).deal ?? undefined} standardRate={escrowNumber(item.baseCommissionRate) ?? undefined} bonusRate={escrowNumber(item.dealBonusRate) ?? undefined} /> : <strong>{escrowMoney(escrowAmounts(item).deal)}</strong>}
-                      {(escrowAmounts(item).deal ?? 0) > 0 && <small className="mt-1 block text-[#7D715E]">{escrowDealStatus(item, now)}</small>}
-                    </td>
-                    <td className="p-3"><span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Mốc đủ 14 ngày</span>
-                      <strong className="block font-semibold leading-6 tabular-nums" title="Mốc thời gian; chỉ giải tỏa khi không còn điều kiện chặn">{timestamp(item.availableAt)}</strong>
-                      <span className="mt-1 block text-xs text-[#7D715E]">Giao: {item.order.deliveredAt ? timestamp(item.order.deliveredAt) : 'Chưa có ngày giao'}</span>
-                      <small className="mt-2 block font-medium text-[#8F682E]">{escrowSettlementStatus(item, now)}</small>
-                      {item.order.holdReasons?.filter(reason => !['Cần kiểm tra ghi nhận tiếp thị', 'Chờ thẩm định tiếp thị'].includes(reason)).map(reason => <small key={reason} className="mt-1 block text-[#8F682E]">{item.order.reviewReturnId && ['Chờ giao hàng đổi', 'Chờ khách xác nhận hàng đổi', 'Đang xử lý đổi trả', 'Đổi trả chưa hoàn tất', 'Tranh chấp chưa giải quyết'].includes(reason) ? <a className="underline underline-offset-2" href={`/admin/returns/${encodeURIComponent(item.order.reviewReturnId)}`} target="_blank" rel="noopener noreferrer">{reason === 'Đổi trả chưa hoàn tất' ? 'Đang xử lý đổi trả' : reason} · Xem hồ sơ ↗</a> : reason}</small>)}
-                      {item.order.referralReviewRequired && <ReferralReview compact orderId={item.order.id} signals={item.order.referralRiskSignals ?? []} onReviewed={() => { setRefresh(value => value + 1); onChanged?.(); }} />}
-                    </td>
-                    <td className="p-3 text-center">
-                      <span className="mb-1 block text-xs text-[#7D715E] xl:hidden">Đổi trả</span>
-                      {item.order.returnRequest ? returnStatusLabel(item.order.returnRequest.status as ReturnStatus) : <span className="inline-flex max-w-full rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-2 py-1 text-xs text-[#7D715E]">Không đổi trả</span>}
-                    </td>
-                  </tr>
+      {error && <div className="escrow-notice" role="alert"><span>{error}</span><button type="button" className={button} onClick={()=>setRefresh(value=>value+1)}>Thử lại</button></div>}
+      {loading && !data && <p className="escrow-loading" role="status">Đang tải dữ liệu đối soát…</p>}
+      {data && <>
+        {data.items.some(item=>escrowAmounts(item).standard===null)&&<p role="alert" className="escrow-notice">Chưa có dữ liệu tiền chờ đối soát. <button type="button" onClick={()=>setRefresh(value=>value+1)}>Tải lại dữ liệu</button></p>}
+        {!!data.items.length&&<div className="escrow-table-scroll"><table className="escrow-reconciliation-table">
+          <colgroup><col/><col/><col style={{width:'14%'}}/><col style={{width:'14%'}}/><col style={{width:'14%'}}/><col style={{width:'12%'}}/><col style={{width:175}}/></colgroup>
+          <thead><tr><th>Đơn hàng / KOL</th><th>Sản phẩm / Cửa hàng</th><th className="escrow-money">Thù lao tiêu chuẩn</th><th className="escrow-money">Chênh lệch Deal</th><th>Mốc đủ 14 ngày</th><th>Đổi trả</th><th className="escrow-actions">Thao tác</th></tr></thead>
+          <tbody>{data.items.map(item=>{
+            const available = Date.parse(item.availableAt);
+            const maturity = Number.isFinite(available) ? new Date(available) : null;
+            const progress = maturity && data.holdDays > 0
+              ? Math.max(0, Math.min(100, 100 * (1 - (available - now) / (data.holdDays * 86400000))))
+              : null;
+            const kol = item.order.attributedCollaborator;
+            const hasHold = item.order.referralReviewRequired || (item.order.holdReasons?.length ?? 0) > 0;
+            const waitingExchange = ['EXCHANGE_SHIPPED', 'AWAITING_CUSTOMER_CONFIRMATION'].includes(item.order.returnRequest?.status ?? '');
+            const needsReview = reviewOnly || (item.status === 'PENDING' && (item.order.referralReviewRequired ||
+              (item.order.reviewReturnId && (!waitingExchange || item.order.holdReasons?.length > 1))));
+            const waitingDeal = ['PENDING_KPI', 'QUALIFIED'].includes(item.dealBonusStatus ?? '') && (escrowAmounts(item).deal ?? 0) > 0;
+            const action = needsReview ? { label: 'Kiểm tra đơn', icon: ShieldAlert, tone: 'review' }
+              : item.status === 'REVERSED' || item.dealBonusStatus === 'CLAWED_BACK' ? { label: 'Xem thu hồi', icon: RotateCcw, tone: 'reversed' }
+              : item.status === 'PENDING' || waitingDeal ? { label: 'Xem tiến độ', icon: Clock3, tone: 'waiting' }
+              : { label: 'Xem đối soát', icon: ReceiptText, tone: 'settled' };
+            return <tr key={item.id} ref={reviewOnly&&data.total===1?reviewRowRef:undefined} tabIndex={reviewOnly&&data.total===1?-1:undefined}>
+              <td><strong className="escrow-primary">{item.order.externalOrderSn||item.order.id.slice(0,8)}</strong>{kol&&<span className="escrow-kol"><EscrowAvatar name={kol.fullName} url={kol.avatarUrl}/>{kol.fullName}</span>}{item.order.testFixture&&<small className="escrow-secondary">Đơn kiểm thử</small>}{hasHold&&<button type="button" className="escrow-review-tag" onClick={()=>setHistoryItem(item)}>{item.order.referralReviewRequired?'Cần xem xét':'Có điều kiện tạm giữ'}</button>}</td>
+              <td><div className="escrow-product-list">{item.order.orderItems?.map((line,index)=><EscrowProductRow key={index} line={line} storeName={item.order.store.name} compact/>)}{!item.order.orderItems?.length && item.order.store.name}</div></td>
+              <td className="escrow-money"><strong className="escrow-primary">{escrowMoney(escrowStandardDisplayAmount(item))}</strong><span className="escrow-secondary">{escrowStandardStatus(item)||(hasHold?'Đang giữ đối soát':available<=now?'Chờ giải tỏa':'Chờ đủ 14 ngày')}</span></td>
+              <td className="escrow-money"><div className="escrow-deal-trigger">{item.dealProposalId&&(escrowAmounts(item).deal??0)>0?<DealKpiProgress id={item.dealProposalId} product={item.order.orderItems?.[0]?.product} storeName={item.order.store.name} triggerLabel={`${escrowMoney(escrowAmounts(item).deal)} ↗`} readOnly collaboratorName={item.order.attributedCollaborator?.fullName} heldAmount={escrowAmounts(item).deal??undefined} standardRate={escrowNumber(item.baseCommissionRate)??undefined} bonusRate={escrowNumber(item.dealBonusRate)??undefined}/>:<strong className="escrow-primary">{escrowMoney(escrowAmounts(item).deal)}</strong>}</div>{(escrowAmounts(item).deal??0)>0&&<span className="escrow-secondary">{escrowDealStatus(item,now)}</span>}</td>
+              <td><strong className="escrow-primary" title={timestamp(item.availableAt)}>{maturity?maturity.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'}):'Chưa ghi nhận'}</strong>
+                {progress !== null && <div className="escrow-progress" aria-hidden="true"><div style={{width:progress+'%'}}/></div>}
+                <span className="escrow-secondary" title={escrowSettlementStatus(item,now)}>
+                  {available<=now?'Đã đủ 14 ngày':escrowSettlementStatus(item,now)}
+                </span></td>
+              <td><EscrowReturnTag order={item.order}/></td>
+              <td className="escrow-actions"><button type="button" className="escrow-view-button" data-tone={action.tone} onPointerEnter={()=>prefetchEscrowMovements(item.id)} onFocus={()=>prefetchEscrowMovements(item.id)} onPointerDown={()=>prefetchEscrowMovements(item.id)} aria-label={`${action.label} · ${item.order.externalOrderSn||item.order.id}`} onClick={()=>setHistoryItem(item)}><action.icon size={15} aria-hidden="true"/>{action.label}</button></td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+        {!data.items.length&&<div className="finance-escrow-empty" role="status"><strong>{reviewOnly && data.total === 0 ? 'Không có khoản cần xem xét' : data.total>0?'Trang này không còn bản ghi.':'Không có khoản đối soát phù hợp.'}</strong><p>{reviewOnly && data.total === 0 ? 'Không còn khoản cần xem xét trong bộ lọc này. Chọn Tất cả để xem danh sách đối soát.' : data.total>0?'Chọn trang trước để xem các khoản còn lại.':'Thử thay đổi từ khóa, cửa hàng, tháng hoặc trạng thái.'}</p></div>}
+      </>}
+      <div className="escrow-bottom-bar">
 
-                ))}
-              </tbody>
-              <tfoot className="block bg-[#FAF8F5] xl:table-footer-group"><tr className="grid grid-cols-2 xl:table-row"><td colSpan={3} className="p-3 font-medium">Tổng còn chờ · {data.items.length} khoản</td><td className="p-3 text-right font-semibold tabular-nums">{escrowMoney(escrowTotal(data.items, 'standard'))}</td><td className="p-3 text-right font-semibold tabular-nums text-[#8F682E]">{escrowMoney(escrowTotal(data.items, 'deal'))}</td><td colSpan={2} /></tr></tfoot>
-            </table>
-          </div>
-          {!data.items.length && (
-            <div className="finance-escrow-empty" role="status">
-              <strong>{data.total > 0 ? 'Trang này không còn bản ghi.' : reviewOnly ? 'Hiện không có khoản cần xem xét.' : 'Không có khoản thu nhập đang tạm giữ.'}</strong>
-              {data.total > 0 && <p>Chọn Trước để xem trang trước.</p>}
-              {data.total === 0 && !reviewOnly && <p>Không có khoản chờ đối soát hoặc chênh lệch Deal đang giữ.</p>}
-            </div>
-          )}
-          <div className="finance-pagination flex items-center justify-end gap-3 mt-4" hidden={!data.total}>
-            <button
-              className={button}
-              disabled={page === 1 || loading}
-              onClick={() => setPage(page - 1)}
-            >
-              Trước
-            </button>
-            <span>Trang {page}</span>
-            <button
-              className={button}
-              disabled={page * data.limit >= data.total || loading}
-              onClick={() => setPage(page + 1)}
-            >
-              Sau
-            </button>
-          </div>
-        </>
-      )}
+        <div className="escrow-pagination" aria-label="Phân trang đối soát"><button type="button" disabled={page===1||loading} onClick={()=>setPage(value=>value-1)}>Trước</button><span>Trang {page}</span><button type="button" disabled={!data||page*data.limit>=data.total||loading} onClick={()=>setPage(value=>value+1)}>Sau</button></div>
+      </div>
+
       <Modal isOpen={!!historyItem} onClose={() => setHistoryItem(null)} title="Chi tiết đối soát"
         subtitle={historyItem && <span className="inline-flex items-center gap-2">{historyItem.order.externalOrderSn || historyItem.order.id}<button type="button" aria-label="Sao chép mã đơn" title="Sao chép mã đơn" className="inline-flex size-7 items-center justify-center rounded-md hover:bg-[#FBF5EB]" onClick={() => void navigator.clipboard.writeText(historyItem.order.externalOrderSn || historyItem.order.id).then(() => setHistoryCodeCopied(true)).catch(() => setHistoryCodeCopied(false))}>{historyCodeCopied ? <Check size={14} /> : <Copy size={14} />}</button></span>}
-        maxWidth="3xl" className="escrow-detail-dialog !max-w-[760px] h-[min(720px,calc(100dvh-24px))] sm:h-[min(720px,calc(100dvh-32px))]" stickyHeader bodyClassName="!overflow-hidden !p-0 flex flex-col"
+        maxWidth="2xl" className="escrow-detail-dialog" overlayClassName="escrow-detail-overlay" stickyHeader bodyClassName="!p-0"
         footer={<div className="flex justify-end"><button type="button" onClick={() => setHistoryItem(null)} className="min-h-10 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-6 text-sm font-medium text-[#795A2D]">Đóng</button></div>}
-        belowHeader={historyItem && <div className="shrink-0 px-4 pt-4 sm:px-7 sm:pt-5">
-          <div className="grid grid-cols-3 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] py-4 text-center">
-            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Thù lao tiêu chuẩn</span><strong className="mt-2 block text-base font-semibold tabular-nums sm:text-xl">{escrowMoney(escrowStandardDisplayAmount(historyItem))}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowStandardStatus(historyItem) || (historyItem.status === 'PENDING' ? 'Thù lao tiêu chuẩn chưa giải tỏa' : 'Chưa có trạng thái giải tỏa')}</span></div>
-            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Deal đang giữ</span><strong className="mt-2 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowDealStatus(historyItem, now)}</span></div>
-            <div className="min-w-0 px-2"><span className="text-xs text-[#7D715E]">Mốc đủ 14 ngày</span><strong className="mt-2 block text-base font-semibold tabular-nums sm:text-xl">{Number.isFinite(Date.parse(historyItem.availableAt)) ? new Date(historyItem.availableAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa ghi nhận'}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{Number.isFinite(Date.parse(historyItem.availableAt)) ? `${new Date(historyItem.availableAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Giờ Việt Nam` : 'Giờ Việt Nam'}</span></div>
+        belowHeader={historyItem && <div className="escrow-detail-overview shrink-0 px-4 pt-4 sm:px-7 sm:pt-5">
+          <div className="escrow-detail-summary grid grid-cols-3 divide-x divide-[#EAE4D7] border border-[#EAE4D7] bg-white py-3 text-left">
+            <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Thù lao tiêu chuẩn</span><strong className="mt-1.5 block text-base font-semibold tabular-nums sm:text-xl">{escrowMoney(escrowStandardDisplayAmount(historyItem))}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowStandardStatus(historyItem) || (historyItem.status === 'PENDING' ? 'Chờ giải tỏa' : 'Chưa có trạng thái giải tỏa')}</span></div>
+            <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Chênh lệch Deal đang giữ</span><strong className="mt-1.5 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowDealStatus(historyItem, now)}</span></div>
+            <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Mốc đủ 14 ngày</span><strong className="mt-1.5 block text-base font-semibold tabular-nums sm:text-xl">{Number.isFinite(Date.parse(historyItem.availableAt)) ? new Date(historyItem.availableAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa ghi nhận'}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{Number.isFinite(Date.parse(historyItem.availableAt)) ? `${new Date(historyItem.availableAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Giờ Việt Nam` : 'Giờ Việt Nam'}</span></div>
           </div>
-          <div className="my-3 flex items-center gap-2 text-xs text-[#7D715E]"><span className="min-w-0 flex-1">{[escrowSettlementStatus(historyItem, now), ...(historyItem.order.holdReasons || [])].join(' · ')}</span><span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch Deal cần đạt thêm KPI."><Info size={15} /></span></div>
-          <div role="tablist" aria-label="Chi tiết đối soát" className="grid grid-cols-2 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] p-1">
-            {([{ id: 'money', label: 'Biến động tiền' }, { id: 'order', label: 'Tiến trình đơn' }] as const).map(tab => <button key={tab.id} id={`escrow-tab-${tab.id}`} aria-controls={`escrow-panel-${tab.id}`} role="tab" type="button" aria-selected={historyTab === tab.id} onClick={() => setHistoryTab(tab.id)} className={`h-[42px] rounded-lg text-sm font-medium ${historyTab === tab.id ? 'bg-[#FBF5EB] text-[#795A2D]' : 'text-[#7D715E]'}`}>{tab.label}</button>)}
+          <div className="escrow-detail-status my-3 flex items-center gap-2 text-xs text-[#7D715E]"><span className="min-w-0 flex-1">{escrowSettlementStatus(historyItem, now)}</span>
+            {!!historyItem.order.holdReasons?.length && (
+              <div className="escrow-detail-holds">
+                <Clock3 size={14} aria-hidden="true"/>
+                <span>Tạm giữ · {historyItem.order.holdReasons.join(' · ')}</span>
+                {historyItem.order.reviewReturnId && (
+                  <a href={`/admin/returns/${encodeURIComponent(historyItem.order.reviewReturnId)}`} target="_blank" rel="noopener noreferrer">
+                    Xem hồ sơ đổi trả ↗
+                  </a>
+                )}
+              </div>
+            )}
+            <span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch Deal cần đạt thêm KPI."><Info size={15} /></span></div>
+          <div role="tablist" aria-label="Chi tiết đối soát" className="escrow-detail-tabs grid grid-cols-2 gap-1 rounded-md border border-[#EAE4D7] p-1">
+            {([{ id: 'money', label: 'Biến động tiền' }, { id: 'order', label: 'Tiến trình đơn' }] as const).map(tab => <button key={tab.id} id={`escrow-tab-${tab.id}`} aria-controls={`escrow-panel-${tab.id}`} role="tab" type="button" aria-selected={historyTab === tab.id} onClick={() => setHistoryTab(tab.id)} className={`h-9 rounded text-sm font-medium ${historyTab === tab.id ? 'bg-[#FBF5EB] text-[#795A2D]' : 'text-[#7D715E]'}`}>{tab.label}</button>)}
           </div>
         </div>}>
-        {historyItem && <div role="tabpanel" id={`escrow-panel-${historyTab}`} aria-labelledby={`escrow-tab-${historyTab}`} className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3 sm:px-7">
-          {historyTab === 'money' ? <EscrowMovements key={historyItem.id} commissionId={historyItem.id} /> : <>
-          <dl className="m-0 min-h-0 overflow-y-auto divide-y divide-[#EAE4D7]">
+        {historyItem && <div role="tabpanel" id={`escrow-panel-${historyTab}`} aria-labelledby={`escrow-tab-${historyTab}`} className="escrow-detail-content flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3 sm:px-7">
+          {historyItem.order.deliveredAt&&<p className="escrow-detail-delivery">Giao thành công: {timestamp(historyItem.order.deliveredAt)}</p>}
+          {historyItem.order.referralReviewRequired&&<ReferralReview compact orderId={historyItem.order.id} signals={historyItem.order.referralRiskSignals??[]} onReviewed={()=>{setHistoryItem(null);setRefresh(value=>value+1);onChanged?.();}}/>}
+          <div hidden={historyTab !== 'money'}><EscrowMovements key={historyItem.id} commissionId={historyItem.id} expectedDealAmount={escrowAmounts(historyItem).deal??undefined} /></div>
+          {historyTab === 'order' && <>
+          <dl className="escrow-order-timeline m-0 grid gap-x-6 divide-y divide-[#EAE4D7] sm:grid-cols-2">
             {([
               ['Tạo link', historyItem.order.referralLink?.createdAt],
               ['Khách mở link', historyItem.order.clickedAt],

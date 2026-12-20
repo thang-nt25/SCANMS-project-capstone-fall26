@@ -31,7 +31,7 @@ function blockerRows(data: BlockerPage) {
         id: item.id,
         title: item.scopeType === 'STORE_WIDE' ? 'Deal toàn cửa hàng'
           : item.scopeType === 'SELECTED_PRODUCTS' ? (item.product ? `Nhóm sản phẩm · ${item.product.title}` : 'Nhóm sản phẩm') : item.product?.title ?? 'Sản phẩm',
-        status: item.waitingFor ? `Chờ ${{ SHOP: 'shop', KOL: 'KOC', ADMIN: 'Admin' }[item.waitingFor]} duyệt`
+        status: item.waitingFor ? `Chờ ${{ SHOP: 'shop', KOL: 'KOL', ADMIN: 'Admin' }[item.waitingFor]} duyệt`
           : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? 'Chờ khép Deal' : 'Đã duyệt',
         facts: [
           ['Thù lao Deal', `${Number(item.approvedCommissionRate ?? item.proposedCommissionRate).toLocaleString('vi-VN')}%`],
