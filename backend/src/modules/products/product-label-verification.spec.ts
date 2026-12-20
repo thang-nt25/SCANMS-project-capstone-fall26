@@ -10,11 +10,12 @@ describe('label evidence verification',()=>{
   expect(()=>assertLabelSubmission({title:'Fake'},[{...variant,attributes:{...variant.attributes,labelReviewNote:'OCR đọc sai, xem nhãn phụ.'}}])).not.toThrow();
   expect(()=>assertLabelSubmission({},[{...variant,attributes:{...variant.attributes,labelReadImage:''}}])).toThrow('ảnh nhãn nguồn');
  });
- it('requires each reviewer field, a conclusion and evidence note',()=>{
+ it('requires each reviewer field, a conclusion and a reason for non-applicable fields',()=>{
   const checks=labelFields.map(field=>({field,result:'CONFIRMED',note:'Đối chiếu ảnh nhãn và chứng từ.'}));
   expect(()=>reviewProductLabel({variants:[variant]},[])).toThrow();
   expect(()=>reviewProductLabel({variants:[variant]},checks.map(()=>checks[0]))).toThrow();
-  expect(()=>reviewProductLabel({variants:[variant]},checks.map(check=>({...check,note:''})))).toThrow();
+  expect(()=>reviewProductLabel({variants:[variant]},checks.map(check=>({...check,result:'NOT_APPLICABLE',note:''})))).toThrow();
+  expect(()=>reviewProductLabel({variants:[variant]},checks.map(check=>({...check,note:''})))).not.toThrow();
   const result=reviewProductLabel({title:'Serum A',variants:[variant]},checks);
   expect(result.fields).toHaveLength(6);expect(result.assessments[0].rawText).toContain('Xuất xứ');
  });

@@ -47,6 +47,7 @@ databaseTests('catalog search against PostgreSQL read-only fixtures', () => {
         ('serum', '5 ml / Tiêu chuẩn', 'V-5', true, 90000, 0), ('serum', '25 ml / Tiêu chuẩn', 'V-25', false, 50000, 20)
     ), orders(id, status) AS (SELECT NULL::text, NULL::text WHERE false),
     order_items(product_id, order_id, quantity) AS (SELECT NULL::text, NULL::text, 0 WHERE false),
+    product_reviews(product_id, rating, is_approved) AS (SELECT NULL::text, 0, false WHERE false),
     audit_logs(action, details) AS (SELECT NULL::text, '{}'::jsonb WHERE false)`;
   async function run(query: Prisma.Sql) {
     query.strings[0] = query.strings[0].replace(/\bWITH\b/, '');

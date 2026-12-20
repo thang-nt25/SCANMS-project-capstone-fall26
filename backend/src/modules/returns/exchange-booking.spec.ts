@@ -54,6 +54,8 @@ function fixture() {
   const stock = { product: 8, variant: 8 };
   let tail = Promise.resolve();
   const tx: any = {
+    orderItem: { findMany: jest.fn().mockResolvedValue([{ id: "item", productId: "product", quantity: 1 }]) },
+    productUnitCost: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRaw: jest.fn().mockResolvedValue([]),
     returnRequest: {
       findUnique: jest.fn(async () => current),

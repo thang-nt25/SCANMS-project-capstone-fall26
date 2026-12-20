@@ -2,20 +2,26 @@ import { ProductReportsService } from '../product-reports.service';
 
 describe('Product report search with pagination', () => {
   function setup() {
-    const count = jest.fn().mockResolvedValue(31);
+    const groupBy = jest.fn().mockResolvedValue([
+      { status: 'PENDING', _count: { _all: 31 } },
+      { status: 'DISMISSED', _count: { _all: 5 } },
+    ]);
     const findMany = jest.fn().mockResolvedValue([]);
     const service = new ProductReportsService({
-      productReport: { count, findMany },
+      productReport: { groupBy, findMany },
+      product: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
     } as any, {} as any, {} as any);
-    return { service, count, findMany };
+    return { service, groupBy, findMany };
   }
-  it('applies the same search and status to the count and paginated results', async () => {
-    const { service, count, findMany } = setup();
-    await service.list('PENDING', 2, undefined, 'product-id', '  Serum  ');
+  it('shares search across status counts and filters the paginated results', async () => {
+    const { service, groupBy, findMany } = setup();
+    const result = await service.list('PENDING', 2, undefined, 'product-id', '  Serum  ');
+    expect(result).toMatchObject({total: 31, counts: {ALL: 36, PENDING: 31, RESOLVED: 5}});
     const query = findMany.mock.calls[0][0];
-    expect(query.where).toEqual(count.mock.calls[0][0].where);
-    expect(query.where.status).toBe('PENDING');
+    expect(groupBy.mock.calls[0][0].where).not.toHaveProperty('status');
+    expect(query.where).toEqual({ ...groupBy.mock.calls[0][0].where, status: { in: ['PENDING'] } });
+    expect(groupBy.mock.calls[0][0].by).toEqual(['status']);
     expect(query.where.productId).toBe('product-id');
     expect(query.where.OR).toContainEqual({ product: { title: { contains: 'Serum', mode: 'insensitive' } } });
     expect(query.where.OR).toContainEqual({ variantSku: { contains: 'Serum', mode: 'insensitive' } });

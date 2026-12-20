@@ -15,7 +15,10 @@ describe('product voucher suggestions use Apply eligibility without its side eff
   function fixture(coupons: any[]) {
     const product = { id: productId, storeId: 'shop', categoryName: 'Serum', price: 250000, originalPrice: 280000, stockQuantity: 20,
       variants: [{ id: variantId, productId, price: 320000, stockQuantity: 10, isActive: true }] };
-    const prisma = { product: { findFirst: jest.fn().mockResolvedValue(product) }, coupon: { findMany: jest.fn().mockResolvedValue(coupons) },
+    const prisma = {
+      store: { findUnique: jest.fn().mockResolvedValue({ id: 'shop' }) },
+      auditLog: { findMany: jest.fn().mockResolvedValue([]) },
+      product: { findFirst: jest.fn().mockResolvedValue(product) }, coupon: { findMany: jest.fn().mockResolvedValue(coupons) },
       user: { findUnique: jest.fn().mockResolvedValue({ phoneNumber: '0901234567' }) },
       couponRedemption: { groupBy: jest.fn().mockResolvedValue([]) }, notification: { create: jest.fn() } };
     const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn(), checkRateLimit: jest.fn().mockResolvedValue({ allowed: true }) };

@@ -4,6 +4,8 @@ import { Test } from '@nestjs/testing';
 import { UserRole } from '@prisma/client';
 import request from 'supertest';
 import { PricingEstimatePolicyService } from './pricing-estimate-policy.service';
+import { ProductEntryPolicyService } from '../products/product-entry-policy.service';
+import { ProductEvidenceService } from '../products/product-evidence.service';
 import { ProductsController } from '../products/products.controller';
 import { ProductsService } from '../products/products.service';
 import { ReviewEvidenceService } from '../products/review-evidence.service';
@@ -54,6 +56,7 @@ describe('administrator pricing estimate settings', () => {
   });
   it('enforces HTTP roles and DTO validation before writing', async () => {
     const module = await Test.createTestingModule({ controllers: [ProductsController], providers: [
+      { provide: ProductEntryPolicyService, useValue: {} }, { provide: ProductEvidenceService, useValue: {} },
       { provide: ProductsService, useValue: {} }, { provide: ReviewEvidenceService, useValue: {} },
       { provide: PricingEstimatePolicyService, useValue: service }, { provide: CommissionSettingsService, useValue: {} }, RolesGuard,
     ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate(context) { const req = context.switchToHttp().getRequest(); req.user = { id: 'admin', role: req.headers['x-test-role'] || UserRole.SHOP_MANAGER }; return true; } }).compile();
