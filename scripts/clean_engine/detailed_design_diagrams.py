@@ -587,7 +587,7 @@ def render_action_class_svg(spec, ctrls, svcs, dto_map, ent_map, enum_map):
         r1_dto = {
             'id': 'dto', 'x': 476, 'y': 20, 'w': 380, 'name': dto_obj['class_name'], 'kind': 'class',
             'attrs': dto_attrs,
-            'methods': ['+ get(): Record<string, any>', '+ set(): void'],
+            'methods': [],
         }
         h_dto = 26 + max(18, len(r1_dto['attrs']) * 16 + 10) + max(18, len(r1_dto['methods']) * 16 + 10)
         boxes.append(r1_dto)
@@ -614,7 +614,7 @@ def render_action_class_svg(spec, ctrls, svcs, dto_map, ent_map, enum_map):
     # Row 3: Entity (x=24..484) & Enum (x=548..856)
     ent_obj = ent_map.get(spec['entity'], {'name': spec['entity'], 'fields': []})
     ent_attrs = [f"- {f.get('camel_name') or f['name']}: {f['type']}" for f in ent_obj['fields'][:10]] or ['- id: UUID']
-    ent_methods = ['+ get()', '+ set()']
+    ent_methods = []
     en_obj = enum_map.get(spec['enum'], {'name': spec['enum'], 'values': ['PENDING', 'ACTIVE']})
     en_attrs = [f'+ {v}' for v in en_obj['values']]
 
@@ -636,14 +636,14 @@ def render_action_class_svg(spec, ctrls, svcs, dto_map, ent_map, enum_map):
 
     edges = []
     if has_dto:
-        edges.append({'pts': [(404, r1_mid_y), (476, r1_mid_y)], 'kind': 'use', 'label': 'Use'})
+        edges.append({'pts': [(404, r1_mid_y), (476, r1_mid_y)], 'kind': 'use', 'label': '«use»'})
     edges.extend([
-        {'pts': [(214, 20 + h_ctrl), (214, y_row2)], 'kind': 'use', 'label': 'Use'},
+        {'pts': [(214, 20 + h_ctrl), (214, y_row2)], 'kind': 'use', 'label': '«use»'},
         {'pts': [(404, r2_mid_y), (476, r2_mid_y)], 'kind': spec['collab_edge'],
-         'label': 'Implements' if spec['collab_edge'] == 'implements' else 'Use'},
-        {'pts': [(214, y_row2 + h_svc), (214, y_row3)], 'kind': 'use', 'label': 'Use'},
+         'label': '«realize»' if spec['collab_edge'] == 'implements' else '«use»'},
+        {'pts': [(214, y_row2 + h_svc), (214, y_row3)], 'kind': 'use', 'label': '«use»'},
         {'pts': [(484, r3_mid_y), (548, r3_mid_y)], 'kind': 'assoc', 'label': '',
-         'c1': '1', 'c1_pos': (496, r3_mid_y - 10), 'c2': '1..*', 'c2_pos': (532, r3_mid_y - 10)},
+         'c1': '0..*', 'c1_pos': (502, r3_mid_y - 10), 'c2': '1', 'c2_pos': (536, r3_mid_y - 10)},
     ])
 
     dto_desc = f", {spec['dto']}" if has_dto else ""
@@ -673,16 +673,16 @@ def render_action_sequence_svg(spec):
         ('UI', 'C', spec['call_ep'], False, False),
         ('C', 'S', spec['call_svc'], False, False),
         ('S', 'K', spec['call_col'], False, False),
-        ('K', 'DB', 'Execute query', False, False),
-        ('DB', 'K', 'Return data', True, False),
-        ('K', 'S', 'Return data', True, False),
+        ('K', 'S', 'Return result', True, False),
+        ('S', 'DB', 'Execute query', False, False),
+        ('DB', 'S', 'Return data', True, False),
         ('S', 'C', 'Return data', True, False),
         ('C', 'UI', spec['ok_msg'], True, False),
         ('S', 'C', 'Return Error', True, False),
         ('C', 'UI', spec['err_msg'], True, False),
     ]
     frames = [
-        {'kind': 'alt', 'branches': [(5, '[Valid / Success]'), (9, '[Invalid / Failed]')], 'end_idx': 10}
+        {'kind': 'alt', 'branches': [(6, '[Valid / Success]'), (9, '[Invalid / Failed]')], 'end_idx': 10}
     ]
     return draw_uml_sequence_diagram(
         title,

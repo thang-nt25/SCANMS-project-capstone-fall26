@@ -1,6 +1,6 @@
 import { Video, MousePointerClick, PackageCheck, ArrowRight, CircleCheck, TriangleAlert, Layers, Handshake, Target } from 'lucide-react';
 import type { KolMatchResult, TargetProductSummary } from '../../services/ai-recommendation.service';
-import { matchingAxes } from './matching-settings';
+import { activePerformanceAxes } from './matching-settings';
 
 const fmt = (n: number) => n.toLocaleString('vi-VN',{maximumFractionDigits:2});
 
@@ -24,11 +24,10 @@ export function MatchAssessment({kol,product,cold,details=false}:{
     else checks.push(text);
   } else if (e?.semanticSource === 'PROFILE_LEXICAL_FALLBACK') checks.push('Chỉ đối chiếu được từ khóa. Chưa đo được độ tương đồng nội dung.');
   if (followers > 0) {
-    const reach = fmt(followers)+' lượt theo dõi khai báo'+(kol.socialChannels.length?' trên '+kol.socialChannels.length+' kênh.':'.');
-    if (kol.scoreBreakdown.tierAndSocialScore >= 60) positives.push(reach);
-    else checks.push(reach);
+    const reach = fmt(followers)+' lượt theo dõi khai báo'+(kol.socialChannels.length?' trên '+kol.socialChannels.length+' kênh (thông tin lọc phụ trợ).':'.');
+    positives.push(reach);
   }
-  else checks.push('Chưa có số người theo dõi để ước lượng độ phủ.');
+  else checks.push('Chưa có số người theo dõi khai báo.');
   if (cold) {
     checks.push('Có '+stats.totalOrders+' đơn hợp lệ trong 365 ngày.');
   } else {
@@ -97,7 +96,7 @@ export function MatchAssessment({kol,product,cold,details=false}:{
         <div className="border border-[#EAE4D7] p-3">
           <h5 className="mb-2 flex items-center gap-2"><Layers size={17}/> {priceGap==null?'Chủ đề cần thử':'Giá bán'}</h5>
           {priceGap!=null && product?.price ? <>
-            {([['Sản phẩm',product.price],['KOL bán TB',avg]] as const).map(([label,n])=><div key={label} className="mb-1 grid grid-cols-[6rem_1fr_auto] items-center gap-2 text-xs">
+            {([['Sản phẩm',product.price],['CTV bán TB',avg]] as const).map(([label,n])=><div key={label} className="mb-1 grid grid-cols-[6rem_1fr_auto] items-center gap-2 text-xs">
               {label}<div className="h-2 bg-[#F3EFE6]"><div className="h-full bg-[#C59B58]" style={{width:(100*n/Math.max(avg,product.price))+'%'}}/></div><b>{fmt(n)} ₫</b>
             </div>)}
             <small>{priceGap===0?'Gần mức giá thường bán':(priceGap<0?'Thấp hơn ':'Cao hơn ')+Math.abs(priceGap)+'% so với giá trung bình'}</small>
@@ -126,12 +125,12 @@ export function AssessmentGuide({kol,product}: {kol:KolMatchResult; product?:Tar
   const e = kol.evidence;
   const avg = kol.lifetimeStats.avgSellingPrice;
   const cold = kol.scoringMode === 'COLD_START' || (!kol.scoringMode && kol.lifetimeStats.totalOrders < 5);
-  const main = matchingAxes.map(axis=>({...axis,weight:kol.scoringWeights?.[axis.axis] ?? 0}))
+  const main = activePerformanceAxes.map(axis=>({...axis,weight:kol.scoringWeights?.[axis.axis] ?? 0}))
     .sort((a,b)=>b.weight-a.weight)[0];
   return <>
     <section><h4><Target size={18}/>Điểm phù hợp</h4>
-      <p>Thang điểm 0–100. Điểm càng cao, KOL càng phù hợp với sản phẩm. Đây là điểm tham khảo.</p>
-      {cold && <p>KOL mới được đánh giá theo tiềm năng, không tính chuyển đổi, giá bán và hạng.</p>}
+      <p>Thang điểm 0–100. Điểm càng cao, CTV càng phù hợp với sản phẩm. Đây là điểm tham khảo.</p>
+      {cold && <p>CTV mới được đánh giá theo tiềm năng, không tính chuyển đổi, giá bán và hạng.</p>}
     </section>
     <section><h4><Layers size={18}/>Trọng số</h4>
       <p>Mỗi tiêu chí đóng góp theo trọng số được chọn.</p>

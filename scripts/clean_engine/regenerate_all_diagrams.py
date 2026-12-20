@@ -406,10 +406,10 @@ def make_arch_and_packages():
     ]
     for sx, sy, sl in shared_web:
         p.append(uml_package_box(sx, sy, 148, 72, sl, tab_w=64, label_in_body=True, font_size=11.5))
-    p.append(ortho_arrow([(168, 108), (144, 108)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(168, 108), (144, 108)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
     p.append(ortho_arrow([(308, 176), (308, 200)], dashed=True, marker_end='url(#arrow-open)'))
     p.append(ortho_arrow([(308, 420), (308, 444)], dashed=True, marker_end='url(#arrow-open)'))
-    p.append(ortho_arrow([(428, 308), (468, 308)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(428, 308), (468, 308)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
     p.append(ortho_arrow([(428, 476), (448, 476), (448, 360), (468, 360)], dashed=True, marker_end='url(#arrow-open)'))
     tasks.append((svg_wrap(
         w, h, '\n'.join(p),
@@ -440,13 +440,13 @@ def make_arch_and_packages():
     be_core = [
         (676, 148, 'database (Prisma)'),
         (676, 244, 'cache (Redis)'),
-        (676, 340, 'cloudinary & ai'),
+        (676, 340, 'cloudinary / onnx'),
         (676, 436, 'config & guards'),
     ]
     for cx, cy, cl in be_core:
         p.append(uml_package_box(cx, cy, 140, 76, cl, tab_w=52, tab_h=16, label_in_body=True, font_size=11))
-    p.append(ortho_arrow([(168, 108), (144, 108)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
-    p.append(ortho_arrow([(632, 320), (660, 320)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(168, 108), (144, 108)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(632, 320), (660, 320)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
     tasks.append((svg_wrap(
         w, h, '\n'.join(p),
         title='SCANMS Backend Server Package Diagram',
@@ -481,10 +481,10 @@ def make_arch_and_packages():
     ]
     for sx, sy, sl in shared_mob:
         p.append(uml_package_box(sx, sy, 148, 76, sl, tab_w=64, label_in_body=True, font_size=11.5))
-    p.append(ortho_arrow([(168, 108), (144, 108)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(168, 108), (144, 108)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
     p.append(ortho_arrow([(308, 316), (308, 344)], dashed=True, marker_end='url(#arrow-open)'))
     p.append(ortho_arrow([(188, 470), (176, 470), (176, 208), (188, 208)], dashed=True, marker_end='url(#arrow-open)'))
-    p.append(ortho_arrow([(428, 208), (468, 208)], 'Use', dashed=True, marker_end='url(#arrow-open)', font_size=10))
+    p.append(ortho_arrow([(428, 208), (468, 208)], '«use»', dashed=True, marker_end='url(#arrow-open)', font_size=10))
     p.append(ortho_arrow([(428, 470), (448, 470), (448, 300), (468, 300)], dashed=True, marker_end='url(#arrow-open)'))
     tasks.append((svg_wrap(
         w, h, '\n'.join(p),

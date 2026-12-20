@@ -364,7 +364,7 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
                 : detail.data.resolution === 'EXCHANGE'
                   ? 'Đổi hàng 1-1: khoản thu nhập của KOL được bảo lưu.'
                   : detail.data.partnerIncome.status === 'PENDING'
-                    ? 'Đang tạm giữ trong Escrow, chưa thể rút.'
+                    ? 'Đang tạm giữ đối soát, chưa thể rút.'
                     : detail.data.partnerIncome.status === 'AVAILABLE'
                       ? 'Đã giải tỏa vào số dư khả dụng của KOL.'
                       : 'Mức dự kiến theo đơn; hệ thống sẽ ghi ví khi đơn đủ điều kiện.'}

@@ -10,7 +10,6 @@ import { defaultAxisWeights } from './matching-settings';
 import { AssessmentGuide, MatchAssessment } from './MatchAssessment';
 import { MatchingContributions, ScorePanel } from './MatchingContributions';
 import { AiRadarChart } from './AiRadarChart';
-import { reachEquation } from './ScoreExplanation';
 
 function channelUrl(value?: string) {
   try {
@@ -32,13 +31,12 @@ export function KolMatchAnalysisDialog({ kol, product, onClose, onMessage, onInv
     { key: 'categoryScore', label: 'Ngành & nội dung' },
     { key: 'conversionRateScore', label: 'Chuyển đổi' },
     { key: 'priceFitScore', label: 'Phân khúc giá' },
-    { key: 'tierAndSocialScore', label: cold ? 'Người theo dõi' : 'Cấp bậc & MXH' },
     { key: 'trustAndReliabilityScore', label: 'Độ tin cậy vận hành' },
   ] as const;
   const price = getKolPriceComparison(kol.lifetimeStats?.avgSellingPrice, product?.price);
   const conversion = cold || kol.lifetimeStats?.conversionRate == null ? '—' : number(kol.lifetimeStats.conversionRate)+'%';
   const evidence = [
-    ['Theo dõi', kol.evidence?.followers != null ? reachEquation(kol.evidence.followers,kol.evidence.reachBands) : 'Chưa có dữ liệu'],
+    ['Theo dõi (lọc phụ trợ)', kol.evidence?.followers != null ? `${number(kol.evidence.followers)} follower${kol.evidence.followerTier ? ` · ${kol.evidence.followerTier}` : ''}` : 'Chưa có dữ liệu'],
     ['Ngành hàng', kol.categoryMatchSource === 'SALES' ? 'Có đơn đã giao/hoàn tất cùng ngành' : kol.categoryMatchSource === 'PROFILE' ? 'Khớp hồ sơ / kênh liên kết' : 'Chưa ghi nhận bằng chứng cùng ngành'],
     ...(kol.evidence?.profileScore != null ? [['Điểm hồ sơ', number(kol.evidence.profileScore)+'/100 · '+number(100*(1-(kol.evidence.industryWeight ?? 0)))+'% tiêu chí ngành và nội dung']] : []),
     ['Đơn ghi nhận', number(kol.lifetimeStats?.totalOrders)],
@@ -79,7 +77,7 @@ export function KolMatchAnalysisDialog({ kol, product, onClose, onMessage, onInv
       </div>
     </div>
     <div className="analysis-nav" role="group" aria-label="Nội dung phân tích">
-      {['Tổng quan','Chi tiết điểm','Chiến lược','Dữ liệu KOL'].map((label,i)=><button key={label} type="button" aria-pressed={view===i} onClick={()=>setView(i)}>{label}</button>)}
+      {['Tổng quan','Chi tiết điểm','Chiến lược','Dữ liệu CTV'].map((label,i)=><button key={label} type="button" aria-pressed={view===i} onClick={()=>setView(i)}>{label}</button>)}
     </div>
     <div key={view} className="analysis-content">
     <div hidden={view!==0}>

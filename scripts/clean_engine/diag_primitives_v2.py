@@ -326,7 +326,7 @@ def draw_uml_class_diagram(title, desc, slug, boxes, edges, width=880):
     leg_items = [('dashed_arrow', 'Use Dependency')]
     if has_impl:
         leg_items.append(('impl', 'Implements Interface'))
-    leg_items.append(('solid_arrow', 'Association (1 — 1..*)'))
+    leg_items.append(('solid_arrow', 'Association (0..* — 1)'))
     p.append(legend_strip(width, leg_y, leg_items))
     return svg_wrap(w=width, h=h, body='\n'.join(p), title=title, desc=desc, slug=slug)
 
@@ -363,7 +363,7 @@ def draw_uml_sequence_diagram(title, desc, slug, participants, steps, frames=Non
             px_map[pid] = avail_centers[idx]
 
     # Pre-compute step y coordinates with clean clearance below top headers (`header bottom = 92`)
-    cur_y = 144
+    cur_y = 158
     step_y = []
     step_is_mult = []
     for s_idx, (src, dst, txt, is_dashed, is_self) in enumerate(steps):
@@ -421,13 +421,11 @@ def draw_uml_sequence_diagram(title, desc, slug, participants, steps, frames=Non
                     p.append(f'<line x1="{fx0}" y1="{step_y[s_idx] - 26}" x2="{fx1}" y2="{step_y[s_idx] - 26}" stroke="#000000" stroke-width="1.0" stroke-dasharray="5,4"/>')
                 guard_labels.append((fx0 + 8, gy, guard))
 
-    # Vertical dashed lifelines
+    # Vertical dashed lifelines (NO bogus X destruction marks on stateless controllers/services!)
     for pid, lbl, is_stick, term_x in participants:
         cx = px_map[pid]
-        top_line_y = 104 if is_stick else 92
+        top_line_y = 114 if is_stick else 92
         p.append(f'<line x1="{cx}" y1="{top_line_y}" x2="{cx}" y2="{end_lifeline_y}" stroke="#222222" stroke-width="1.1" stroke-dasharray="4,4"/>')
-        if term_x and not is_stick:
-            p.append(f'<path d="M {cx-8},{end_lifeline_y-8} L {cx+8},{end_lifeline_y+8} M {cx+8},{end_lifeline_y-8} L {cx-8},{end_lifeline_y+8}" stroke="#000000" stroke-width="1.2"/>')
 
     # Activation bars on non-actor participants (span first interaction to last return on each lifeline)
     first_use, last_use = {}, {}
@@ -452,7 +450,7 @@ def draw_uml_sequence_diagram(title, desc, slug, participants, steps, frames=Non
     for pid, lbl, is_stick, _ in participants:
         cx = px_map[pid]
         if is_stick:
-            p.append(stick_actor(cx, 64, lbl, font_size=10.5))
+            p.append(stick_actor(cx, 74, lbl, font_size=10.5))
         else:
             bw = box_w_map[pid]
             lines = lbl.split('\n')

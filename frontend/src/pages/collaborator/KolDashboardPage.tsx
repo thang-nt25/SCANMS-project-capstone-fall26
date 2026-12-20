@@ -28,6 +28,7 @@ import { Select } from '@/components/ui/Select';
 import { kolDashboardRange } from '@/utils/kol-dashboard';
 import { ledgerAmountPresentation } from '@/utils/ledger-amount';
 import { KolRecentReferralOrders } from '../../components/affiliate/KolRecentReferralOrders';
+import { KolDiscoverabilityCard } from '../../components/ai/KolDiscoverabilityCard';
 
 function DashboardMetric({ label, value, note, growth, icon: Icon }: {
   label: string;
@@ -457,6 +458,14 @@ export default function KolDashboardPage() {
           </section>
         </div>
       </div>
+
+      {/* HƯỚNG DẪN TỐI ƯU HIỂN THỊ TRÊN BẢNG ĐỀ XUẤT CỬA HÀNG */}
+      <KolDiscoverabilityCard
+        totalOrders={Number(overview?.metrics?.totalOrders ?? 0)}
+        conversionRate={Number(overview?.metrics?.conversionRate ?? 0)}
+        hasBio={Boolean(tierStatus?.currentTier)}
+        onNavigate={navigate}
+      />
 
       {/* KHỐI BÁO CÁO CHI TIẾT GỌN GÀNG DẠNG SUB-TABS (TRÁNH KÉO DÀI TRANG) */}
       <KolRecentReferralOrders />

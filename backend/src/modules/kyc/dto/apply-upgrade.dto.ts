@@ -6,8 +6,10 @@ import {
   IsEnum,
   IsIn,
   IsArray,
+  IsBoolean,
   ArrayMaxSize,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -308,6 +310,36 @@ export class ApplyShopUpgradeDto {
   backCardUrl: string;
 }
 
+export class ChannelRubricDto {
+  @ApiPropertyOptional({ description: 'Tên kênh, avatar và follower khớp ảnh chụp Studio' })
+  @IsOptional()
+  @IsBoolean()
+  ownerAndFollowerMatched?: boolean;
+
+  @ApiPropertyOptional({ description: 'Lượt xem trung bình 10 bài gần nhất (tùy chọn)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  avgViews?: number;
+
+  @ApiPropertyOptional({ enum: ['HIGH', 'HEALTHY', 'LOW', 'UNKNOWN'] })
+  @IsOptional()
+  @IsIn(['HIGH', 'HEALTHY', 'LOW', 'UNKNOWN'])
+  engagementTier?: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+
+  @ApiPropertyOptional({ description: 'Tăng trưởng tự nhiên, không dấu hiệu chỉnh sửa ảnh' })
+  @IsOptional()
+  @IsBoolean()
+  growthClean?: boolean;
+
+  @ApiPropertyOptional({ description: 'Ghi chú thẩm định kênh (tối đa 300 ký tự)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
 export class ReviewUpgradeApplicationDto {
   @ApiProperty({
     enum: ['VERIFIED', 'NEEDS_INFO', 'REJECTED'],
@@ -332,6 +364,15 @@ export class ReviewUpgradeApplicationDto {
   @IsString({ each: true })
   @MaxLength(80, { each: true })
   requestedItems?: string[];
+
+  @ApiPropertyOptional({
+    type: ChannelRubricDto,
+    description: 'Rubric thẩm định thủ công 4 tiêu chí cho kênh MXH khi duyệt eKYC',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ChannelRubricDto)
+  channelRubric?: ChannelRubricDto;
 }
 
 export class ReviewShopApplicationDto {

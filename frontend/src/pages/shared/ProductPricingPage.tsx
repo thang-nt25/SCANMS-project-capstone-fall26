@@ -347,7 +347,7 @@ export default function ProductPricingPage({
               <button
                 type="button"
                 onClick={() => setShowMapInfoModal(true)}
-                title="Xem quy chuẩn kiểm soát giá sàn MAP"
+                title="Xem quy chuẩn kiểm soát giá sàn"
                 className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#F3EFE6] hover:bg-[#EEDFC6] text-[#8C6226] border border-[#EAE4D7] transition ml-0.5"
               >
                 <Info className="w-3.5 h-3.5" />
@@ -668,7 +668,7 @@ export default function ProductPricingPage({
               <div className="pm-board">
  <QueueMetrics value={floorStatus} choose={setFloorStatus} items={[
  ['ALL','Tổng sản phẩm',matches.length,'Trong danh mục giá'],
- ['SET','Đã cấu hình',configured,'Đủ giá sàn MAP'],
+ ['SET','Đã cấu hình',configured,'Đủ giá sàn'],
  ['MISSING','Chưa cấu hình',matches.length-configured,'Cần bổ sung giá sàn'],
  ['LOW','Dưới giá sàn',lowCount,'Cần kiểm tra giá bán']
  ]}/>
@@ -729,12 +729,12 @@ export default function ProductPricingPage({
                 {filteredCatalog.map(item => {
                   const hasMap = hasFloor(item);
                   return <tr key={item.id}>
-                    <ProductCell product={item} status={hasMap ? 'Đã cấu hình MAP' : 'Chưa cấu hình MAP'}/>
+                    <ProductCell product={item} status={hasMap ? 'Đã đặt giá sàn' : 'Chưa đặt giá sàn'}/>
                     <StoreCell store={item.store} category={item.categoryName}/>
                     <td><strong>{money(item.price)}</strong><small>Giá sàn: {Number(item.floorPrice) > 0 ? money(item.floorPrice) : hasMap ? 'Theo phân loại' : 'Chưa thiết lập'}</small></td>
                     <td><span className="pq-mobile">Tồn kho </span>{item.stockQuantity?.toLocaleString('vi-VN') ?? '—'}</td>
                     <td><span className="pq-mobile">Niêm yết </span>{money(item.listPrice ?? item.price)}</td>
-                    <RowAction onClick={() => open('floor', item)}>Cấu hình MAP</RowAction>
+                    <RowAction onClick={() => open('floor', item)}>Đặt giá sàn</RowAction>
                   </tr>;
                 })}
               </ProductQueueTable>
@@ -747,7 +747,7 @@ export default function ProductPricingPage({
                     <th className="p-3.5">Sản phẩm / Nhãn hàng</th>
                     <th className="p-3.5 whitespace-nowrap">Giá niêm yết</th>
                     <th className="p-3.5 whitespace-nowrap">Giá hiện tại</th>
-                    <th className="p-3.5 whitespace-nowrap">Giá sàn MAP</th>
+                    <th className="p-3.5 whitespace-nowrap">Giá sàn tối thiểu</th>
                     <th className="p-3.5 whitespace-nowrap text-right">
                       Thao tác
                     </th>
@@ -843,7 +843,7 @@ export default function ProductPricingPage({
           }}
           title={
             modal === "floor"
-              ? "Cấu hình giá sàn MAP"
+              ? "Cấu hình giá sàn tối thiểu"
               : modal === "promotion"
                 ? "Đề xuất giá khuyến mãi"
                 : modal === "cancel"
@@ -908,7 +908,7 @@ export default function ProductPricingPage({
                     <option value="">Tất cả phân loại</option>
                     {product?.variants.map((item: any) => (
                       <option value={item.id} key={item.id}>
-                        {item.name} · MAP{" "}
+                        {item.name} · Giá sàn{" "}
                         {money(item.floorPrice ?? product.floorPrice)}
                       </option>
                     ))}
@@ -1122,13 +1122,13 @@ export default function ProductPricingPage({
         <Modal
           isOpen
           onClose={() => setShowMapInfoModal(false)}
-          title="Quy chuẩn Kiểm soát Giá sàn MAP & Biên lãi"
+          title="Quy chuẩn kiểm soát giá sàn & biên lãi"
           maxWidth="md"
         >
           <div className="space-y-3.5 text-xs text-[#1A1612]">
             <div className="p-3 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] space-y-1">
               <span className="font-bold text-[#8C6226] block">
-                1. Giá sàn MAP (Minimum Advertised Price)
+                1. Giá sàn tối thiểu
               </span>
               <p className="text-[#7D715E]">
                 Mức giá bán tối thiểu được cấu hình theo từng SKU nhằm bảo vệ giá trị thương hiệu và ngăn chặn việc bán phá giá hoặc lỗ ngân sách chiến dịch.
@@ -1149,7 +1149,7 @@ export default function ProductPricingPage({
                 3. Đảm bảo nguồn thù lao Tiếp thị Liên kết
               </span>
               <p className="text-[#7D715E]">
-                Giá thực thu sau khuyến mãi và voucher độc quyền của KOL luôn phải lớn hơn hoặc bằng giá sàn MAP để đảm bảo khả năng thanh toán thù lao cho đối tác.
+                Giá thực thu sau khuyến mãi và voucher độc quyền của KOL luôn phải lớn hơn hoặc bằng giá sàn tối thiểu để đảm bảo khả năng thanh toán thù lao cho đối tác.
               </p>
             </div>
 

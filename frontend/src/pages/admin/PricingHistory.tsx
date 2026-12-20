@@ -8,7 +8,7 @@ import { authService } from '../../services/auth.service';
 
 const labels = { pricing: 'Lịch sử điều chỉnh', promotions: 'Lịch sử xét duyệt', reports: 'Lịch sử xử lý' };
 const actions: Record<string, string> = {
-  PRODUCT_MAP_CONFIGURED: 'Điều chỉnh MAP',
+  PRODUCT_MAP_CONFIGURED: 'Điều chỉnh giá sàn',
   PRICE_PROMOTION_APPROVED: 'Đã duyệt',
   PRICE_PROMOTION_REJECTED: 'Đã từ chối',
   ESCALATED: 'Chuyển quản trị viên',

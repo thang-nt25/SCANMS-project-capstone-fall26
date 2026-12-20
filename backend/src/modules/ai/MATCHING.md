@@ -1,32 +1,31 @@
-# KOL matching V2
+# KOL Matching Engine V3 (`TOPSIS_BETA_V3`)
 
-This implementation follows `ai_kol_matching_specification.md`, with the following explicit implementation choices. It only reads business data and does not change commission, wallet, order, return, or sample records.
+This implementation upgrades the previous `TOPSIS_EB_V2` pipeline while remaining 100% read-only on business records (it does not mutate commissions, wallets, orders, returns, or samples). It uses **zero live external social-media APIs**; channel verification runs strictly through a **manual 4-criteria eKYC Rubric (Maker-Checker)** reviewed by `SYSTEM_MANAGER`.
 
 ## Pipeline
 
-- Eligible cohort: active, undeleted, eKYC-verified collaborators. Product ownership/assignment and product eligibility are checked before returning cached results.
-- Read a 365-day window of delivered/completed/returned attributed orders, valid unique clicks, sample deadlines, tiers and observed invalid-traffic signals. Queries are batched. Line referral attribution takes priority over basket attribution.
-- Completed refunds, succeeded return refunds and returned orders are excluded from clean revenue/orders. An order with any completed refund is conservatively excluded in full; exchanges without a refund remain eligible.
-- Revenue category affinity decays exponentially with a 45-day half-life. Smooth with five cohort-average units. Embedding uses product title/category/description and safe profile text/specialties/channel descriptions plus up to 30 sold product titles. A separate comparison uses up to ten completed sample video titles and approved captions, blended at 30/40/50% for one/two/three or more texts when available.
-- Conversion: empirical cohort prior smoothed by a 3% / 50-click baseline; Beta-Binomial posterior. A Wilson 95% lower bound using the adjusted proportion and observed trial count adds sample-size conservatism before the exponential score mapping. This deliberately prevents 1/2 lucky conversions from outranking 100/1500. These are model assumptions, not learned parameters or sales probabilities.
-- Price: Gaussian log-ratio, sigma 0.7; missing history is explicitly neutral at 50 with a warning.
-- Social reach uses linear interpolation through (followers, points) at (0,0), (1000,10), (5000,30), (10000,40), (50000,60), (110000,80), (150000,90), (200000,100), capped at 100. Cold-start creators use reach alone. Others use 60% reach and 40% tier percentile ordered by revenue threshold. Followers are self-declared and have no independent verification.
-- Trust: `(1 - refunded-order-rate) * (1 - observed-risk-penalty) * sample-SLA`. Invalid traffic is a bounded observed signal, **not a calibrated fraud probability**. SLA uses stored deadline/submission dates; incomplete samples not yet due are excluded, and no eligible samples are marked as missing evidence. SLA has a 0.5 floor as specified.
-- Five-axis TOPSIS uses `ml-matrix`. Append 0 and 100 reference rows to handle singleton/equal cohorts. Rank on the complete eligible cohort before search, tier, price, mode, limit or single-creator selection. Final score is round(50% TOPSIS + 50% absolute weighted axes). Trust is weighted once. The legacy multiplier is 1. Adding/removing an eligible creator can still affect TOPSIS normalization; display filtering does not.
-- Contributions are `axis * weight`, **not additive explanations of the nonlinear final score**. API/UI explicitly distinguish these from TOPSIS. Confidence labels describe evidence volume, not statistical accuracy.
+- **Eligible cohort:** Active, undeleted, eKYC-verified `COLLABORATOR` accounts. Product ownership/assignment and eligibility are checked before returning cached results.
+- **Data window:** 365-day window of delivered/completed/returned attributed orders, valid unique clicks, sample deadlines, tiers, `AiFraudService` invalid-traffic signals, and `CollaboratorProfile` governance flags (`sampleRequestsBlockedAt`, `dealCooldownUntil`, `dealViolationCount`).
+- **Dual-track separation:**
+  - `COLD_START` (`orders < minOrdersForPerformance`, default `5`): scored on **3 axes** (`categoryScore`, `tierAndSocialScore`, `trustAndReliabilityScore`). Conversion, price fit, and revenue-derived tier are `0%` weight.
+  - `PERFORMANCE` (`orders >= minOrdersForPerformance`): scored on **5 axes** using empirical sales history.
+- **Category & content matching (Hybrid Search):** Combines **Okapi BM25** (`minisearch`) and local multilingual **SBERT** (`@huggingface/transformers`, `Xenova/paraphrase-multilingual-MiniLM-L12-v2`) via **Reciprocal Rank Fusion** (*Cormack, Clarke & Büttcher, SIGIR 2009*), blended with specialty match and approved sample video texts. For `PERFORMANCE` creators, time-decayed clean revenue in the target category is capped at `industryWeightCap` (default **`0.65`**, up from `0.30`).
+- **Conversion Rate (Beta-Binomial, no double-shrinkage):** Uses `@stdlib/stats-base-dists-beta-quantile` to compute the **5th percentile (95% lower credible bound)** of the exact conjugate posterior `Beta(alpha0 + k, beta0 + n - k)`, where `(alpha0, beta0)` come from the cohort prior rate.
+- **Price Fit:** Slightly asymmetric log-ratio Gaussian (`sigma` configurable via `priceSigma`; down-selling is penalized slightly less than up-selling). Missing sales history is neutral `50/100`.
+- **Social Reach:** Classifies international standard tiers (`NANO`, `MICRO`, `MID`, `MACRO`, `MEGA`) and normalizes each creator's primary channel via **`quantileRank` (`simple-statistics`) on `log10(followers + 1)` within the same platform cohort**, plus a `+5` bonus when the creator has `>= 2` channels under `EKYC_VERIFIED`. Performance creators blend `80%` reach + `20%` internal tier percentile.
+- **Manual eKYC 4-Criteria Rubric (`channel-rubric.policy.ts`):** Simulates HypeAuditor AQS pillars via Human-in-the-Loop during `SYSTEM_MANAGER` eKYC approval (`ownerAndFollowerMatched`, `growthClean`, `engagementTier`, optional `avgViews`), stored inside `collaborator_profiles.social_links_json.channelRubric` (zero DB migration).
+- **Trust & Reliability (`smoothedTrustScore`):** Cold-start creators with zero orders and zero samples receive a neutral **`78/100`** (never `100/100`). Proven creators use Beta-smoothed clean-order rate × sample SLA × fraud factor + Rubric delta (`+5/+2/-5/-15`) − governance penalties (`sampleRequestsBlockedAt`: `-15`, active `dealCooldownUntil`: `-20`, `dealViolationCount`: `-5` each up to `-20`).
+- **Ranking (`ml-matrix`):** Uses **pure TOPSIS** (*Hwang & Yoon, 1981*) by default (`usePureTopsis: true`) with `0/100` absolute reference anchors. Linear weighted contributions are returned separately for interpretability. Optional **Shannon Entropy objective weighting** (*Chen, 2020, MDPI Entropy, DOI `10.3390/e22020259`*) can be toggled via `useEntropyWeights`.
+- **Configuration (`matching-config.service.ts`):** All preset weights, formula parameters (`FormulaParams`), and optional per-store overrides (`byStore`) are stored as versioned JSONB in `matching_config_versions` with `AuditLog` tracking.
 
-## API and degradation
+## Caching & API
 
-`GET /api/ai/recommend-kols[/:productId]` accepts `campaignGoal` and `weights` as a JSON query parameter containing `semantic`, `conversion`, `priceFit`, `social`, `trust`, each in 0–1 and totaling 1. Unknown, incomplete, nonfinite or invalid vectors are rejected. Preset vectors are BALANCED 30/20/20/10/20, CONVERSION 20/40/20/10/10, AWARENESS 40/10/10/30/10 and COLD_START 50/10/10/20/10. Cold-start cohort membership and campaign goal are separate concepts.
+- Cache key bumped to `ai:recommend:kols:v16:...`.
+- `GET /api/ai/recommend-kols[/:productId]` accepts `campaignGoal` and dynamic `weights` (JSON summing to `1`) from `SHOP_MANAGER` sliders.
+- `GET/POST /api/ai/matching-config` manages global presets, `formula` parameters, and optional `byStore` overrides for `SYSTEM_ADMIN`.
+- `PATCH /api/kyc/admin/kol/:id/review` accepts optional `channelRubric` during `SYSTEM_MANAGER` eKYC review.
 
-Cache version V15 includes caller, target and all settings. No-target browsing uses neutral category/price and explicitly returns `NO_TARGET`. Unavailable embeddings return `PROFILE_LEXICAL_FALLBACK`, with a visible warning. Successful inference returns `MULTILINGUAL_SENTENCE_EMBEDDING`. No silent claim of semantic inference is made. `npm run semantic:prepare` prepares and smoke-tests the public model; it does not access business data.
+## Honest Limits
 
-## Sources and limits
-
-- [ml-matrix](https://github.com/mljs/matrix), matrix computation with bundled types.
-- [Multilingual MiniLM model](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2), local Transformers.js feature extraction, pinned model revision.
-- [Tsai et al., Selecting Bloggers for Hotels](https://www.mdpi.com/2227-7390/9/13/1555), a methodological reference for multi-criteria creator selection, **not validation of SCANMS presets or weights**. This implementation does not perform AHP pairwise elicitation.
-- [Evan Miller, Wilson ranking](https://www.evanmiller.org/how-not-to-sort-by-average-rating.html), small-sample uncertainty reference.
-- [Modash AI discovery](https://help.modash.io/en/articles/13714842-how-to-use-ai-search-to-find-creators) and [Sapo saved filters](https://help.sapo.vn/), interaction references only. No external creator, audience-demographic or fake-follower data is fabricated.
-
-Weights, decay, sigma, smoothing and blend parameters require future validation against held-out business outcomes. No online effectiveness or uplift claim is made.
+- Follower counts are self-declared and verified manually by `SYSTEM_MANAGER` screenshots rather than live OAuth/third-party APIs (due to capstone scope and no commercial HypeAuditor/Modash subscription).
+- Default formula priors (`halfLifeDays: 45`, `priorClicks: 50`, `conversionScale: 0.08`, `priceSigma: 0.7`, `industryWeightCap: 0.65`, `coldStartNeutralTrust: 78`) are defensible domain starting points that can be tuned per store without code changes; they are not yet trained via online A/B testing on large-scale production traffic.

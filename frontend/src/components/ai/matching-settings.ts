@@ -10,6 +10,7 @@ export const matchingAxes = [
   { key: "social", axis: "tierAndSocialScore", label: "Sức ảnh hưởng" },
   { key: "trust", axis: "trustAndReliabilityScore", label: "Độ tin cậy" },
 ] as const;
+export const activePerformanceAxes = matchingAxes.filter(({ key }) => key !== 'social');
 export const matchingPresets: {
   id: CampaignGoal;
   label: string;
@@ -20,10 +21,10 @@ export const matchingPresets: {
     label: "Cân bằng",
     weights: {
       semantic: 30,
-      conversion: 20,
+      conversion: 25,
       priceFit: 20,
-      social: 10,
-      trust: 20,
+      social: 0,
+      trust: 25,
     },
   },
   {
@@ -33,36 +34,36 @@ export const matchingPresets: {
       semantic: 20,
       conversion: 40,
       priceFit: 20,
-      social: 10,
-      trust: 10,
+      social: 0,
+      trust: 20,
     },
   },
   {
     id: "AWARENESS",
-    label: "Ra mắt sản phẩm",
+    label: "Ưu tiên nội dung",
     weights: {
       semantic: 40,
-      conversion: 10,
-      priceFit: 10,
-      social: 30,
-      trust: 10,
+      conversion: 20,
+      priceFit: 15,
+      social: 0,
+      trust: 25,
     },
   },
   {
     id: "COLD_START",
     label: "KOC tiềm năng",
     weights: {
-      semantic: 50,
-      conversion: 10,
-      priceFit: 10,
-      social: 20,
-      trust: 10,
+      semantic: 70,
+      conversion: 0,
+      priceFit: 0,
+      social: 0,
+      trust: 30,
     },
   },
 ];
-export const potentialAxes = matchingAxes.filter(({key}) => key !== 'conversion' && key !== 'priceFit');
+export const potentialAxes = matchingAxes.filter(({key}) => key === 'semantic' || key === 'trust');
 const potentialDefaults: Record<CampaignGoal, [number, number, number]> = {
-  BALANCED: [75,10,15], CONVERSION: [70,15,15], AWARENESS: [60,30,10], COLD_START: [85,5,10],
+  BALANCED: [75,0,25], CONVERSION: [70,0,30], AWARENESS: [80,0,20], COLD_START: [85,0,15],
 };
 export const potentialPresets = matchingPresets.map(preset => {
   const [semantic,social,trust] = potentialDefaults[preset.id];
@@ -70,10 +71,10 @@ export const potentialPresets = matchingPresets.map(preset => {
 });
 export const defaultAxisWeights: Required<ScoreBreakdown> = {
   categoryScore: 0.3,
-  conversionRateScore: 0.2,
+  conversionRateScore: 0.25,
   priceFitScore: 0.2,
-  tierAndSocialScore: 0.1,
-  trustAndReliabilityScore: 0.2,
+  tierAndSocialScore: 0,
+  trustAndReliabilityScore: 0.25,
 };
 /** Integer redistribution preserves 100% even when all other axes were zero. */
 export function rebalanceWeights(

@@ -135,7 +135,7 @@ export class AiRecommendationService {
     // Include every filter and the caller to prevent cross-shop/filter cache reuse.
     const scope = JSON.stringify([currentUserId, currentUserRole, query.productId, targetCategory,
       targetProduct?.updatedAt, targetPrice, targetProduct?.storeId]);
-    const cacheKey = `ai:recommend:kols:v15:${JSON.stringify([
+    const cacheKey = `ai:recommend:kols:v18:${JSON.stringify([
       policy?.revision, Boolean(query.weights),
       scope,
       currentUserId,

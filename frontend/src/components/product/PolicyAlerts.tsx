@@ -138,8 +138,8 @@ function NoticeDialog({notice,close,tier,role}:{notice:PolicyNotice;close:()=>vo
   const percent=duration>0?Math.max(0,Math.min(100,Math.floor(100*(now-start.getTime())/duration))):100;
   const zone={timeZone:'Asia/Ho_Chi_Minh'};
   const date=(d:Date)=>d.toLocaleDateString('vi-VN',{...zone,day:'2-digit',month:'2-digit',year:'numeric'});
-  const {changes}=notice;
-  const isTier=(c:RateChange)=>['Cơ bản','Đồng','Bạc','Vàng','Kim Cương'].includes(c.label);
+  const changes=notice.changes.filter(c=>c.label!=='Cơ bản');
+  const isTier=(c:RateChange)=>['Đồng','Bạc','Vàng','Kim Cương'].includes(c.label);
   const up=changes.filter(c=>c.delta>0).length,down=changes.filter(c=>c.delta<0).length;
   function panel(tiers:boolean){
     const Icon=tiers?Layers:SlidersHorizontal;
@@ -150,7 +150,7 @@ function NoticeDialog({notice,close,tier,role}:{notice:PolicyNotice;close:()=>vo
         <thead><tr><th>Tiêu chí</th><th>Hiện tại</th><th>Mức mới</th></tr></thead>
         <tbody>{changes.filter(c=>isTier(c)===tiers).map(c=>
           <tr key={c.label} className={tier===c.label || (role==='SHOP_MANAGER' && ['Shop tự duyệt','Trần hoa hồng'].includes(c.label))?'notice-my-tier':undefined} title={c.delta===0?'Giữ nguyên':(c.delta>0?'Tăng ':'Giảm ')+Math.abs(c.delta).toLocaleString('vi-VN')+' điểm phần trăm'}>
-            <th scope="row">{c.label==='Cơ bản'?'Cơ bản':rateLabels[c.label]??c.label}</th>
+            <th scope="row">{rateLabels[c.label]??c.label}</th>
             <td>{c.before.toLocaleString('vi-VN')}%</td>
             <td><ArrowRight aria-hidden size={15}/>{c.after.toLocaleString('vi-VN')}%</td>
           </tr>)}</tbody>

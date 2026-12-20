@@ -197,12 +197,12 @@ def make_overview_architecture_pro():
     p.append(ortho_arrow([(428, 472), (344, 472), (344, 316)], 'bundle', dashed=True, label_pos=(384, 490), font_size=11.5))
 
     # Backend Server <-> Third parties
-    p.append(ortho_arrow([(484, 192), (484, 104)], 'request', label_pos=(452, 134), font_size=12))
-    p.append(ortho_arrow([(524, 104), (524, 192)], 'response', dashed=True, label_pos=(558, 134), font_size=12))
+    p.append(ortho_arrow([(484, 192), (484, 104)], 'HTTPS / REST', label_pos=(440, 134), font_size=11))
+    p.append(ortho_arrow([(524, 104), (524, 192)], 'JSON', dashed=True, label_pos=(556, 134), font_size=11))
 
     # Backend Server <-> Supabase Cloud Database
     p.append(ortho_arrow([(580, 244), (780, 244)], 'SQL / TLS', label_pos=(664, 232), font_size=11.5))
-    p.append(ortho_arrow([(780, 268), (580, 268)], 'rows', dashed=True, label_pos=(632, 286), font_size=11.5))
+    p.append(ortho_arrow([(780, 268), (580, 268)], 'rows', dashed=True, label_pos=(618, 286), font_size=11.5))
 
     # Backend Server <-> Redis Cache (clean orthogonal wires & non-overlapping labels)
     p.append(ortho_arrow([(580, 312), (624, 312), (624, 396)], 'cmd', label_pos=(596, 360), font_size=11.5))

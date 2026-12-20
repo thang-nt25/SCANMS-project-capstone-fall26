@@ -44,7 +44,6 @@ SEED_NORMS = {
     "StoreCollaborator":         (0.395, 0.460),
 
     # --- TOP-CENTER CONSTELLATION: Chat & Negotiation ---
-    "ChatMessageReaction":       (0.275, 0.085),
     "ChatMessage":               (0.375, 0.045),
     "Conversation":              (0.375, 0.195),
 
@@ -477,7 +476,7 @@ def _write_logical_drawio(models, boxes, edges, edge_sides, port_xy, out_paths):
 def build_organic_logical_erd_svg(drawio_outputs=()):
     """Build organic monochrome/dark-navy 57-table Master Logical ERD SVG + optional .drawio exports."""
     models = parse_active_prisma_schema()
-    assert set(SEED_NORMS.keys()) == set(models.keys()) and len(models) == 57, (
+    assert set(SEED_NORMS.keys()) == set(models.keys()) and len(models) == 56, (
         f"Model seed mismatch: {set(models.keys()) ^ set(SEED_NORMS.keys())}"
     )
 
@@ -555,8 +554,9 @@ def build_organic_logical_erd_svg(drawio_outputs=()):
         parts.append(_render_entity_card_svg(mname, models[mname], boxes[mname]))
 
     # Standard monochrome legend strip matching Conceptual ERD & Report 7 UML diagrams
+    total_cols = sum(len(info["cols"]) for info in models.values())
     parts.append(legend_strip(w, leg_y, [
-        ("entity", "Entity Table (All 57 Active SQL Tables & 807 Columns)"),
+        ("entity", f"Entity Table (All {len(models)} Active SQL Tables & {total_cols} Columns)"),
         ("cf_many", "1 : N Schema @relation FK"),
         ("dashed_arrow", "1 : N Logical App UUID Ref"),
     ]))
@@ -565,8 +565,8 @@ def build_organic_logical_erd_svg(drawio_outputs=()):
         w=w,
         h=h,
         body="\n".join(parts),
-        title="SCANMS Master Logical Entity-Relationship Diagram (All 57 Active SQL Tables)",
-        desc="Organic monochrome Master Logical ERD presenting all 57 PostgreSQL tables, 807 columns, PK/FK constraints, and flat orthogonal Crow-s Foot relationships.",
+        title="SCANMS Master Logical Entity-Relationship Diagram (All 56 Active SQL Tables)",
+        desc="Organic monochrome Master Logical ERD presenting all 56 PostgreSQL tables, PK/FK constraints, and flat orthogonal Crow-s Foot relationships.",
         slug="scanms-logical-erd-master",
     )
 
@@ -614,7 +614,6 @@ LOGICAL_SUB_DOMAINS = [
         "SCANMS_LOGICAL_ERD_D04.png",
         "Part 4: Realtime Store Chat, Exclusive Deals & 0 VND Sample 14-Day SLA",
         {
-            "ChatMessageReaction":   (0.05, 0.04),
             "ChatMessage":           (0.05, 0.25),
             "Conversation":          (0.05, 0.60),
             "ExclusiveDealProposal": (0.42, 0.05),
@@ -787,7 +786,7 @@ def build_split_logical_erd_subdiagrams(diag_dir):
     """Build all 9 A4-readable monochrome Logical ERD sub-diagrams (57/57 active tables)."""
     models = parse_active_prisma_schema()
     covered = [m for _, _, sc in LOGICAL_SUB_DOMAINS for m in sc]
-    assert set(covered) == set(models.keys()) and len(covered) == 57, (
+    assert set(covered) == set(models.keys()) and len(covered) == 56, (
         f"Sub-domain coverage mismatch: {set(covered) ^ set(models.keys())}"
     )
     dom_map = {}

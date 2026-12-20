@@ -41,6 +41,9 @@ export interface KolMatchResult {
   evidence?: {
     reachBands?: [number, number][];
     followers?: number;
+    followerTier?: 'NANO' | 'MICRO' | 'MID' | 'MACRO' | 'MEGA';
+    rubricStatus?: 'EKYC_VERIFIED' | 'EKYC_PENDING' | 'EKYC_FLAGGED';
+    engagementTier?: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
     tierScore?: number | null;
     specialtyScore?: number;
     contentCount?: number;

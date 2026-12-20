@@ -23,6 +23,7 @@ ABOLISHED_MODELS = {
     "StoreWallet", "StoreFollow", "SponsoredPlacement",
     "CouponProduct", "CouponCategory", "CustomerSavedCoupon",
     "StackedVoucherRedemption", "PlatformVoucherReimbursement",
+    "ChatMessageReaction", "ProductReport",
 }
 
 DEPRECATED_FIELD_NAMES = {
@@ -254,7 +255,7 @@ def build_physical_erd_parts():
             "SCANMS Physical Key & Relational Architecture (Part 2: Chat, Exclusive Deals, Samples, Coupons & Attribution — 14 Tables)",
             "scanms-physical-erd-p2",
             [
-                ["CustomerCartItem", "Conversation", "ChatMessage", "ChatMessageReaction", "ExclusiveDealProposal", "ExclusiveDealProduct", "SampleProductRequest"],
+                ["CustomerCartItem", "Conversation", "ChatMessage", "ExclusiveDealProposal", "ExclusiveDealProduct", "SampleProductRequest"],
                 ["SampleShippingCharge", "SampleRequestEvent", "Coupon", "CouponRedemption", "ReferralLink", "AttributionSession", "ClickTrafficLog"],
             ],
         ),
@@ -278,7 +279,7 @@ def build_physical_erd_parts():
         ),
     ]
     covered = [m for _, _, _, grps in pages for grp in grps for m in grp]
-    assert set(covered) == set(models.keys()) and len(covered) == 57, (
+    assert set(covered) == set(models.keys()) and len(covered) == 56, (
         f"Physical coverage mismatch: missing={set(models.keys())-set(covered)}, extra={set(covered)-set(models.keys())}"
     )
 
@@ -293,7 +294,7 @@ def _write_drawio_xml(models, out_path):
     """Write complete 57-table editable Draw.io XML with 100% real FK edges."""
     cols_layout = [
         ["User", "CustomerIdentity", "CustomerAddress", "CollaboratorTier", "CollaboratorProfile", "CollaboratorSocialChannel", "Store", "StoreCollaborator", "Notification", "AuditLog"],
-        ["Product", "ProductVariant", "ProductPricePromotion", "ProductPromotionUsage", "ProductReview", "CustomerWishlist", "CustomerCartItem", "Conversation", "ChatMessage", "ChatMessageReaction"],
+        ["Product", "ProductVariant", "ProductPricePromotion", "ProductPromotionUsage", "ProductReview", "CustomerWishlist", "CustomerCartItem", "Conversation", "ChatMessage"],
         ["ExclusiveDealProposal", "ExclusiveDealProduct", "SampleProductRequest", "SampleShippingCharge", "SampleRequestEvent", "Coupon", "CouponRedemption", "ReferralLink", "AttributionSession", "ClickTrafficLog"],
         ["Order", "OrderItem", "PaymentTransaction", "OrderRefund", "GhnTrackingRecord", "ReturnRequest", "ReturnItem", "ReturnShipment", "Refund", "Dispute", "ReturnEvent", "AttributionAdjustment"],
         ["Commission", "CommissionRule", "StoreMonthlyRewardPolicy", "StoreMonthlyRewardGrant", "MonthlyBonusResult", "BonusAdjustment", "Wallet", "WalletTopUp", "FinancialLedger", "PayoutBatch", "PayoutRequest", "PayoutTaxCertificate", "FinanceCostEntry", "FinancePosting", "CustomerWithdrawal"],
