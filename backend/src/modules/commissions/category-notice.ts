@@ -45,10 +45,10 @@ export async function categoryState(db:Pick<Prisma.TransactionClient,'auditLog'>
 export function compareRates(before:EntryPolicyValues,after:EntryPolicyValues) {
   const rates=(p:EntryPolicyValues)=>{
     const t=entryTierRates(p);
-    return [p.baseRate,t.bronze,t.silver,t.gold,t.diamond,p.shopApprovalMaxRate,p.adminCeilingRate,p.maxVoucherRate,p.maxMonthlyBonusRate];
+    return [t.bronze,t.silver,t.gold,t.diamond,p.shopApprovalMaxRate,p.adminCeilingRate,p.maxVoucherRate,p.maxMonthlyBonusRate];
   };
   const old=rates(before),next=rates(after);
-  return ['Cơ bản','Đồng','Bạc','Vàng','Kim Cương','Shop tự duyệt','Trần hoa hồng','Voucher tối đa','Thưởng tháng']
+  return ['Đồng','Bạc','Vàng','Kim Cương','Shop tự duyệt','Trần hoa hồng','Voucher tối đa','Thưởng tháng']
     .map((label,i)=>({label,before:old[i],after:next[i],delta:Number((next[i]-old[i]).toFixed(2))}));
 }
 

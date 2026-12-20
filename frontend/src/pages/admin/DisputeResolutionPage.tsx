@@ -140,7 +140,7 @@ export const DisputeResolutionPage: React.FC = () => {
               Cổng Phân Xử Trọng Tài Khiếu Nại Đổi Trả
             </h1>
             <p className="text-xs sm:text-sm text-[#7D715E] mt-1">
-              Thẩm định bằng chứng đối lập (Split-View) giữa Người mua và Gian hàng đối tác. Phán quyết độc lập bảo vệ Quỹ Escrow.
+              Thẩm định bằng chứng đối chiếu giữa Người mua và Gian hàng đối tác. Phán quyết độc lập bảo vệ quỹ tạm giữ.
             </p>
           </div>
 
@@ -273,7 +273,7 @@ export const DisputeResolutionPage: React.FC = () => {
 
                 <div className="flex items-center gap-2">
                   <div className="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] text-xs">
-                    <span className="text-[#7D715E]">Trạng thái Escrow: </span>
+                    <span className="text-[#7D715E]">Trạng thái tạm giữ: </span>
                     <strong className="text-[#DC2626]">Đóng băng bảo chứng</strong>
                   </div>
                 </div>
@@ -487,7 +487,7 @@ export const DisputeResolutionPage: React.FC = () => {
                       ) : (
                         <CheckCircle2 className="w-4 h-4" />
                       )}
-                      <span>Chấp Thuận Hoàn Tiền (Thu Hồi Escrow)</span>
+                      <span>Chấp thuận hoàn tiền (Thu hồi tạm giữ)</span>
                     </button>
 
                     <button

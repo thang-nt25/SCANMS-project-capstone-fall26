@@ -120,14 +120,16 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
   const old=row?.baseline??row?.current;
   const currentRates=old?summary(old):[];
   const draftRates=draft?summary(draft):[];
-  const comparison=old&&draft?[...fields.map(([,label])=>label.replace(' (%)','')),...tiers.map(([,label])=>label)].map((label,i)=>{
+  const allComparison=old&&draft?[...fields.map(([,label])=>label.replace(' (%)','')),...tiers.map(([,label])=>label)].map((label,i)=>{
     const before=currentRates[i],after=draftRates[i];
     return {label,before,after,delta:Number((after-before).toFixed(2))};
   }):[];
+  // Hide redundant 'Hoa hồng cơ bản' row because Đồng IS the base rate.
+  const comparison=allComparison.filter(c=>c.label!=='Hoa hồng cơ bản');
   const changes=comparison.filter(c=>Number.isFinite(c.delta)&&c.delta!==0);
   const increases=changes.filter(c=>c.delta>0).length;
   const unchanged=comparison.filter(c=>c.delta===0).length;
-  const ready=comparison.length===9&&comparison.every(c=>Number.isFinite(c.delta));
+  const ready=comparison.length===8&&comparison.every(c=>Number.isFinite(c.delta));
   async function refresh(){
     void query.invalidateQueries({queryKey:['category-policy-history',authService.getCurrentUser()?.id,selected],refetchType:'none'});
     await load();
@@ -278,7 +280,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
             <h4>Mức hoa hồng & ngân sách<PolicyHelp title="Mức hoa hồng & ngân sách"><p>Tổng khoản tính trước gồm hoa hồng tối đa, voucher tối đa và ngân sách thưởng tháng.</p><p>Thưởng vượt ngân sách cần Admin duyệt. Hệ thống không tự tạo voucher hay trả thưởng.</p></PolicyHelp></h4>
             <div className="edit-line edit-heading"><span>Thiết lập</span><span>Hiện tại</span><span>Mức mới</span></div>
             <div className="category-entry-fields">
-              {fields.map(([key,label],i)=><div className="edit-line category-rate-row" key={key}>
+              {fields.map(([key,label],i)=>key==='baseRate'?null:<div className="edit-line category-rate-row" key={key}>
                 <span>{label.replace(' (%)','')}</span>
                 <RateInput label={label} before={currentRates[i]} value={draft[key]} onChange={value=>setDraft({...draft,[key]:value})}/>
               </div>)}
@@ -293,8 +295,33 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
                 const Icon=key==='diamond'?Gem:Medal;
                 return <div className="edit-line category-tier-row" key={key}>
                   <span><Icon size={16} aria-hidden/>{label}</span>
-                  <RateInput label={`Hoa hồng bậc ${label} (%)`} before={currentRates[fields.length+i]} value={tierRates[i]} min={tierMinimum} max={tierLimit} step={0.1}
-                    onChange={value=>setDraft({...draft,tierMultipliers:{...draft.tierMultipliers,[key]:draft.baseRate>0?Math.round(value/draft.baseRate*1e6)/1e6:NaN}})}/>
+                  <RateInput
+                    label={`Hoa hồng bậc ${label} (%)`}
+                    before={currentRates[fields.length+i]}
+                    value={tierRates[i]}
+                    min={key==='bronze'?0:tierMinimum}
+                    max={key==='bronze'?draft.adminCeilingRate:tierLimit}
+                    step={0.1}
+                    onChange={value=>{
+                      if(key==='bronze'){
+                        const nextBase=value;
+                        const prevSilver=tierRates[1],prevGold=tierRates[2],prevDiamond=tierRates[3];
+                        const toMult=(r:number)=>nextBase>0&&Number.isFinite(r)?Math.max(1,Math.round(r/nextBase*1e6)/1e6):1;
+                        setDraft({
+                          ...draft,
+                          baseRate:nextBase,
+                          tierMultipliers:{
+                            bronze:1,
+                            silver:toMult(prevSilver),
+                            gold:toMult(prevGold),
+                            diamond:toMult(prevDiamond),
+                          },
+                        });
+                      } else {
+                        setDraft({...draft,tierMultipliers:{...draft.tierMultipliers,[key]:draft.baseRate>0?Math.round(value/draft.baseRate*1e6)/1e6:NaN}});
+                      }
+                    }}
+                  />
                   <strong>{amount&&Number.isFinite(tierRates[i])?Math.round(Number(amount)*Math.round(tierRates[i]*10)/1000).toLocaleString('vi-VN')+'đ':'—'}</strong>
                 </div>;
               })}
@@ -307,7 +334,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
           </section>
         </div>
         <div className="edit-counts">
-          <span>Tiêu chí thay đổi <b>{changes.length}/9</b></span>
+          <span>Tiêu chí thay đổi <b>{changes.length}/8</b></span>
           <span>Tăng <b>↑ {increases}</b></span><span>Giảm <b>↓ {changes.length-increases}</b></span>
           <span>Giữ nguyên <b>{unchanged}</b></span>
           {row.current&&<button className="version-reset" type="button" disabled={busy} onClick={()=>{

@@ -20,6 +20,7 @@ import {
 } from './dto/apply-upgrade.dto';
 import { KycStatus, UserRole, SocialPlatform, ShopOnboardingStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { mergeChannelRubric } from './channel-rubric.policy';
 
 const KOL_REVIEW_ACTION = 'KOL_APPLICATION_REVIEWED';
 type KolReviewStatus = ReviewUpgradeApplicationDto['status'];
@@ -1062,13 +1063,17 @@ export class KycService {
           update: {},
         });
 
+        const baseJson = dto.channelRubric
+          ? mergeChannelRubric(currentJson, dto.channelRubric, reviewerId ?? 'SYSTEM', reviewedAt)
+          : currentJson;
+
         const updated = await tx.collaboratorProfile.update({
           where: { id: profileId },
           data: {
             kycStatus: KycStatus.VERIFIED,
             ...(bronzeTierId ? { tierId: bronzeTierId } : {}),
             socialLinksJson: {
-              ...currentJson,
+              ...baseJson,
               reviewStatus: 'VERIFIED',
               needsInfo: false,
               rejectionReason: null,

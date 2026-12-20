@@ -230,7 +230,7 @@ export function ShopPricePromotionsTab({ onChanged }: { onChanged?: () => void }
                   <section className="shop-price-request-price">
                     <span>Giá đề xuất</span>
                     <div><strong>{money(proposedPrice)}</strong>{discountPct > 0 && <b>−{discountPct}%</b>}</div>
-                    <dl><div><dt>Giá niêm yết</dt><dd>{money(listPrice)}</dd></div><div><dt>Giá sàn MAP</dt><dd>{floorPrice > 0 ? money(floorPrice) : 'Chưa thiết lập'}</dd></div></dl>
+                    <dl><div><dt>Giá niêm yết</dt><dd>{money(listPrice)}</dd></div><div><dt>Giá sàn tối thiểu</dt><dd>{floorPrice > 0 ? money(floorPrice) : 'Chưa thiết lập'}</dd></div></dl>
                   </section>
                   <section className="shop-price-request-period">
                     <h4><Calendar size={15} aria-hidden="true"/> Thời gian áp dụng</h4>

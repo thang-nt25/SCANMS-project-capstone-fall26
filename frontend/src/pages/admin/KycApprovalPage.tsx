@@ -352,13 +352,20 @@ export default function KycApprovalPage() {
       status,
       reason,
       items,
+      channelRubric,
     }: {
       profileId: string;
       status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED';
       reason?: string;
       items?: string[];
+      channelRubric?: {
+        ownerAndFollowerMatched: boolean;
+        avgViews?: number;
+        engagementTier: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+        growthClean: boolean;
+      };
     }) => {
-      return kycService.reviewKolApplication(profileId, status, reason, items);
+      return kycService.reviewKolApplication(profileId, status, reason, items, channelRubric);
     },
     onSuccess: (_, { status }) => {
       queryClient.invalidateQueries({ queryKey: ['upgrade-applications'] });
@@ -846,8 +853,8 @@ export default function KycApprovalPage() {
           initialSection={requestedUser === inspectProfile.userId ? requestedSection : null}
           busy={reviewKolMutation.isPending}
           onClose={() => setInspectProfile(null)}
-          onReview={(status, reason, items) =>
-            reviewKolMutation.mutate({ profileId: inspectProfile.id, status, reason, items })
+          onReview={(status, reason, items, channelRubric) =>
+            reviewKolMutation.mutate({ profileId: inspectProfile.id, status, reason, items, channelRubric })
           }
         />
       )}

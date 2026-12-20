@@ -10,6 +10,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   Headers,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -56,6 +57,30 @@ export class AiRecommendationController {
   @HttpCode(200)
   saveConfig(@Body() input: Parameters<MatchingConfigService['save']>[0], @CurrentUser() user: {id:string}) {
     return this.config.save(input, user.id);
+  }
+
+  @Post('matching-config/store-preset')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_ADMIN)
+  @HttpCode(200)
+  saveStorePreset(
+    @Body()
+    body: {
+      storeId: string;
+      mode: 'PERFORMANCE' | 'COLD_START';
+      goal: 'BALANCED' | 'CONVERSION' | 'AWARENESS' | 'COLD_START';
+      weights: { semantic: number; conversion: number; priceFit: number; social: number; trust: number };
+    },
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    if (!body?.storeId) {
+      throw new BadRequestException('Thiếu mã cửa hàng.');
+    }
+    return this.config.saveStorePreset(
+      body.storeId,
+      { mode: body.mode, goal: body.goal, weights: body.weights },
+      user.id,
+      user.role,
+    );
   }
 
   // ─── 1. Gợi ý Top KOLs theo sản phẩm cụ thể ───────────────────────────

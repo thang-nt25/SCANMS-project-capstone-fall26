@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Info } from 'lucide-react';
 import type { KolMatchResult } from '../../services/ai-recommendation.service';
-import { matchingAxes, potentialAxes } from './matching-settings';
+import { activePerformanceAxes, potentialAxes } from './matching-settings';
 import { Modal } from '../ui/Modal';
 
 const labels={semantic:'Nội dung',conversion:'Chuyển đổi',priceFit:'Khớp giá',social:'Ảnh hưởng',trust:'Tin cậy'};
 export function MatchingContributions({ kol }: { kol: KolMatchResult }) {
-  const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : matchingAxes;
+  const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : activePerformanceAxes;
 
   const confidence=({HIGH:'Cao',MEDIUM:'Trung bình',LOW:'Ít dữ liệu'} as Record<string,string>)[kol.dataConfidence || kol.lifetimeStats.dataConfidence || 'LOW'];
   return <div className="matching-contributions">
@@ -22,7 +22,7 @@ export function ScoreDetails({kol}: {kol: KolMatchResult}) {
   const [open,setOpen]=useState(false);
   return <>
     {kol.contributionBreakdown && <button type="button" className="matching-evidence-trigger" onClick={()=>{setOpen(true)}} aria-haspopup="dialog"><Info size={13}/><span>Giải thích điểm</span><ArrowUpRight size={13}/></button>}
-    {open && createPortal(<Modal isOpen onClose={()=>setOpen(false)} title="Giải thích điểm KOL" subtitle={kol.fullName} icon={<Info size={18}/>} maxWidth="2xl" stickyHeader className="matching-evidence-dialog" bodyClassName="matching-evidence-body">
+    {open && createPortal(<Modal isOpen onClose={()=>setOpen(false)} title="Giải thích điểm CTV" subtitle={kol.fullName} icon={<Info size={18}/>} maxWidth="2xl" stickyHeader className="matching-evidence-dialog" bodyClassName="matching-evidence-body">
       <ScorePanel kol={kol}/>
     </Modal>,document.body)}
   </>;
@@ -30,7 +30,7 @@ export function ScoreDetails({kol}: {kol: KolMatchResult}) {
 
 export function ScorePanel({kol,chart}: {kol:KolMatchResult; chart?:React.ReactNode}) {
   const [view,setView] = useState(0);
-  const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : matchingAxes;
+  const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : activePerformanceAxes;
   const warnings = kol.evidence?.warnings ?? [];
   const tabs = ['Bảng điểm','Mô phỏng',...(chart ? ['Biểu đồ'] : []),'Cách tính'];
   return <>

@@ -7,7 +7,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import type { ScoreBreakdown } from "../../services/ai-recommendation.service";
-import { matchingAxes } from "./matching-settings";
+import { activePerformanceAxes } from "./matching-settings";
 type Dataset = {
   name: string;
   scores: ScoreBreakdown;
@@ -55,7 +55,7 @@ export function MultiAiRadarChart({
   expanded?: boolean;
   className?: string;
 }) {
-  const data = matchingAxes.map((axis) => ({
+  const data = activePerformanceAxes.map((axis) => ({
     axis: axis.label,
     ...Object.fromEntries(
       datasets.map((item, i) => [
@@ -68,7 +68,7 @@ export function MultiAiRadarChart({
     <div
       className={`min-w-0 w-full ${className}`}
       role="img"
-      aria-label="Biểu đồ năm tiêu chí đối sánh KOL"
+      aria-label="Biểu đồ tiêu chí đối sánh CTV"
       style={{ height: Math.max(size, 230) }}
     >
       <ResponsiveContainer width="100%" height="100%">

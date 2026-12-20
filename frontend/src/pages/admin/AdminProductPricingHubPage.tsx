@@ -81,7 +81,7 @@ export default function AdminProductPricingHubPage() {
     },
     {
       id: 'pricing',
-      label: 'Giá sàn MAP',
+      label: 'Giá sàn tối thiểu',
       icon: ShieldCheck,
     },
     {

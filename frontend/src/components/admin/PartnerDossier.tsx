@@ -171,7 +171,17 @@ export function PartnerDossier({
 }: {
   profile: Dossier;
   initialSection: string | null;
-  onReview: (status: Decision, reason?: string, items?: string[]) => void;
+  onReview: (
+    status: Decision,
+    reason?: string,
+    items?: string[],
+    channelRubric?: {
+      ownerAndFollowerMatched: boolean;
+      avgViews?: number;
+      engagementTier: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+      growthClean: boolean;
+    },
+  ) => void;
   onClose: () => void;
   busy: boolean;
 }) {
@@ -181,6 +191,10 @@ export function PartnerDossier({
   const [mode, setMode] = useState<Decision | null>(null);
   const [items, setItems] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [rubricOwner, setRubricOwner] = useState(true);
+  const [rubricGrowth, setRubricGrowth] = useState(true);
+  const [rubricTier, setRubricTier] = useState<'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN'>('HEALTHY');
+  const [rubricAvgViews, setRubricAvgViews] = useState('');
   const [revealed, setRevealed] = useState('');
   const [copied, setCopied] = useState('');
   const pending = p.reviewStatus === 'PENDING_APPROVAL';
@@ -293,7 +307,23 @@ export function PartnerDossier({
           <button
             className={mode === 'REJECTED' ? 'pd-danger' : 'pd-primary'}
             disabled={busy || (mode !== 'VERIFIED' && note.trim().length < 10)}
-            onClick={() => onReview(mode, note.trim() || undefined, items)}
+            onClick={() =>
+              onReview(
+                mode,
+                note.trim() || undefined,
+                items,
+                mode === 'VERIFIED'
+                  ? {
+                      ownerAndFollowerMatched: rubricOwner,
+                      growthClean: rubricGrowth,
+                      engagementTier: rubricTier,
+                      ...(rubricAvgViews.trim() !== '' && Number.isFinite(Number(rubricAvgViews))
+                        ? { avgViews: Math.max(0, Math.round(Number(rubricAvgViews))) }
+                        : {}),
+                    }
+                  : undefined,
+              )
+            }
           >
             {busy
               ? 'Đang xử lý…'
@@ -454,7 +484,56 @@ export function PartnerDossier({
                   : 'Từ chối hồ sơ'}
             </h4>
             {mode === 'VERIFIED' ? (
-              <Checks p={p} />
+              <>
+                <Checks p={p} />
+                <section className="mt-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/70 p-3 space-y-2 text-xs">
+                  <strong className="block text-[#1A1612]">
+                    Rubric thẩm định kênh MXH (4 tiêu chí — mô phỏng AQS thủ công)
+                  </strong>
+                  <label className="flex items-center gap-2 text-[#1A1612]">
+                    <input
+                      type="checkbox"
+                      checked={rubricOwner}
+                      onChange={(e) => setRubricOwner(e.target.checked)}
+                    />
+                    1. Chính chủ &amp; số follower khớp ảnh chụp Studio
+                  </label>
+                  <label className="flex items-center gap-2 text-[#1A1612]">
+                    <input
+                      type="checkbox"
+                      checked={rubricGrowth}
+                      onChange={(e) => setRubricGrowth(e.target.checked)}
+                    />
+                    2. Tăng trưởng tự nhiên, không nghi ngờ chỉnh sửa ảnh
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <label className="flex flex-col gap-1 text-[#7D715E]">
+                      <span>3. Mức tương tác (ER ước lượng)</span>
+                      <select
+                        value={rubricTier}
+                        onChange={(e) => setRubricTier(e.target.value as 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN')}
+                        className="rounded border border-[#EAE4D7] bg-white px-2 py-1 text-xs text-[#1A1612]"
+                      >
+                        <option value="HIGH">HIGH — Rất tốt (+5 Trust)</option>
+                        <option value="HEALTHY">HEALTHY — Lành mạnh (+2 Trust)</option>
+                        <option value="LOW">LOW — Thấp (-5 Trust)</option>
+                        <option value="UNKNOWN">UNKNOWN — Chưa đủ ảnh (0)</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[#7D715E]">
+                      <span>4. Lượt xem TB 10 bài (tùy chọn)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="VD: 12000"
+                        value={rubricAvgViews}
+                        onChange={(e) => setRubricAvgViews(e.target.value)}
+                        className="rounded border border-[#EAE4D7] bg-white px-2 py-1 text-xs text-[#1A1612] tabular-nums"
+                      />
+                    </label>
+                  </div>
+                </section>
+              </>
             ) : (
               <>
                 <div className="pd-options">

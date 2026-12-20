@@ -34,7 +34,6 @@ export function KolComparisonModal({ isOpen, onClose, selectedKols, onNegotiateD
     { label: 'Ngành hàng', value: (kol: KolMatchResult) => score(kol, 'categoryScore') },
     { label: 'Điểm chuyển đổi', value: (kol: KolMatchResult) => score(kol, 'conversionRateScore') },
     { label: 'Phân khúc giá', value: (kol: KolMatchResult) => score(kol, 'priceFitScore') },
-    { label: kols.every(cold) ? 'Độ phủ kênh' : 'Cấp bậc & mạng xã hội', value: (kol: KolMatchResult) => score(kol, 'tierAndSocialScore') },
     { label: 'Độ tin cậy vận hành', value: (kol: KolMatchResult) => score(kol, 'trustAndReliabilityScore') },
     { label: 'Giá bán TB ghi nhận', value: (kol: KolMatchResult) => cold(kol) || kol.lifetimeStats.avgSellingPrice == null ? '—' : `${number(kol.lifetimeStats.avgSellingPrice)} ₫` },
     { label: 'Căn cứ ngành hàng', value: (kol: KolMatchResult) => kol.categoryMatchSource === 'SALES' ? 'Đơn thực tế cùng ngành' : kol.categoryMatchSource === 'PROFILE' ? 'Hồ sơ / kênh liên kết' : 'Chưa ghi nhận bằng chứng' },
@@ -50,14 +49,14 @@ export function KolComparisonModal({ isOpen, onClose, selectedKols, onNegotiateD
     </th>)}</tr></thead>
     <tbody>{rows.map(row => <tr key={row.label} className="border-b border-[#EAE4D7] last:border-0"><th className="p-3 font-medium text-[#655A49]">{row.label}</th>{kols.map(kol => <td key={kol.collaboratorId} className="border-l border-[#EAE4D7] p-3 tabular-nums">{row.value(kol)}</td>)}</tr>)}</tbody>
   </table></div>;
-  return <Modal isOpen={isOpen} onClose={onClose} title="So sánh KOL" subtitle={productTitle ? `Sản phẩm: ${productTitle}` : undefined} maxWidth="5xl" stickyHeader className="kol-comparison-dialog max-w-[960px]!" bodyClassName="p-4! space-y-4"
+  return <Modal isOpen={isOpen} onClose={onClose} title="So sánh CTV" subtitle={productTitle ? `Sản phẩm: ${productTitle}` : undefined} maxWidth="5xl" stickyHeader className="kol-comparison-dialog max-w-[960px]!" bodyClassName="p-4! space-y-4"
     footer={<div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE4D7] px-3 text-xs text-[#655A49]" onClick={() => downloadReport('SCANMS_KOL_Comparison.csv', [
         ['Sản phẩm', productTitle || '—'], ['Tiêu chí', ...kols.map(kol => kol.fullName)], ...[...summary, ...metrics].map(row => [row.label, ...kols.map(row.value)]), ['Lý giải đầy đủ', ...kols.map(kol => kol.aiReasoning || '—')],
       ])}><Download size={14}/>Xuất CSV</button>
       {onNegotiateDeal && <div className="flex flex-wrap gap-2">{kols.map(kol => <button key={kol.collaboratorId} type="button" title={`Nhắn tin về Deal với ${kol.fullName}`} onClick={() => { onClose(); onNegotiateDeal(kol); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-1 text-xs font-semibold text-[#231D15]"><MessageSquare size={14}/>Nhắn {kol.fullName}</button>)}</div>}
     </div>}>
-    {!sameMode && <p className="text-xs text-[#90682F]">Các KOL thuộc nhóm chấm điểm khác nhau; điểm tổng không dùng để xếp hạng trực tiếp.</p>}
+    {!sameMode && <p className="text-xs text-[#90682F]">Các CTV thuộc nhóm chấm điểm khác nhau; điểm tổng không dùng để xếp hạng trực tiếp.</p>}
     <div className={kols.some(cold) ? '' : 'grid items-center gap-4 lg:grid-cols-[280px_minmax(0,1fr)]'}>
       {!kols.some(cold) && <MultiAiRadarChart datasets={kols.map((kol, index) => ({ name: kol.fullName, scores: kol.scoreBreakdown, color: COLORS[index], fillColor: `${COLORS[index]}25` }))} size={220}
         axisLabels={['Ngành hàng', 'Chuyển đổi', 'Cấp bậc & MXH', 'Phân khúc giá']} />}
@@ -66,7 +65,7 @@ export function KolComparisonModal({ isOpen, onClose, selectedKols, onNegotiateD
     <div className="border-y border-[#EAE4D7]">{table(metrics, true)}</div>
     <section><h4 className="mb-2 text-sm font-semibold">Căn cứ đánh giá</h4><div className="grid gap-3 divide-[#EAE4D7] sm:grid-flow-col sm:auto-cols-fr sm:divide-x">
       {kols.map(kol => <div key={kol.collaboratorId} className="min-w-0 sm:px-3 first:pl-0"><strong className="text-xs">{kol.fullName}</strong>
-        <p className="mt-1 text-xs leading-relaxed text-[#7D715E]">{kol.matchedCategory || kol.lifetimeStats.primaryCategory || 'Chưa ghi nhận ngành hàng'} · {cold(kol) ? 'Hồ sơ KOL mới' : `${number(kol.lifetimeStats.totalOrders)} đơn · Chuyển đổi ${number(kol.lifetimeStats.conversionRate)}%`}</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#7D715E]">{kol.matchedCategory || kol.lifetimeStats.primaryCategory || 'Chưa ghi nhận ngành hàng'} · {cold(kol) ? 'Hồ sơ CTV mới' : `${number(kol.lifetimeStats.totalOrders)} đơn · Chuyển đổi ${number(kol.lifetimeStats.conversionRate)}%`}</p>
         {onViewAnalysis && <button type="button" className="mt-2 text-xs font-medium text-[#90682F] underline" onClick={() => { onClose(); onViewAnalysis(kol); }}>Xem phân tích ↗</button>}
       </div>)}
     </div></section>
@@ -94,7 +93,7 @@ export function KolComparisonDock({
           {selectedKols.length}
         </span>
         <div className="text-xs">
-          <span className="whitespace-nowrap font-semibold">Đã chọn {selectedKols.length} KOL</span>
+          <span className="whitespace-nowrap font-semibold">Đã chọn {selectedKols.length} CTV</span>
         </div>
       </div>
       <div className="flex items-center gap-2">

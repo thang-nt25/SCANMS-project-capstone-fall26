@@ -154,14 +154,20 @@ $$A_{\text{kpi\_escrow}} = \text{round}(V \times R_{\text{deal}}) - A_{\text{sta
 
 ---
 
-## 5. 🎯 NGUYÊN TẮC TỔ CHỨC 5 MAIN WORKFLOWS CHUẨN REVIEW 2 SWP490
+## 5. 🎯 NGUYÊN TẮC TỔ CHỨC 4 MAIN WORKFLOWS (CHUẨN SEP490 — BẢO VỆ CUỐI KỲ)
+
+> ⚠️ **PHÂN CÔNG CHỦ SỞ HỮU BẤT BIẾN (Leader chốt 28/11/2026 — KHÔNG ĐƯỢC NHẦM):**
+>
+> | Workflow | Sole Owner (người sở hữu & người demo) |
+> | :---: | :--- |
+> | **WF-01** | **Nguyễn Thành Thắng** (`SE184251` — Leader) |
+> | **WF-02** | **Phan Xuân Thịnh** (`SE184527`) |
+> | **WF-03** | **Nguyễn Phú Quý** (`SE180104`) |
+> | **WF-04** | **Nguyễn Đình Tuấn** (`SE182540`) |
+>
+> Hệ thống chỉ còn **4 workflow lõi** (bỏ mô hình 5 workflow cũ). Mỗi thành viên sở hữu đúng 1 workflow; WF-01 → WF-04 là một chuỗi liên hoàn (kết quả WF trước là đầu vào WF sau). Phạm vi nghiệp vụ chi tiết từng WF chốt theo kế hoạch slide tại `docs/capstone/`.
 
 1. **Mỗi Workflow có DUY NHẤT 1 người sở hữu (`1 Workflow = 1 Sole Owner`):** Tuyệt đối không chia "nửa đầu / nửa sau" hoặc đứng tên 2 người trên cùng 1 Workflow.
-2. **Tích hợp Đăng ký, eKYC và Rút tiền vào các quy trình nghiệp vụ liên quan:** Không tách Đăng ký/KYC hay Rút tiền thành các workflow đơn lẻ quá đơn giản để demo độc lập.
-3. **Bám sát trục cốt lõi Quản trị Đội ngũ Cộng tác viên & Tiếp thị Liên kết:**
-   - **WF-01 (Nguyễn Thành Thắng):** Khởi tạo Cửa hàng & Nhân sự Nội bộ, Tuyển mộ Cộng tác viên Đa kênh, Thẩm định eKYC Maker-Checker, Kích hoạt Bậc Đồng (`10%`) & Kết nạp Đối tác vào Cửa hàng Nội bộ (`StoreCollaborator`).
-   - **WF-02 (Phan Xuân Thịnh):** Quản trị Sản phẩm Biến thể 2 Cấp (Khóa Ngành hàng & Bảo vệ Giá sàn `floorPrice`), Đề xuất AI Matching & Đàm phán Thỏa thuận Thù lao Độc quyền 2 Chiều qua Chat Đính kèm File (`<= 16%` Shop duyệt / `> 16%` leo thang Admin duyệt, trần `25%`).
-   - **WF-03 (Nguyễn Đình Tuấn):** Cấp phát Hàng mẫu Trải nghiệm SLA 14 Ngày, Khởi tạo Công cụ Tiếp thị Định danh (Smart Link, Dynamic QR, Voucher Deal Độc quyền KOL) & Ghi nhận Đơn hàng Chống Gian lận Tự mua (Web + Mobile).
-   - **WF-04 (Nguyễn Phú Quý):** Thực thi Giao vận GHN Đa kho Nội bộ, Đối soát Đổi trả 14 Ngày (Đổi mới 1-1 Bảo lưu Thù lao vs Hoàn tiền Kích hoạt Clawback) & Theo dõi Tiến độ Thỏa thuận KPI.
-   - **WF-05 (Nguyễn Thành Thắng):** Quyết toán Thù lao 2 Giai đoạn (Giải ngân `10% + Bậc` sau 14 ngày & Kết chuyển Phần chênh lệch `Deal% - (10% + Bậc)` khi đạt KPI), Rút tiền Khấu trừ Thuế TNCN 10% (Row-Level Lock) & Báo cáo Kiểm toán Doanh nghiệp (`Executive Financial Ledger`).
-   *(Ghi chú: Livestream bán hàng và Thưởng mốc doanh số tháng chỉ đóng vai trò tính năng phụ trợ bổ sung giá trị, không chiếm sóng 5 luồng nghiệp vụ cốt lõi).*
+2. **Tích hợp Đăng ký, eKYC và Rút tiền vào các quy trình nghiệp vụ liên quan:** Không tách Đăng ký/KYC hay Rút tiền thành workflow đơn lẻ quá đơn giản để demo độc lập.
+3. **Các khối nghiệp vụ cốt lõi phải được phân bổ trọn vào 4 WF trên:** khởi tạo Store & nhân sự nội bộ, eKYC Maker-Checker & Bậc Đồng (`10%`); sản phẩm biến thể + `floorPrice`, AI Matching & Deal độc quyền (`<= 16%` Shop / `> 16%` Admin, trần `25%`); hàng mẫu SLA 14 ngày, Smart Link / QR / Voucher Deal KOL & đơn hàng chống tự mua; giao vận GHN & đổi trả 14 ngày (Đổi 1-1 giữ thù lao vs Hoàn tiền Clawback); quyết toán 2 giai đoạn, rút tiền khấu trừ 10% TNCN (row lock) & Executive Ledger.
+   *(Ghi chú: Livestream bán hàng và Thưởng mốc doanh số tháng chỉ là tính năng phụ trợ, không chiếm sóng 4 luồng nghiệp vụ cốt lõi).*

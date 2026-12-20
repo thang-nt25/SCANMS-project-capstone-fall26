@@ -237,8 +237,20 @@ export const kycService = {
     status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED',
     note?: string,
     requestedItems?: string[],
+    channelRubric?: {
+      ownerAndFollowerMatched?: boolean;
+      avgViews?: number;
+      engagementTier?: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+      growthClean?: boolean;
+      note?: string;
+    },
   ) {
-    const res: any = await api.patch(`/kyc/admin/kol/${profileId}/review`, { status, note, requestedItems });
+    const res: any = await api.patch(`/kyc/admin/kol/${profileId}/review`, {
+      status,
+      note,
+      requestedItems,
+      ...(channelRubric ? { channelRubric } : {}),
+    });
     return res.data;
   },
 

@@ -274,7 +274,7 @@ export function ProposePromotionModal({
           return;
         }
         if (floorPrice == null) {
-          setErrorMessage('Sản phẩm chưa có giá sàn MAP. Vui lòng cấu hình MAP trước khi gửi ưu đãi.');
+          setErrorMessage('Sản phẩm chưa có giá sàn. Vui lòng thiết lập giá sàn trước khi gửi ưu đãi.');
           setSubmitting(false);
           return;
         }
@@ -302,7 +302,7 @@ export function ProposePromotionModal({
           return;
         }
         if (anyBatchViolating) {
-          setErrorMessage('Có sản phẩm sau khi giảm bị vi phạm Giá sàn bảo vệ (MAP). Vui lòng điều chỉnh lại mức chiết khấu.');
+          setErrorMessage('Có sản phẩm sau khi giảm bị thấp hơn giá sàn tối thiểu. Vui lòng điều chỉnh lại mức chiết khấu.');
           setSubmitting(false);
           return;
         }

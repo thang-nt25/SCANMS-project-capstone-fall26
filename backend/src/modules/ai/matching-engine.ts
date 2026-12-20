@@ -7,12 +7,17 @@ import {
   clamp,
   timeDecay,
   gaussianPriceFit,
-  socialReach,
+  classifyFollowerTier,
+  logPercentileReach,
+  computeBm25Scores,
+  rrfBlend,
+  smoothedTrustScore,
   bayesianConversion,
   resolveMatchingWeights,
   rankMatchingCohort,
   potentialWeights,
 } from './matching-ranking.policy';
+import { parseChannelRubric, rubricTrustDelta } from '../kyc/channel-rubric.policy';
 import {
   normalizeKolSearch,
   textMatchesCategory,
@@ -22,7 +27,7 @@ import {
   creatorSpecialtyCategories,
 } from './creator-profile.policy';
 import { UserRole } from '@prisma/client';
-import { configBands, configWeights, defaults, type MatchingConfig } from './matching-config.service';
+import { configBands, configWeights, defaults, resolveEffectiveConfig, type MatchingConfig } from './matching-config.service';
 import {
   RecommendKolsQueryDto,
   KolMatchResultDto,
@@ -50,6 +55,7 @@ export async function prepareMatchingData(
       id: true, fullName: true, email: true, avatarUrl: true,
       collaboratorProfile: { select: {
         tierId: true, tier: { select: { name: true } }, avatarUrl: true, bio: true, socialLinksJson: true,
+        sampleRequestsBlockedAt: true, dealViolationCount: true, dealCooldownUntil: true,
       } },
       socialChannels: { select: {
         platformName: true, channelUrl: true, channelName: true, followerCount: true, isPrimary: true,
@@ -260,7 +266,16 @@ export async function prepareMatchingData(
       /* Degraded mode is returned explicitly in evidence and model metadata. */
     }
   }
-  return { now, creators, stats, tiers, risks, sampleStats, prior, benchmark, semanticSource, semanticScores, profiles, content };
+  const bm25Scores = targetText
+    ? computeBm25Scores(
+        targetText,
+        profiles.map((p) => ({ id: p.id, text: p.title })),
+      )
+    : new Map<string, number>();
+  const hybridScores = targetText
+    ? rrfBlend([bm25Scores, semanticScores], creators.map((c) => c.id))
+    : new Map<string, number>();
+  return { now, creators, stats, tiers, risks, sampleStats, prior, benchmark, semanticSource, semanticScores, bm25Scores, hybridScores, profiles, content };
 }
 
 export function buildMatchingRecommendation(
@@ -271,10 +286,26 @@ export function buildMatchingRecommendation(
   onlyId?: string,
   config: MatchingConfig = defaults,
 ): AiRecommendationResponseDto {
-  const { now, creators, stats, tiers, risks, sampleStats, prior, benchmark, semanticSource, semanticScores } = data;
-  const performanceWeights = resolveMatchingWeights(query.campaignGoal, query.weights ?? configWeights(config,query.campaignGoal));
-  const coldWeights = potentialWeights(query.campaignGoal, (query.mode === 'COLD_START' ? query.weights : undefined) ?? configWeights(config,query.campaignGoal,true));
-  const bands = configBands(config);
+  const { now, creators, stats, tiers, risks, sampleStats, prior, benchmark, semanticSource, semanticScores, bm25Scores, hybridScores } = data;
+  const effectiveConfig = resolveEffectiveConfig(
+    config,
+    targetProduct?.storeId ?? targetProduct?.store?.id ?? null,
+  );
+  const formula = effectiveConfig.formula;
+  const performanceWeights = resolveMatchingWeights(query.campaignGoal, query.weights ?? configWeights(effectiveConfig, query.campaignGoal));
+  const coldWeights = potentialWeights(query.campaignGoal, (query.mode === 'COLD_START' ? query.weights : undefined) ?? configWeights(effectiveConfig, query.campaignGoal, true));
+  const bands = configBands(effectiveConfig);
+
+  // Build per-platform log10(followers + 1) cohorts for cliff-free percentile normalization.
+  const cohortLogByPlatform = new Map<string, number[]>();
+  for (const creator of creators) {
+    for (const ch of creator.socialChannels) {
+      const key = String(ch.platformName);
+      const list = cohortLogByPlatform.get(key) ?? [];
+      list.push(Math.log10(Math.max(0, ch.followerCount) + 1));
+      cohortLogByPlatform.set(key, list);
+    }
+  }
   const allowed = new Set<string>();
   const results: KolMatchResultDto[] = creators.map((c) => {
     const row = stats.get(c.id)!;
@@ -308,7 +339,22 @@ export function buildMatchingRecommendation(
     const profileMatch = targetCategory
       ? textMatchesCategory(profile, targetCategory)
       : Boolean(profile.trim());
-    const cold = row.orders < 5;
+    const primaryChannel =
+      channels.find((ch) => ch.isPrimary) ??
+      [...channels].sort((a, b) => b.followerCount - a.followerCount)[0];
+    const maxFollowers = channels.reduce((m, ch) => Math.max(m, Math.max(0, ch.followerCount)), 0);
+    const followerTier = classifyFollowerTier(maxFollowers);
+    const rubric = parseChannelRubric(c.collaboratorProfile?.socialLinksJson);
+    const verifiedChannelCount = rubric.status === 'EKYC_VERIFIED' ? channels.length : 0;
+    const primaryPlatformLog = primaryChannel
+      ? cohortLogByPlatform.get(String(primaryChannel.platformName)) ?? []
+      : [];
+    const platformReach = logPercentileReach(
+      primaryChannel?.followerCount ?? 0,
+      primaryPlatformLog,
+      verifiedChannelCount,
+    );
+    const cold = row.orders < formula.minOrdersForPerformance;
     const tierScore = cold ? null : tierIndex < 0 || tiers.length < 2
       ? 0 : (tierIndex / (tiers.length - 1)) * 100;
     const specialties = creatorSpecialtyCategories(c.collaboratorProfile?.socialLinksJson);
@@ -317,7 +363,7 @@ export function buildMatchingRecommendation(
     const related = targetCategory && specialties.some(cat => textMatchesCategory(cat, targetCategory));
     const specialtyMatch = exact ? 'EXACT' : related ? 'RELATED' : profileMatch && targetCategory ? 'PROFILE' : 'NONE';
     const specialtyScore = { EXACT: 100, RELATED: 80, PROFILE: 60, NONE: 0 }[specialtyMatch];
-    const similarity = semanticScores.get(c.id);
+    const similarity = hybridScores?.get(c.id) ?? semanticScores.get(c.id) ?? bm25Scores?.get(c.id);
     // A declared category is evidence of focus, not proof of product-specific content.
     const videos = [...(data.content.get(c.id) ?? [])].slice(0, 10);
     const contentSimilarity = semanticScores.get('video:' + c.id);
@@ -326,20 +372,42 @@ export function buildMatchingRecommendation(
       .filter(word => word.length >= 3 && tokens.has(normalizeKolSearch(word))).slice(0, 6);
     const contentWeight = contentSimilarity == null ? 0 : Math.min(0.5, 0.2 + videos.length * 0.1);
     const baseProfile = similarity == null ? specialtyScore * 0.8 :
-      specialtyScore ? MATCHING_CONFIG.specialtyShare * specialtyScore + (1 - MATCHING_CONFIG.specialtyShare) * similarity : similarity;
+      specialtyScore ? formula.specialtyShare * specialtyScore + (1 - formula.specialtyShare) * similarity : similarity;
     const profileScore = baseProfile * (1 - contentWeight) + (contentSimilarity ?? 0) * contentWeight;
     const industryShare = row.recent > 0 ? clamp(100 * relevantSales / row.recent) : undefined;
     const industryWeight = cold || !targetCategory ? 0 :
-      0.3 * row.recent / (row.recent + Math.max(1, benchmark) * MATCHING_CONFIG.smoothingOrders);
+      formula.industryWeightCap * row.recent / (row.recent + Math.max(1, benchmark) * formula.smoothingOrders);
     const categoryScore = targetCategory
       ? (1 - industryWeight) * profileScore + industryWeight * (industryShare ?? 0)
       : 50;
-    const conversion = bayesianConversion(row.orders, row.clicks, prior);
+    const conversion = bayesianConversion(row.orders, row.clicks, prior, formula);
     const average = row.units ? row.revenue / row.units : 0;
     const sample = sampleStats.get(c.id);
     const sla = sample?.due ? Math.max(0.5, sample.onTime / sample.due) : 1;
     const returnRate = row.delivered ? row.refunded / row.delivered : 0;
     const fraudPenalty = risks.get(c.id) ?? 0;
+    const isSampleBlocked = Boolean(c.collaboratorProfile?.sampleRequestsBlockedAt);
+    const isDealCooldown = Boolean(
+      c.collaboratorProfile?.dealCooldownUntil &&
+        new Date(c.collaboratorProfile.dealCooldownUntil).getTime() > now.getTime(),
+    );
+    const dealViolations = Math.max(0, c.collaboratorProfile?.dealViolationCount ?? 0);
+    const violationPenalty =
+      (isSampleBlocked ? 15 : 0) +
+      (isDealCooldown ? 20 : 0) +
+      Math.min(20, dealViolations * 5);
+    const trustScore = smoothedTrustScore({
+      delivered: row.delivered,
+      refunded: row.refunded,
+      sampleDue: sample?.due ?? 0,
+      sampleOnTime: sample?.onTime ?? 0,
+      fraudPenalty,
+      rubricDelta: rubricTrustDelta(rubric),
+      violationPenalty,
+      neutralTrust: formula.coldStartNeutralTrust,
+    });
+    // Follower count & internal tier are auxiliary filters only, not part of the score.
+    const socialAxisScore = 0;
     const confidence =
       row.orders >= 20 && row.clicks >= 100
         ? 'HIGH'
@@ -436,14 +504,16 @@ export function buildMatchingRecommendation(
         categoryScore,
         conversionRateScore: conversion.score,
         priceFitScore: average
-          ? gaussianPriceFit(Number(targetProduct?.price || 0), average)
+          ? gaussianPriceFit(Number(targetProduct?.price || 0), average, formula.priceSigma)
           : 50,
-        tierAndSocialScore: socialReach(followers, tierScore, bands),
-        trustAndReliabilityScore:
-          100 * (1 - returnRate) * (1 - fraudPenalty) * sla,
+        tierAndSocialScore: socialAxisScore,
+        trustAndReliabilityScore: trustScore,
       },
       evidence: {
         reachBands: bands,
+        followerTier,
+        rubricStatus: rubric.status,
+        engagementTier: rubric.engagementTier,
         contentCount: videos.length, contentMatches, contentSimilarity, contentWeight,
         followers, tierScore, specialtyScore, hasCategory: Boolean(targetCategory),
         targetPrice: Number(targetProduct?.price || 0), averagePrice: average,
@@ -459,11 +529,16 @@ export function buildMatchingRecommendation(
         semanticSource,
         warnings: [
           !sample?.due ? 'Chưa đủ dữ liệu nghiệm thu hàng mẫu.' : '',
-          cold ? 'Chưa đủ 5 đơn hợp lệ trong 365 ngày. Chuyển đổi và giá bán không tính vào điểm tiềm năng.' : !average ? 'Chưa có giá bán riêng; trục giá dùng điểm trung tính 50/100.' : '',
+          cold ? `Chưa đủ ${formula.minOrdersForPerformance} đơn hợp lệ trong 365 ngày. Điểm Tin cậy đặt mức trung tính ${formula.coldStartNeutralTrust}/100.` : !average ? 'Chưa có giá bán riêng; trục giá dùng điểm trung tính 50/100.' : '',
+          isSampleBlocked ? 'Đang tạm khóa nhận hàng mẫu do vi phạm SLA.' : '',
+          isDealCooldown ? 'Đang trong thời gian cooldown do vi phạm cam kết Deal.' : '',
+          rubric.status === 'EKYC_FLAGGED' ? 'Kênh MXH có cờ nghi vấn khi thẩm định eKYC.' : '',
           semanticSource === 'NO_TARGET' ? 'Chưa chọn sản phẩm/ngành hàng để đối sánh.' : semanticSource !== 'MULTILINGUAL_SENTENCE_EMBEDDING'
-            ? 'Mô hình ngữ nghĩa chưa sẵn sàng; đang đối chiếu từ khóa.'
+            ? 'Mô hình ngữ nghĩa chưa sẵn sàng; đang đối chiếu bằng BM25/từ khóa.'
             : '',
-          'Follower khai báo trong hồ sơ, chưa xác minh độc lập.',
+          rubric.status === 'EKYC_VERIFIED'
+            ? `Kênh đã thẩm định eKYC thủ công (Tầng ${followerTier}, Tương tác: ${rubric.engagementTier}).`
+            : `Follower khai báo trong hồ sơ (Tầng ${followerTier}), chờ thẩm định Rubric eKYC.`,
         ].filter(Boolean),
       },
       aiReasoning: '',
@@ -494,6 +569,10 @@ export function buildMatchingRecommendation(
     const ranked = rankMatchingCohort(
       cohort.map(row => row.scoreBreakdown),
       mode === 'COLD_START' ? coldWeights : performanceWeights,
+      {
+        usePureTopsis: formula.usePureTopsis,
+        useEntropyWeights: formula.useEntropyWeights,
+      },
     );
     cohort.forEach((row, i) => {
     const result = ranked[i];
@@ -554,16 +633,20 @@ export function buildMatchingRecommendation(
         .length,
     },
     matchingModel: {
-      version: 'TOPSIS_EB_V2',
+      version: 'TOPSIS_BETA_V3',
       campaignGoal: query.campaignGoal || 'BALANCED',
       weights: query.mode === 'COLD_START' ? coldWeights : performanceWeights,
       semanticSource,
-      halfLifeDays: 45,
+      halfLifeDays: formula.halfLifeDays,
       priorConversionRate: prior * 100,
       notes: [
-        'Dữ liệu trong 365 ngày gần nhất; doanh thu suy giảm với chu kỳ bán rã 45 ngày.',
-        'TOPSIS có mốc 0/100, kết hợp 50% điểm tuyệt đối, độ tin cậy chỉ tính trong trọng số.',
-        'Trọng số theo preset hoặc do người dùng chọn; không thực hiện AHP.',
+        `Dữ liệu trong 365 ngày gần nhất; doanh thu suy giảm với chu kỳ bán rã ${formula.halfLifeDays} ngày.`,
+        'Follower và Hạng nội bộ chỉ dùng làm bộ lọc phụ trợ, không tính vào điểm.',
+        'Chuyển đổi dùng cận dưới Beta-Binomial 95% (không phạt kép) trên 4 trục (KOL cũ) / 2 trục (KOL mới).',
+        formula.usePureTopsis
+          ? 'Xếp hạng bằng TOPSIS thuần chuẩn Hwang & Yoon (1981); cột đóng góp tuyến tính tách riêng để tham khảo.'
+          : 'TOPSIS kết hợp 50% điểm tuyến tính để tham khảo.',
+        'Xác minh kênh dùng Rubric 4 tiêu chí eKYC thủ công (Maker-Checker), không gọi API MXH ngoài.',
       ],
     },
     targetProduct: targetProduct
