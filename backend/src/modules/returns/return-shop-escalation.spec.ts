@@ -18,7 +18,7 @@ describe('Shop evidence escalation', () => {
         findUnique: jest.fn().mockResolvedValue({ ...detail, ...overrides }) },
       returnEvent: { create: jest.fn().mockResolvedValue({}) },
       dispute: { create: jest.fn().mockResolvedValue({}) },
-      order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: { findUnique: jest.fn().mockResolvedValue({ orderItems: [] }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 'manager-1' }]) },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -26,6 +26,7 @@ describe('Shop evidence escalation', () => {
       returnRequest: { findFirst: jest.fn().mockResolvedValue({ ...detail, ...overrides }) },
       $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)),
     };
+    Object.assign(tx.returnRequest, { findMany: jest.fn().mockResolvedValue([{ ...detail, status: 'DISPUTED', items: [] }]) });
     const service = new ReturnService(prisma as never, {} as never);
     jest.spyOn(service, 'getOne').mockResolvedValue({ id: detail.id } as never);
     return { tx, prisma, service };

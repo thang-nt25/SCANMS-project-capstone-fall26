@@ -14,6 +14,7 @@ import { useCustomerWishlist } from '../../hooks/useCustomerWishlist';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../services/api';
 import { getChatSocket } from '../../services/chat-socket.service';
+import './admin-sidebar.css';
 
 export interface SidebarProps {
   currentUser: UserProfile | null;
@@ -106,7 +107,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
         setPendingOrdersCount(cachedPendingOrdersCount);
       } else {
         orderService
-          .getMyStoreOrders({ status: 'PENDING', limit: 1 })
+          .getMyStoreOrders({ status: 'PENDING', limit: 1 }, true)
           .then((res) => {
             if (mounted && res?.pagination?.total !== undefined) {
               cachedPendingOrdersCount = res.pagination.total;
@@ -136,7 +137,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     const handleOrderUpdate = () => {
       if (role === 'SHOP_MANAGER') {
         orderService
-          .getMyStoreOrders({ status: 'PENDING', limit: 1 })
+          .getMyStoreOrders({ status: 'PENDING', limit: 1 }, true)
           .then((res) => {
             if (mounted && res?.pagination?.total !== undefined) {
               setPendingOrdersCount(res.pagination.total);
@@ -147,11 +148,21 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     };
     window.addEventListener('scanms_order_updated', handleOrderUpdate);
     window.addEventListener('scanms_notification_received', handleOrderUpdate);
+    const syncOrderCount = (event: Event) => {
+      if (role !== 'SHOP_MANAGER') return;
+      const pending = (event as CustomEvent<{ pending?: number }>).detail?.pending;
+      if (typeof pending !== 'number' || !Number.isFinite(pending) || pending < 0) return;
+      cachedPendingOrdersCount = pending;
+      cachedPendingOrdersTime = Date.now();
+      if (mounted) setPendingOrdersCount(pending);
+    };
+    window.addEventListener('scanms_shop_orders_refreshed', syncOrderCount);
 
     return () => {
       mounted = false;
       window.removeEventListener('scanms_order_updated', handleOrderUpdate);
       window.removeEventListener('scanms_notification_received', handleOrderUpdate);
+      window.removeEventListener('scanms_shop_orders_refreshed', syncOrderCount);
     };
   }, [role]);
 
@@ -337,7 +348,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
   return (
     <aside
       data-workspace-role={role}
-      className={`workspace-sidebar w-full shrink-0 ${className ? className : 'px-3.5 lg:w-[250px]'} pt-4 sm:pt-5 pb-3.5 lg:h-full text-left select-none flex flex-col gap-2.5 z-30`}
+      className={`workspace-sidebar workspace-sidebar-compact ${role === 'SYSTEM_ADMIN' ? 'admin-sidebar' : ''} w-full shrink-0 ${className ? className : 'px-3.5 lg:w-[250px]'} pt-4 sm:pt-5 pb-3.5 lg:h-full text-left select-none flex flex-col gap-2.5 z-30`}
     >
       {/* Hidden file input for avatar upload */}
       <input
@@ -422,7 +433,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
           return (
             <div key={item.path} className="flex shrink-0 flex-col">
               {isNewGroup && (
-                <div className="mx-2 my-1.5 h-px bg-[#EAE4D7]/40" aria-hidden="true" />
+                <div className="sidebar-nav-separator mx-2 my-1.5 h-px bg-[#EAE4D7]/40" aria-hidden="true" />
               )}
               <Link
                 to={item.path}
@@ -431,7 +442,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
                 onFocus={() => handleRouteHover(item.path)}
                 onBlur={cancelRouteHover}
                 aria-current={active ? 'page' : undefined}
-                className={`group flex items-center gap-2.5 px-3 rounded-xl text-xs sm:text-[13px] min-h-[38px] py-2 transition-all duration-150 cursor-pointer ${
+                className={`sidebar-nav-link group flex items-center gap-2.5 px-3 rounded-xl text-xs sm:text-[13px] min-h-[38px] py-2 transition-all duration-150 cursor-pointer ${
                   active
                     ? 'bg-[#FAF5EB] text-[#B88E4F] font-bold border-l-[3px] border-l-[#C59B58] border-y border-r border-[#EEDFC6] shadow-2xs'
                     : 'text-[#4A3F33] hover:bg-[#FAF8F5] hover:text-[#B88E4F] font-medium border-l-[3px] border-l-transparent'
@@ -460,7 +471,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
         })}
       </nav>
 
-      <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-[#EAE4D7] pt-3 text-xs sm:text-[13px]!">
+      <div className="sidebar-footer mt-auto flex shrink-0 flex-col gap-1 border-t border-[#EAE4D7] pt-3 text-xs sm:text-[13px]!">
         {currentUser ? (
           <>
             {/* Cổng Mua Sắm Link */}

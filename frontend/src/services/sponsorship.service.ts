@@ -29,6 +29,7 @@ export interface Sponsorship {
   store: { id: string; name: string; logoUrl?: string | null };
 }
 export interface SponsorshipPage {
+  counts?: number[];
   items: Sponsorship[];
   page: number;
   totalPages: number;
@@ -78,10 +79,10 @@ export const sponsorshipService = {
   async pricing(): Promise<{ dailyRate: number; currency: string; billingHours: number; minHours: number; maxDays: number }> {
     return unwrap(await api.get('/sponsored-placements/pricing', { headers: { 'x-skip-cache': 'true' } }));
   },
-  async list(page: number, status: string, keyword?: string): Promise<SponsorshipPage> {
+  async list(page: number, status: string, keyword?: string, range?: {from?: string; to?: string}): Promise<SponsorshipPage> {
     const history = unwrap<SponsorshipPage>(
       await api.get("/sponsored-placements", {
-        params: { page, ...(status ? { status } : {}), ...(keyword ? { keyword } : {}) },
+        params: { page, ...range, ...(status ? { status } : {}), ...(keyword ? { keyword } : {}) },
         headers: { "x-skip-cache": "true" },
       }),
     );

@@ -8,11 +8,11 @@ test('approved partners without deals can be selected on desktop and mobile', { 
     import {createRoot} from 'react-dom/client';
     import {IssueKolCouponModal} from '/src/components/promotions/IssueKolCouponModal.tsx';
     import '/src/index.css';
-    function App(){ const [id,setId]=useState(''); return <IssueKolCouponModal
+    function App(){ const [id,setId]=useState('');const [cap,setCap]=useState(50000); return <IssueKolCouponModal
       partners={[{id:'approved',fullName:'Approved partner',status:'APPROVED'},{id:'pending',fullName:'Pending partner',status:'PENDING'},{id:'rejected',fullName:'Rejected partner',status:'REJECTED'}].filter(row => row.status === 'APPROVED')}
-      selectedId={id} code="PARTNER10" discount={10} maxDiscount={50000}
+      selectedId={id} code="PARTNER10" discount={10} maxDiscount={cap}
       expiresAt="2099-01-01T12:00" busy={false} onSelect={setId}
-      onCode={()=>{}} onDiscount={()=>{}} onMaxDiscount={()=>{}} onExpiresAt={()=>{}} onClose={()=>{}}
+      onCode={()=>{}} onDiscount={()=>{}} onMaxDiscount={setCap} onExpiresAt={()=>{}} onClose={()=>{}}
       onSubmit={e=>{e.preventDefault();document.body.dataset.submitted=id;}}/>;}
     createRoot(document.getElementById('root')).render(<App/>);`;
   const server = await createServer({ cacheDir: 'node_modules/.vite-qa-approved-partner', server: { port: 5189, host: '127.0.0.1', hmr: { clientPort: 5189 } }, plugins: [{
@@ -41,6 +41,16 @@ test('approved partners without deals can be selected on desktop and mobile', { 
       assert.equal(await page.evaluate(() => document.body.innerText.includes('Pending partner') || document.body.innerText.includes('Rejected partner')), false);
       await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Approved partner')).click());
       await page.waitForFunction(() => !document.querySelector('button[type="submit"]').disabled);
+      const cap = await page.$('.issue-kol-form input[pattern]');
+      await cap.evaluate(el=>el.select());
+      await page.keyboard.press('Backspace');
+      assert.equal(await cap.evaluate(el=>el.value),'');
+      await page.keyboard.type('2');
+      assert.equal(await cap.evaluate(el=>el.value),'2');
+      assert.equal(await cap.evaluate(el=>el.checkValidity()),false);
+      await page.keyboard.type('0000');
+      assert.equal(await cap.evaluate(el=>el.value),'20000');
+      assert.equal(await cap.evaluate(el=>el.checkValidity()),true);
       const submit = await page.$('button[type="submit"]');
       assert.equal(await submit.evaluate(button => button.disabled), false);
       await submit.click();

@@ -1,3 +1,4 @@
+import { PolicyInput } from './review-policy';
 import {
   Controller,
   Get,
@@ -29,6 +30,19 @@ import { UserRole } from '@prisma/client';
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class KycController {
   constructor(private readonly kycService: KycService) {}
+
+  @Get('policy')
+  policy(@CurrentUser('id') id:string) { return this.kycService.applicantPolicy(id); }
+
+  @Get('admin/policy')
+  @Roles(UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER)
+  history() { return this.kycService.policyHistory(); }
+
+  @Post('admin/policy')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  savePolicy(@CurrentUser('id') id:string,@Body() body:PolicyInput) {
+    return this.kycService.savePolicy(id,body);
+  }
 
   @Get('profile')
   @ApiOperation({ summary: 'Xem thông tin hồ sơ KYC của chính mình' })

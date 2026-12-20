@@ -10,6 +10,7 @@ describe('sample policy and product approval visibility', () => {
       moderationStatus: ProductModerationStatus.APPROVED, isActive: true, sampleGrantedCount: 0, mediaAssets: [],
       store: { id: storeId, ownerId: 'shop-owner', isVerified: true, onboardingStatus: 'VERIFIED' } };
     const prisma: any = {
+      auditLog: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       product: { findUnique: jest.fn().mockResolvedValue(product), count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }), update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...product, ...data })) },
@@ -20,6 +21,14 @@ describe('sample policy and product approval visibility', () => {
     const service = new ProductsService(prisma, {} as any, { delPrefix: jest.fn() } as any);
     return { service, prisma };
   }
+  it('blocks an edit that changes a fashion product to electronics', async () => {
+    const { service, prisma } = fixture();
+    const product = await prisma.product.findUnique();
+    product.store.categoryName = 'Thời trang & Đồ thể thao';
+    await expect(service.update('shop-owner', UserRole.SHOP_MANAGER, productId, { title: 'Laptop' }))
+      .rejects.toThrow('khác ngành');
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
   it('keeps approval and active state when the Shop only enables samples and quota', async () => {
     const { service, prisma } = fixture();
     const result = await service.update('shop-owner', UserRole.SHOP_MANAGER, productId, { sampleEnabled: true, sampleQuota: 2 });
@@ -34,6 +43,23 @@ describe('sample policy and product approval visibility', () => {
     expect(result.requiresModeration).toBe(true);
     expect(prisma.product.update.mock.calls[0][0].data).toMatchObject({ moderationStatus: 'DRAFT', isActive: false });
   });
+  it('lists pending and paused products for the owner before the shop opens', async () => {
+    const { service, prisma } = fixture();
+    await service.findAll({ storeId }, { id: 'shop-owner', role: UserRole.SHOP_MANAGER });
+    const where = { storeId, isDeleted: false, store: { isDeleted: false, ownerId: 'shop-owner' } };
+    expect(prisma.product.count).toHaveBeenCalledWith({ where });
+    expect(prisma.product.findMany.mock.calls[0][0].where).toEqual(where);
+  });
+
+  it('still requires an active shop and approved products for chat sharing', async () => {
+    const { service, prisma } = fixture();
+    await service.findAll({ storeId, scope: 'chat-share' }, { id: 'shop-owner', role: UserRole.SHOP_MANAGER });
+    expect(prisma.product.findMany.mock.calls[0][0].where).toMatchObject({
+      storeId, isActive: true, moderationStatus: 'APPROVED',
+      store: { ownerId: 'shop-owner', isDeleted: false, isActive: true },
+    });
+  });
+
   it('never exposes draft products to a KOL just because sample policy is enabled', async () => {
     const { service, prisma } = fixture();
     await service.findAll({ storeId }, { id: 'kol-user', role: UserRole.COLLABORATOR });

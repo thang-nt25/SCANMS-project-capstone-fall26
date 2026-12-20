@@ -27,12 +27,29 @@ import {
 } from './dto/create-internal-staff.dto';
 import { AccountListQueryDto, ChangeAccountStatusDto } from './dto/account-management.dto';
 import { Query } from '@nestjs/common';
+import { ManageStaffDto } from './dto/staff-management.dto';
 
 @ApiTags('users')
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Post('staff/:id/invitation')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  resendInvitation(@Param('id', ParseUUIDPipe) id: string) { return this.usersService.resendStaffInvitation(id); }
+
+  @Get('staff/:id/history')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  staffHistory(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.staffHistory(id);
+  }
+
+  @Patch('staff/:id/management')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  manageStaff(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ManageStaffDto, @CurrentUser('id') actorId: string) {
+    return this.usersService.manageStaff(id, dto, actorId);
+  }
 
   @Get('accounts')
   @Roles(UserRole.SYSTEM_ADMIN)
@@ -111,8 +128,9 @@ export class UsersController {
   async toggleStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ToggleUserStatusDto,
+    @CurrentUser('id') actorId: string,
   ) {
-    return this.usersService.toggleUserStatus(id, dto);
+    return this.usersService.toggleUserStatus(id, dto, actorId);
   }
 
   @Get('me')

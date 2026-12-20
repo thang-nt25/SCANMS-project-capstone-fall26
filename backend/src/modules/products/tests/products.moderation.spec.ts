@@ -43,11 +43,34 @@ describe('Product moderation workflow', () => {
     cache.delPrefix.mockResolvedValue(undefined);
   });
 
+  const confirmed = ['title','origin','ingredients','labelInfo','notificationNumber','shelfLife']
+    .map(field => ({field, result:'CONFIRMED', note:''}));
+
+  it('accepts six confirmed fields without notes', async () => {
+    await service.moderateProduct('manager-1','product-1',{status:'APPROVED',verification:confirmed});
+    expect(prisma.product.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a reason only for fields marked not applicable', async () => {
+    const verification = [...confirmed.slice(0,5), {...confirmed[5],result:'NOT_APPLICABLE',note:'  x  '}];
+    await expect(service.moderateProduct('manager-1','product-1',{status:'APPROVED',verification})).rejects.toThrow('lý do');
+    expect(prisma.product.update).not.toHaveBeenCalled();
+    verification[5].note = 'Không có hạn dùng';
+    await service.moderateProduct('manager-1','product-1',{status:'APPROVED',verification});
+    expect(prisma.product.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks approval without independent field confirmations and writes no decision',async()=>{
+    await expect(service.moderateProduct('manager-1','product-1',{status:'APPROVED'})).rejects.toThrow('6 mục');
+    expect(prisma.product.update).not.toHaveBeenCalled();expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
   it('approves a draft, activates it, notifies the Shop, records audit, and invalidates its landing cache', async () => {
     await service.moderateProduct('manager-1', 'product-1', {
       status: 'APPROVED',
+      verification:['title','origin','ingredients','labelInfo','notificationNumber','shelfLife'].map(field=>({field,result:'CONFIRMED',note:'Đã đối chiếu nhãn gốc.'})),
     });
 
+    expect(prisma.auditLog.create.mock.calls[0][0].data.details).toMatchObject({reviewerId:'manager-1',verification:{fields:expect.arrayContaining([expect.objectContaining({field:'origin',result:'CONFIRMED',note:'Đã đối chiếu nhãn gốc.'})])}});
     expect(prisma.product.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'product-1' },

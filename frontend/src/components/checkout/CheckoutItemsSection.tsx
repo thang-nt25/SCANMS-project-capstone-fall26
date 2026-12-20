@@ -59,7 +59,7 @@ function ShopVoucherRow({
                 −{formatMoney(applied.discountAmount)}
               </span>
               <span className="text-[11px] text-[#7D715E] hidden md:inline font-medium">
-                (Ưu đãi KOC cho {storeName})
+                (Ưu đãi KOL cho {storeName})
               </span>
             </div>
           </div>
@@ -78,7 +78,7 @@ function ShopVoucherRow({
               <div className="w-7 h-7 rounded-lg bg-white border border-[#EEDFC6] flex items-center justify-center text-[#B88E4F] shrink-0 shadow-2xs">
                 <Tag size={14} />
               </div>
-              <span className="font-bold text-[#1A1612]">Mã ưu đãi KOC của Shop:</span>
+              <span className="font-bold text-[#1A1612]">Mã ưu đãi KOL của Shop:</span>
             </div>
             <div className="flex items-center gap-2 flex-1 sm:flex-initial min-w-[260px] max-w-[380px]">
               <input
@@ -96,7 +96,7 @@ function ShopVoucherRow({
                     }
                   }
                 }}
-                placeholder="Nhập mã ưu đãi KOC"
+                placeholder="Nhập mã ưu đãi KOL"
                 className="flex-1 min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-bold uppercase rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] placeholder:text-[#7D715E] placeholder:font-sans placeholder:normal-case focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20 focus:outline-none transition-all shadow-2xs"
               />
               <button
@@ -291,7 +291,7 @@ export function CheckoutItemsSection({
                           {formatMoney(itemNetTotal)}
                         </strong>
                         <span className="text-[10px] font-medium text-[#059669]">
-                          Giảm mã KOC: −{formatMoney(itemDiscount)}
+                          Giảm mã KOL: −{formatMoney(itemDiscount)}
                         </span>
                       </>
                     )}
@@ -302,7 +302,7 @@ export function CheckoutItemsSection({
               })()}
             </div>
 
-            {/* MÃ ƯU ĐÃI CREATOR / KOC GẮN VỚI TỪNG SHOP */}
+            {/* MÃ ƯU ĐÃI CREATOR / KOL GẮN VỚI TỪNG SHOP */}
             <ShopVoucherRow
               storeId={storeId}
               storeName={group.store.name}

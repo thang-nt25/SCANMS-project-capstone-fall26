@@ -1,3 +1,4 @@
+import { assertRetainedFloor } from './retained-floor.policy';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -125,6 +126,7 @@ export interface CheckoutPriceLine {
   quantity: number;
   unitPrice: number;
   netGoods: number;
+  retainedGoods?: number;
 }
 
 /** Run inside the order transaction AFTER creating its row, BEFORE commit.
@@ -157,11 +159,10 @@ export async function reservePromotionBudget(
       throw new BadRequestException('Phân loại không thuộc sản phẩm.');
     if (!Number.isInteger(line.quantity) || line.quantity < 1)
       throw new BadRequestException('Số lượng không hợp lệ.');
-    // Clearance & liquidation allowed: floor price serves as financial reference rather than blocking checkout
-    const effectiveFloor = variant?.floorPrice ?? product.floorPrice;
-    if (effectiveFloor != null && decimal(line.netGoods).div(line.quantity).lessThan(decimal(effectiveFloor))) {
-      // Soft tracking: product sold below floor price under promotional/clearance strategy
-    }
+    // Re-read the floor under the product lock: price/floor edits cannot bypass checkout.
+    assertRetainedFloor({ gross: line.retainedGoods ?? line.netGoods, discount: 0, commission: 0,
+      floor: Number(variant?.floorPrice ?? product.floorPrice ?? 0), quantity: line.quantity,
+      context: `SKU ${variant?.sku || product.sku}` });
     const currentPrice = variant?.price ?? product.price;
     if (!decimal(line.unitPrice).equals(currentPrice))
       throw new ConflictException(

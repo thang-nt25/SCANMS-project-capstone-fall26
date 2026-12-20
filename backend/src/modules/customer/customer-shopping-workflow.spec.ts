@@ -155,6 +155,45 @@ describe('Customer shopping rules', () => {
     expect(tx.order.updateMany).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['REQUESTED', 'DISPUTED', 'SHOP_REJECTED', 'COMPLETED'])('allows a separate item while the other case is %s', async status => {
+    const earlier = { status, originalOrderStatus: 'DELIVERED', items: [{ orderItemId: 'line-1', quantity: 1 }] };
+    const tx = {
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      returnRequest: { findMany: jest.fn().mockResolvedValue([earlier]), create: jest.fn().mockResolvedValue({ id: 'request-2' }) },
+      notification: { create: jest.fn() },
+    };
+    const service = serviceWith({ $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)) });
+    jest.spyOn(service, 'getOrderDetails').mockResolvedValue({ status: status === 'DISPUTED' ? 'DISPUTED' : 'RETURN_REQUESTED', deliveredAt: new Date(),
+      returnRequests: [earlier], store: { ownerId: 'owner-1' }, externalOrderSn: 'S-MULTI',
+      orderItems: [{ id: 'line-1', quantity: 1, unitPrice: '100000.00' }, { id: 'line-2', quantity: 1, unitPrice: '200000.00' }],
+    } as any);
+    await service.createReturnRequest('customer-1', 'order-1', { reason: 'WRONG_ITEM', imageUrls: ['https://example.com/image.jpg'], items: [{ orderItemId: 'line-2', quantity: 1 }] } as any);
+    expect(tx.returnRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ originalOrderStatus: 'DELIVERED', items: { create: [expect.objectContaining({ orderItemId: 'line-2', quantity: 1 })] } }) });
+    if (status === 'DISPUTED') expect(tx.order.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { status: 'DISPUTED' } }));
+  });
+
+  it('rechecks item reservations under the order lock, including requests arriving after the page read', async () => {
+    const tx = { order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      returnRequest: { findMany: jest.fn().mockResolvedValue([{ status: 'REQUESTED', items: [{ orderItemId: 'line-1', quantity: 1 }] }]), create: jest.fn() } };
+    const service = serviceWith({ $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)) });
+    jest.spyOn(service, 'getOrderDetails').mockResolvedValue({ status: 'DELIVERED', deliveredAt: new Date(), returnRequests: [],
+      orderItems: [{ id: 'line-1', quantity: 1, unitPrice: '100000.00' }] } as any);
+    await expect(service.createReturnRequest('buyer', 'order', { reason: 'WRONG_ITEM', imageUrls: ['https://example.com/image.jpg'], items: [{ orderItemId: 'line-1', quantity: 1 }] } as any)).rejects.toThrow('Số lượng đổi trả vượt');
+    expect(tx.returnRequest.create).not.toHaveBeenCalled();
+    expect(tx.order.updateMany.mock.invocationCallOrder[0]).toBeLessThan(tx.returnRequest.findMany.mock.invocationCallOrder[0]);
+  });
+
+  it('reserves only the quantity in an active case, not the entire product line', async () => {
+    const earlier = { status: 'REQUESTED', originalOrderStatus: 'DELIVERED', items: [{ orderItemId: 'line-1', quantity: 1 }] };
+    const tx = { order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      returnRequest: { findMany: jest.fn().mockResolvedValue([earlier]), create: jest.fn().mockResolvedValue({ id: 'request-2' }) }, notification: { create: jest.fn() } };
+    const service = serviceWith({ $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)) });
+    jest.spyOn(service, 'getOrderDetails').mockResolvedValue({ status: 'RETURN_REQUESTED', deliveredAt: new Date(), returnRequests: [earlier], store: { ownerId: 'owner' }, externalOrderSn: 'S-PARTIAL',
+      orderItems: [{ id: 'line-1', quantity: 3, unitPrice: '100000.00' }] } as any);
+    await service.createReturnRequest('buyer', 'order', { reason: 'WRONG_ITEM', imageUrls: ['https://example.com/image.jpg'] } as any);
+    expect(tx.returnRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ items: { create: [expect.objectContaining({ orderItemId: 'line-1', quantity: 2 })] } }) });
+  });
+
   it('rejects a repeated quantity from a previous case', async () => {
     const earlier = { status: 'COMPLETED', items: [{ orderItemId: 'line-1', quantity: 1 }] };
     const tx = {
@@ -218,8 +257,10 @@ describe('Customer shopping rules', () => {
     const tx = {
       order: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUniqueOrThrow: jest.fn().mockResolvedValue(completedOrder),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...completedOrder, storeId: "shop" }),
       },
+      orderItem: { findMany: jest.fn().mockResolvedValue([{ productId: "p", quantity: 1 }]) },
+      productUnitCost: { findMany: jest.fn().mockResolvedValue([]) },
       notification: { create: notificationCreate },
     };
     const service = serviceWith({

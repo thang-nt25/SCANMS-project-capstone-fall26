@@ -1,3 +1,4 @@
+import {ApplicantPolicy,useApplicantPolicy} from '../../components/admin/ApplicantPolicy';
 import { PartnerSubmitConfirmation } from './PartnerSubmitConfirmation';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -88,6 +89,8 @@ export const PartnerUpgradeTab: React.FC = () => {
   const [loadError, setLoadError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const policy=useApplicantPolicy();
+  const [birthDate,setBirthDate]=useState('');
   const [kolForm, setKolForm] = useState(createEmptyKolForm);
   const mounted = useRef(false);
   const statusRequest = useRef(false);
@@ -126,6 +129,7 @@ export const PartnerUpgradeTab: React.FC = () => {
                 isPrimary: Boolean(ch.isPrimary),
               }))
             : null;
+        if(meta.birthDate)setBirthDate(prev=>prev||meta.birthDate);
         const primaryCh = channelsFromMeta?.[0];
         setKolForm((prev) => ({
           ...prev,
@@ -193,6 +197,13 @@ export const PartnerUpgradeTab: React.FC = () => {
     const channelName = primaryChannel?.channelName || kolForm.channelName;
     const channelUrl = primaryChannel?.channelUrl || kolForm.channelUrl;
 
+    const rules=policy.data;
+    if(rules?.age && (!birthDate || (kolForm.channels?.length??0)<rules.channels ||
+      (kolForm.channels??[]).reduce((sum,c)=>sum+Number(c.followerCount||0),0)<rules.followers)){
+      toast.error('Kiểm tra ngày sinh, số kênh và tổng lượt theo dõi theo điều kiện đăng ký.');
+      return;
+    }
+    if(rules?.bank&&!kolForm.bankName?.trim()){toast.error('Vui lòng cung cấp tài khoản ngân hàng.');return;}
     if (!platform) {
       toast.error('Vui lòng chọn nền tảng mạng xã hội chính');
       return;
@@ -246,6 +257,7 @@ export const PartnerUpgradeTab: React.FC = () => {
     try {
       const payload: ApplyKolData = {
         ...kolForm,
+        ...(policy.data?.age?{birthDate}:{}),
         platform,
         channelUrl,
         channelName,
@@ -320,6 +332,8 @@ export const PartnerUpgradeTab: React.FC = () => {
   const isVerified = reviewStatus === 'VERIFIED';
   const isPendingLocked = reviewStatus === 'PENDING_APPROVAL';
   const isNeedsInfo = reviewStatus === 'NEEDS_INFO';
+  const retryAfter=policy.data?.retryAfter??0;
+  const blocked=reviewStatus==='REJECTED' && (policy.data?.retryAllowed===false||retryAfter>Date.now());
   const isRejected = reviewStatus === 'REJECTED';
 
   const primaryChannel = kolForm.channels?.[0];
@@ -370,12 +384,15 @@ export const PartnerUpgradeTab: React.FC = () => {
         </section>
       ) : (
         /* Form nộp hồ sơ 2 cột đối xứng (tự động khóa readOnly khi đang PENDING_APPROVAL) */
-        <KolUpgradeForm
+        <>
+        {blocked&&<p className="kp-info">{policy.data?.retryAllowed===false?'Hồ sơ này không được gửi lại.':'Được gửi lại từ '+new Date(retryAfter).toLocaleString('vi-VN')}</p>}
+        {!blocked&&!isPendingLocked&&<ApplicantPolicy rules={policy.data} value={birthDate} onChange={setBirthDate}/>}
+        <KolUpgradeForm rules={policy.data}
           form={kolForm}
           setForm={setKolForm}
           onSubmit={handleKolSubmit}
           submitting={submitting}
-          readOnly={isPendingLocked}
+          readOnly={isPendingLocked||blocked}
           rejectionReason={
             isNeedsInfo || isRejected
               ? kolApp?.rejectionReason || kolApp?.socialLinksJson?.rejectionReason || 'Vui lòng kiểm tra lại thông tin'
@@ -383,7 +400,7 @@ export const PartnerUpgradeTab: React.FC = () => {
           }
           requestedItems={isNeedsInfo || isRejected ? kolApp?.socialLinksJson?.requestedItems : undefined}
           status={reviewStatus}
-        />
+        /></>
       )}
 
       {/* Pop-up Xác nhận trước khi gửi duyệt (Cảnh báo khóa hồ sơ) */}

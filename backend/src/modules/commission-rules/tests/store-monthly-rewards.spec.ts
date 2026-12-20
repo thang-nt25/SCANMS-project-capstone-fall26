@@ -1,3 +1,4 @@
+jest.mock('../../commissions/commission-settings', () => {const actual=jest.requireActual('../../commissions/commission-settings');return {...actual,readCommissionSettings:jest.fn(async()=>({...actual.DEFAULT_COMMISSION_SETTINGS,version:'default',effectiveAt:null}))};});
 import { Prisma, UserRole } from '@prisma/client';
 import {
   StoreMonthlyRewardsService,
@@ -51,7 +52,7 @@ describe('Store monthly rewards review workflow', () => {
         upsert: jest.fn().mockResolvedValue({ id: 'settlement' }),
         update: jest.fn(),
       },
-      auditLog: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      auditLog: { create: jest.fn(),findFirst:jest.fn(async()=>null), findMany: jest.fn().mockResolvedValue([]) },
       commissionRule: { findMany: jest.fn().mockResolvedValue([]) },
       notification: { create: jest.fn(), createMany: jest.fn() },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 'reviewer' }]) },
@@ -63,6 +64,7 @@ describe('Store monthly rewards review workflow', () => {
     db = {
       ...tx,
       store: {
+        findUnique:jest.fn(async()=>({id:'store',categoryName:null})),
         findFirst: jest.fn().mockResolvedValue({ id: 'store' }),
         findMany: jest.fn().mockResolvedValue([{ id: 'store', name: 'Sora' }]),
       },
@@ -80,6 +82,26 @@ describe('Store monthly rewards review workflow', () => {
         .mockResolvedValue({ ledger: { id: 'ledger' } }),
     };
     service = new StoreMonthlyRewardsService(db, revenue, wallets);
+  });
+  it('allows a budget exception to be proposed but requires independent Admin approval',async()=>{
+    const industry={baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}};
+    tx.store.findUnique.mockResolvedValue({id:'store',categoryName:'Điện tử & Gia dụng'});
+    db.store.findFirst.mockResolvedValue({id:'store',categoryName:'Điện tử & Gia dụng'});
+    tx.auditLog.findFirst.mockResolvedValue({id:'industry-v1',details:{after:industry}});
+    const created=await service.create(shop,'store',{yearMonth:rewardMonth(),name:'Budget exception',targetRevenue:'50000000',rewardAmount:'2000000'});
+    expect(created.requiresAdminOverride).toBe(true);
+    expect(tx.user.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{role:{in:[UserRole.SYSTEM_ADMIN]}}}));
+    await expect(service.reviewPolicy(manager,'policy',{decision:'APPROVED'})).rejects.toThrow('chỉ Admin');
+    expect(tx.storeMonthlyRewardPolicy.updateMany).not.toHaveBeenCalled();
+    await expect(service.reviewPolicy({id:'admin',role:UserRole.SYSTEM_ADMIN} as any,'policy',{decision:'APPROVED',note:'Approve launch budget exception'})).resolves.toBeDefined();
+  });
+  it('derives monthly targets from real completed goods revenue and reports no default when empty',async()=>{
+    db.store.findFirst.mockResolvedValue({id:'store',categoryName:null});
+    const empty=await service.recommendedBaseline(shop,'store');expect(empty.suggestions).toEqual([]);
+    db.order.findMany.mockResolvedValue([{finalAmount:new Prisma.Decimal(200000),subtotalAmount:new Prisma.Decimal(200000),refundedAmount:new Prisma.Decimal(0),refunds:[],attributedCollaboratorId:null}]);
+    const result=await service.recommendedBaseline(shop,'store');
+    expect(result.suggestions.map(item=>item.targetRevenue)).toEqual([5000000,10000000]);
+    expect(result.averageOrderValue).toBe(200000);
   });
   it('uses Vietnam months and handles year rollover', () => {
     expect(rewardMonth(new Date('2026-11-30T18:00:00Z'))).toBe('2026-12');

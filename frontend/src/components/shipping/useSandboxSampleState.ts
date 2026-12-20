@@ -2,6 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import api from '../../services/api';
 
 export interface SandboxSampleState {
+  simulatedFee?: number;
   receivedAt: string | null;
   deadlineAt: string | null;
   videoUrl: string | null;

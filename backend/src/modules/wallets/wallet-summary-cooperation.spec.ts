@@ -5,6 +5,7 @@ describe('wallet cooperation visibility', () => {
   it('allocates only held Deal commissions by order store and reports a mismatch without changing balances', async () => {
     const d = (value: number) => new Prisma.Decimal(value);
     const prisma: any = {
+      auditLog: { findFirst: jest.fn() },
       payoutRequest: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }) },
       wallet: { upsert: jest.fn().mockResolvedValue({ availableBalance: d(0), pendingBalance: d(0), conditionalDealEscrowBalance: d(150), storeWallets: [] }) },
       collaboratorProfile: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -30,6 +31,7 @@ describe('wallet cooperation visibility', () => {
   it('does not advertise withdrawal eligibility when store pending exceeds global pending', async () => {
     const d = (value: number) => new Prisma.Decimal(value);
     const service = new WalletSummaryService({
+      auditLog: { findFirst: jest.fn() },
       payoutRequest: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }) },
       wallet: { upsert: jest.fn().mockResolvedValue({
         availableBalance: d(1580000), pendingBalance: d(0), earningsReviewRequired: false,
@@ -50,6 +52,7 @@ describe('wallet cooperation visibility', () => {
   it('includes zero-income partnerships without changing withdrawable balances or adding store wallets', async () => {
     const decimal = (value: number) => new Prisma.Decimal(value);
     const prisma: any = {
+      auditLog: { findFirst: jest.fn() },
       payoutRequest: { aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }) },
       wallet: {
         upsert: jest.fn().mockResolvedValue({

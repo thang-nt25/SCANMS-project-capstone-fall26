@@ -1,3 +1,4 @@
+import { PLATFORM_CONFIG } from '../../components/common/channel-platforms';
 import { kolUpgradeDraftKey } from '../../utils/kol-upgrade-draft';
 import {
   useState,
@@ -44,51 +45,6 @@ const PRIMARY_CATEGORIES = [
 ];
 
 // Brand SVGs for Social Platforms
-const TikTokIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.86 4.43 6.3 6.3 0 0 0 1.83-4.43V8.8a8.28 8.28 0 0 0 4.9 1.57V6.92a4.85 4.85 0 0 1-1-.23z" />
-  </svg>
-);
-
-const YouTubeIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
-  </svg>
-);
-
-const InstagramIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-  </svg>
-);
-
-const FacebookIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-  </svg>
-);
-
-const PLATFORM_CONFIG: Record<
-  string,
-  { label: string; icon: React.ComponentType<{ className?: string }> }
-> = {
-  TIKTOK: { label: 'TikTok', icon: TikTokIcon },
-  YOUTUBE: { label: 'YouTube', icon: YouTubeIcon },
-  INSTAGRAM: { label: 'Instagram', icon: InstagramIcon },
-  FACEBOOK: { label: 'Facebook', icon: FacebookIcon },
-  OTHER: { label: 'Khác', icon: Globe },
-};
-
 const CATEGORY_KEYWORDS: Record<string, string[]> = {
   'Mỹ phẩm & Chăm sóc da chuyên sâu': [
     '#Skincare',
@@ -177,6 +133,7 @@ function TextField({
 }
 
 export function KolUpgradeForm({
+  rules,
   form,
   setForm,
   onSubmit,
@@ -186,6 +143,7 @@ export function KolUpgradeForm({
   status,
   readOnly = false,
 }: {
+  rules?:import('../../services/kyc.service').ReviewRules;
   form: ApplyKolData;
   setForm: Dispatch<SetStateAction<ApplyKolData>>;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -196,6 +154,7 @@ export function KolUpgradeForm({
   readOnly?: boolean;
 }) {
   // Stepper state: 1 = Hồ sơ sáng tạo, 2 = Định danh & thanh toán
+  const requireProof=!rules?.age||rules.proof;
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [stepError, setStepError] = useState<{ message: string; id: string } | null>(null);
   const [editingSecondary, setEditingSecondary] = useState<number | null>(null);
@@ -397,11 +356,11 @@ export function KolUpgradeForm({
     }
     const urlError = socialChannelUrlError(primaryChannel.platform, primaryChannel.channelUrl);
     if (urlError) { showStepError(urlError, 'primary-channel-url'); return; }
-    if (!primaryChannel.followerCount || Number(primaryChannel.followerCount) <= 0) {
+    if (!hasAudience) {
       showStepError(`Vui lòng nhập ${primaryFields.audienceLabel.toLowerCase()}.`, 'primary-channel-followers');
       return;
     }
-    if (!primaryChannel.channelProofUrl?.trim()) {
+    if (requireProof && !primaryChannel.channelProofUrl?.trim()) {
       showStepError('Vui lòng tải ảnh quản trị kênh.', 'primary-channel-proof');
       return;
     }
@@ -424,12 +383,12 @@ export function KolUpgradeForm({
   const hasChannel = Boolean(primaryChannel.channelName && primaryChannel.channelUrl && !primaryUrlError);
   const hasCategory = Boolean(selectedCategory);
   const hasBio = (form.bio || '').replace(/\[Thế mạnh: .*?\]\s*/, '').trim().length > 10;
-  const hasProof = Boolean(primaryChannel.channelProofUrl);
+  const hasProof = !requireProof || Boolean(primaryChannel.channelProofUrl);
   const hasIdCard = Boolean(form.idCardNumber && form.idCardNumber.trim().length >= 9);
   const hasPhotos = Boolean(form.frontCardUrl && form.backCardUrl);
   const hasBank = Boolean(form.bankAccountNumber && form.bankName);
 
-  const hasAudience = Number(primaryChannel.followerCount) > 0;
+  const hasAudience = String(primaryChannel.followerCount).trim()!=='' && Number(primaryChannel.followerCount) >= (rules?.age ? 0 : 1);
   const step1Complete = hasChannel && hasAudience && hasCategory && hasBio && hasProof;
   const step2Ready = hasIdCard && hasPhotos;
   const progressItems = currentStep === 1 ? [
@@ -439,7 +398,7 @@ export function KolUpgradeForm({
   ] : [
     { label: 'Hồ sơ sáng tạo', done: step1Complete, optional: false },
     { label: 'Định danh CCCD', done: hasIdCard && hasPhotos, optional: false },
-    { label: 'Ngân hàng', done: hasBank, optional: true },
+    { label: 'Ngân hàng', done: hasBank, optional: !rules?.bank },
   ];
   const requiredItems = progressItems.filter(item => !item.optional);
   const completedItems = requiredItems.filter(item => item.done).length;
@@ -466,14 +425,14 @@ export function KolUpgradeForm({
 
       }}
     >
-      {readOnly && (
+      {readOnly && !isRejected && (
         <section className="partner-review-status" aria-label="Trạng thái xét duyệt hồ sơ">
           <span className="partner-review-status__icon"><Clock size={21} aria-hidden="true" /></span>
           <div className="partner-review-status__content">
             <div className="partner-review-status__title"><strong>Hồ sơ đang chờ xét duyệt</strong><span><Lock size={12} />Tạm khóa chỉnh sửa</span></div>
             <p>Bạn vẫn có thể xem hồ sơ. Chỉnh sửa được mở khi có phản hồi hoặc yêu cầu bổ sung.</p>
           </div>
-          <div className="partner-review-status__time"><span>Thời gian dự kiến</span><strong>24 giờ làm việc</strong></div>
+          <div className="partner-review-status__time"><span>Thời gian dự kiến</span><strong>{rules?.hours?rules.hours+' giờ':'24 giờ làm việc'}</strong></div>
         </section>
       )}
 
@@ -614,7 +573,7 @@ export function KolUpgradeForm({
                   Nền tảng chính đại diện <span className="text-[#B88E4F]">*</span>
                 </label>
                 <div className="partner-platform-options grid grid-cols-5 gap-2">
-                  {['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER'].map((platformKey) => {
+                  {(rules?.age ? rules.platforms : ['TIKTOK', 'YOUTUBE', 'INSTAGRAM', 'FACEBOOK', 'OTHER']).map((platformKey) => {
                     const cfg = PLATFORM_CONFIG[platformKey] || { label: platformKey, icon: Globe };
                     const IconComp = cfg.icon;
                     const isSelected = primaryChannel.platform === platformKey;
@@ -700,7 +659,7 @@ export function KolUpgradeForm({
                   onChange={(value) => updatePrimary({ channelProofUrl: value })}
                   iconType="camera"
                   folder="scanms/kyc/proofs"
-                  required
+                  required={requireProof}
                 />
                 </div>
               </div>
@@ -713,7 +672,7 @@ export function KolUpgradeForm({
                   </span>
                   <button
                     type="button"
-                    onClick={() => { setEditingSecondary(null); setNewHandle(''); setNewUrl(''); setNewFollowers(''); setShowAddChannel(true); }}
+                    onClick={() => { setEditingSecondary(null); if(rules?.age)setNewPlatform(rules.platforms.find(p=>!rawChannels.some(ch=>ch.platform===p))||rules.platforms[0]); setNewHandle(''); setNewUrl(''); setNewFollowers(''); setShowAddChannel(true); }}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B88E4F] hover:text-[#8F682E] transition cursor-pointer"
                   >
                     <Plus size={12} /> Thêm kênh
@@ -1078,7 +1037,7 @@ export function KolUpgradeForm({
                   Nền tảng mạng xã hội <span className="text-[#DC2626]">*</span>
                 </label>
                 <div className="grid grid-cols-5 gap-2">
-                  {Object.entries(PLATFORM_CONFIG).map(([k, cfg]) => {
+                  {Object.entries(PLATFORM_CONFIG).filter(([k])=>!rules?.age||rules.platforms.includes(k)).map(([k, cfg]) => {
                     const Icon = cfg.icon;
                     const isSelected = newPlatform === k;
                     return (

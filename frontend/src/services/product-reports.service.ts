@@ -31,7 +31,7 @@ export interface ProductReportItem {
   createdAt: string;
   reviewedAt?: string | null;
   decisionNote?: string | null;
-  product: { id: string; title: string; sku: string; imageUrl?: string | null; isActive: boolean; store: { name: string } };
+  product: { id: string; title: string; sku: string; imageUrl?: string | null; isActive: boolean; categoryName?: string | null; store: { name: string; categoryName?: string | null } };
 }
 
 export const productReportsService = {
@@ -40,12 +40,12 @@ export const productReportsService = {
       timeout: 30_000, headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
-  async list(status: string, page: number, report: string | null, product: string | null, signal: AbortSignal, keyword?: string) {
+  async list(status: string, page: number, report: string | null, product: string | null, signal: AbortSignal, keyword?: string, industry?: string, storeId?: string, from?:string,to?:string) {
     const response = await api.get('/product-reports', {
-      params: { status: status || undefined, page, report: report || undefined, product: product || undefined, keyword: keyword?.trim() || undefined },
+      params: { from, to, status: status || undefined, page, report: report || undefined, product: product || undefined, keyword: keyword?.trim() || undefined, industry: industry || undefined, storeId: storeId || undefined },
       signal, headers: { 'x-skip-cache': 'true' },
     });
-    return response.data as { items: ProductReportItem[]; total: number; pageSize: number };
+    return response.data as { items: ProductReportItem[]; total: number; pageSize: number; counts: Record<string, number>; stores: { id: string; name: string; industry: string }[] };
   },
   async evidence(id: string, kind: 'image' | 'video', signal: AbortSignal) {
     const path = kind === 'video' ? 'evidence/video' : 'evidence';

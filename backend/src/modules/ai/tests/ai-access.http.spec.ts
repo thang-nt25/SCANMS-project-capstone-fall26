@@ -7,6 +7,7 @@ import {
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AiRecommendationController } from '../ai-recommendation.controller';
+import { MatchingConfigService, defaults } from '../matching-config.service';
 import { AiRecommendationService } from '../ai-recommendation.service';
 import { PrismaService } from '../../../core/database/prisma.service';
 import { CacheService } from '../../../core/cache/cache.service';
@@ -29,10 +30,12 @@ describe('Recommendation HTTP authorization and validation', () => {
       user: { findMany: jest.fn() },
       order: { findMany: jest.fn() },
       clickTrafficLog: { groupBy: jest.fn() },
+      sampleProductRequest: { findMany: jest.fn().mockResolvedValue([]) },
+      collaboratorTier: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const module = await Test.createTestingModule({
       controllers: [AiRecommendationController],
-      providers: [
+      providers: [{ provide: MatchingConfigService, useValue: { current: async () => ({revision: 0, config: defaults}) } },
         AiRecommendationService,
         { provide: PrismaService, useValue: prisma },
         {
@@ -116,6 +119,15 @@ describe('Recommendation HTTP authorization and validation', () => {
     await get('owner').expect(200);
     await get('stranger').expect(403);
     expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts goals and normalized JSON weights and rejects malformed inputs', async () => {
+    const url=`/api/ai/recommend-kols/${productId}`;
+    await request(app.getHttpServer()).get(url).set('Authorization','Bearer owner').query({campaignGoal:'CONVERSION',weights:JSON.stringify({semantic:.2,conversion:.4,priceFit:.2,social:.05,trust:.15})}).expect(200);
+    for (const weights of ['not-json',JSON.stringify({semantic:1}),JSON.stringify({semantic:1,conversion:1,priceFit:0,social:0,trust:0})]) {
+      await request(app.getHttpServer()).get(url).set('Authorization','Bearer owner').query({weights}).expect(400);
+    }
+    await request(app.getHttpServer()).get(url).set('Authorization','Bearer owner').query({campaignGoal:'UNKNOWN'}).expect(400);
   });
 
   it('allows assigned staff and rejects their cached request after assignment is removed', async () => {

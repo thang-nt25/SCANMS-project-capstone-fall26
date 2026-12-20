@@ -1,5 +1,5 @@
 import {
-  BadRequestException,
+  BadRequestException, ConflictException,
   ForbiddenException,
   HttpException,
   Injectable,
@@ -130,6 +130,8 @@ export class PayoutsService {
         await lockPayoutTax(tx, collaboratorId);
         const createdAt = new Date();
         const taxCalculation = await monthlyPayoutTax(tx, collaboratorId, amount, createdAt);
+        if (dto.expectedFeeRate != null && !new Prisma.Decimal(dto.expectedFeeRate).eq(taxCalculation.taxContext.rate))
+          throw new ConflictException('Phí rút tiền đã thay đổi. Vui lòng kiểm tra lại số tiền thực nhận trước khi gửi.');
         const requestId = randomUUID();
         const wallet =
           await this.walletsService.debitAvailableBalanceForWithdrawal(

@@ -107,3 +107,30 @@ test('the rendered list keeps the return window and active-case protections', ()
   }
   assert.ok(render(order({ status: 'DELIVERED' })).buttons.some(button => text(button) === 'Trả hàng / Hoàn tiền'));
 });
+
+test('a pending case does not hide the action for other purchased items', () => {
+  const item = order({ status: 'RETURN_REQUESTED', orderItems: [
+    { id: 'line-1', productId: 'product-1', quantity: 1 }, { id: 'line-2', productId: 'product-2', quantity: 2 },
+  ], returnRequest: { id: 'case-1', status: 'REQUESTED', items: [{ orderItemId: 'line-1', quantity: 1 }] } });
+  assert.equal(getCustomerOrderActions(item).requestReturn, true);
+  const rendered = render(item);
+  assert.match(rendered.html, /case-1/);
+  const button = rendered.buttons.find(button => text(button) === 'Đổi trả sản phẩm còn lại');
+  assert.ok(button);
+  button.props.onClick();
+  assert.equal(rendered.calls[0], item);
+});
+
+test('only remaining units may be selected; expiry releases units without extending the window', () => {
+  const { returnItemAvailability } = loadUtility('../src/utils/customer-order-actions.ts');
+  const item = order({ status: 'DISPUTED', orderItems: [{ id: 'line-1', quantity: 4 }],
+    returnRequests: [
+      { id: 'a', status: 'DISPUTED', items: [{ orderItemId: 'line-1', quantity: 1 }] },
+      { id: 'b', status: 'COMPLETED', items: [{ orderItemId: 'line-1', quantity: 1 }] },
+      { id: 'c', status: 'EXPIRED', items: [{ orderItemId: 'line-1', quantity: 1 }] },
+    ] });
+  assert.equal(returnItemAvailability(item).get('line-1'), 2);
+  assert.equal(getCustomerOrderActions(item).requestReturn, true);
+  item.returnRequests.push({ id: 'd', status: 'REQUESTED', items: [{ orderItemId: 'line-1', quantity: 2 }] });
+  assert.equal(getCustomerOrderActions(item).requestReturn, false);
+});

@@ -1,14 +1,16 @@
+import { DealExceptionDecisionModal } from '../../components/affiliate/DealExceptionDecisionModal';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { normalizeSearch } from "../../utils/marketplace.utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { personnelService } from "../../services/personnel.service";
 import {
   RefreshCw,
   Search,
   AlertTriangle,
   Package,
-  Info,
+  ShieldCheck, ClipboardList, Layers, Clock3, CheckCircle2, XCircle, Target, Percent, ChartColumn, FileText, FileX2, ChevronLeft, ChevronRight,
   FileCheck2,
+  ArrowRight,
 } from "lucide-react";
 import api from "../../services/api";
 import {
@@ -23,22 +25,20 @@ import {
   getSafeProductImageUrl,
   handleProductImageError,
 } from "../../utils/marketplace.utils";
+import './vip-exceptions.css';
 
-interface ExceptionStats {
-  pendingCount: number;
-  approvedCount: number;
-  rejectedCount: number;
-  totalTargetOrders?: number;
-  totalTargetRevenue: number;
-  avgRate: number;
-}
+import { FinancePeriod, periodRange, type Period } from '../../components/wallet/FinancePeriod';
+import { getCategoryEntryPolicies, getStoreEntryPolicy } from '../../services/product-entry-policy.service';
 
-type TabType = "pending" | "approved" | "rejected";
-const exceptionTabs = [
-  { key: "approved", label: "Đã phê duyệt", count: "approvedCount", empty: "Chưa có thỏa thuận được phê duyệt" },
-  { key: "pending", label: "Chờ thẩm định", count: "pendingCount", empty: "Không có đề xuất chờ thẩm định" },
-  { key: "rejected", label: "Đã từ chối", count: "rejectedCount", empty: "Chưa có đề xuất bị từ chối" },
+const statuses = [
+  {key:'pending', label:'Chờ thẩm định', icon:Clock3, empty:'Không có đề xuất chờ thẩm định'},
+  {key:'approved', label:'Đã phê duyệt', icon:CheckCircle2, empty:'Chưa có thỏa thuận được phê duyệt'},
+  {key:'rejected', label:'Đã từ chối', icon:XCircle, empty:'Chưa có đề xuất bị từ chối'},
 ] as const;
+const exceptionTabs = [{key:'all', label:'Tất cả', icon:Layers, empty:'Chưa có đề xuất'}, ...statuses] as const;
+type TabType = typeof exceptionTabs[number]['key'];
+const pageSize = 10;
+const localDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'});
 const filterControl = "h-[42px] w-full min-w-0 rounded-lg border border-line bg-white px-3 py-0! text-sm leading-normal text-ink focus:border-brand-strong focus:outline-none";
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
@@ -54,11 +54,11 @@ function dealProducts(item: any) {
 }
 
 export default function VipExceptionsPage() {
-  const [activeTab, setActiveTab] = useState<TabType>("approved");
+  const [activeTab, setActiveTab] = useState<TabType>("all");
   const [items, setItems] = useState<any[]>([]);
   const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState<ExceptionStats | null>(null);
+  const [period,setPeriod] = useState<Period>('all');
+  const {from,to} = periodRange(period);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -67,10 +67,11 @@ export default function VipExceptionsPage() {
   const [selectedRateRange, setSelectedRateRange] = useState<string>("ALL");
   const keyword = normalizeSearch(searchQuery);
   const filtersActive = Boolean(keyword) || selectedStore !== "ALL" || selectedRateRange !== "ALL";
-  const serverPage = filtersActive ? undefined : page;
+
   const requestId = useRef(0);
   const stores = useQuery({ queryKey: ["vip-exception-store-options"], queryFn: () => personnelService.getAdminStores(false) });
   const [showPolicyModal, setShowPolicyModal] = useState(false);
+  const rules = useQuery({queryKey:['exception-category-rules'],queryFn:getCategoryEntryPolicies,enabled:showPolicyModal});
   const [detailItem, setDetailItem] = useState<any>(null);
 
   // Decision Modal state
@@ -81,46 +82,31 @@ export default function VipExceptionsPage() {
   // Product Detail Quick View Modal state
   const [previewProduct, setPreviewProduct] = useState<any | null>(null);
 
-  const loadData = useCallback(async (tab: TabType = activeTab) => {
+  const loadData = useCallback(async () => {
     const id = ++requestId.current;
     setLoading(true);
     setError("");
     try {
-      const response: any = unwrap(
-        await api.get("/affiliate-deals/exceptions", {
-          params: { tab, page: serverPage },
-          headers: { "x-skip-cache": "1" },
-        })
-      );
-
+      // The legacy "all" endpoint also returns closed requests. Combine only the three review queues.
+      const groups = await Promise.all(statuses.map(async ({key}) => {
+        const response = unwrap(await api.get('/affiliate-deals/exceptions', {
+          params:{tab:key}, headers:{'x-skip-cache':'1'},
+        }));
+        return Array.isArray(response) ? response : response.items;
+      }));
       if (id !== requestId.current) return;
-      if (response && typeof response === "object" && !Array.isArray(response)) {
-        setItems(Array.isArray(response.items) ? response.items : []);
-        setTotal(Number(response.total) || 0);
-        if (!response.items?.length && serverPage && serverPage > 1) {
-          setPage(Math.max(1, Math.ceil(Number(response.total || 0) / 50)));
-        }
-        if (response.stats) {
-          setStats(response.stats);
-        }
-      } else if (Array.isArray(response)) {
-        setItems(response);
-        setTotal(response.length);
-      } else {
-        setItems([]);
-        setTotal(0);
-      }
+      setItems(groups.flat().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)));
     } catch (caught) {
       if (id === requestId.current) setError(requestError(caught));
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [activeTab, serverPage]);
+  }, []);
 
   useEffect(() => {
-    void loadData(activeTab);
+    void loadData();
     return () => { requestId.current += 1; };
-  }, [activeTab, loadData]);
+  }, [loadData]);
 
   const clearFilters = () => {
     setPage(1);
@@ -132,33 +118,63 @@ export default function VipExceptionsPage() {
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
     setPage(1);
-    clearFilters();
   };
 
-  // Filtered items
-  const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+  // Fetch only the selected store, or the stores in the results when comparing across stores.
+  const candidates = useMemo(() => items.filter(item => {
       const matchSearch =
-        !keyword || [item.store?.name, item.collaborator?.fullName, item.collaborator?.email, item.product?.title, item.product?.sku, item.salesCommitment]
+        !keyword || [...dealProducts(item).map((p:any)=>p.title), item.store?.name, item.collaborator?.fullName, item.collaborator?.email, item.product?.title, item.product?.sku, item.salesCommitment]
           .some(value => normalizeSearch(value ?? "").includes(keyword));
+      const matchStore = selectedStore === "ALL" || item.store?.id === selectedStore;
+      const sent = new Date(item.createdAt);
+      const day = Number.isFinite(sent.getTime()) ? localDay.format(sent) : '';
+      if ((from && day < from) || (to && (!day || day > to))) return false;
+      return matchSearch && matchStore;
+  }), [items, keyword, selectedStore, from, to]);
 
-      const matchStore =
-        selectedStore === "ALL" ||
-        item.store?.id === selectedStore;
-
-      const rate = Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0);
-      let matchRate = true;
-      if (selectedRateRange === "16-18") {
-        matchRate = rate > 16 && rate <= 18;
-      } else if (selectedRateRange === "18-21") {
-        matchRate = rate > 18 && rate <= 21;
-      } else if (selectedRateRange === "21-25") {
-        matchRate = rate > 21 && rate <= 25;
-      }
-
-      return matchSearch && matchStore && matchRate;
-    });
-  }, [items, keyword, selectedStore, selectedRateRange]);
+  const storeIds = selectedStore !== 'ALL' ? [selectedStore] : selectedRateRange === 'ALL' ? []
+    : Array.from(new Set<string>(candidates.map(item => item.store?.id).filter(Boolean)));
+  const policies = useQueries({
+    queries: storeIds.map(storeId => ({
+      queryKey: ['store-entry-policy', storeId],
+      queryFn: () => getStoreEntryPolicy(storeId),
+      staleTime: 0,
+      refetchInterval: 30000,
+      retry: 1,
+    })),
+  });
+  const limits = new Map(policies.flatMap(({data,isError}) => {
+    const actual = data?.actual;
+    return !isError && data && actual && Number.isFinite(actual.approvalThreshold) &&
+      Number.isFinite(actual.maxRate) && actual.approvalThreshold <= actual.maxRate
+      ? [[data.storeId, actual] as const] : [];
+  }));
+  const selectedLimits = limits.get(selectedStore);
+  const pendingLimits = policies.some(query => query.isPending);
+  const missingLimits = !pendingLimits && (limits.size !== storeIds.length ||
+    (selectedRateRange !== 'ALL' && candidates.some(item => !limits.has(item.store?.id))));
+  const rateBusy = selectedRateRange !== 'ALL' && pendingLimits;
+  const threshold = selectedLimits && numberFormat.format(selectedLimits.approvalThreshold) + '%';
+  const ceiling = selectedLimits && numberFormat.format(selectedLimits.maxRate) + '%';
+  const rateOptions = [
+    { value:'shop', label: selectedLimits ? 'Tự duyệt ≤ ' + threshold : 'Trong ngưỡng tự duyệt' },
+    { value:'admin', label: selectedLimits ? 'Admin > ' + threshold + ' đến ' + ceiling : 'Cần Admin duyệt' },
+    { value:'cap', label: selectedLimits ? 'Đạt trần ' + ceiling : 'Đạt trần thù lao' },
+    { value:'above', label: selectedLimits ? 'Vượt trần ' + ceiling : 'Vượt trần hiện hành' },
+  ];
+  const filteredItems = selectedRateRange === 'ALL' ? candidates : candidates.filter(item => {
+    const rule = limits.get(item.store?.id);
+    const raw = item.approvedCommissionRate ?? item.proposedCommissionRate;
+    const rate = Number(raw);
+    if (!rule || raw == null || !Number.isFinite(rate)) return false;
+    switch (selectedRateRange) {
+      case 'shop': return rate <= rule.approvalThreshold;
+      case 'admin': return rate > rule.approvalThreshold && rate <= rule.maxRate;
+      case 'cap': return rate === rule.maxRate;
+      case 'above': return rate > rule.maxRate;
+      default: return false;
+    }
+  });
 
   // Unique stores for filter
   const storeOptions = useMemo(() => {
@@ -195,7 +211,7 @@ export default function VipExceptionsPage() {
       setSelected(null);
       setDetailItem(null);
       setNote("");
-      await loadData(activeTab);
+      await loadData();
     } catch (caught) {
       const errMsg = requestError(caught);
       setError(errMsg);
@@ -205,59 +221,72 @@ export default function VipExceptionsPage() {
     }
   }
 
-  const resultCount = filtersActive ? filteredItems.length : total;
-  const displayPage = filtersActive ? Math.min(page, Math.max(1, Math.ceil(resultCount / 50))) : page;
-  const visibleItems = filtersActive ? filteredItems.slice((displayPage - 1) * 50, displayPage * 50) : filteredItems;
-  const summaryOrders = filtersActive ? filteredItems.reduce((sum, item) => sum + Number(item.targetOrders || 0), 0) : Number(stats?.totalTargetOrders ?? 0);
-  const summaryRevenue = filtersActive ? filteredItems.reduce((sum, item) => sum + Number(item.targetRevenue || 0), 0) : Number(stats?.totalTargetRevenue ?? 0);
-  const summaryCount = filtersActive ? filteredItems.length : total;
-  const summaryRate = filtersActive ? (filteredItems.length ? filteredItems.reduce((sum, item) => sum + Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0), 0) / filteredItems.length : 0) : stats?.avgRate;
+  const queues = {
+    all: filteredItems,
+    pending: filteredItems.filter(item=>item.status==='PENDING_ADMIN_APPROVAL'),
+    approved: filteredItems.filter(item=>item.status==='APPROVED'),
+    rejected: filteredItems.filter(item=>item.status==='REJECTED'),
+  };
+  const rows = queues[activeTab];
+  const resultCount = rows.length;
+  const pages = Math.ceil(resultCount / pageSize);
+  const displayPage = Math.max(1, Math.min(page, pages));
+  const visibleItems = rows.slice((displayPage-1)*pageSize,displayPage*pageSize);
+  const summaryOrders = rows.reduce((sum,item)=>sum+Number(item.targetOrders||0),0);
+  const summaryRevenue = rows.reduce((sum,item)=>sum+Number(item.targetRevenue||0),0);
+  const summaryCount = rows.length;
+  const summaryRate = rows.reduce((sum,item)=>sum+Number(item.approvedCommissionRate ?? item.proposedCommissionRate ?? 0),0)/summaryCount;
   const commitment = formatCommitment(summaryOrders, summaryRevenue);
   const averageRate = summaryCount > 0 && summaryRate !== undefined && Number.isFinite(summaryRate) ? `${numberFormat.format(summaryRate)}%` : "—";
-  const emptyMessage = exceptionTabs.find(({ key }) => key === activeTab)?.empty;
-  const rowColumns = "@min-[850px]/exceptions:grid-cols-[minmax(115px,1fr)_minmax(170px,1.6fr)_80px_minmax(110px,1fr)_94px_104px]";
+  const currentSection = exceptionTabs.find(({key}) => key === activeTab) ?? exceptionTabs[0];
+  const TitleIcon = currentSection.icon;
+  const emptyMessage = currentSection.empty;
+  const count = filteredItems.length;
+  const approved = queues.approved.length;
+  const unavailable = loading || rateBusy || !!error;
+  const cards = [
+    {label:'Tổng đề xuất',value:resultCount,caption:activeTab==='all' ? approved+' đã phê duyệt' : currentSection.label,icon:FileText},
+    {label:'Tổng KPI cam kết',value:commitment || '0 đơn',caption:'Theo đề xuất',icon:Target},
+    {label:'Thù lao trung bình',value:averageRate,caption:'Mức thù lao Deal',icon:Percent},
+    {label:'Tỷ lệ phê duyệt',value:count ? numberFormat.format(100*approved/count)+'%' : '—',caption:approved+'/'+count+' đề xuất · Tất cả trạng thái',icon:ChartColumn},
+  ];
 
   return (
-    <section aria-label="Phê duyệt Thỏa thuận Đặc cách" className="@container/exceptions w-full min-w-0 shrink-0 text-ink">
-      <div className="exception-toolbar rounded-xl border border-line">
-      <div className="exception-toolbar-top">
-        <div role="tablist" aria-label="Trạng thái thỏa thuận" className="exception-status-tabs">
-          {exceptionTabs.map(({ key, label, count }) => (
-            <div key={key}>
-              <button type="button" role="tab" aria-selected={activeTab === key}
-                onClick={() => handleTabChange(key)}
-                className="flex w-full min-w-0 cursor-pointer items-center justify-center gap-2 text-center focus-visible:outline-2 focus-visible:outline-brand-strong">
-                <span>{label}</span>
-                <span className="exception-status-count tabular-nums">{stats?.[count] ?? "—"}</span>
-              </button>
-            </div>
-          ))}
+    <section id="vip-exceptions-workspace" aria-label="Phê duyệt Thỏa thuận Đặc cách" className="@container/exceptions w-full min-w-0 shrink-0 text-ink">
+      <div className="exception-head">
+        <div className="exception-title">
+          <h1><TitleIcon size={22}/>{currentSection.label}</h1>
+          <FinancePeriod value={period} hint="Theo ngày gửi" onChange={value=>{setPeriod(value);setPage(1)}}/>
+          <button type="button" aria-haspopup="dialog" onClick={()=>setShowPolicyModal(true)}><ClipboardList size={16}/>Tiêu chí xét duyệt</button>
         </div>
-      <dl className="exception-toolbar-metrics">
-        <div>
-          <dt title="Tổng KPI của các thỏa thuận trong tab và bộ lọc đang xem">KPI cam kết</dt>
-          <dd className="tabular-nums" title={commitment || (stats ? "Không có KPI cam kết trong danh sách đang xem" : "Đang tải thống kê")}>{loading ? "—" : commitment || "0 đơn"}</dd>
+        <div role="tablist" aria-label="Trạng thái thỏa thuận" className="deal-review-tabs">
+          {exceptionTabs.map(({ key, label, icon:Icon }) =>
+            <button key={key} id={'exception-tab-'+key} type="button" role="tab" aria-selected={activeTab===key} aria-controls="exception-results" onClick={()=>handleTabChange(key)}>
+              <Icon size={17}/>{label}<small>{unavailable?'—':queues[key].length}</small>
+            </button>)}
         </div>
-        <div>
-          <dt title="Trung bình mức thù lao của các thỏa thuận đang xem; ưu tiên mức đã phê duyệt">Thù lao TB</dt>
-          <dd className="tabular-nums text-[#805B27]">{loading ? "—" : averageRate}</dd>
-        </div>
+      </div>
+      <dl className="deal-review-metrics">
+        {cards.map(({label,value,caption,icon:Icon})=><div key={label}>
+          <dt><Icon size={19}/>{label}</dt>
+          <dd className={String(value).length>12?'long-value':''}>{unavailable?'—':value}</dd>
+          <dd>{unavailable?'—':caption}</dd>
+        </div>)}
       </dl>
-      </div>
-      </div>
-
-      <div className="exception-toolbar-filters grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_42px] items-center gap-3 rounded-xl border border-line bg-white p-3 @min-[560px]/exceptions:grid-cols-[minmax(0,1fr)_180px_170px_42px]">
-        <div className="relative col-span-full min-w-0 @min-[560px]/exceptions:col-span-1">
+      <div className="exception-workspace">
+      <div className="deal-review-filters">
+        <h2>Danh sách đề xuất</h2>
+        <div className="relative min-w-0">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Tìm KOL, nhãn hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
-            placeholder="Tìm KOL, nhãn hàng, sản phẩm…" className={`${filterControl} pl-9`} />
+          <input type="search" aria-label="Tìm KOL, cửa hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
+            placeholder="Tìm KOL, cửa hàng, sản phẩm…" className={`${filterControl} pl-9`} />
         </div>
         <div className="exception-select min-w-0">
-          <label htmlFor="exception-store-filter" className="sr-only">Nhãn hàng</label>
+          <label htmlFor="exception-store-filter" className="sr-only">Cửa hàng</label>
           <CustomSelect id="exception-store-filter" compact searchable placement="bottom"
             value={selectedStore === "ALL" ? "" : selectedStore}
             onChange={(value) => { setSelectedStore(value || "ALL"); setPage(1); }}
-            placeholder="Nhãn hàng"
+            placeholder="Tất cả cửa hàng"
             options={storeOptions.map(([value, label]) => ({ value, label }))} />
         </div>
         <div className="exception-select min-w-0">
@@ -265,41 +294,40 @@ export default function VipExceptionsPage() {
           <CustomSelect id="exception-rate-filter" compact placement="bottom"
             value={selectedRateRange === "ALL" ? "" : selectedRateRange}
             onChange={(value) => { setSelectedRateRange(value || "ALL"); setPage(1); }}
-            placeholder="Mức thù lao" options={[
-              { value: "16-18", label: "Trên 16% đến 18%" },
-              { value: "18-21", label: "Trên 18% đến 21%" },
-              { value: "21-25", label: "Trên 21% đến 25%" },
-            ]} />
+            disabled={pendingLimits && selectedStore !== 'ALL' && selectedRateRange === 'ALL'}
+            placeholder={pendingLimits && selectedStore !== 'ALL' ? 'Đang tải ngưỡng…' : 'Mức thù lao'}
+            options={rateOptions} />
         </div>
-        <button type="button" title="Quy chuẩn thù lao" aria-label="Quy chuẩn thù lao" aria-haspopup="dialog" onClick={() => setShowPolicyModal(true)}
-          className="grid size-[42px] cursor-pointer place-items-center rounded-lg border border-line text-[#805B27] hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand-strong">
-          <Info size={17} aria-hidden="true" />
-        </button>
       </div>
-
-      <div className="mt-3 overflow-hidden rounded-xl border border-line bg-white">
+      {missingLimits && <div role="alert" className="flex flex-wrap items-center gap-3 px-4 pb-3 text-xs text-[#795A2D]">
+        Chưa lấy được ngưỡng hiện hành của một số cửa hàng.
+        {selectedRateRange !== 'ALL' && ' Kết quả chỉ gồm đề xuất có đủ dữ liệu chính sách.'}
+        <button type="button" className="underline" onClick={()=>policies.forEach((query,i)=>{if(!limits.has(storeIds[i])) void query.refetch()})}>Thử lại</button>
+      </div>}
+      <div id="exception-results" role="tabpanel" aria-labelledby={`exception-tab-${activeTab}`} aria-busy={loading || rateBusy} className="exception-results">
       {!loading && error && !selected ? (
         <div role="alert" className="flex items-center gap-2 px-4 py-3 text-sm text-danger">
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{error}</span>
-          <button type="button" disabled={busy} onClick={() => void loadData(activeTab)} className="shrink-0 rounded-md px-2 py-1 font-semibold underline underline-offset-2 disabled:opacity-60">Thử lại</button>
+          <button type="button" disabled={busy} onClick={() => void loadData()} className="shrink-0 rounded-md px-2 py-1 font-semibold underline underline-offset-2 disabled:opacity-60">Thử lại</button>
         </div>
-      ) : loading ? (
+      ) : loading || rateBusy ? (
         <div role="status" className="flex items-center justify-center gap-2 p-7 text-sm text-muted">
           <RefreshCw size={16} className="animate-spin text-brand-strong motion-reduce:animate-none" aria-hidden="true" /> Đang tải đề xuất…
         </div>
-      ) : filteredItems.length === 0 ? (
+      ) : resultCount === 0 ? (
         <div className="flex min-h-[112px] flex-col items-center justify-center gap-2 px-4 py-5 text-center text-sm">
           <FileCheck2 size={22} className="text-brand-strong" aria-hidden="true" />
           <p role="status" className="m-0 font-medium text-muted">
             {filtersActive ? "Không có kết quả phù hợp" : emptyMessage}
           </p>
+          {!filtersActive && activeTab!=='all' && <button className="flex items-center gap-2 text-[#805B27]" onClick={()=>handleTabChange('all')}>Xem tất cả đề xuất <ArrowRight size={15}/></button>}
           {filtersActive && <button type="button" onClick={clearFilters} className="cursor-pointer font-semibold text-[#805B27] underline underline-offset-2">Xóa bộ lọc</button>}
         </div>
       ) : (
         <div>
-          <div className={`hidden gap-3 bg-canvas px-4 py-2.5 text-xs font-semibold text-muted @min-[850px]/exceptions:grid ${rowColumns}`} aria-hidden="true">
-            <span>KOL / Nhãn hàng</span><span>Sản phẩm</span><span className="text-right">Thù lao</span><span className="text-right">KPI cam kết</span><span className="text-right">Ngày gửi</span><span className="text-right">Thao tác</span>
+          <div className={`exception-table-heading hidden gap-3 bg-canvas px-4 py-2.5 text-xs font-semibold text-muted @min-[850px]/exceptions:grid `} aria-hidden="true">
+            <span>KOL / Cửa hàng</span><span>Sản phẩm</span><span className="text-right">Thù lao</span><span className="text-center">KPI cam kết</span><span className="text-center">Ngày gửi</span><span className="text-center">Trạng thái</span><span className="text-center">Thao tác</span>
           </div>
           <ul aria-label="Danh sách thỏa thuận đặc cách" className="m-0 list-none divide-y divide-line p-0 @min-[850px]/exceptions:border-t @min-[850px]/exceptions:border-line">
             {visibleItems.map((item) => {
@@ -311,14 +339,15 @@ export default function VipExceptionsPage() {
               const sentLabel = sent && Number.isFinite(sent.getTime()) ? dateFormat.format(sent) : "—";
               const kpi = formatCommitment(Number(item.targetOrders ?? 0), Number(item.targetRevenue ?? 0));
               return (
-                <li key={item.id} className={`grid min-h-[76px] min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2.5 px-3 py-3 text-sm @min-[560px]/exceptions:px-4 ${rowColumns}`}>
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                <li key={item.id} className={`exception-table-row grid min-h-[76px] min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2.5 px-3 py-3 text-sm @min-[560px]/exceptions:px-4 `}>
+                  <div className="exception-person">
+                    {item.collaborator?.avatarUrl ? <img alt="" src={item.collaborator.avatarUrl} loading="lazy"/> : <b>{item.collaborator?.fullName?.[0] || 'K'}</b>}
                     <strong className="block font-semibold">{item.collaborator?.fullName || "Chưa có tên KOL"}</strong>
-                    <span className="block text-xs text-muted">{item.store?.name || "Chưa có nhãn hàng"}</span>
+                    <span className="block text-xs text-muted" title={item.store?.name}>{item.store?.name || "Chưa có cửa hàng"}</span>
                   </div>
                   <div className="flex min-w-0 items-center gap-2">
                     {product && !storeWide ? (
-                      <img src={getSafeProductImageUrl(product.imageUrl, product.title, product.categoryName)} alt="" loading="lazy" onError={handleProductImageError} className="size-9 shrink-0 rounded-md border border-line bg-canvas object-cover" />
+                      <img src={getSafeProductImageUrl(product.imageUrl, product.title, product.categoryName)} alt="" loading="lazy" onError={handleProductImageError} className="size-10 shrink-0 rounded-md border border-line bg-white object-contain" />
                     ) : (
                       <span className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-canvas text-brand-strong"><Package size={16} aria-hidden="true" /></span>
                     )}
@@ -341,9 +370,11 @@ export default function VipExceptionsPage() {
                     <span className="block @min-[850px]/exceptions:sr-only">Ngày gửi</span>
                     {sentLabel}
                   </div>
-                  <button type="button" aria-haspopup="dialog" onClick={() => setDetailItem(item)}
-                    className={`h-9 w-full cursor-pointer rounded-lg border px-2 text-xs font-semibold whitespace-nowrap text-[#715126] transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-brand-strong ${item.status === "PENDING_ADMIN_APPROVAL" ? "border-brand-border bg-brand-soft" : "border-line bg-white"}`}>
-                    {item.status === "PENDING_ADMIN_APPROVAL" ? "Thẩm định" : "Xem hồ sơ"}
+                  <div className="exception-state" data-state={item.status}>
+                    {item.status==='APPROVED'? <><CheckCircle2 size={15}/>Đã phê duyệt</> : item.status==='REJECTED'? <><XCircle size={15}/>Đã từ chối</> : <><Clock3 size={15}/>Chờ thẩm định</>}
+                  </div>
+                  <button type="button" data-state={item.status} aria-haspopup="dialog" onClick={()=>setDetailItem(item)}>
+                    {item.status==='APPROVED'? <><FileText size={15}/>Xem thỏa thuận</> : item.status==='REJECTED'? <><FileX2 size={15}/>Xem lý do</> : <><ClipboardList size={15}/>Thẩm định</>}
                   </button>
                 </li>
               );
@@ -352,11 +383,13 @@ export default function VipExceptionsPage() {
         </div>
       )}
 
-      {resultCount > 50 && <nav aria-label="Phân trang ngoại lệ VIP" className="flex flex-wrap items-center justify-end gap-2.5 border-t border-line bg-canvas px-3 py-2.5 text-xs @min-[560px]/exceptions:px-4">
-        <span className="mr-auto text-muted">Trang {displayPage}/{Math.ceil(resultCount / 50)} · {resultCount} đề xuất</span>
-        <button type="button" disabled={loading || busy || displayPage <= 1} onClick={() => setPage(displayPage - 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang trước</button>
-        <button type="button" disabled={loading || busy || displayPage * 50 >= resultCount} onClick={() => setPage(displayPage + 1)} className="min-h-9 rounded-lg border border-line bg-white px-3 disabled:opacity-50">Trang sau</button>
+      {!rateBusy && pages>1 && <nav className="exception-pages" aria-label="Phân trang đề xuất">
+        <button aria-label="Trang trước" disabled={displayPage<=1} onClick={()=>setPage(displayPage-1)}><ChevronLeft size={15}/></button>
+        {Array.from({length:Math.min(3,pages)},(_,i)=>Math.max(1,Math.min(displayPage-1,pages-2))+i).map(n=>
+          <button key={n} aria-current={displayPage===n?'page':undefined} onClick={()=>setPage(n)}>{n}</button>)}
+        <button aria-label="Trang sau" disabled={displayPage>=pages} onClick={()=>setPage(displayPage+1)}><ChevronRight size={15}/></button>
       </nav>}
+      </div>
       </div>
 
       {detailItem && !selected && !previewProduct && (() => {
@@ -549,136 +582,40 @@ export default function VipExceptionsPage() {
         </Modal>
       )}
 
-      {/* 6. Modal Phê duyệt / Từ chối Thỏa thuận */}
-      {selected && (
-        <Modal
-          isOpen
-          title={
-            approve
-              ? "Ký Phê duyệt Thỏa thuận Thù lao Đặc cách"
-              : "Từ chối Đề xuất Thù lao Đặc cách"
-          }
-          onClose={() => {
-            if (!busy) setSelected(null);
-          }}
-        >
-          <form onSubmit={handleDecisionSubmit} className="space-y-4" aria-busy={busy}>
-            {/* Summary Box */}
-            <div className="p-3 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-xs space-y-2">
-              <div className="flex items-center justify-between pb-1 border-b border-[#EEDFC6]">
-                <span className="text-[#7D715E]">Cửa hàng:</span>
-                <strong className="text-[#1A1612] font-bold">{selected.store?.name}</strong>
-              </div>
-              <div className="flex items-center justify-between pb-1 border-b border-[#EEDFC6]">
-                <span className="text-[#7D715E]">Đối tác KOL:</span>
-                <strong className="text-[#1A1612] font-bold">{selected.collaborator?.fullName}</strong>
-              </div>
-              <div className="flex items-center justify-between pb-1 border-b border-[#EEDFC6]">
-                <span className="text-[#7D715E]">Mức thù lao thỏa thuận:</span>
-                <strong className="text-[#B88E4F] text-base font-bold tabular-nums">
-                  {Number(selected.proposedCommissionRate)}%
-                </strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#7D715E]">Cam kết KPI:</span>
-                <strong className="text-[#1A1612] font-bold tabular-nums">
-                  {Number(selected.targetOrders || 0) > 0
-                    ? `${Number(selected.targetOrders).toLocaleString("vi-VN")} đơn`
-                    : `${Number(selected.targetRevenue || 0).toLocaleString("vi-VN")}₫`}
-                </strong>
-              </div>
-            </div>
-
-            {/* Note input */}
-            <div className="space-y-1.5">
-              <label htmlFor="decision-note" className="block text-xs font-bold text-[#1A1612]">
-                Căn cứ phê duyệt & Lưu vết Kiểm toán (Audit Log) <span className="text-[#DC2626]">*</span>
-              </label>
-              <textarea
-                id="decision-note"
-                required
-                minLength={10}
-                maxLength={1000}
-                disabled={busy}
-                rows={3}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={
-                  approve
-                    ? "Nhập căn cứ chấp thuận: Đánh giá năng lực chốt đơn của KOL, tỷ lệ tương thích tệp khán giả..."
-                    : "Nhập lý do từ chối: Cam kết số đơn hàng chưa tương xứng với mức thù lao đề xuất..."
-                }
-                className="w-full rounded-lg border border-[#EAE4D7] p-2.5 text-xs text-[#1A1612] placeholder:text-[#7D715E] focus:outline-none focus:border-[#C59B58] transition"
-              />
-              <span className="text-[10px] text-[#7D715E] block text-right">Tối thiểu 10 ký tự ({note.trim().length}/1000)</span>
-            </div>
-
-            {error && (
-              <p role="alert" className="text-xs text-[#DC2626] font-medium">
-                {error}
-              </p>
-            )}
-
-            {/* Buttons */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EAE4D7]">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setSelected(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] transition cursor-pointer"
-              >
-                Hủy bỏ
-              </button>
-
-              <button
-                type="submit"
-                disabled={busy || note.trim().length < 10}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold text-white transition shadow-2xs cursor-pointer disabled:opacity-50 ${
-                  approve
-                    ? "bg-[#C59B58] hover:bg-[#B88E4F]"
-                    : "bg-[#DC2626] hover:bg-[#B91C1C]"
-                }`}
-              >
-                {busy ? "Đang xử lý..." : approve ? "Ký Phê duyệt Đặc cách" : "Xác nhận Từ chối"}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      {selected && <DealExceptionDecisionModal proposal={selected} approve={approve} busy={busy}
+        note={note} error={error} onNoteChange={setNote} onClose={() => setSelected(null)} onSubmit={handleDecisionSubmit} />}
 
       {showPolicyModal && (
-        <Modal isOpen title="Quy chuẩn thù lao" maxWidth="3xl" className="max-w-[720px]!" stickyHeader
+        <Modal isOpen title="Tiêu chí xét duyệt" icon={<ClipboardList size={19}/>} maxWidth="3xl" className="deal-rules-dialog max-w-[720px]!" bodyClassName="!p-4 sm:!p-5" stickyHeader
           onClose={() => setShowPolicyModal(false)}
           footer={<div className="flex justify-end"><button type="button" onClick={() => setShowPolicyModal(false)} className="h-10 rounded-lg border border-brand-strong bg-brand px-5 text-sm font-semibold text-brand-dark">Đã hiểu</button></div>}
         >
-          <div className="divide-y divide-line text-sm">
-            <section className="pb-4">
-              <h4 className="m-0 mb-3 text-[13px] font-semibold text-[#805B27]">Thẩm quyền phê duyệt</h4>
-              <dl className="m-0 space-y-2.5">
-                {[
-                  ["Đến 16%", "Shop phê duyệt"],
-                  ["Trên 16% đến 25%", "Admin phê duyệt"],
-                  ["Trần tổng thù lao", "25%"],
-                ].map(([label, value]) => <div key={label} className="grid grid-cols-2 gap-4"><dt className="text-muted">{label}</dt><dd className="m-0 font-medium">{value}</dd></div>)}
-              </dl>
-            </section>
-            <section className="py-4">
-              <h4 className="m-0 mb-3 text-[13px] font-semibold text-[#805B27]">Thù lao &amp; đối soát</h4>
-              <dl className="m-0 space-y-2.5">
-                <div className="grid grid-cols-2 gap-4"><dt className="text-muted">Tiêu chuẩn</dt><dd className="m-0 font-medium">10% + phần tăng theo bậc</dd></div>
-                <div className="grid grid-cols-2 gap-4"><dt className="text-muted">Chênh lệch Deal</dt><dd className="m-0 font-medium">Mức Deal − mức tiêu chuẩn</dd></div>
-              </dl>
-              <div className="mt-3 grid grid-cols-2 divide-x divide-line rounded-lg border border-line bg-canvas py-2.5 text-center text-xs">
-                <div className="grid grid-cols-2 gap-1 px-2"><span className="text-muted">Đồng</span><strong>10%</strong><span className="text-muted">Bạc</span><strong>11%</strong></div>
-                <div className="grid grid-cols-2 gap-1 px-2"><span className="text-muted">Vàng</span><strong>12%</strong><span className="text-muted">Kim Cương</span><strong>13%</strong></div>
-              </div>
-              <p className="mb-0 mt-3 text-xs leading-5 text-muted">Mức Deal là tổng thù lao áp dụng. Tiêu chuẩn mở khóa sau 14 ngày và đủ điều kiện đối soát. Chênh lệch mở khóa khi đạt KPI và đủ điều kiện đối soát.</p>
-              <p className="mb-0 mt-2 text-xs leading-5 text-muted">Phụ trợ Livestream +2% vẫn tuân theo trần tổng 25%.</p>
-            </section>
-            <section className="pt-4">
-              <h4 className="m-0 text-[13px] font-semibold text-[#805B27]">Lưu vết xét duyệt</h4>
-              <p className="mb-0 mt-2 text-xs leading-5 text-muted">Người duyệt · Thời gian · Quyết định · Căn cứ xét duyệt.</p>
-            </section>
+          <div className="deal-rules">
+            <h4><ShieldCheck size={17}/>Thẩm quyền phê duyệt</h4>
+            <p>Cửa hàng tự duyệt đến ngưỡng quy định. Trên ngưỡng này, Admin xét duyệt trong phạm vi trần thù lao của ngành.</p>
+            {rules.isLoading ? <p role="status">Đang tải quy định…</p> : rules.isError ?
+              <button type="button" className="underline" onClick={()=>void rules.refetch()}>Không tải được quy định. Thử lại</button> :
+              <table aria-label="Ngưỡng thù lao hiện hành theo ngành">
+                <thead><tr><th scope="col">Ngành hàng</th><th scope="col">Cửa hàng tự duyệt</th><th scope="col">Trần thù lao</th></tr></thead>
+                <tbody>{rules.data?.map(row=>{
+                  const policy = row.current ?? row.baseline;
+                  return <tr key={row.code}>
+                    <th scope="row">{row.name}</th>
+                    <td>{policy ? '≤ ' + numberFormat.format(policy.shopApprovalMaxRate) + '%' : '—'}</td>
+                    <td>{policy ? numberFormat.format(policy.adminCeilingRate) + '%' : '—'}</td>
+                  </tr>;
+                })}</tbody>
+              </table>}
+            <div className="deal-rule-notes">
+              <section>
+                <h4><Target size={17}/>KPI và đối soát</h4>
+                <p>Kiểm tra số đơn hoặc doanh thu cam kết. Thù lao tiêu chuẩn được mở khóa sau <b>14 ngày</b> nếu đủ điều kiện đối soát. Phần chênh lệch Deal cần đạt thêm KPI.</p>
+              </section>
+              <section>
+                <h4><ClipboardList size={17}/>Lưu vết xét duyệt</h4>
+                <p>Khi duyệt hoặc từ chối, nhập lý do ít nhất <b>10 ký tự</b>. Hệ thống lưu người xét duyệt, thời gian, quyết định và lý do.</p>
+              </section>
+            </div>
           </div>
         </Modal>
       )}

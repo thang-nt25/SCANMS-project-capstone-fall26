@@ -31,7 +31,7 @@ describe('CommissionCalculatorService', () => {
     expect(result.totalCommissionAmount.toFixed(2)).toBe('87.50');
   });
 
-  it('ignores legacy 99 percent product rate and caps the tier bonus at 3', () => {
+  it('ignores legacy product rate and supports a configured tier bonus above 3', () => {
     const result = service.calculateOrderCommission(
       [
         {
@@ -45,8 +45,8 @@ describe('CommissionCalculatorService', () => {
       new Prisma.Decimal('5'),
     );
 
-    expect(result.items[0].appliedCommissionRate.toString()).toBe('13');
-    expect(result.totalCommissionAmount.toFixed(2)).toBe('32500.00');
+    expect(result.items[0].appliedCommissionRate.toString()).toBe('15');
+    expect(result.totalCommissionAmount.toFixed(2)).toBe('37500.00');
   });
 
   it('keeps shop-funded voucher discounts out of the KOL remuneration base', () => {

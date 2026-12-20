@@ -506,6 +506,12 @@ export class StoreReferralLinksController {
 export class AdminReferralLinksController {
   constructor(private readonly service: ReferralLinksService) {}
 
+  @Get('report')
+  @ApiOperation({ summary: 'Xuất dữ liệu liên kết tiếp thị theo bộ lọc' })
+  getLinkReport(@Query() query: QueryReferralLinksDto) {
+    return this.service.getAdminLinkReport(query);
+  }
+
   @Get()
   @ApiOperation({ summary: 'Quản trị viên tra cứu danh sách link tiếp thị' })
   async getAdminLinks(@Query() query: QueryReferralLinksDto) {

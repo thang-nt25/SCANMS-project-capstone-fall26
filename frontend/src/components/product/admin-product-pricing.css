@@ -1,0 +1,63 @@
+@reference "tailwindcss";
+/* Directory-style geometry for Admin product operations only. */
+#admin-product-pricing-hub{--product-admin-radius:6px;@apply gap-[12px];@apply [container-type:inline-size];@apply [container-name:product-admin]}
+#admin-product-pricing-hub .admin-workspace-tabs{@apply rounded-[6px]!;@apply p-[6px];@apply [box-shadow:none];@apply [background:#fff]}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply rounded-[4px]!;@apply min-h-[44px];@apply p-[8px_12px];@apply text-[13px];@apply [font-weight:500];@apply [box-shadow:none];@apply text-[#655A49];@apply [transition:background-color_120ms,border-color_120ms]}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab][aria-selected=true]{@apply [background:#FBF5EB];@apply text-[#8F682E];@apply border-[#EEDFC6];@apply [font-weight:600]}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]>span:first-child{@apply [background:none];@apply rounded-[0];@apply w-[20px];@apply h-[20px]}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]>span:last-child:not(:nth-child(2)){@apply [background:#F3EFE6];@apply text-[#795A2D];@apply rounded-[4px];@apply text-[10px];@apply [font-weight:500];@apply p-[2px_6px];@apply [box-shadow:none]}
+#admin-product-pricing-hub :is(.admin-product-filter-bar,.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar){@apply [background:#fff];@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px]!;@apply p-[14px_16px];@apply [box-shadow:none]}
+#admin-product-pricing-hub :is(.admin-product-filter-bar,.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar) input{@apply h-[40px]!;@apply min-h-[40px]!;@apply rounded-[4px]!;@apply text-[13px];@apply [box-shadow:none]}
+#admin-product-pricing-hub :is(.admin-product-filter-bar,.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar) button:not([role=option]):not([role=listbox] *){@apply min-h-[40px]!;@apply h-[40px]!;@apply rounded-[4px]!;@apply [box-shadow:none];@apply text-[13px];@apply [font-weight:500]}
+#admin-product-pricing-hub :is(.admin-price-promotion-search,.product-reports-search){@apply box-border;@apply [border:1px_solid_#EAE4D7];@apply rounded-[4px];@apply h-[40px];@apply [box-shadow:none];@apply [background:#fff]}
+#admin-product-pricing-hub :is(.admin-price-promotion-search,.product-reports-search) input{@apply h-[38px]!;@apply min-h-[0]!;@apply [border:0];@apply [background:transparent]}
+#admin-product-pricing-hub .admin-map-search>svg{@apply absolute;@apply left-[12px];@apply top-[50%];@apply [transform:translateY(-50%)];@apply text-[#7D715E];@apply pointer-events-none}
+#admin-product-pricing-hub .admin-map-search input{@apply pl-[38px]}
+#admin-product-pricing-hub .moderation-empty{@apply rounded-[6px];@apply min-h-[220px];@apply p-[32px_20px]}
+#admin-product-pricing-hub .moderation-empty-icon{@apply w-[54px];@apply h-[54px];@apply rounded-[6px]}
+#admin-product-pricing-hub .moderation-empty-icon svg{@apply w-[23px];@apply h-[23px]}
+#admin-product-pricing-hub .moderation-empty>p:first-of-type{@apply text-[14px];@apply [font-weight:600];@apply mt-[14px]}
+#admin-product-pricing-hub .moderation-empty>p:last-child{@apply text-[12px];@apply [line-height:1.7];@apply mt-[6px]}
+#admin-product-pricing-hub .moderation-product-card{@apply rounded-[6px];@apply [box-shadow:none]}
+#admin-product-pricing-hub .moderation-card-actions button{@apply rounded-[4px]!;@apply min-h-[36px];@apply [font-weight:500]}
+#admin-product-pricing-hub .admin-product-reports{@apply [border:0];@apply rounded-[0];@apply overflow-visible;@apply [background:transparent]}
+#admin-product-pricing-hub .product-reports-toolbar{@apply mb-[12px]}
+#admin-product-pricing-hub :is(.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar) button[aria-haspopup=listbox] {
+  @apply relative;
+  @apply justify-center;
+  @apply p-[0_26px];
+  @apply text-center!;
+  @apply text-[#1A1612];
+}
+#admin-product-pricing-hub :is(.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar) button[aria-haspopup=listbox] > .truncate { @apply text-inherit; @apply [font-weight:400]; }
+#admin-product-pricing-hub :is(.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar) button[aria-haspopup=listbox] > svg {
+  @apply absolute;
+  @apply right-[10px];
+  @apply w-[16px];
+  @apply h-[16px];
+  @apply text-[#7D715E];
+}
+#admin-product-pricing-hub .pricing-promotions-panel > .admin-price-promotion-toolbar { @apply mb-[12px]; }
+@container product-admin (min-width: 951px) {
+  #admin-product-pricing-hub :is(.admin-price-promotion-toolbar,.product-reports-toolbar) { @apply grid-cols-[minmax(0,1fr)_calc(20%_-_7.2px)];@apply gap-[12px]; }
+  #admin-product-pricing-hub .pricing-store-filter { @apply w-[calc(20%_-_7.2px)]; }
+}
+#admin-product-pricing-hub .admin-product-reports-list{@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px];@apply overflow-hidden;@apply [background:#fff]}
+@media(max-width:700px){
+ #admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply text-[12px];@apply min-h-[40px];@apply p-[7px_8px];@apply gap-[6px]}
+ #admin-product-pricing-hub :is(.admin-product-filter-bar,.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar){@apply p-[12px]}
+}
+
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply border-transparent!}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab][aria-selected=true]{@apply border-[#EEDFC6]!}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]:focus-visible{@apply [outline:2px_solid_#B88E4F];@apply [outline-offset:1px]}
+
+#admin-product-pricing-hub .admin-workspace-tabs > [role=tablist] {
+  @apply grid;
+  @apply grid-cols-none;
+  @apply [grid-auto-flow:column];
+  @apply [grid-auto-columns:minmax(194px,1fr)];
+  @apply overflow-x-auto;
+  @apply [scrollbar-width:none];
+}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply whitespace-nowrap;@apply px-[6px]}

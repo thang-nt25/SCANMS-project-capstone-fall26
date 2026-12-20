@@ -17,6 +17,8 @@ import { NotificationDropdown } from './NotificationDropdown';
 import { HeaderAccountButton } from './HeaderAccountButton';
 import { AccountMenu } from './AccountMenu';
 
+import './shop-header.css';
+import { PolicyAlerts } from '../product/PolicyAlerts';
 export interface WorkspaceHeaderProps {
   currentUser: UserProfile | null;
   onLogout?: () => void;
@@ -159,7 +161,7 @@ export function WorkspaceHeader({
   };
 
   return (
-    <header className="scanms-site-header workspace-topbar sticky top-0 z-40 bg-gradient-to-r from-[#2A1E11] via-[#4A3418] to-[#2A1E11] border-b border-[#D4AF70]/30 shadow-sm text-[#FFF8ED]">
+    <header data-workspace-role={role} className="scanms-site-header workspace-topbar sticky top-0 z-40 bg-gradient-to-r from-[#2A1E11] via-[#4A3418] to-[#2A1E11] border-b border-[#D4AF70]/30 shadow-sm text-[#FFF8ED]">
       <div className="max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* LEFT: BRAND LOGO + DYNAMIC ROLE/STORE BADGE */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -174,9 +176,9 @@ export function WorkspaceHeader({
           <div className="hidden h-5 w-[1px] shrink-0 bg-[#D4AF70]/30 sm:block" />
 
           {/* Role-Adaptive Badge */}
-          <div className="hidden min-w-0 items-center gap-2 rounded-full border border-[#D4AF70]/30 bg-black/30 px-3 py-1 shadow-xs sm:flex">
+          <div className="workspace-store hidden h-8 min-w-0 items-center gap-2 rounded-none border border-[#D4AF70]/30 bg-black/30 px-3 shadow-xs sm:flex">
             <BadgeIcon className="w-3.5 h-3.5 text-[#D4AF70] shrink-0" />
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs">
               <strong className="truncate text-white font-semibold tracking-tight">
                 {badgeTitle}
               </strong>
@@ -188,15 +190,13 @@ export function WorkspaceHeader({
           </div>
         </div>
 
-        {/* CENTER: CLEAN BREATHING ROOM (NO PUBLIC CONSUMER SEARCH BAR) */}
-        <div className="flex-1 min-w-0" />
 
         {/* RIGHT: SHORTCUT "CỔNG MUA SẮM" + SOCKET + NOTIFICATIONS + ACCOUNT */}
-        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+        <div className="workspace-tools flex items-center gap-2.5 sm:gap-3.5 shrink-0">
           {/* Quick link to Storefront */}
           <Link
             to="/marketplace"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-[#FFF8ED] hover:text-white text-xs font-semibold border border-[#D4AF70]/30 transition shadow-xs cursor-pointer"
+            className="inline-flex h-8 items-center gap-2 px-3 rounded-none bg-white/10 hover:bg-white/15 text-[#FFF8ED] hover:text-white text-xs font-semibold border border-[#D4AF70]/30 transition shadow-xs cursor-pointer"
             title="Xem trang bán hàng công khai của Hệ Thống SCANMS"
           >
             <ShoppingBag size={13} className="text-[#D4AF70]" />
@@ -210,13 +210,13 @@ export function WorkspaceHeader({
 
           {/* Real-time Notifications */}
           <div className="flex items-center">
-            <NotificationDropdown darkMode={true} />
+            <NotificationDropdown darkMode={false} />
           </div>
 
           <span className="text-[#D4AF70]/30 select-none hidden sm:inline">|</span>
 
           {/* Account Menu Trigger */}
-          <div className="relative z-50 flex items-center" ref={menuRef}>
+          <div className="workspace-account relative z-50 flex items-center" ref={menuRef}>
             <HeaderAccountButton
               user={currentUser}
               role={role}
@@ -242,6 +242,9 @@ export function WorkspaceHeader({
           </div>
         </div>
       </div>
+      {role !== 'CUSTOMER' && initialUser && initialUser.role !== 'CUSTOMER' && (
+        <PolicyAlerts key={initialUser.id} userId={initialUser.id} role={initialUser.role} ribbon />
+      )}
     </header>
   );
 }

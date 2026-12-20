@@ -1,3 +1,5 @@
+import { readStoreCommissionPolicy, storeStandardRate, assertDealRate } from '../commissions/store-commission-policy';
+import { assertConfiguredRetainedFloors } from '../pricing/retained-floor.policy';
 import { resolvePublicAppUrl } from '../../common/public-app-url';
 import {
   BadRequestException,
@@ -48,9 +50,10 @@ export async function decideExclusiveDeal(
     where: { id },
   });
   if (!initial) throw new NotFoundException('Không tìm thấy đề nghị VIP.');
+  const commissionPolicy = await readStoreCommissionPolicy(prisma, initial.storeId);
   if (exceptionReview) {
     if (role !== UserRole.SYSTEM_ADMIN)
-      throw new ForbiddenException('Chỉ Admin được duyệt ngoại lệ trên 16%.');
+      throw new ForbiddenException('Chỉ Admin được duyệt ngoại lệ vượt ngưỡng được cấu hình.');
     if (!reason || reason.trim().length < 10)
       throw new BadRequestException('Cần ghi rõ căn cứ quyết định ngoại lệ.');
     if (
@@ -64,7 +67,7 @@ export async function decideExclusiveDeal(
   } else if (initial.initiatedById) {
     if (role !== UserRole.COLLABORATOR || actorId !== initial.collaboratorId)
       throw new ForbiddenException(
-        'Chỉ KOC được mời có quyền phản hồi đề nghị.',
+        'Chỉ KOL được mời có quyền phản hồi đề nghị.',
       );
   } else {
     const systemReviewer =
@@ -80,7 +83,7 @@ export async function decideExclusiveDeal(
       throw new ForbiddenException('Không có quyền xử lý đề nghị của Shop.');
     if (
       approve &&
-      Number(initial.proposedCommissionRate) > 16 &&
+      Number(initial.proposedCommissionRate) > commissionPolicy.approvalThreshold &&
       role === UserRole.SYSTEM_ADMIN
     )
       throw new ForbiddenException(
@@ -90,6 +93,7 @@ export async function decideExclusiveDeal(
   const outcome = await prisma
     .$transaction(
       async (tx) => {
+        const commissionPolicy = await readStoreCommissionPolicy(tx, initial.storeId, true);
         await lockDealPair(
           tx,
           initial.collaboratorId,
@@ -100,7 +104,7 @@ export async function decideExclusiveDeal(
           include: {
             store: true,
             product: true,
-            collaborator: { include: { collaboratorProfile: true } },
+            collaborator: { include: { collaboratorProfile: { include: { tier: true } } } },
             referralLink: true,
             scopeProducts: { include: { referralLink: true } },
           },
@@ -148,8 +152,7 @@ export async function decideExclusiveDeal(
           );
         if (
           exceptionReview &&
-          (!proposal.recipientAcceptedAt ||
-            Number(proposal.proposedCommissionRate) <= 16)
+          !proposal.recipientAcceptedAt
         )
           throw new BadRequestException(
             'Đề nghị chưa đủ điều kiện duyệt ngoại lệ.',
@@ -157,8 +160,8 @@ export async function decideExclusiveDeal(
 
         const now = new Date();
         const rate = Number(proposal.proposedCommissionRate);
-        if (!Number.isFinite(rate) || rate < 10 || rate > 25)
-          throw new BadRequestException('Hoa hồng VIP phải từ 10% đến 25%.');
+        if (approve) assertDealRate(commissionPolicy, rate, storeStandardRate(commissionPolicy, proposal.collaborator.collaboratorProfile?.tier?.name));
+        if(approve&&!exceptionReview&&role===UserRole.SYSTEM_ADMIN&&rate>commissionPolicy.approvalThreshold)throw new ForbiddenException('Chính sách ngành đã đổi: Shop cần chấp thuận trước khi Admin duyệt ngoại lệ.');
         let response: Record<string, unknown>;
         let status: 'APPROVED' | 'REJECTED' | 'PENDING_ADMIN_APPROVAL';
         if (!approve) {
@@ -185,7 +188,7 @@ export async function decideExclusiveDeal(
             !proposal.store.isActive
           )
             throw new BadRequestException(
-              'KOC hoặc gian hàng không còn đủ điều kiện kích hoạt.',
+              'KOL hoặc gian hàng không còn đủ điều kiện kích hoạt.',
             );
           await assertCooperationOpen(
             tx,
@@ -210,7 +213,9 @@ export async function decideExclusiveDeal(
               : requestedTerms,
           );
 
-          if (rate > 16 && !exceptionReview) {
+          const voucherRate = terms.discountPercent ?? 0;
+          if (Number(voucherRate) > commissionPolicy.maxVoucherRate) throw new BadRequestException(`Voucher không được vượt ${commissionPolicy.maxVoucherRate}% của ngành.`);
+          if (rate > commissionPolicy.approvalThreshold && !exceptionReview) {
             status = 'PENDING_ADMIN_APPROVAL';
             await tx.exclusiveDealProposal.update({
               where: { id },
@@ -280,6 +285,7 @@ export async function decideExclusiveDeal(
                 ...dealWindow(kpi.commitmentDays),
               },
             });
+            await assertConfiguredRetainedFloors(tx, proposal.storeId, { productIds: products.map(product => product.id) });
             let links: Array<{
               id: string;
               productId: string | null;

@@ -24,10 +24,11 @@ describe('Product variant images', () => {
   const productId = 'a1a1a1a1-1111-4111-8111-111111111111';
   const variantId = 'b2b2b2b2-2222-4222-8222-222222222222';
   const prisma: any = {
+    auditLog: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRaw: jest.fn().mockResolvedValue([]),
-    store: { findFirst: jest.fn() },
+    store: { findFirst: jest.fn(),findUnique:jest.fn(async()=>({id:'store',categoryName:null})) },
     productPricePromotion: { count: jest.fn().mockResolvedValue(0) },
-    product: { findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
+    product: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
     mediaAsset: { create: jest.fn(), createMany: jest.fn() },
     productVariant: {
       findMany: jest.fn(),
@@ -46,6 +47,7 @@ describe('Product variant images', () => {
     jest.clearAllMocks();
     service = new ProductsService(prisma, {} as any, cache as any);
     prisma.product.findFirst.mockResolvedValue({
+      storeId: 'store-1',
       id: productId,
       store: {
         ownerId: 'shop-owner',
@@ -144,6 +146,7 @@ describe('Product variant images', () => {
       'Dung tích / Khối lượng': '100 ml',
     };
     prisma.product.findFirst.mockResolvedValue({
+      storeId: 'store-1',
       id: productId,
       price: 160000,
       moderationStatus: 'APPROVED',
@@ -356,6 +359,14 @@ describe('Product variant images', () => {
       expect(prisma.product.create).not.toHaveBeenCalled();
     },
   );
+
+  it('rejects an electronics title even with the correct cosmetics category', async () => {
+    prisma.store.findFirst.mockResolvedValue({ id: 'store-1', categoryName: 'Mỹ phẩm' });
+    await expect(service.create('shop-owner', UserRole.SHOP_MANAGER, {
+      sku: 'INVALID', categoryName: 'Mỹ phẩm', title: 'Đồ điện tử',
+    } as any)).rejects.toThrow('khác ngành');
+    expect(prisma.product.create).not.toHaveBeenCalled();
+  });
 
   it('rejects a forged product category before persisting anything', async () => {
     prisma.store.findFirst.mockResolvedValue({

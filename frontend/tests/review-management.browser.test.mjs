@@ -55,12 +55,12 @@ test('Shop replies/reports a low rating without moderation powers; platform reso
     assert.match(await page.$eval('article', el => el.textContent), /Chai bị rò/);
     assert.equal(await page.$$eval('article button', elements => elements.some(el => /Ẩn|Duyệt|Từ chối/.test(el.textContent))), false);
     const clickText = text => page.evaluate(text => [...document.querySelectorAll('article button')].find(button => button.textContent.trim() === text).click(), text);
-    await clickText('Trả lời khách hàng'); await page.type('article textarea', 'Shop ghi nhận và sẽ hỗ trợ bạn.');
-    await page.click('article button[type="submit"]');
-    await page.waitForSelector('article form', { hidden: true });
+    await clickText('Trả lời khách hàng'); await page.type('.product-review-action-dialog textarea', 'Shop ghi nhận và sẽ hỗ trợ bạn.');
+    await page.click('.product-review-action-dialog button[type="submit"]');
+    await page.waitForSelector('.product-review-action-dialog', { hidden: true });
     await page.waitForFunction(() => document.querySelector('article')?.textContent.includes('Shop ghi nhận'));
-    await clickText('Báo cáo vi phạm'); await page.type('article textarea', 'Cần kiểm tra nội dung có liên quan sản phẩm.');
-    await page.$eval('article button[type="submit"]', el => el.click());
+    await clickText('Báo cáo vi phạm'); await page.type('.product-review-action-dialog textarea', 'Cần kiểm tra nội dung có liên quan sản phẩm.');
+    await page.$eval('.product-review-action-dialog button[type="submit"]', el => el.click());
     await page.waitForFunction(() => document.querySelector('article')?.textContent.includes('Báo cáo vi phạm đang chờ'));
     assert.equal(review.rating, 1); assert.equal(review.isApproved, true);
     assert.ok(writes.every(row => !row.path.endsWith('/moderation')));
@@ -69,8 +69,8 @@ test('Shop replies/reports a low rating without moderation powers; platform reso
     await page.goto(origin + '/admin/customer-reviews', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => [...document.querySelectorAll('article button')].some(button => button.textContent.includes('Giữ công khai')));
     await clickText('Giữ công khai');
-    await page.type('article textarea', 'Phản hồi chất lượng hợp lệ, giữ nguyên đánh giá.');
-    await page.click('article button[type="submit"]');
+    await page.type('.product-review-action-dialog textarea', 'Phản hồi chất lượng hợp lệ, giữ nguyên đánh giá.');
+    await page.click('.product-review-action-dialog button[type="submit"]');
     await page.waitForFunction(() => document.querySelector('article')?.textContent.includes('Báo cáo đã xử lý'));
     assert.equal(writes.at(-1).decision, 'KEEP');
     assert.equal(review.rating, 1); assert.equal(review.isApproved, true);

@@ -50,6 +50,8 @@ export interface KpiDeal {
   closedAt?: Date | null;
   approvedCommissionRate?: number | Prisma.Decimal | null;
   tierBonus?: number | Prisma.Decimal | null;
+  baseRate?: number;
+  maxRate?: number;
 }
 
 export function dealOrderWhere(deal: KpiDeal): Prisma.OrderWhereInput {
@@ -219,8 +221,8 @@ export function evaluateDealKpi(
     deal.approvedCommissionRate != null
       ? Number(deal.approvedCommissionRate)
       : 10;
-  const tierBonus = Math.min(3, Math.max(0, Number(deal.tierBonus || 0)));
-  const tierBaseRate = 10 + tierBonus;
+  const tierBonus = Math.max(0, Number(deal.tierBonus || 0));
+  const tierBaseRate = (deal.baseRate ?? 10) + tierBonus;
   const rebateBonusRate = Math.max(0, approvedRate - tierBaseRate);
   const baseCommissionEarned = Math.round(validSales * (tierBaseRate / 100));
   const vipRebateEscrow = Math.round(validSales * (rebateBonusRate / 100));

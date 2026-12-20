@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, type CSSProperties } from 'react';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -14,6 +14,7 @@ export interface ModalProps {
   belowHeader?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  style?: CSSProperties;
   overlayClassName?: string;
   bodyClassName?: string;
   stickyHeader?: boolean;
@@ -30,6 +31,7 @@ export function Modal({
   belowHeader,
   footer,
   className,
+  style,
   overlayClassName,
   bodyClassName,
   stickyHeader = false,
@@ -63,6 +65,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? `${dialogId}-title` : undefined}
+        style={style}
         tabIndex={-1}
         className={cn(
           'min-w-0 bg-white rounded-2xl w-full shadow-2xl border border-[#EAE4D7] flex flex-col text-left transition-all outline-none',

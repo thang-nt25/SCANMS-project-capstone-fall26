@@ -3712,7 +3712,7 @@ export default function ChatBoxPage({
           onClose={() => setShowExclusiveOffer(false)}
           onSuccess={async (conversationId: any) => {
             setShowExclusiveOffer(false);
-            showSuccessToast('Đã gửi đề nghị VIP, chờ KOC xác nhận.');
+            showSuccessToast('Đã gửi đề nghị VIP, chờ KOL xác nhận.');
             // Recover the committed card even if Socket.IO is temporarily offline.
             try {
               const response: any = await api.get('/chat/conversations', { headers: { 'x-skip-cache': '1' } });

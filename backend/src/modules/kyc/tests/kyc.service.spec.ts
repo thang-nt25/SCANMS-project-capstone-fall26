@@ -65,7 +65,7 @@ describe('KycService collaborator review feedback', () => {
     const service = new KycService({
       auditLog: { findMany: jest.fn().mockResolvedValue([{
         id: 'audit-1', createdAt: later, user: { fullName: 'Quản lý A' },
-        details: { applicantName: 'Đối tác A', status: 'VERIFIED', note: null },
+        details: { profileId:'already-audited', applicantName: 'Đối tác A', status: 'VERIFIED', note: null },
       }]) },
       collaboratorProfile: { findMany: jest.fn().mockResolvedValue([
         { id: 'already-audited', user: { fullName: 'Đối tác A' }, socialLinksJson: { reviewHistoryRecorded: true, reviewStatus: 'VERIFIED', verifiedAt: later.toISOString() } },
@@ -75,8 +75,8 @@ describe('KycService collaborator review feedback', () => {
     } as any);
 
     await expect(service.getKolReviewHistory()).resolves.toEqual([
-      { id: 'audit-1', applicantName: 'Đối tác A', reviewerName: 'Quản lý A', status: 'VERIFIED', note: null, reviewedAt: later },
-      { id: 'legacy-1', applicantName: 'Đối tác B', reviewerName: null, status: 'REJECTED', note: 'Thiếu giấy tờ.', reviewedAt: earlier },
+      { id: 'audit-1', profileId:'already-audited', applicantName: 'Đối tác A', reviewerName: 'Quản lý A', status: 'VERIFIED', note: null, reviewedAt: later },
+      { id: 'legacy-1', profileId:'legacy-1', applicantName: 'Đối tác B', reviewerName: null, status: 'REJECTED', note: 'Thiếu giấy tờ.', reviewedAt: earlier },
     ]);
   });
 });

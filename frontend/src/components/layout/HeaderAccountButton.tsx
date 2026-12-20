@@ -14,7 +14,7 @@ interface HeaderAccountButtonProps {
 
 const roles = {
   CUSTOMER: { label: 'Khách mua sắm', icon: ShoppingBag },
-  COLLABORATOR: { label: 'KOL/KOC', icon: Megaphone },
+  COLLABORATOR: { label: 'KOL', icon: Megaphone },
   SHOP_MANAGER: { label: 'Chủ shop', icon: Store },
   SYSTEM_MANAGER: { label: 'Vận hành', icon: Shield },
   SYSTEM_ADMIN: { label: 'Admin', icon: Shield },

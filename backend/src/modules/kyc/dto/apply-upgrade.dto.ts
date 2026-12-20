@@ -65,6 +65,7 @@ export class SocialChannelItemDto {
 }
 
 export class ApplyKolUpgradeDto {
+  @IsOptional() @IsString() birthDate?: string;
   @ApiProperty({
     example: '001201012345',
     description: 'Số Căn cước công dân (12 số)',

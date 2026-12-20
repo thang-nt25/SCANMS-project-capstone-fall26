@@ -1,3 +1,4 @@
+import { changeKolFee, kolFee, UpdateKolFeeDto } from './kol-fee';
 import {
   BadRequestException,
   Body,
@@ -28,6 +29,7 @@ import {
 } from '@nestjs/swagger';
 import { PayoutRequest, PayoutStatus, Prisma, UserRole } from '@prisma/client';
 import type { Response } from 'express';
+import type {} from 'multer';
 import { CacheService } from '../../core/cache/cache.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -37,6 +39,7 @@ import type { AuthenticatedUser } from '../../common/interfaces/authenticated-re
 import { PrismaService } from '../../core/database/prisma.service';
 import {
   ApprovePayoutDto,
+  PayoutApprovalNoteDto,
   ExportPayoutBatchDto,
   QueryMerchantPayoutsDto,
   ReceiptApprovalDto,
@@ -54,6 +57,7 @@ import { evaluatePayoutRisk } from './payout-risk';
 import { assertPayoutNetSnapshot, lockPayoutTaxForRequest, payoutMonthlySummaries, refreshPendingMonthlyTax } from './payout-monthly-tax';
 import { payoutTaxMonth } from './payout-tax.service';
 import { actualPayoutWhere, isTestPayout } from './payout-environment';
+import { withdrawalPeriod } from './report-period';
 
 @ApiTags('Admin Payouts')
 @ApiBearerAuth()
@@ -71,6 +75,17 @@ export class AdminPayoutsController {
     @Optional() private readonly cacheService?: CacheService,
   ) {}
 
+  @Get('kol-fee')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @Header('Cache-Control', 'no-store')
+  getKolFee() { return kolFee(this.prisma); }
+
+  @Patch('kol-fee')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  updateKolFee(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateKolFeeDto) {
+    return this.prisma.$transaction(tx => changeKolFee(tx, user.id, dto));
+  }
+
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Toàn bộ danh sách yêu cầu rút tiền' })
@@ -78,11 +93,13 @@ export class AdminPayoutsController {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
     const search = query.search?.trim();
-    const cacheKey = `admin:payouts:list:${page}:${limit}:${query.status || 'ALL'}:${search || ''}`;
+    const period = withdrawalPeriod(query);
+    const cacheKey = `admin:payouts:list:${page}:${limit}:${query.status || 'ALL'}:${query.from || ''}:${query.to || ''}:${search || ''}`;
     const cached = await this.cacheService?.get<any>(cacheKey);
     if (cached) return cached;
 
     const where: Prisma.PayoutRequestWhereInput = {
+      ...period,
       ...(query.status ? { status: query.status } : {}),
       ...(search
         ? {
@@ -115,6 +132,7 @@ export class AdminPayoutsController {
             select: {
               id: true,
               fullName: true,
+              avatarUrl: true,
               email: true,
               phoneNumber: true,
               role: true,
@@ -198,8 +216,8 @@ export class AdminPayoutsController {
         collaboratorName: request.collaborator.fullName,
         collaboratorEmail: request.collaborator.email,
         collaboratorPhone: request.collaborator.phoneNumber,
-        collaboratorAvatar:
-          request.collaborator.collaboratorProfile?.avatarUrl ?? null,
+        collaboratorAvatar: request.collaborator.avatarUrl?.trim() || request.collaborator.collaboratorProfile?.avatarUrl?.trim() || null,
+        collaboratorProfileAvatar: request.collaborator.collaboratorProfile?.avatarUrl?.trim() || null,
         collaboratorTaxCode:
           request.collaborator.collaboratorProfile?.taxCode ?? null,
         kycStatus:
@@ -220,26 +238,60 @@ export class AdminPayoutsController {
     return responsePayload;
   }
 
+  @Post(':payoutId/claim')
+  async claim(
+    @Param('payoutId', ParseUUIDPipe) payoutId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: PayoutApprovalNoteDto,
+  ) {
+    const result = await this.prisma.$transaction(async tx => {
+      await lockPayoutTaxForRequest(tx, payoutId);
+      await tx.$queryRaw`SELECT id FROM payout_requests WHERE id = ${payoutId}::uuid FOR UPDATE`;
+      const row = await tx.payoutRequest.findUnique({ where: { id: payoutId } });
+      if (!row) throw new NotFoundException('Không tìm thấy lệnh rút tiền');
+      if (row.status !== 'PENDING' || row.batchId || row.transferProvider || row.transferLeaseId || row.bankRefCode || isTestPayout(row))
+        throw new ConflictException('Lệnh đã được tiếp nhận hoặc đang chuyển khoản. Hãy kiểm tra lại danh sách.');
+      await assertPayoutFunding(tx, row);
+      assertPayoutNetSnapshot(row, dto.expectedNetAmount);
+      await assertPayoutBeneficiary(tx, row);
+      const updated = await tx.payoutRequest.update({
+        where: { id: payoutId },
+        data: { status: 'PROCESSING', transferProvider: 'MANUAL', approvedById: user.id },
+      });
+      await tx.auditLog.create({ data: { userId: user.id, action: 'ADMIN_CLAIM_PAYOUT', details: { payoutId } } });
+      return this.payouts.serializePayout(updated);
+    });
+    await this.cacheService?.delPrefix('admin:payouts:');
+    return result;
+  }
+
+  private assertProcessing(row: PayoutRequest, userId: string) {
+    if (row.status !== 'PROCESSING') throw new ConflictException('Cần tiếp nhận lệnh trước khi xác nhận giải ngân.');
+    if (row.transferProvider === 'MANUAL' && row.approvedById !== userId)
+      throw new ConflictException('Lệnh đã được nhân viên khác tiếp nhận. Không chuyển khoản lại.');
+  }
+
   @Get('stats')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Tổng quan chỉ số dòng tiền và chi trả toàn sàn' })
-  async getStats() {
+  async getStats(@Query('from') from?: string, @Query('to') to?: string) {
+    const scope = from || to ? { AND: [actualPayoutWhere, withdrawalPeriod({ from, to })] } : actualPayoutWhere;
     const [pendingAgg, approvedAgg, processingCount, totalRequests] =
       await Promise.all([
         this.prisma.payoutRequest.aggregate({
-          where: { status: PayoutStatus.PENDING, ...actualPayoutWhere },
+          where: { status: PayoutStatus.PENDING, ...scope },
           _count: { id: true },
           _sum: { amount: true, netAmount: true, taxAmount: true },
         }),
         this.prisma.payoutRequest.aggregate({
-          where: { status: PayoutStatus.APPROVED, ...actualPayoutWhere },
+          where: { status: PayoutStatus.APPROVED, ...scope },
           _count: { id: true },
           _sum: { amount: true, netAmount: true, taxAmount: true },
         }),
         this.prisma.payoutRequest.count({
-          where: { status: PayoutStatus.PROCESSING, ...actualPayoutWhere },
+          where: { status: PayoutStatus.PROCESSING, ...scope },
         }),
-        this.prisma.payoutRequest.count({ where: actualPayoutWhere }),
+        this.prisma.payoutRequest.count({ where: scope }),
       ]);
 
     return {
@@ -410,14 +462,7 @@ export class AdminPayoutsController {
     }
     if (isTestPayout(request))
       throw new BadRequestException('Yêu cầu thử nghiệm cũ không thể xác nhận thành chuyển khoản thực tế.');
-    if (
-      request.status !== PayoutStatus.PENDING &&
-      request.status !== PayoutStatus.PROCESSING
-    ) {
-      throw new BadRequestException(
-        'Chỉ có thể duyệt payout ở trạng thái PENDING hoặc PROCESSING',
-      );
-    }
+    this.assertProcessing(request, user.id);
 
     const uploadStartedAt = performance.now();
     const uploaded = await this.bills.uploadBill(bill, true);
@@ -432,20 +477,13 @@ export class AdminPayoutsController {
         if (!locked) throw new NotFoundException('Payout không tồn tại');
         if (isTestPayout(locked))
           throw new BadRequestException('Yêu cầu thử nghiệm cũ không thể xác nhận thành chuyển khoản thực tế.');
-        if (
-          locked.status !== PayoutStatus.PENDING &&
-          locked.status !== PayoutStatus.PROCESSING
-        ) {
-          throw new BadRequestException(
-            'Chỉ có thể duyệt payout ở trạng thái PENDING hoặc PROCESSING',
-          );
-        }
+        this.assertProcessing(locked, user.id);
 
         await assertPayoutFunding(tx, locked);
         assertPayoutNetSnapshot(locked, dto.expectedNetAmount);
         if (locked.transferLeaseUntil && locked.transferLeaseUntil > new Date())
           throw new BadRequestException('Đang đối soát ngân hàng, vui lòng chờ kết quả');
-        if (locked.status === PayoutStatus.PENDING) await assertPayoutBeneficiary(tx, locked);
+        if (locked.transferProvider === 'MANUAL') await assertPayoutBeneficiary(tx, locked);
         const approved = await tx.payoutRequest.update({
           where: { id: payoutId },
           data: {

@@ -14,10 +14,10 @@ import { SelectField } from "../common/SelectField";
 const row = z.object({
   id: z.string(), amount, status: z.string(), bankName: z.string(),
   bankAccountNumber: z.string(), bankAccountName: z.string(), hasProof: z.boolean(),
-  bankRefCode: z.string().nullish(), note: z.string().nullish(),
+  bankRefCode: z.string().nullish(), note: z.string().nullish(), claimedByMe: z.boolean().optional(),
   customer: z.object({ fullName: z.string().nullish() }).optional(),
 });
-const statuses = [{ value: "", label: "Tất cả" }, ...["PENDING", "APPROVED", "REJECTED"].map(value => ({ value, label: statusText(value) }))];
+const statuses = [{ value: "", label: "Tất cả" }, ...["PENDING", "PROCESSING", "APPROVED", "REJECTED"].map(value => ({ value, label: statusText(value) }))];
 const mimeTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
 
 export function CustomerPayoutsScreen() {
@@ -54,7 +54,7 @@ export function CustomerPayoutsScreen() {
   return <Screen scroll>
     <SelectField label="Trạng thái" options={statuses} value={status} onChange={value => { setStatus(value); setPage(1); }} />
     <QueryState loading={list.isLoading} error={list.error} retry={() => void list.refetch()} />
-    <ErrorNotice error={files.error} />
+    <ErrorNotice error={selection ? files.error : command.error || files.error} />
     {list.data?.items.length === 0 && <Empty text="Chưa có yêu cầu phù hợp." />}
     {list.data?.items.map(item => <Card key={item.id}>
       <Title>{money(item.amount)}</Title>
@@ -63,10 +63,15 @@ export function CustomerPayoutsScreen() {
       <Caption>{item.bankName} · {item.bankAccountNumber}</Caption>
       {item.bankRefCode && <Caption>Mã chuyển khoản: {item.bankRefCode}</Caption>}
       {item.note && <Caption>{item.note}</Caption>}
-      {item.status === "PENDING" && <>
-        <Button title="Xác nhận chuyển khoản" onPress={() => open(item, "approve")} />
-        <Button title="Từ chối" secondary onPress={() => open(item, "reject")} />
-      </>}
+      {item.status === "PENDING" && <Button title="Tiếp nhận" disabled={command.busy} onPress={() =>
+        confirmAction("Tiếp nhận yêu cầu", "Bạn sẽ chịu trách nhiệm xử lý yêu cầu này. Tiền chưa được chuyển.", () => {
+          void command.execute(`/admin/customer-withdrawals/${encodeURIComponent(item.id)}/claim`, "POST", undefined,
+            () => { setPage(1); setStatus("PROCESSING"); });
+        })} />}
+      {item.status === "PROCESSING" && (item.claimedByMe
+        ? <Button title="Xác nhận chuyển khoản" onPress={() => open(item, "approve")} />
+        : <Caption>Nhân viên khác đang xử lý. Không chuyển khoản lại.</Caption>)}
+      {(item.status === "PENDING" || item.claimedByMe) && <Button title="Từ chối" disabled={command.busy} secondary onPress={() => open(item, "reject")} />}
       {item.hasProof && <Button title="Xem chứng từ" secondary disabled={files.busy} onPress={() => void files.run(async () => {
         const { url } = z.object({ url: z.url({ protocol: /^https$/ }) }).parse(
           await api.request(`/admin/customer-withdrawals/${encodeURIComponent(item.id)}/proof`),
@@ -78,6 +83,7 @@ export function CustomerPayoutsScreen() {
     {selection && <BottomSheet title={selection.action === "approve" ? "Xác nhận chuyển khoản" : "Từ chối yêu cầu"} close={() => { if (!command.busy && !files.busy) setSelection(undefined); }}>
       <Title>{money(selection.item.amount)}</Title>
       <Caption>{selection.item.bankName} · {selection.item.bankAccountNumber} · {selection.item.bankAccountName}</Caption>
+      {selection.action === "reject" && selection.item.status === "PROCESSING" && <Caption>Chỉ từ chối khi đã kiểm tra chưa chuyển khoản.</Caption>}
       {selection.action === "approve" && <>
         <Field label="Mã giao dịch ngân hàng *" value={reference} onChangeText={value => setReference(value.toUpperCase())} maxLength={100} editable={!command.busy} />
         <Button title={bill?.name || "Đính kèm chứng từ"} secondary disabled={command.busy || files.busy} onPress={() => void files.run(async () => {

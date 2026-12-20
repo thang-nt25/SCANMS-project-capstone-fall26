@@ -113,6 +113,7 @@ export const ProductSchema = z.object({
     .optional(),
 });
 export type Product = z.infer<typeof ProductSchema>;
+const OrderReturnCaseSchema = z.object({ id: z.string(), status: z.string(), items: z.array(z.object({ orderItemId: z.string(), quantity: z.number() })).optional() });
 export const OrderSchema = z.object({
   id: z.string(),
   externalOrderSn: z.string(),
@@ -147,7 +148,8 @@ export const OrderSchema = z.object({
     })
     .nullish(),
   shippingAddress: z.string().nullish(),
-  returnRequest: z.object({ id: z.string(), status: z.string() }).nullish(),
+  returnRequest: OrderReturnCaseSchema.nullish(),
+  returnRequests: z.array(OrderReturnCaseSchema).optional(),
   productReviews: z
     .array(
       z.object({ id: z.string(), productId: z.string(), rating: z.number() }),

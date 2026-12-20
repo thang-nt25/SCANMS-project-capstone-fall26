@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -23,11 +24,16 @@ import {
 import api from '../../services/api';
 import { toast } from '../../utils/toast';
 import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketplace.utils';
-import { Select } from '../../components/ui/Select';
+import { Fragment } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { FilterMenu } from '../../components/common/FilterMenu';
+import { QueueMetrics } from '../../components/product/QueueMetrics';
+import { FinancePeriod, periodRange, type Period } from '../../components/wallet/FinancePeriod';
+import { ArbitrationControls } from './ArbitrationControls';
 import DateTimePicker from '../../components/common/DateTimePicker';
 import { getPendingSampleReport, hasSampleDeadlineViolation } from '../../utils/sampleModeration';
 import { Modal } from '../../components/ui/Modal';
-import { SampleHistoryDialog, sampleHistoryEvents } from '../../components/returns/SampleHistoryDialog';
+import { SampleHistoryDialog, sampleEventLabel, sampleHistoryEvents } from '../../components/returns/SampleHistoryDialog';
 
 interface StatusConfig {
   label: string;
@@ -155,12 +161,20 @@ function getPlatformBadge(platform?: string) {
   return { name: platform || 'Mạng xã hội', bg: 'bg-[#231D15] text-white', icon: 'Web' };
 }
 
-export default function AdminSampleRequestsPage() {
+const decisions = new Set(['SAMPLE_REQUESTS_BLOCKED','SAMPLE_VIOLATION_DISMISSED','SAMPLE_ADMIN_DEADLINE_EXTENDED','SAMPLE_ADMIN_OBLIGATION_CANCELLED','SAMPLE_ADMIN_DELIVERY_ISSUE_RESOLVED','SAMPLE_APPEAL_FORCE_COMPLETE','SAMPLE_APPEAL_UPHOLD_REVISION','SAMPLE_VIOLATION_CONFIRMED']);
+export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivElement|null}) {
+  const [period,setPeriod]=useState<Period>('all');
+  const [store,setStore]=useState('');
+  const [expanded,setExpanded]=useState('');
+  const [page,setPage]=useState(1);
+  const [previous,setPrevious]=useState('WAIT');
+
   const [requests, setRequests] = useState<any[]>([]);
   const [blockedCreators, setBlockedCreators] = useState<any[]>([]);
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('WAIT');
   const [searchQuery, setSearchQuery] = useState('');
-  const [view, setView] = useState<'requests' | 'blocked'>('requests');
+  const blocked=statusFilter==='BLOCKED';
+  const [loadFailed,setLoadFailed]=useState(false);
   const [loading, setLoading] = useState(true);
   const loadSequence = useRef(0);
 
@@ -177,6 +191,10 @@ export default function AdminSampleRequestsPage() {
   const [unblockSubmitting, setUnblockSubmitting] = useState(false);
 
   // History timeline modal
+  const unblockDialog = useDialogFocus(Boolean(unblockingCreator), () => {
+    if (!unblockSubmitting) setUnblockingCreator(null);
+  });
+
   const [deliveryRequest, setDeliveryRequest] = useState<any | null>(null);
   const [blockedEntry,setBlockedEntry] = useState<any | null>(null);
   const [selectedHistoryRequest, setSelectedHistoryRequest] = useState<any | null>(null);
@@ -184,6 +202,7 @@ export default function AdminSampleRequestsPage() {
   const loadData = useCallback(async () => {
     const sequence = ++loadSequence.current;
     setLoading(true);
+    setLoadFailed(false);
     try {
       const [requestResponse, blockedResponse] = await Promise.all([
         api.get('/sample-requests/admin', { headers: { 'x-skip-cache': 'true' } }),
@@ -196,6 +215,7 @@ export default function AdminSampleRequestsPage() {
       setBlockedCreators(Array.isArray(blockedData) ? blockedData : []);
     } catch (error: any) {
       if (sequence !== loadSequence.current) return;
+      setLoadFailed(true);
       toast.error(error?.response?.data?.message || error?.message || 'Không tải được dữ liệu yêu cầu mẫu.');
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
@@ -206,32 +226,23 @@ export default function AdminSampleRequestsPage() {
     void loadData();
   }, [loadData]);
 
-  // Statistics calculation for Executive Bar
-  const stats = useMemo(() => {
-    const total = requests.length;
-    const shipping = requests.filter((r) => ['APPROVED', 'SHIPPED', 'RECEIVED'].includes(r.status)).length;
-    const videoReview = requests.filter((r) => r.status === 'VIDEO_SUBMITTED').length;
-    const risk = requests.filter((r) => ['OVERDUE', 'DELIVERY_ISSUE', 'REVISION_REQUIRED', 'APPEALED'].includes(r.status)).length;
-    const completed = requests.filter((r) => r.status === 'COMPLETED').length;
-    const blocked = blockedCreators.length;
-    return { total, shipping, videoReview, risk, completed, blocked };
-  }, [requests, blockedCreators]);
-
-  // Filtered requests
-  const filteredRequests = useMemo(() => {
-    let list = requests;
-    if (statusFilter !== 'ALL') {
-      if (statusFilter === 'REPORTS') {
-        list = list.filter((r) => getPendingSampleReport(r));
-      } else if (statusFilter === 'RISK_GROUP') {
-        list = list.filter((r) => ['OVERDUE', 'DELIVERY_ISSUE', 'REVISION_REQUIRED', 'APPEALED'].includes(r.status));
-      } else if (statusFilter === 'IN_PROGRESS') {
-        list = list.filter((r) => ['APPROVED', 'SHIPPED', 'RECEIVED'].includes(r.status));
-      } else {
-        list = list.filter((r) => r.status === statusFilter);
-      }
-    }
-
+  const stores = useMemo(()=>Array.from(new Map<string,string>(requests.filter(r=>r.product?.store?.name).map(r=>[r.product.store.id||r.product.store.name,r.product.store.name]))).sort((a,b)=>a[1].localeCompare(b[1],'vi')), [requests]);
+  function choose(value:string) {
+    if ((value==='HISTORY' || value==='BLOCKED') && !blocked && statusFilter!=='HISTORY') setPrevious(statusFilter);
+    setStatusFilter(value);
+    setPage(1);
+    setExpanded('');
+  }
+  const matches = useMemo(() => {
+    const {from,to}=periodRange(period);
+    let list = requests.filter(r=>{
+      if(store && store!==(r.product?.store?.id||r.product?.store?.name)) return false;
+      if(!from && !to) return true;
+      const time=Date.parse(r.createdAt);
+      if(!Number.isFinite(time)) return false;
+      const day=new Date(time+7*3600000).toISOString().slice(0,10);
+      return (!from||day>=from)&&(!to||day<=to);
+    });
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       list = list.filter((r) => {
@@ -260,7 +271,34 @@ export default function AdminSampleRequestsPage() {
     }
 
     return list;
-  }, [requests, statusFilter, searchQuery]);
+  }, [requests,period,store,searchQuery]);
+  const buckets=useMemo(()=>{
+    const groups:Record<string,any[]>={ALL:matches,WAIT:[],REVIEW:[],LATE:[],RESOLVED:[],HISTORY:[],REPORTS:[]};
+    for(const r of matches){
+      const report=getPendingSampleReport(r);
+      const late=hasSampleDeadlineViolation(r);
+      const handled=r.events?.find((event:{action:string})=>decisions.has(event.action));
+      const latestIssue=r.events?.find((event:{action:string})=>['SAMPLE_REQUEST_OVERDUE','SAMPLE_REVISION_OVERDUE','SAMPLE_VIOLATION_REPORTED','SAMPLE_REVISION_APPEALED'].includes(event.action));
+      const closed=handled && (!latestIssue || Date.parse(handled.createdAt)>=Date.parse(latestIssue.createdAt));
+      const review=!closed && ['APPEALED','REVISION_REQUIRED'].includes(r.status);
+      const waiting=report || r.status==='DELIVERY_ISSUE' || r.status==='APPEALED' || (late&&!closed&&!r.collaborator?.collaboratorProfile?.sampleRequestsBlockedAt);
+      if(waiting) groups.WAIT.push(r);
+      if(review) groups.REVIEW.push(r);
+      if(late) groups.LATE.push(r);
+      if(handled) groups.HISTORY.push(r);
+      if(handled && !waiting && !review) groups.RESOLVED.push(r);
+      if(report) groups.REPORTS.push(r);
+    }
+    return groups;
+  },[matches]);
+  const filteredRequests=buckets[statusFilter]??[];
+  const pages=Math.max(1,Math.ceil(filteredRequests.length/10));
+  const currentPage=Math.min(page,pages);
+  const history=statusFilter==='HISTORY';
+  const options:[string,string][]=[
+    ['ALL','Tất cả yêu cầu mẫu'],['WAIT','Chờ xử lý'],['REVIEW','Đang xác minh'],
+    ['LATE','Quá hạn'],['REPORTS','Chờ xét báo cáo'],['RESOLVED','Đã xử lý'],
+  ];
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -334,94 +372,40 @@ export default function AdminSampleRequestsPage() {
 
   return (
     <div id="admin-sample-oversight" className="w-full min-w-0 pb-6 text-[#1A1612]">
-      <div className="mx-0 w-full min-w-0 space-y-4">
-        <div className="sample-statistics grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 p-2 border border-[#EAE4D7] rounded-2xl bg-white">
-          {[
-            {label:'Tổng yêu cầu',value:stats.total,filter:'ALL',icon:Package},
-            {label:'Đang xử lý',value:stats.shipping,filter:'IN_PROGRESS',icon:Truck},
-            {label:'Chờ duyệt video',value:stats.videoReview,filter:'VIDEO_SUBMITTED',icon:Video},
-            {label:'Cần xử lý',value:stats.risk,filter:'RISK_GROUP',icon:AlertTriangle},
-            {label:'Hoàn tất',value:stats.completed,filter:'COMPLETED',icon:CheckCircle2},
-            {label:'Bị khóa nhận mẫu',value:stats.blocked,filter:'BLOCKED',icon:Ban},
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = item.filter === 'BLOCKED' ? view === 'blocked' : view === 'requests' && statusFilter === item.filter;
-            return <button key={item.filter} type="button" aria-pressed={active} onClick={() => { setView(item.filter === 'BLOCKED' ? 'blocked' : 'requests'); setSearchQuery(''); if(item.filter !== 'BLOCKED')setStatusFilter(item.filter); }} className={'rounded-xl border bg-white px-3 py-3 text-left transition cursor-pointer min-h-[82px] ' + (active ? 'border-[#EEDFC6] bg-[#FBF5EB]' : 'border-[#EAE4D7] hover:bg-[#FAF8F5]')}>
-              <div className="flex items-center justify-between gap-2 text-xs text-[#7D715E]"><span>{item.label}</span><Icon className={'h-3.5 w-3.5 ' + (['RISK_GROUP','BLOCKED'].includes(item.filter) && item.value > 0 ? 'text-[#DC2626]' : 'text-[#B88E4F]')} /></div>
-              <div className="mt-2 text-2xl font-semibold tabular-nums text-[#1A1612]">{item.value}</div>
-            </button>;
-          })}
+      <div className="mx-0 w-full min-w-0 space-y-3">
+        <ArbitrationControls samples actions={actions} blocked={blocked}
+          toggleBlocked={()=>choose(blocked?previous:'BLOCKED')}
+          history={history} showHistory={()=>choose(history?previous:'HISTORY')}/>
+        <QueueMetrics value={statusFilter} toggle={false} choose={choose} items={[
+          ['WAIT','Chờ xử lý',loading||loadFailed?undefined:buckets.WAIT.length,'Cần xem xét'],
+          ['REVIEW','Đang xác minh',loading||loadFailed?undefined:buckets.REVIEW.length,'Khiếu nại hoặc sửa video'],
+          ['LATE','Quá hạn',loading||loadFailed?undefined:buckets.LATE.length,'Trễ hạn nộp video'],
+          ['RESOLVED','Đã xử lý',loading||loadFailed?undefined:buckets.RESOLVED.length,'Đã có quyết định']
+        ]}/>
+        <section className="arb-samples">
+        <div className={blocked?"arb-tools arb-blocked-tools":"arb-tools arb-sample-tools"}>
+          <h2>{blocked?'Hạn chế nhận mẫu':history?'Lịch sử xử lý':statusFilter==='ALL'?'Yêu cầu hàng mẫu':'Danh sách vi phạm'}</h2>
+          {blocked ? <button className="arb-back" type="button" onClick={()=>choose(previous)}>Quay lại danh sách</button> : <>
+            <label><Search size={16}/><input aria-label="Tìm yêu cầu mẫu" placeholder="Tìm KOL, sản phẩm, SKU…" value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);setPage(1)}}/></label>
+            <FinancePeriod hint="Theo ngày yêu cầu mẫu" value={period} onChange={value=>{setPeriod(value);setPage(1)}}/>
+            <FilterMenu searchable label="Cửa hàng" value={store} options={[['','Tất cả cửa hàng'],...stores]} onChange={value=>{setStore(value);setPage(1)}}/>
+            {history ? <button className="arb-back" type="button" onClick={()=>choose(previous)}>Quay lại danh sách</button>
+              : <FilterMenu label="Nhóm hàng mẫu" value={statusFilter} options={options} onChange={choose}/>}
+          </>}
         </div>
 
-        {/* Toolbar: Tabs, Search & Status Dropdown */}
-        {view === 'requests' && <div className="sample-toolbar sample-toolbar-compact rounded-xl border border-[#EAE4D7] bg-white p-3">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 min-w-0">
-            {view === 'requests' && (
-              <>
-                {/* Search input */}
-                <div className="relative min-w-0 flex-1 max-w-full xl:max-w-[460px]">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7D715E]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Tìm yêu cầu hàng mẫu" placeholder="Tìm sản phẩm, KOL, Shop, vận đơn…"
-                    className="h-9 w-full pl-9 pr-8 py-1.5 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-xs font-semibold text-[#1A1612] outline-none focus:border-[#C59B58] focus:bg-white transition"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      aria-label="Xóa từ khóa tìm kiếm"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#7D715E] hover:text-[#1A1612]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Status filter dropdown */}
-                <div className="sample-status-filter w-full sm:w-[230px] shrink-0 min-w-0">
-                  <Select
-                    searchable={false}
-                    portal={false}
-                    value={statusFilter}
-                    selectedLabel={statusFilter === 'IN_PROGRESS' ? `Đang xử lý (${stats.shipping})` : statusFilter === 'RISK_GROUP' ? `Cần xử lý (${stats.risk})` : undefined}
-                    onChange={(event) => setStatusFilter(event.target.value)}
-                    aria-label="Lọc trạng thái hàng mẫu" className="h-9 w-full text-xs font-medium"
-                  >
-                    <option value="ALL">Tất cả trạng thái ({requests.length})</option>
-                    <option value="VIDEO_SUBMITTED">Chờ duyệt video ({stats.videoReview})</option>
-                    <option value="REPORTS">Chờ xét báo cáo ({requests.filter(r => getPendingSampleReport(r)).length})</option>
-                    {Object.entries(STATUS_CONFIGS)
-                      .filter(([status]) => status !== 'VIDEO_SUBMITTED')
-                      .map(([status, config]) => (
-                      <option key={status} value={status}>
-                        {config.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </>
-            )}
-
-          </div>
-
-        </div>}
-
-        {/* Content View */}
-        {loading ? (
+        {loadFailed ? <div role="alert" className="p-8 text-center">Không tải được dữ liệu hàng mẫu. <button type="button" className="underline" onClick={()=>void loadData()}>Thử lại</button></div> : loading ? (
           <div className="rounded-2xl border border-[#EAE4D7] bg-white p-16 text-center text-sm text-[#7D715E] flex flex-col items-center justify-center gap-3">
             <RefreshCw className="w-8 h-8 text-[#C59B58] animate-spin" />
             <span className="font-semibold">Đang tổng hợp dữ liệu hàng mẫu và cam kết KOL...</span>
           </div>
-        ) : view === 'blocked' ? (
+        ) : blocked ? (
           /* BLOCKED CREATORS VIEW */
           <div className="sample-blocked-list">
             {blockedCreators.length === 0 ? (
               <div className="sample-blocked-empty">
                 <ShieldCheck size={28}/>
-                <h3>Không có KOL bị khóa nhận mẫu</h3>
+                <h3>Không có KOL nào bị hạn chế nhận mẫu</h3>
               </div>
             ) : (
               blockedCreators.map((entry) => {
@@ -454,7 +438,7 @@ export default function AdminSampleRequestsPage() {
                             <strong>Lý do khóa quyền nhận mẫu:</strong> {entry.sampleRequestsBlockReason || 'Chưa có lý do được ghi nhận.'}
                           </div>
                           <p className="mt-1.5 text-[11px] text-[#7D715E]">
-                            Thời điểm khóa: {entry.sampleRequestsBlockedAt ? new Date(entry.sampleRequestsBlockedAt).toLocaleString('vi-VN') : '—'} • {creator.sampleProductRequests?.length || 0} yêu cầu mẫu bị quá hạn liên quan
+                            Thời điểm khóa: {entry.sampleRequestsBlockedAt ? new Date(entry.sampleRequestsBlockedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—'} • {creator.sampleProductRequests?.length || 0} yêu cầu mẫu bị quá hạn liên quan
                           </p>
                         </div>
                       </div>
@@ -488,9 +472,11 @@ export default function AdminSampleRequestsPage() {
             </p>
           </div>
         ) : (
-          /* RICH SAMPLE REQUEST CARDS LIST */
-          <div className="sample-request-list space-y-4">
-            {filteredRequests.map((request) => {
+          <>
+          <div className="arb-scroll"><table className="arb-table">
+            <thead><tr><th>KOL / Sản phẩm</th><th>Cửa hàng</th><th>{history?'Quyết định':'Vấn đề'}</th><th>Thời hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+            {filteredRequests.slice((currentPage-1)*10,currentPage*10).map((request) => {
               const statusCfg = STATUS_CONFIGS[request.status] || {
                 label: request.status,
                 badgeBg: 'bg-[#FBF5EB]',
@@ -516,7 +502,20 @@ export default function AdminSampleRequestsPage() {
               const kolProfile = request.collaborator?.collaboratorProfile;
               const tierName = kolProfile?.tier?.name || 'KOL Tiếp thị';
 
+              const late=hasSampleDeadlineViolation(request);
+              const open=expanded===request.id;
+              const issue=pendingReport?'Báo cáo từ Shop':late?'Trễ hạn video':request.status==='APPEALED'?'Khiếu nại':request.status==='REVISION_REQUIRED'?'Cần sửa video':request.status==='DELIVERY_ISSUE'?'Sự cố giao nhận':'—';
               return (
+                <Fragment key={request.id}>
+                <tr>
+                  <td><div className="arb-product"><img src={prodImage} alt="" onError={handleProductImageError}/><div><strong>{request.collaborator?.fullName||request.recipientName||'Chưa có tên'}</strong><p title={request.product?.title}>{request.product?.title}</p></div></div></td>
+                  <td data-label="Cửa hàng">{request.product?.store?.name||'—'}</td>
+                  <td data-label={history?'Quyết định':'Vấn đề'}>{history?sampleEventLabel(request.events.find((event:{action:string})=>decisions.has(event.action)).action):issue}</td>
+                  <td data-label="Thời hạn">{activeDeadline?new Date(activeDeadline).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—'}{late&&<small className="block text-red-600">{request.status==='VIDEO_SUBMITTED'?'Đã nộp trễ':activeDeadline&&Date.parse(activeDeadline)<Date.now()-86400000?'Trễ '+Math.floor((Date.now()-Date.parse(activeDeadline))/86400000)+' ngày':'Trễ hạn'}</small>}</td>
+                  <td data-label="Trạng thái"><span className="arb-status"><StatusIcon size={15}/>{pendingReport?'Chờ xét báo cáo':statusCfg.label}</span></td>
+                  <td className="arb-last"><button type="button" className="arb-action" aria-expanded={history?undefined:open} onClick={()=>history?setSelectedHistoryRequest(request):setExpanded(open?'':request.id)}>{history?'Lịch sử':open?'Thu gọn':buckets.WAIT.includes(request)?'Xử lý':'Chi tiết'}<ArrowRight size={14}/></button></td>
+                </tr>
+                {open&&!history&&<tr><td colSpan={6}>
                 <article key={request.id} data-status={request.status} className="sample-request-card min-w-0 rounded-xl border border-[#EAE4D7] bg-white p-4 text-left">
                   <div className="sample-card-heading flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -549,7 +548,7 @@ export default function AdminSampleRequestsPage() {
                       </dl>
                       {request.videoSubmittedAt && <p className="sample-video-date">Nộp video: {new Date(request.videoSubmittedAt).toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})}</p>}
                       {request.status === 'COMPLETED' && <p className="sample-video-result">Đã hoàn tất nghĩa vụ video</p>}
-                      {request.status === 'OVERDUE' && <p className="mt-2 text-[11px] text-[#DC2626]">Quá hạn nộp video · Cần xử lý</p>}
+                      {request.status === 'OVERDUE' && buckets.WAIT.includes(request) && <p className="mt-2 text-[11px] text-[#DC2626]">Quá hạn nộp video · Cần xử lý</p>}
                     </div>
                   </div>
                   {(request.rejectedReason || request.videoRejectionReason) && <div className="mt-3 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs leading-5 text-[#7D715E]">{request.rejectedReason && <p>Ghi chú xử lý: {request.rejectedReason}</p>}{request.videoRejectionReason && <p>Yêu cầu sửa video: {request.videoRejectionReason}</p>}</div>}
@@ -638,10 +637,19 @@ export default function AdminSampleRequestsPage() {
                       </div>
                   </div>
                 </article>
+                </td></tr>}
+                </Fragment>
               );
             })}
-          </div>
+            </tbody></table></div>
+            {pages>1&&<nav className="arb-pages" aria-label="Phân trang hàng mẫu">
+              <button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Trước</button>
+              {currentPage} / {pages}
+              <button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Sau</button>
+            </nav>}
+          </>
         )}
+        </section>
       </div>
 
       {blockedEntry && <Modal isOpen onClose={()=>setBlockedEntry(null)} title="Hồ sơ khóa nhận mẫu" subtitle={blockedEntry.user.fullName} maxWidth="2xl" stickyHeader className="sample-blocked-detail">
@@ -777,6 +785,9 @@ export default function AdminSampleRequestsPage() {
       {/* UNBLOCK CREATOR MODAL */}
       {unblockingCreator && (
         <div
+          ref={unblockDialog.dialog}
+          tabIndex={-1}
+          aria-labelledby={unblockDialog.dialogId}
           className="fixed inset-0 z-[100] grid place-items-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
           role="dialog"
           aria-modal="true"
@@ -791,12 +802,13 @@ export default function AdminSampleRequestsPage() {
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-[#1A1612] m-0">Mở khóa quyền nhận mẫu</h2>
+                  <h2 id={unblockDialog.dialogId} className="text-sm font-semibold text-[#1A1612] m-0">Mở khóa quyền nhận mẫu</h2>
                   <p className="text-xs text-[#7D715E] mt-0.5 m-0">KOL: {unblockingCreator.fullName}</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Đóng"
                 onClick={() => setUnblockingCreator(null)}
                 className="p-1 rounded-lg text-[#7D715E] hover:bg-[#FAF8F5]"
               >

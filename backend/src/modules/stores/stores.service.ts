@@ -188,9 +188,9 @@ export class StoresService {
   /**
    * Lấy thông tin cấu hình cửa hàng của Chủ Shop (Store Owner)
    */
-  async getMyStore(ownerId: string) {
+  async getMyStore(ownerId: string, fresh = false) {
     const cacheKey = `store:my-store:${ownerId}`;
-    const cached = this.cache?.get ? await this.cache.get<any>(cacheKey) : null;
+    const cached = !fresh && this.cache?.get ? await this.cache.get<any>(cacheKey) : null;
     if (cached) return cached;
 
     const user = this.prisma?.user?.findUnique
@@ -359,6 +359,8 @@ export class StoresService {
     });
 
     await this.cache?.del?.('stores:marketplace');
+    await this.cache?.del?.(`store:my-store:${ownerId}`);
+    if (store.ownerId && store.ownerId !== ownerId) await this.cache?.del?.(`store:my-store:${store.ownerId}`);
     await this.cache?.del?.(`stores:public:id:v2:${store.id}`);
     if (store.slug) {
       await this.cache?.del?.(`stores:public:slug:${store.slug}`);
@@ -662,7 +664,7 @@ export class StoresService {
           : store.name.toLowerCase().includes('green')
             ? 'Thực phẩm & Sức khỏe'
             : 'Mỹ phẩm & Chăm sóc da'),
-        commissionRange: `${Number(store.defaultCommissionRate)}% cơ bản + thưởng theo bậc/Deal/chiến dịch/Live (tối đa 25%)`,
+        commissionRange: 'Thù lao theo chính sách hiện hành và thỏa thuận Deal được duyệt',
         rating: reviewCount ? Math.round(ratingSum / reviewCount * 10) / 10 : null,
         reviewCount,
         location: 'TP.HCM & Hà Nội',

@@ -2107,7 +2107,7 @@ export default function ReferralLinksPage({
           dealToDelete?.status === 'PENDING'
             ? `Bạn có chắc chắn muốn hủy và thu hồi đề xuất Exclusive Deal cho sản phẩm "${dealToDelete?.product?.title || 'này'}"? Shop sẽ không còn nhận được yêu cầu này nữa.`
             : dealToDelete?.status === 'APPROVED'
-            ? `Bạn có chắc chắn muốn gỡ bỏ deal độc quyền cho sản phẩm "${dealToDelete?.product?.title || 'này'}"? Link tiếp thị sẽ quay về mức thù lao gốc cơ bản (10%) nếu bạn tiếp tục sử dụng.`
+            ? `Bạn có chắc chắn muốn gỡ bỏ deal độc quyền cho sản phẩm "${dealToDelete?.product?.title || 'này'}"? Link tiếp thị sẽ quay về mức thù lao tiêu chuẩn theo chính sách hiện hành nếu bạn tiếp tục sử dụng.`
             : `Xóa vĩnh viễn đề xuất deal cho sản phẩm "${dealToDelete?.product?.title || 'này'}" khỏi danh sách của bạn?`
         }
         confirmText={

@@ -180,7 +180,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
         </span>
       </header>
       <div className="p-2.5 sm:px-3">
-        {rate != null && rate > 16 && (status === 'PENDING' || status === 'PENDING_ADMIN_APPROVAL') && (
+        {rate != null && status === 'PENDING_ADMIN_APPROVAL' && (status === 'PENDING' || status === 'PENDING_ADMIN_APPROVAL') && (
           <div className="mb-2.5 flex items-start gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-2 text-left">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
             <div className="flex-1 text-[10px] leading-relaxed text-[#8C6226]">
@@ -246,7 +246,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
                         <div className="min-w-0 flex-1">
                           <p className="m-0 truncate text-[11px] font-medium text-[#1A1612]">{prod.title}</p>
                           <p className="m-0 text-[9px] text-[#7D715E]">
-                            {prod.price != null ? `${Number(prod.price).toLocaleString('vi-VN')} đ · ` : ''}Thù lao gốc: 10%
+                            {prod.price != null ? `${Number(prod.price).toLocaleString('vi-VN')} đ · ` : ''}Thù lao gốc: {detail?.publicCommissionRate ?? '—'}%
                           </p>
                         </div>
                       </div>

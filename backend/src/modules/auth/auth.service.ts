@@ -177,7 +177,7 @@ export class AuthService {
     const avatarUrl = dto.avatarUrl?.trim();
     if (role === UserRole.COLLABORATOR && !avatarUrl) {
       throw new BadRequestException(
-        'Ảnh đại diện cho Nhà sáng tạo (KOL/KOC) là bắt buộc khi đăng ký',
+        'Ảnh đại diện cho Nhà sáng tạo (KOL) là bắt buộc khi đăng ký',
       );
     }
     // Băm mật khẩu bằng Argon2id sau khi hoàn tất kiểm tra dữ liệu.

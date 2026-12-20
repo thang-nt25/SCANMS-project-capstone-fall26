@@ -1573,7 +1573,7 @@ export default function CustomerPortalPage() {
                                     className="inline-flex items-center justify-center gap-[5px] min-h-11 px-[11px] py-[7px] border border-[#EAE4D7] hover:border-[#C59B58] rounded-[8px] bg-white text-[#B88E4F] text-[12px] font-[500] leading-[1.5] cursor-pointer @max-[499px]:min-w-0 @max-[499px]:whitespace-normal transition-colors"
                                   >
                                     <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
-                                    <span className="order-action-label-long">Trả hàng / Hoàn tiền</span><span className="order-action-label-short">Đổi trả</span>
+                                    <span className="order-action-label-long">{order.returnRequest ? 'Đổi trả sản phẩm còn lại' : 'Trả hàng / Hoàn tiền'}</span><span className="order-action-label-short">{order.returnRequest ? 'Đổi trả món còn lại' : 'Đổi trả'}</span>
                                   </button>
                                 )}
 

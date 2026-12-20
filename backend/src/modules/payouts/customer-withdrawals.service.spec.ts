@@ -91,6 +91,7 @@ describe('Customer withdrawal boundaries', () => {
     await expect(
       service.approve(customer, 'withdrawal', { bankRefCode: 'REF' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    await service.claim(manager, 'withdrawal');
     await service.approve(
       manager,
       'withdrawal',
@@ -106,6 +107,23 @@ describe('Customer withdrawal boundaries', () => {
       }),
     });
     expect(tx.financePosting.create).toHaveBeenCalledTimes(1);
+  });
+  it('requires an operator claim before posting and blocks competing operators', async () => {
+    const { service, tx, wallets } = setup();
+    const other = { ...manager, id: 'second' };
+    const approve = (user: typeof manager) => service.approve(user, 'withdrawal', { bankRefCode: 'REF' }, {} as Express.Multer.File);
+    await expect(service.claim(customer, 'withdrawal')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(approve(manager)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.claim(manager, 'withdrawal')).resolves.toMatchObject({ status: 'PROCESSING', claimedByMe: true });
+    await expect(service.claim(other, 'withdrawal')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.claim(manager, 'withdrawal')).rejects.toBeInstanceOf(ConflictException);
+    await expect(approve(other)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.reject(other, 'withdrawal', 'Wrong bank')).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.financePosting.create).not.toHaveBeenCalled();
+    expect(wallets.refundCustomerWithdrawal).not.toHaveBeenCalled();
+    await service.reject(manager, 'withdrawal', 'Wrong bank');
+    await expect(service.reject(manager, 'withdrawal', 'Wrong bank')).rejects.toBeInstanceOf(ConflictException);
+    expect(wallets.refundCustomerWithdrawal).toHaveBeenCalledTimes(1);
   });
   it('rejecting refunds exactly once and rejects repeated processing', async () => {
     const { service, wallets } = setup();
@@ -124,6 +142,7 @@ describe('Customer withdrawal boundaries', () => {
   it('allows reused customer evidence and bank references but posts each request once', async () => {
     const { service, tx, bills } = setup();
     tx.customerWithdrawal.findFirst.mockResolvedValueOnce({ id: 'other' });
+    await service.claim(manager, 'withdrawal');
     await expect(service.approve(manager, 'withdrawal', { bankRefCode: 'REF' }, {} as Express.Multer.File)).resolves.toMatchObject({ status: 'APPROVED' });
     expect(tx.customerWithdrawal.findFirst).not.toHaveBeenCalled();
     expect(bills.uploadBill).toHaveBeenCalledTimes(1);
@@ -133,6 +152,7 @@ describe('Customer withdrawal boundaries', () => {
   it('never removes shared customer evidence after an approval failure', async () => {
     const { service, tx, bills } = setup();
     bills.uploadBill.mockResolvedValueOnce({ publicId: 'shared-proof', format: 'png', sha256: 'hash', reused: true } as never);
+    await service.claim(manager, 'withdrawal');
     tx.customerWithdrawal.update.mockRejectedValueOnce(new Error('database unavailable'));
     await expect(service.approve(manager, 'withdrawal', { bankRefCode: 'REF' }, {} as Express.Multer.File)).rejects.toThrow('database unavailable');
     expect(bills.removeUnusedBill).not.toHaveBeenCalled();
@@ -140,6 +160,7 @@ describe('Customer withdrawal boundaries', () => {
   });
   it('maps a concurrent customer posting duplicate to 409 even if cleanup fails', async () => {
     const { service, tx, bills } = setup();
+    await service.claim(manager, 'withdrawal');
     tx.customerWithdrawal.update.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: 'test' }));
     bills.removeUnusedBill.mockRejectedValueOnce(new Error('storage unavailable'));
     await expect(service.approve(manager, 'withdrawal', { bankRefCode: 'REF' }, {} as Express.Multer.File)).rejects.toBeInstanceOf(ConflictException);

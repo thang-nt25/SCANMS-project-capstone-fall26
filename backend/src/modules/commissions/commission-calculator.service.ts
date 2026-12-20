@@ -30,6 +30,7 @@ export class CommissionCalculatorService {
     tierBonusRate: Prisma.Decimal,
     _discountAmount = new Prisma.Decimal(0),
     refundedAmount = new Prisma.Decimal(0),
+    policy = { baseRate: 10, maxRate: 25 },
   ): CalculatedOrderCommission {
     const fallbackGrossSubtotal = orderItems.reduce(
       (sum, item) => sum.plus(item.unitPrice.times(item.quantity)),
@@ -56,9 +57,9 @@ export class CommissionCalculatorService {
       }
       // New calculations always use the platform base, even for legacy/imported
       // products. The snapshot branch above preserves already agreed orders.
-      const baseRate = new Prisma.Decimal(10);
-      const tierBonus = Prisma.Decimal.min(3, Prisma.Decimal.max(0, tierBonusRate));
-      const appliedCommissionRate = Prisma.Decimal.min(25, baseRate.plus(tierBonus));
+      const baseRate = new Prisma.Decimal(policy.baseRate);
+      const tierBonus = Prisma.Decimal.max(0, tierBonusRate);
+      const appliedCommissionRate = Prisma.Decimal.min(policy.maxRate, baseRate.plus(tierBonus));
       const lineGross = item.unitPrice.times(item.quantity);
       // A shop voucher is a shop expense. Only actual refunded goods reduce pay.
       const lineRefund = fallbackGrossSubtotal.greaterThan(0)

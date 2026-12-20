@@ -108,6 +108,8 @@ export const shopQueueSchema = z
   .strict();
 
 export const returnHistoryQuerySchema = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   query: z.string().trim().max(80).default(''),
   storeId: z.string().uuid().optional(),

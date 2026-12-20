@@ -1,3 +1,4 @@
+import { reportPeriod, withdrawalPeriod } from './report-period';
 import {
   BadRequestException,
   ConflictException,
@@ -120,7 +121,10 @@ export class CustomerWithdrawalsService {
     const requestIds = requestId && /^[a-f0-9-]{1,36}$/i.test(requestId)
       ? await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM customer_withdrawals WHERE id::text ILIKE ${`${requestId}%`}`
       : [];
+    const window = admin ? reportPeriod(query) : undefined;
+    const period = admin ? withdrawalPeriod(query) : {};
     const where: Prisma.CustomerWithdrawalWhereInput = {
+      ...period,
       ...(admin ? {} : { userId: user.id }),
       ...(query.status ? { status: query.status } : {}),
       ...(search ? { OR: [
@@ -131,7 +135,7 @@ export class CustomerWithdrawalsService {
         { bankRefCode: { contains: search, mode: 'insensitive' } },
       ] } : {}),
     };
-    const [rows, total, totals] = await this.prisma.$transaction([
+    const [rows, total, totals, allCount, carriedCount] = await this.prisma.$transaction([
       this.prisma.customerWithdrawal.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -142,23 +146,31 @@ export class CustomerWithdrawalsService {
       this.prisma.customerWithdrawal.groupBy({
         by: ['status'],
         orderBy: { status: 'asc' },
-        where: admin ? {} : { userId: user.id },
+        where: admin ? period : { userId: user.id },
         _sum: { amount: true },
         _count: { _all: true },
       }),
+      ...(admin && (window || search || query.status)
+        ? [this.prisma.customerWithdrawal.count()]
+        : []),
+      ...(window ? [this.prisma.customerWithdrawal.count({
+        where: { AND: [where, { status: { in: ['PENDING', 'PROCESSING'] }, createdAt: { lt: window.gte } }] },
+      })] : []),
     ]);
     const users = admin
       ? await this.prisma.user.findMany({
           where: { id: { in: rows.map((r) => r.userId) } },
-          select: { id: true, fullName: true, email: true },
+          select: { id: true, fullName: true, email: true, avatarUrl: true },
         })
       : [];
     return {
       items: rows.map((row) => ({
         ...this.serialize(row, admin),
+        ...(admin && { claimedByMe: row.status === 'PROCESSING' && row.processedBy === user.id }),
         customer: users.find((u) => u.id === row.userId),
       })),
       total,
+      ...(admin ? { allCount: allCount ?? total, carriedCount: carriedCount ?? 0 } : {}),
       page: query.page,
       limit: query.limit,
       summary: Object.fromEntries(totals.map(group => [group.status, {
@@ -168,15 +180,34 @@ export class CustomerWithdrawalsService {
     };
   }
 
-  private async locked(tx: Prisma.TransactionClient, id: string) {
+  private async locked(tx: Prisma.TransactionClient, id: string, operatorId: string) {
     await tx.$queryRaw`SELECT id FROM customer_withdrawals WHERE id = ${id}::uuid FOR UPDATE`;
     const row = await tx.customerWithdrawal.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Không tìm thấy yêu cầu rút');
-    if (row.status !== 'PENDING')
+    if (row.status === 'PROCESSING' && row.processedBy !== operatorId)
+      throw new ConflictException('Yêu cầu đã được nhân viên khác tiếp nhận. Không chuyển khoản.');
+    if (row.status !== 'PENDING' && row.status !== 'PROCESSING')
       throw new ConflictException(
         'Yêu cầu đã được xử lý. Hãy tải lại danh sách.',
       );
     return row;
+  }
+
+  async claim(user: AuthenticatedUser, id: string) {
+    this.assertOperator(user);
+    return this.prisma.$transaction(async tx => {
+      const row = await this.locked(tx, id, user.id);
+      if (row.status !== 'PENDING') throw new ConflictException('Bạn đã tiếp nhận yêu cầu này.');
+      // The reservation stays untouched until approval or rejection.
+      const updated = await tx.customerWithdrawal.update({
+        where: { id },
+        data: { status: 'PROCESSING', processedBy: user.id },
+      });
+      await tx.auditLog.create({
+        data: { userId: user.id, action: 'CUSTOMER_WITHDRAWAL_CLAIMED', details: { withdrawalId: id } },
+      });
+      return { ...this.serialize(updated, true), claimedByMe: true };
+    });
   }
 
   async approve(
@@ -192,7 +223,8 @@ export class CustomerWithdrawalsService {
     const receiptMs = Math.round(performance.now() - startedAt);
     try {
       const result = await this.prisma.$transaction(async (tx) => {
-        const row = await this.locked(tx, id);
+        const row = await this.locked(tx, id, user.id);
+        if (row.status !== 'PROCESSING') throw new ConflictException('Hãy tiếp nhận yêu cầu trước khi xác nhận chuyển khoản.');
         await postFinance(
           tx,
           row.id,
@@ -256,7 +288,7 @@ export class CustomerWithdrawalsService {
   async reject(user: AuthenticatedUser, id: string, reason: string) {
     this.assertOperator(user);
     return this.prisma.$transaction(async (tx) => {
-      const row = await this.locked(tx, id);
+      const row = await this.locked(tx, id, user.id);
       await this.wallets.refundCustomerWithdrawal(
         tx,
         row.userId,

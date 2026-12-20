@@ -1,3 +1,6 @@
+import { OrderDeskPager } from './OrderDeskPager';
+import { FinancePeriod, periodRange, type Period } from '@/components/wallet/FinancePeriod';
+import './order-desk.css';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { MerchantOrderDetailModal } from '../../components/orders/MerchantOrderDetailModal';
 import { MerchantOrderTrackingCodes } from '../../components/orders/MerchantOrderTrackingCodes';
@@ -21,11 +24,9 @@ import {
   Play,
   RefreshCw,
   ShoppingBag,
-  ChevronLeft,
   ChevronRight,
   AlertCircle,
   Clock,
-  Users,
   Printer,
   MoreHorizontal,
   Info,
@@ -95,10 +96,11 @@ const messageOf = (error: unknown) =>
     : "Không thể xử lý yêu cầu. Vui lòng thử lại";
 
 const orderMenuPositionFor = (rect: DOMRect) => {
-  const menuWidth = Math.min(288, window.innerWidth - 16);
+  const menuWidth = Math.min(264, window.innerWidth - 16);
   const below = window.innerHeight - rect.bottom;
   const above = below < 320 && rect.top > below;
   return {
+    width: menuWidth,
     left: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)),
     ...(above ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
     maxHeight: Math.max(80, (above ? rect.top : below) - 14),
@@ -154,6 +156,13 @@ export default function OrdersManagementPage({
   const location = useLocation();
   const returnDetailState = { shopReturnFrom: { pathname: location.pathname, search: location.search } };
   const navigate = useNavigate();
+  useEffect(() => {
+    const section = searchParams.get('section');
+    if ((searchParams.get('tab') === 'samples' || searchParams.get('view') === 'samples') &&
+        (section === 'deals' || section === 'leaderboard')) {
+      navigate('/merchant/kol-hub?tab=' + section, { replace: true });
+    }
+  }, [navigate, searchParams]);
   const [activeOrderView, setActiveOrderView] = useState<'COMMERCIAL' | 'SAMPLES'>(
     searchParams.get('tab') === 'samples' || searchParams.get('view') === 'samples'
       ? 'SAMPLES'
@@ -253,6 +262,8 @@ export default function OrdersManagementPage({
   const [ordersTotal, setOrdersTotal] = useState(() => lastOrdersSnapshot?.total || 0);
   const [ordersTotalPages, setOrdersTotalPages] = useState(() => lastOrdersSnapshot?.totalPages || 1);
   const [orderMetrics, setOrderMetrics] = useState(() => lastOrdersSnapshot?.metrics || { total: 0, pending: 0, shipping: 0, delivered: 0 });
+  const [sampleActions,setSampleActions] = useState<HTMLDivElement|null>(null);
+  const [orderPeriod,setOrderPeriod] = useState<Period>('all');
   const [ordersPage, setOrdersPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>(() => { const value = searchParams.get("status"); return value && ["UNPAID", "PENDING", "SHIPPING", "DELIVERED", "RETURNS", "CANCELLED"].includes(value) ? value : "ALL"; });
   const [orderSearchQuery, setOrderSearchQuery] = useState("");
@@ -428,10 +439,9 @@ export default function OrdersManagementPage({
       queryStatus = statusFilter;
     }
 
-    const isManualFresh = ordersRefreshCount > 0;
     const loadOrders = async (background = false) => {
       if (!active || requestRunning) return;
-      if (background && (document.hidden || ordersAutoRefreshPaused.current || Date.now() - lastStartedAt < 9000)) return;
+      if (background && (document.hidden || ordersAutoRefreshPaused.current || Date.now() - lastStartedAt < 1000)) return;
       requestRunning = true;
       const requestedRevision = fulfillmentRevision.current;
       lastStartedAt = Date.now();
@@ -439,6 +449,7 @@ export default function OrdersManagementPage({
       else setIsBackgroundRefreshing(true);
       try {
         const res = await orderService.getMyStoreOrders({
+          ...periodRange(orderPeriod),
           status: queryStatus,
           paymentStatus: queryPaymentStatus,
           search: orderSearchQuery.trim() || undefined,
@@ -446,7 +457,7 @@ export default function OrdersManagementPage({
           page: ordersPage,
           limit: 10,
           storeId,
-        }, !background && isManualFresh);
+        }, true);
         if (active && res && requestedRevision === fulfillmentRevision.current) {
           lastOrdersSnapshot = {
             orders: res.items || [],
@@ -458,6 +469,9 @@ export default function OrdersManagementPage({
           setOrderMetrics(lastOrdersSnapshot.metrics);
           setOrdersTotal(res.pagination?.total || 0);
           setOrdersTotalPages(res.pagination?.totalPages || 1);
+          if (orderPeriod === 'all' && !orderSearchQuery.trim()) window.dispatchEvent(new CustomEvent('scanms_shop_orders_refreshed', {
+            detail: { pending: lastOrdersSnapshot.metrics.pending },
+          }));
           lastFetchTimeRef.current = Date.now();
         }
       } catch (err) {
@@ -472,19 +486,23 @@ export default function OrdersManagementPage({
     };
     void loadOrders();
     const refresh = () => { void loadOrders(true); };
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, 5000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     const handleOrderEvent = () => { refresh(); };
     window.addEventListener('scanms_order_updated', handleOrderEvent);
+    window.addEventListener('scanms_notification_received', handleOrderEvent);
+    window.addEventListener('online', refresh);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('scanms_order_updated', handleOrderEvent);
+      window.removeEventListener('scanms_notification_received', handleOrderEvent);
+      window.removeEventListener('online', refresh);
     };
-}, [storeId, statusFilter, ordersPage, ordersRefreshCount, orderSearchQuery, searchField]);
+}, [storeId, orderPeriod, statusFilter, ordersPage, ordersRefreshCount, orderSearchQuery, searchField]);
 
   // Deep-linking: Tự động mở chi tiết đơn hàng khi URL có ?orderId=... hoặc ?search=...
   useEffect(() => {
@@ -1130,8 +1148,8 @@ export default function OrdersManagementPage({
     </div>
   );
   const orderAmounts = (horizontal: boolean) => (
-    <dl className={horizontal ? 'grid grid-cols-[1fr_1.5fr_1fr] divide-x divide-line text-xs tabular-nums' : 'space-y-2 text-[13px] tabular-nums'}>
-      <div className={horizontal ? 'min-w-0 space-y-1 pr-3' : 'flex justify-between gap-2'}>
+    <dl className={horizontal ? 'grid grid-cols-3 text-xs tabular-nums' : 'space-y-2 text-[13px] tabular-nums'}>
+      <div className={horizontal ? 'min-w-0 space-y-1 px-3' : 'flex justify-between gap-2'}>
         <dt className="text-muted">Tiền hàng</dt><dd className="font-semibold">{currency(subtotal)}</dd>
       </div>
       <div data-manual-shipping-fee tabIndex={-1} className={horizontal ? 'min-w-0 space-y-1 px-3' : 'flex justify-between gap-2'}>
@@ -1151,10 +1169,11 @@ export default function OrdersManagementPage({
     </dl>
   );
   return (
-    <div className="merchant-orders-page space-y-4 text-ink text-left pb-6">
+    <div className="merchant-orders-page order-desk space-y-4 text-ink text-left pb-6">
       {!initialAction && (
         <>
           <div className="merchant-orders-toolbar rounded-2xl border border-[#EAE4D7] bg-white p-2 shadow-sm">
+            <h1><ShoppingBag size={22}/>Quản lý đơn hàng</h1>
             <div className="merchant-orders-view-tabs" role="group" aria-label="Chuyển chế độ đơn hàng">
               <button
                 type="button"
@@ -1183,16 +1202,8 @@ export default function OrdersManagementPage({
                 <span>Hàng mẫu KOL</span>
               </button>
             </div>
-            {activeOrderView === "COMMERCIAL" && (
+            {activeOrderView === "SAMPLES" ? <div className="merchant-orders-toolbar-actions sample-tools" ref={setSampleActions}/> : (
               <div className="merchant-orders-toolbar-actions">
-                <button
-                  type="button"
-                  onClick={() => open("excel")}
-                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] cursor-pointer"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                  <span>Nhập Excel</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => open("manual")}
@@ -1203,17 +1214,22 @@ export default function OrdersManagementPage({
                   <Plus className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
                   <span>Tạo đơn</span>
                 </button>
-                <Link to="/merchant/kol-hub" title="Quản lý hợp tác" aria-label="Quản lý hợp tác" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]">
-                  <Users className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                  <span>Hợp tác</span>
-                </Link>
+                <button
+                  type="button"
+                  onClick={() => open("excel")}
+                  className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#1A1612] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
+                  <span>Nhập Excel</span>
+                </button>
+
               </div>
             )}
           </div>
 
           {activeOrderView === "SAMPLES" ? (
             <ShopSampleManagementTab
-              showRefreshButton={false}
+              actionSlot={sampleActions}
             />
           ) : (
             <>
@@ -1252,13 +1268,15 @@ export default function OrdersManagementPage({
           {/* Filter & Search Bar */}
           <div className="merchant-orders-filters">
             <div data-order-filter-row className="merchant-orders-filter-layout merchant-orders-search-layout">
+            <h2>Danh sách đơn hàng</h2>
+            <FinancePeriod value={orderPeriod} hint="Theo ngày đặt đơn" onChange={value=>{setOrderPeriod(value);setOrdersPage(1);}}/>
             <div className="merchant-orders-status-select-wrap"><Select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setOrdersPage(1);}} searchable={false} portal aria-label="Lọc trạng thái đơn hàng" className="merchant-orders-status-select w-full" options={[
               {value:'ALL',label:'Tất cả trạng thái'}, {value:'UNPAID',label:'Chờ thanh toán'}, {value:'PENDING',label:'Chờ xử lý'}, {value:'SHIPPING',label:'Đang giao'}, {value:'DELIVERED',label:'Đã giao'}, {value:'RETURNS',label:'Trả hàng / Hoàn tiền'}, {value:'CANCELLED',label:'Đã hủy'},
             ]}/></div>
             <div role="search" aria-label="Tìm kiếm đơn hàng của Shop" className="flex min-w-0">
                 {/* Text Input */}
                 <div className="merchant-orders-search relative flex min-w-0 flex-1 items-center">
-                  <Search className="w-3.5 h-3.5 text-[#7D715E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="size-[17px] text-[#7D715E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     aria-label="Tìm kiếm đơn hàng"
@@ -1268,7 +1286,7 @@ export default function OrdersManagementPage({
                       setOrderSearchQuery(e.target.value);
                       setOrdersPage(1);
                     }}
-                    className="h-full w-full min-w-0 bg-transparent pl-9 pr-8 text-xs text-[#1A1612] outline-none placeholder:text-[#7D715E]/60"
+                    className="h-full w-full min-w-0 bg-transparent pl-[39px] pr-8 text-xs text-[#1A1612] outline-none"
                   />
                   {orderSearchQuery && (
                     <button
@@ -1352,10 +1370,10 @@ export default function OrdersManagementPage({
 
                 <table className="merchant-orders-data w-full table-fixed border-collapse text-left text-xs">
                   <colgroup>
-                    <col className="merchant-order-select-column" />
+                    <col className="merchant-order-select-column" /><col className="order-number-col"/>
                     <col />
                     <col className="merchant-order-total-column" />
-                    <col className="merchant-order-state-column" />
+                    <col className="order-shipping-col"/><col className="merchant-order-state-column" />
                     <col className="merchant-order-actions-column" />
                   </colgroup>
                   <thead>
@@ -1369,92 +1387,34 @@ export default function OrdersManagementPage({
                           className="rounded border-[#EAE4D7] text-[#C59B58] focus:ring-[#C59B58] cursor-pointer"
                         />
                       </th>
-                      <th className="px-3 py-3.5 font-bold">Sản phẩm</th>
+                      <th>Mã đơn</th><th className="px-3 py-3.5 font-bold">Sản phẩm</th>
                       <th className="px-3 py-3.5 font-bold whitespace-nowrap">Tổng tiền</th>
-                      <th className="px-3 py-3.5 font-bold whitespace-nowrap">Trạng thái</th>
+                      <th>Vận chuyển</th><th className="px-3 py-3.5 font-bold whitespace-nowrap">Trạng thái</th>
                       <th className="px-3 py-3.5 text-right font-bold whitespace-nowrap">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EAE4D7]/70 bg-white">
                     {displayedOrders.map((order) => {
-                      const statusBadgeConfig: Record<
-                        string,
-                        { label: string; bg: string; text: string; border: string; dot: string }
-                      > = {
-                        PENDING: {
-                          label: order.shopConfirmedAt ? "Chuẩn bị hàng" : "Chờ xác nhận",
-                          bg: "bg-amber-50",
-                          text: "text-amber-800",
-                          border: "border-amber-200/90",
-                          dot: "bg-amber-500",
-                        },
-                        SHIPPING: {
-                          label: "Đang giao",
-                          bg: "bg-sky-50",
-                          text: "text-sky-800",
-                          border: "border-sky-200/90",
-                          dot: "bg-sky-500",
-                        },
-                        DELIVERED: {
-                          label: "Đã giao",
-                          bg: "bg-[#FBF5EB]",
-                          text: "text-[#8A642C]",
-                          border: "border-[#EEDFC6]",
-                          dot: "bg-[#B88E4F]",
-                        },
-                        COMPLETED: {
-                          label: "Hoàn tất",
-                          bg: "bg-[#FBF5EB]",
-                          text: "text-[#B88E4F]",
-                          border: "border-[#EEDFC6]",
-                          dot: "bg-[#B88E4F]",
-                        },
-                        CANCELLED: {
-                          label: "Đã hủy",
-                          bg: "bg-rose-50",
-                          text: "text-rose-800",
-                          border: "border-rose-200/90",
-                          dot: "bg-rose-500",
-                        },
-                        RETURN_REQUESTED: {
-                          label: "Yêu cầu đổi trả",
-                          bg: "bg-orange-50",
-                          text: "text-orange-800",
-                          border: "border-orange-200/90",
-                          dot: "bg-orange-500",
-                        },
-                        DISPUTED: {
-                          label: "Đang khiếu nại",
-                          bg: "bg-orange-50",
-                          text: "text-orange-800",
-                          border: "border-orange-200/90",
-                          dot: "bg-orange-500",
-                        },
-                        RETURNED: {
-                          label: "Trả hàng",
-                          bg: "bg-purple-50",
-                          text: "text-purple-800",
-                          border: "border-purple-200/90",
-                          dot: "bg-purple-500",
-                        },
+                      const statusLabels: Record<string, string> = {
+                        PENDING: order.shopConfirmedAt ? 'Chuẩn bị hàng' : 'Chờ xác nhận',
+                        SHIPPING: 'Đang giao',
+                        DELIVERED: 'Đã giao',
+                        COMPLETED: 'Hoàn tất',
+                        CANCELLED: 'Đã hủy',
+                        RETURN_REQUESTED: 'Yêu cầu đổi trả',
+                        DISPUTED: 'Đang khiếu nại',
+                        RETURNED: 'Trả hàng',
                       };
-
-                      const baseBadge = statusBadgeConfig[order.status] || {
-                        label: order.status,
-                        bg: "bg-gray-50",
-                        text: "text-gray-700",
-                        border: "border-gray-200",
-                        dot: "bg-gray-400",
-                      };
-                      const refundSucceeded = order.returnRequest?.resolution === 'REFUND' && order.returnRequest.refund?.status === 'SUCCEEDED';
-                      const badge = refundSucceeded ? {
-                        label: order.returnRequest?.status === 'COMPLETED' ? 'Đã hoàn tiền' : 'Đã hoàn ví · chờ khách xác nhận',
-                        bg: 'bg-[#FBF5EB]', text: 'text-[#8A642C]', border: 'border-[#EEDFC6]', dot: 'bg-[#B88E4F]',
-                      } : order.returnRequest && ['RETURN_REQUESTED', 'DISPUTED'].includes(order.status) ? {
-                        label: returnStatusLabel(order.returnRequest.status),
-                        bg: 'bg-[#FBF5EB]', text: 'text-[#8A642C]', border: 'border-[#EEDFC6]', dot: 'bg-[#B88E4F]',
-                      } : baseBadge;
                       const needsReturnAction = order.status === 'RETURN_REQUESTED' || order.status === 'DISPUTED';
+                      const request = order.returnRequest;
+                      const refundSucceeded = request?.resolution === 'REFUND' && request.refund?.status === 'SUCCEEDED';
+                      const statusLabel = refundSucceeded
+                        ? request.status === 'COMPLETED' ? 'Đã hoàn tiền' : 'Đã hoàn ví · chờ khách xác nhận'
+                        : request && needsReturnAction ? returnStatusLabel(request.status) : statusLabels[order.status] ?? order.status;
+                      const statusTone = refundSucceeded || (needsReturnAction && request?.status === 'REFUNDED')
+                        ? 'REFUNDED' : order.status;
+                      const showReturnDot = needsReturnAction && !refundSucceeded &&
+                        !['COMPLETED', 'REFUNDED', 'CLOSED', 'EXPIRED'].includes(order.returnRequest?.status ?? '');
                       const returnActionLabel = refundSucceeded ? 'Xem tiền đã hoàn' : 'Xử lý đổi trả';
                       const openReturn = () => {
                         setActiveDropdownOrderId(null);
@@ -1479,6 +1439,7 @@ export default function OrdersManagementPage({
                           </td>
 
                           {/* Mã đơn */}
+                          <td data-label="Mã đơn"><strong>{order.externalOrderSn || order.id}</strong><span className="block text-xs text-[#7D715E]">{order.customerName}</span><time>{new Date(order.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></td>
                           <td data-label="Sản phẩm" className="py-3 px-3 align-middle">
                             <div className="flex min-w-0 max-w-[280px] flex-col gap-1.5">
                               {order.items.slice(0, 1).map((item, idx) => {
@@ -1493,17 +1454,16 @@ export default function OrdersManagementPage({
                                       >
                                         {item.title}
                                       </span>
-                                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#7D715E]">
-                                        <span>SL: <strong className="font-semibold text-[#1A1612]">{item.quantity}</strong></span>
+                                      <div className="order-item-count mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#7D715E]">
+                                        <span className="whitespace-nowrap">SL: <strong className="font-semibold tabular-nums text-[#1A1612]">{order.items.reduce((total, product) => total + product.quantity, 0)}</strong></span>
                                         {order.items.length > 1 && (
-                                          <>
-                                            <span aria-hidden="true">·</span>
                                             <button type="button" onClick={() => setSelectedOrderDetails(order)}
-                                              className="cursor-pointer whitespace-nowrap p-0 font-semibold text-[#79592C] hover:underline"
-                                              aria-label={`Xem thêm ${order.items.length - 1} sản phẩm của đơn ${order.externalOrderSn}`}>
-                                              +{order.items.length - 1} sản phẩm
+                                              className="order-more-products" aria-label={`Xem đủ ${order.items.length} sản phẩm của đơn ${order.externalOrderSn}`}
+                                              aria-haspopup="dialog"
+                                              title={`Đơn có ${order.items.length} sản phẩm. Bấm để xem đầy đủ.`}>
+                                              <span>+{order.items.length - 1} sản phẩm</span>
+                                              <ChevronRight size={13} aria-hidden="true" />
                                             </button>
-                                          </>
                                         )}
                                       </div>
                                     </div>
@@ -1532,22 +1492,24 @@ export default function OrdersManagementPage({
                           </td>
 
                           {/* Trạng thái & Vận đơn kết hợp */}
+                          <td data-label="Vận chuyển"><div className="merchant-order-state"><MerchantOrderTrackingCodes compact order={order} copiedTrackingId={copiedTrackingId} onCopy={handleCopyTracking} onTrack={() => void handleOpenGhnTracking(order)} /></div></td>
                           <td data-label="Trạng thái" className="py-3 px-3 align-middle">
                             <div className="merchant-order-state">
                               <span
                                 data-order-status={order.status}
-                                className={`merchant-order-status inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${badge.border} ${badge.bg} ${badge.text}`}
+                                data-tone={statusTone}
+                                className="merchant-order-status inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
                               >
-                                <span className={`size-1.5 shrink-0 rounded-full ${badge.dot}`} />
-                                <span>{badge.label}</span>
+                                <span className="size-1.5 shrink-0 rounded-full" />
+                                <span>{statusLabel}</span>
                               </span>
-                              <MerchantOrderTrackingCodes compact order={order} copiedTrackingId={copiedTrackingId} onCopy={handleCopyTracking} onTrack={() => void handleOpenGhnTracking(order)} />
+
                             </div>
                           </td>
 
                           {/* Thao tác (1 CTA chính + Mắt chi tiết + Menu ... phụ) */}
                           <td data-label="Thao tác" className="py-3 px-3 align-middle text-center">
-                            <div className="merchant-row-actions grid min-w-0 grid-cols-[minmax(0,1fr)_36px_36px] items-center gap-2">
+                            <div className="merchant-row-actions min-w-0 items-center gap-2">
                               {/* 1. Nút Thao tác chính theo chu kỳ đơn hàng */}
                               <div className="flex min-w-0 justify-end [&>button]:max-w-full [&>button>svg]:shrink-0">
                               {order.status === "PENDING" && !order.shopConfirmedAt && (
@@ -1591,7 +1553,7 @@ export default function OrdersManagementPage({
                                   title="Chọn GHN Test hoặc GHN Production"
                                 >
                                   <Truck className="w-3.5 h-3.5 text-[#B88E4F]" />
-                                  <span>Chọn môi trường GHN</span>
+                                  <span>Chọn GHN</span>
                                 </button>
                               ) : order.status === "SHIPPING" && (
                                 <button
@@ -1610,23 +1572,12 @@ export default function OrdersManagementPage({
                                 </button>
                               )}
 
-                              {needsReturnAction && (
-                                <button
-                                  type="button"
-                                  onClick={openReturn}
-                                  className="merchant-return-icon-action inline-flex items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#79592C] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]"
-                                  title={returnActionLabel}
-                                  aria-label={`${returnActionLabel} · ${order.externalOrderSn}`}
-                                >
-                                  <RefreshCw className="h-4 w-4 shrink-0 text-[#B88E4F]" />
-                                </button>
-                              )}
 
                               </div>
                               <button type="button" onClick={() => setSelectedOrderDetails(order)}
                                 className="grid size-9 min-h-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-white text-[#7D715E] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] hover:text-[#B88E4F]"
                                 title="Xem chi tiết đơn hàng" aria-label={`Xem chi tiết đơn ${order.externalOrderSn}`}>
-                                <Eye size={16} />
+                                <Eye size={16} /><span>Chi tiết</span>
                               </button>
                               {/* 3. Menu Thao tác phụ (...) */}
                               <div className="relative inline-block text-left" ref={activeDropdownOrderId === order.id ? dropdownRef : undefined}>
@@ -1638,13 +1589,17 @@ export default function OrdersManagementPage({
                                     setOrderMenuPosition(orderMenuPositionFor(rect));
                                     setActiveDropdownOrderId(activeDropdownOrderId === order.id ? null : order.id);
                                   }}
-                                  className="grid size-9 min-h-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] hover:text-[#1A1612]"
-                                  title="Thao tác khác"
+                                  className="relative grid size-9 min-h-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] hover:text-[#1A1612]"
+                                  title={showReturnDot ? 'Có yêu cầu đổi trả · Mở để xử lý' : 'Thao tác khác'}
+                                  aria-description={showReturnDot ? 'Có yêu cầu đổi trả' : undefined}
                                   aria-label={`Thông tin và thao tác đơn ${order.externalOrderSn}`}
                                   aria-expanded={activeDropdownOrderId === order.id}
                                   aria-controls={activeDropdownOrderId === order.id ? `order-actions-${order.id}` : undefined}
                                 >
                                   <MoreHorizontal className="w-3.5 h-3.5" />
+                                  {showReturnDot && (
+                                    <span aria-hidden="true" className="order-return-dot" />
+                                  )}
                                 </button>
 
                                 {activeDropdownOrderId === order.id && createPortal(
@@ -1654,7 +1609,7 @@ export default function OrdersManagementPage({
                                     role="region"
                                     aria-label={`Thông tin đơn ${order.externalOrderSn}`}
                                     style={orderMenuPosition}
-                                    className="order-actions-menu fixed z-[60] w-[288px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-[#EAE4D7] bg-white py-1 text-left shadow-lg"
+                                    className="order-actions-menu fixed z-[60] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-[#EAE4D7] bg-white py-1 text-left shadow-lg"
                                   >
                                     <div className="order-menu-summary">
                                       <div className="order-menu-heading"><span className="order-menu-icon"><ShoppingBag size={15} aria-hidden="true" /></span><div><p>Mã đơn</p><strong>#{order.externalOrderSn}</strong></div></div>
@@ -1665,7 +1620,7 @@ export default function OrdersManagementPage({
                                       </div>
                                     </div>
                                     {needsReturnAction && (
-                                      <button type="button" onClick={openReturn} className="mb-1 flex w-full cursor-pointer items-center gap-2 text-left text-[#79592C]">
+                                      <button type="button" onClick={openReturn} className="order-menu-return">
                                         <RefreshCw size={14} aria-hidden="true" />
                                         {returnActionLabel}
                                       </button>
@@ -1737,25 +1692,7 @@ export default function OrdersManagementPage({
 
             {/* Pagination */}
             {ordersTotal > 0 && (
-              <nav aria-label="Phân trang đơn hàng" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] bg-white px-4 py-3 text-xs text-[#7D715E]">
-                  <button
-                    type="button"
-                    disabled={ordersPage <= 1}
-                    onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex min-h-9 w-[4.5rem] items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-white font-medium text-[#1A1612] transition-colors hover:enabled:bg-[#FBF5EB] disabled:opacity-45"
-                  >
-                    <ChevronLeft size={14} aria-hidden="true" /> Trước
-                  </button>
-                  <span className="min-w-16 text-center tabular-nums" aria-current="page" aria-live="polite">Trang {ordersPage} / {ordersTotalPages}</span>
-                  <button
-                    type="button"
-                    disabled={ordersPage >= ordersTotalPages}
-                    onClick={() => setOrdersPage((p) => Math.min(ordersTotalPages, p + 1))}
-                    className="inline-flex min-h-9 w-[4.5rem] items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-white font-medium text-[#1A1612] transition-colors hover:enabled:bg-[#FBF5EB] disabled:opacity-45"
-                  >
-                    Sau <ChevronRight size={14} aria-hidden="true" />
-                  </button>
-              </nav>
+              <OrderDeskPager hideRange page={ordersPage} pages={ordersTotalPages} size={10} total={ordersTotal} label="đơn hàng" onChange={setOrdersPage}/>
             )}
           </div>
           {!action && noticeView}
@@ -2030,19 +1967,20 @@ export default function OrdersManagementPage({
           title="Xác nhận đã giao hàng"
           subtitle={<>Đơn <strong className="font-semibold text-ink">#{confirmDeliveredOrder.externalOrderSn}</strong></>}
           icon={<CheckCircle2 size={20} className="text-brand-strong" aria-hidden="true" />}
-          maxWidth="lg"
+          maxWidth="2xl"
+          className="merchant-delivery-confirm !max-w-[700px] !rounded-[10px] [&_.modal-header]:px-5 [&_.modal-header]:py-5 sm:[&_.modal-header]:px-7 sm:[&_.modal-header]:py-6 [&_.modal-header_h3]:text-xl [&_.modal-header_h3]:tracking-tight [&_.modal-footer]:bg-[#FAF8F5] [&_.modal-footer]:py-4"
           stickyHeader
-          bodyClassName="space-y-3 sm:p-5"
+          bodyClassName="space-y-5 !p-5 sm:!p-7"
           footer={
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={closeDeliveryConfirmation} disabled={updatingFulfillment} className={manualButtonClass}>
+            <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+              <button type="button" onClick={closeDeliveryConfirmation} disabled={updatingFulfillment} className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[6px] border border-[#EAE4D7] bg-white px-6 text-sm font-semibold text-[#514738] transition-colors hover:bg-[#F3EFE6] disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-28">
                 Hủy
               </button>
               <button
                 type="button"
                 disabled={updatingFulfillment}
                 onClick={handleExecuteDelivered}
-                className={`${manualButtonClass} border-brand-border bg-brand! hover:bg-brand-strong!`}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] border border-[#C59B58] bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] transition-colors hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-48"
               >
                 {updatingFulfillment && <RefreshCw size={14} className="motion-safe:animate-spin" aria-hidden="true" />}
                 {updatingFulfillment ? 'Đang xác nhận…' : 'Xác nhận đã giao'}
@@ -2050,13 +1988,17 @@ export default function OrdersManagementPage({
             </div>
           }
         >
-          <p className="text-sm text-muted">Xác nhận khi khách đã nhận kiện hàng.</p>
-          <div className="flex items-center justify-between gap-3 border-t border-line pt-3 text-sm text-ink">
-            <span>Trạng thái sau xác nhận</span>
-            <span className="shrink-0 rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1 text-xs font-semibold">Đã giao</span>
+          <p className="text-sm leading-relaxed text-[#7D715E]">Chỉ xác nhận khi khách hàng đã nhận đủ sản phẩm trong đơn.</p>
+          <div className="flex items-center gap-4 rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] p-4 sm:p-5">
+            <span className="grid size-11 shrink-0 place-items-center rounded-[6px] border border-[#EEDFC6] bg-white text-[#B88E4F]"><CheckCircle2 size={23} aria-hidden="true" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-[#7D715E]">Trạng thái sau xác nhận</p>
+              <p className="mt-1 text-base font-semibold text-[#1A1612]">Đã giao</p>
+            </div>
+            <span className="shrink-0 text-right text-xs text-[#7D715E]">Tổng số lượng<strong className="mt-1 block text-base font-semibold tabular-nums text-[#1A1612]">{confirmDeliveredOrder.items.reduce((total, item) => total + item.quantity, 0)}</strong></span>
           </div>
           {confirmDeliveredOrder.attributedCollaborator && confirmDeliveredOrder.totalCommission > 0 && (
-            <p className="text-xs text-muted">Thù lao KOL chờ đối soát 14 ngày.</p>
+            <p className="flex items-center gap-2 text-xs leading-relaxed text-[#7D715E]"><Clock size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />Thù lao KOL chờ đối soát 14 ngày.</p>
           )}
           {deliveryConfirmationError && <p role="alert" className="text-sm text-danger">{deliveryConfirmationError}</p>}
         </Modal>
@@ -2162,6 +2104,13 @@ export default function OrdersManagementPage({
       {/* Modal Chi tiết Đơn hàng */}
       {selectedOrderDetails && (
         <MerchantOrderDetailModal order={selectedOrderDetails} onClose={() => setSelectedOrderDetails(null)} getItemThumbnail={getItemThumbnail}
+          footerAction={selectedOrderDetails.returnRequest && (
+            <Link to={`/merchant/returns/${selectedOrderDetails.returnRequest.id}`} state={returnDetailState}
+              onClick={() => setSelectedOrderDetails(null)}
+              className="order-return-link inline-flex min-h-10 items-center border px-4 text-xs font-semibold">
+              Mở hồ sơ đổi trả ↗
+            </Link>
+          )}
           onRequestPayment={() => { const order = selectedOrderDetails; setSelectedOrderDetails(null); window.setTimeout(() => setManualPaymentOrder(order), 0); }}>
             {selectedOrderDetails.returnRequest && (() => {
               const request = selectedOrderDetails.returnRequest;
@@ -2217,12 +2166,6 @@ export default function OrdersManagementPage({
                       <p className="whitespace-pre-wrap break-words leading-relaxed">{request.shopResponse}</p>
                     </div>}
                   </div>
-                  <footer className="flex justify-end pt-3">
-                    <Link to={`/merchant/returns/${request.id}`} state={returnDetailState} onClick={() => setSelectedOrderDetails(null)}
-                      className="inline-flex min-h-9 items-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 font-semibold text-[#79592C] hover:bg-[#F3EFE6]">
-                      Mở hồ sơ đổi trả ↗
-                    </Link>
-                  </footer>
                 </section>
               );
             })()}
@@ -2477,10 +2420,10 @@ export default function OrdersManagementPage({
                     <div className="hidden min-w-0 flex-1 lg:block">{orderAmounts(true)}</div>
                     <div className="min-w-0 max-w-full border-l-2 border-brand pl-3 lg:pl-4">
                       <dl>
-                        <dt className="text-xs font-medium leading-tight text-muted">{currentShippingQuote ? 'Tổng tiền' : 'Tạm tính'}</dt>
+                        <dt className="text-xs font-medium leading-tight text-muted">{currentShippingQuote ? 'Tổng tiền' : <>Tạm tính<span className="hidden lg:inline"> · Chưa gồm phí GHN</span></>}</dt>
                         <dd className="mt-0.5 text-xl font-bold leading-tight text-brand-dark tabular-nums [overflow-wrap:anywhere]">{currency(total)}</dd>
                       </dl>
-                      {!currentShippingQuote && <p className="mt-0.5 text-[11px] leading-snug text-muted">Chưa gồm phí GHN</p>}
+                      {!currentShippingQuote && <p className="lg:hidden mt-0.5 text-[11px] leading-snug text-muted">Chưa gồm phí GHN</p>}
                     </div>
                     <div className="ml-auto flex gap-2">
                       <button type="button" disabled={locked} className={manualButtonClass} onClick={close}>Hủy</button>

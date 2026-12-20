@@ -1,9 +1,20 @@
-import { IsOptional, IsString, IsEnum, IsInt, IsIn, Min, Max } from 'class-validator';
+import { IsDateString, Matches, IsOptional, IsString, IsEnum, IsInt, IsIn, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ReferralLinkStatus, SocialPlatform } from '@prisma/client';
 
 export class QueryReferralLinksDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  to?: string;
+
+
   @ApiPropertyOptional({ enum: ['ALL', 'STANDARD', 'DEAL', 'CAMPAIGN'], description: 'Nguồn thù lao của liên kết' })
   @IsOptional()
   @IsIn(['ALL', 'STANDARD', 'DEAL', 'CAMPAIGN'])

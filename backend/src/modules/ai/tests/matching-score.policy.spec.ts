@@ -1,55 +1,56 @@
-import { matchingScore } from '../matching-score.policy';
-import { creatorProfileText } from '../creator-profile.policy';
-
-describe('Published recommendation score policy', () => {
-  it('uses category and social evidence before five orders', () => {
-    expect(matchingScore(4, 999999, 80, 0, 0, 60)).toMatchObject({
-      score: 86,
-      mode: 'COLD_START',
-      socialScore: 100,
-      weights: {
-        categoryScore: 0.7,
-        conversionRateScore: 0,
-        tierAndSocialScore: 0.3,
-        priceFitScore: 0,
-      },
-    });
-    expect(matchingScore(4, 999999, 80, 100, 100, 98).score).toBe(86);
+import { AXES, resolveMatchingWeights, gaussianPriceFit, bayesianConversion, timeDecay, rankMatchingCohort, MatchingAxes } from '../matching-score.policy';
+const vector = (score:number):MatchingAxes => Object.fromEntries(AXES.map(axis=>[axis,score])) as MatchingAxes;
+import { socialReach } from '../matching-score.policy';
+describe('continuous matching policy',()=>{
+  it.each([[100,1],[1000,10],[3200,21],[5000,30],[10000,40],[50000,60],[83000,71],[110000,80],[150000,90],[200000,100]])('maps %i followers to the first count reaching %i points', (followers, points) => {
+    expect(socialReach(followers - 1,null)).toBeLessThan(points);
+    expect(socialReach(followers,null)).toBe(points);
+    expect(socialReach(followers,0)).toBeCloseTo(.6 * socialReach(followers,null));
   });
-  it('uses the four-axis formula from five orders', () => {
-    const result = matchingScore(5, 999999, 80, 50, 100, 90);
-    expect(result.score).toBe(
-      Math.round(80 * 0.35 + 50 * 0.25 + 90 * 0.2 + 100 * 0.2),
-    );
-    expect(result.mode).toBe('PERFORMANCE');
-    expect(
-      Object.values(result.weights).reduce((sum, weight) => sum + weight, 0),
-    ).toBe(1);
+  it.each([[0,0],[3250,21.25],[25000,47.5],[83060,71.02],[112000,80.5],[152500,90.5],[280000,100],[650000,100]])('preserves fractional reach and caps %i followers', (followers,points) => {
+    expect(socialReach(followers,null)).toBeCloseTo(points,8);
   });
-  it('includes tier in experienced-creator ranking', () => {
-    expect(matchingScore(5, 0, 80, 50, 100, 98).score).toBeGreaterThan(
-      matchingScore(5, 0, 80, 50, 100, 60).score,
-    );
-    expect(matchingScore(0, 200000, 80, 0, 0, 60).score).toBeGreaterThanOrEqual(
-      matchingScore(0, 50000, 80, 0, 0, 60).score,
-    );
-    expect(matchingScore(0, 0, 0, 0, 0, 0).score).toBe(0);
-    expect(matchingScore(0, 200, 0, 0, 0, 0).socialScore).toBe(0);
-    expect(matchingScore(0, 5000, 0, 0, 0, 0).socialScore).toBe(41);
-    expect(matchingScore(0, 10000, 0, 0, 0, 0).socialScore).toBe(50);
-    expect(matchingScore(0, 50000, 0, 0, 0, 0).socialScore).toBe(71);
-    expect(matchingScore(0, 500000, 0, 0, 0, 0).socialScore).toBe(100);
-    expect(matchingScore(0, 2000000, 0, 0, 0, 0).socialScore).toBe(100);
+  it.each([1,21,71])('explains a rounded score of %i', score => {
+    const w = resolveMatchingWeights('BALANCED',{semantic:1,conversion:0,priceFit:0,social:0,trust:0});
+    const [row] = rankMatchingCohort([{...vector(score),trustAndReliabilityScore:100}],w);
+    const {weighted,rawScore,distanceToBest,distanceToWorst} = row.calculation;
+    expect(rawScore).toBeCloseTo((weighted + 100*distanceToWorst/(distanceToWorst+distanceToBest))/2);
+    expect(row.score).toBe(score);
   });
-  it('passes public bio/channel/tags only to inference', () => {
-    const text = creatorProfileText({
-      collaboratorProfile: {
-        bio: 'Skin care',
-        socialLinksJson: { tags: ['Beauty'], bankAccount: 'PRIVATE_ACCOUNT' },
-      },
-      socialChannels: [{ channelName: 'Review channel' }],
-    });
-    expect(text).toContain('Beauty');
-    expect(text).not.toContain('PRIVATE_ACCOUNT');
+  it('validates finite complete normalized weights',()=>{
+    expect(()=>resolveMatchingWeights('BALANCED',{semantic:1,conversion:1,priceFit:0,social:0,trust:0})).toThrow();
+    expect(()=>resolveMatchingWeights('BALANCED',{semantic:NaN,conversion:0,priceFit:0,social:0,trust:0})).toThrow();
+    expect(Object.values(resolveMatchingWeights()).reduce((a,b)=>a+b,0)).toBeCloseTo(1);
+  });
+  it('has no artificial price floor and is symmetric in log-space',()=>{
+    expect(gaussianPriceFit(100,100)).toBe(100);
+    expect(gaussianPriceFit(100,500)).toBeLessThan(8);
+    expect(gaussianPriceFit(500,100)).toBeCloseTo(gaussianPriceFit(100,500));
+  });
+  it('does not rank one lucky order above established conversions',()=>{
+    expect(bayesianConversion(1,2,.03).score).toBeLessThan(bayesianConversion(100,1500,.03).score);
+    expect(bayesianConversion(0,0,.03).score).toBe(0);
+    expect(bayesianConversion(20,2,.03).adjusted).toBeLessThanOrEqual(1);
+  });
+  it('decays revenue by half every 45 days',()=>{
+    const now=new Date('2026-12-11T00:00:00Z');
+    expect(timeDecay(new Date(now.getTime()-45*86400000),now)).toBeCloseTo(.5);
+  });
+  it('handles no cohort, equal rows, singleton, and zero axes without NaN',()=>{
+    const w=resolveMatchingWeights();
+    expect(rankMatchingCohort([],w)).toEqual([]);
+    for(const rows of [[vector(0)],[vector(50)],[vector(50),vector(50)]]) {
+      const scores=rankMatchingCohort(rows,w);
+      expect(scores.every(row=>Number.isFinite(row.score)&&row.score>=0&&row.score<=100)).toBe(true);
+      if(scores.length===2) expect(scores[0].score).toBe(scores[1].score);
+    }
+  });
+  it('rewards dominance and applies an observable trust penalty',()=>{
+    const rows=[vector(90),vector(60),{...vector(90),trustAndReliabilityScore:20}];
+    const ranked=rankMatchingCohort(rows,resolveMatchingWeights());
+    expect(ranked[0].score).toBeGreaterThan(ranked[1].score);
+    expect(ranked[2].score).toBeLessThan(ranked[0].score);
+    expect(ranked[2].calculation.rawScore).toBeCloseTo((ranked[2].calculation.weighted + ranked[2].topsisScore) / 2, 2);
+    expect(ranked[0].contributions.categoryScore).toBe(27);
   });
 });

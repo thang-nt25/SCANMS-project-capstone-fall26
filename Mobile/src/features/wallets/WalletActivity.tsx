@@ -79,7 +79,7 @@ export function WithdrawSheet({ stores, storeId, setStoreId, value, setValue, mi
     </View>
     <View style={w.receipt}>
       <View style={w.row}><Text style={w.note}>Số tiền yêu cầu</Text><Text style={w.label}>{money(Number.isFinite(gross) ? gross : 0)}</Text></View>
-      <View style={w.row}><Text style={[w.note, { flex: 1 }]}>Phí vận hành dự tính{policy.policy !== "MONTHLY_PROGRESSIVE_V1" ? ` · ${policy.rate * 100}%` : " · Lũy tiến theo tháng"}</Text><Text style={w.label}>{money(tax)}</Text></View>
+      <View style={w.row}><Text style={[w.note, { flex: 1 }]}>Phí vận hành dự tính{policy.policy !== "MONTHLY_PROGRESSIVE_V1" ? ` · ${Number((policy.rate * 100).toFixed(2))}%` : " · Lũy tiến theo tháng"}</Text><Text style={w.label}>{money(tax)}</Text></View>
       <View style={[w.row, { paddingTop: 14, marginTop: 3, borderTopWidth: 1, borderTopColor: c.brandBorder }]}><View style={{ flex: 1, gap: 3 }}><Text style={w.label}>Thực nhận dự tính</Text><Text style={w.note}>Sau khấu trừ phí vận hành</Text></View><Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 25, lineHeight: 34, fontWeight: "800", color: c.strong, flexShrink: 1 }}>{money(Number.isFinite(gross) ? gross - tax : 0)}</Text></View>
     </View>
     {value !== "" && !valid && <Text style={[w.note, { color: c.danger }]}>Số tiền phải từ mức tối thiểu và không vượt khả dụng của gian hàng đã chọn.</Text>}

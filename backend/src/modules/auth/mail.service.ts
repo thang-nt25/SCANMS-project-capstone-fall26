@@ -48,6 +48,16 @@ export class MailService {
     );
   }
 
+  async sendStaffAppointment(input: {email: string; fullName: string; role: string; storeName?: string; activationUrl: string; loginUrl: string}) {
+    const role = input.role === 'SHOP_MANAGER' ? 'Quản lý cửa hàng' : 'Vận hành hệ thống';
+    const scope = input.storeName || 'Toàn hệ thống';
+    const escape = (value: string) => this.escapeHtml(value);
+    const subject = '[SCANMS] Thông báo bổ nhiệm nhân sự nội bộ';
+    const text = `Xin chào ${input.fullName},\nBạn đã được bổ nhiệm làm ${role}.\nPhạm vi phụ trách: ${scope}.\nTài khoản: ${input.email}\nThiết lập mật khẩu: ${input.activationUrl}\nLiên kết chỉ dùng một lần, hết hạn sau 24 giờ.\nĐăng nhập: ${input.loginUrl}\nNếu liên kết hết hạn hoặc bạn không nhận công việc này, vui lòng liên hệ Admin. Không chia sẻ liên kết này với người khác.`;
+    const html = `<div style="background:#FAF8F5;padding:24px;font-family:Arial,sans-serif;color:#1A1612"><div style="max-width:580px;margin:auto;background:white;border:1px solid #EAE4D7;border-radius:4px;padding:28px"><p style="color:#B88E4F;font-weight:bold;letter-spacing:2px">SCANMS</p><h2 style="font-size:22px">Thông báo bổ nhiệm nhân sự</h2><p>Xin chào <strong>${escape(input.fullName)}</strong>,</p><p>Bạn đã được bổ nhiệm tham gia đội ngũ nhân sự nội bộ.</p><div style="padding:16px;background:#FBF5EB;border:1px solid #EEDFC6;line-height:1.8"><div>Vai trò: <strong>${role}</strong></div><div>Phụ trách: <strong>${escape(scope)}</strong></div><div>Tài khoản: ${escape(input.email)}</div></div><p style="margin:24px 0"><a href="${escape(input.activationUrl)}" style="display:inline-block;background:#C59B58;color:#231D15;text-decoration:none;padding:13px 20px;font-weight:bold;border-radius:3px">Thiết lập mật khẩu</a></p><p style="font-size:13px;color:#7D715E;line-height:1.7">Liên kết chỉ dùng một lần và hết hạn sau <strong>24 giờ</strong>. Không chia sẻ liên kết này. Nếu liên kết hết hạn hoặc bạn không nhận công việc này, hãy liên hệ Admin.</p><p style="font-size:13px"><a href="${escape(input.loginUrl)}" style="color:#805B27">Đăng nhập SCANMS</a></p></div></div>`;
+    return this.sendMail(input.email, subject, html, text, true);
+  }
+
   async sendPayoutStatement(
     email: string,
     statement: {

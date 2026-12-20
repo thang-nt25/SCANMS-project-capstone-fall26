@@ -1,3 +1,5 @@
+import { readCommissionSettings } from '../commissions/commission-settings';
+import { tierBonusByName } from '../commissions/commission-policy';
 import { activeDealMap } from '../affiliate-deals/deal-scope.policy';
 import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
@@ -1365,10 +1367,8 @@ export class DashboardService {
       include: { tier: true },
     });
     const tierName = profile?.tier?.name || 'Mới';
-    let tierBonus = 0;
-    if (tierName.toLowerCase().includes('bạc') || tierName.toLowerCase().includes('silver')) tierBonus = 1;
-    else if (tierName.toLowerCase().includes('vàng') || tierName.toLowerCase().includes('gold')) tierBonus = 2;
-    else if (tierName.toLowerCase().includes('kim cương') || tierName.toLowerCase().includes('diamond')) tierBonus = 3;
+    const commissionPolicy = await readCommissionSettings(this.prisma);
+    const tierBonus = tierBonusByName(tierName, commissionPolicy);
 
     const orderItems = await this.prisma.orderItem.findMany({
       where: {
@@ -1440,11 +1440,11 @@ export class DashboardService {
         : 10;
       
       const dealRate = dealRateByProduct.get(p.productId);
-      const baseRate = 10;
+      const baseRate = commissionPolicy.baseRate;
       const standardRate = baseRate + tierBonus;
       // C-06: Non-stacking rule: dealBonus is the KPI differential rate (Deal% - (10% + Tier%))
       const dealBonus = dealRate ? Math.max(0, dealRate - standardRate) : 0;
-      const finalRate = Math.min(25, Math.max(avgRate, dealRate || standardRate));
+      const finalRate = Math.max(avgRate, dealRate || standardRate);
 
       return {
         productId: p.productId,

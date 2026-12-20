@@ -432,6 +432,8 @@ export class MerchantPayoutsService {
   }
 
   private assertApprovable(request: PayoutRequest) {
+    if (request.status === 'PROCESSING' && request.transferProvider === 'MANUAL')
+      throw new ConflictException('Lệnh đã được tiếp nhận tại mục Rút tiền KOL. Hãy đối soát tại đó.');
     if (isTestPayout(request))
       throw new ConflictException('Yêu cầu thử nghiệm cũ không thể xác nhận thành chuyển khoản thực tế.');
     if (

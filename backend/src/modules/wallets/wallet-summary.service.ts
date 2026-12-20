@@ -1,12 +1,10 @@
+import { kolFee } from '../payouts/kol-fee';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { KycStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { WithdrawalPolicyService } from './withdrawal-policy.service';
 import {
-  PAYOUT_TAX_RATE,
   PAYOUT_TAX_THRESHOLD,
-  PAYOUT_TAX_BRACKETS,
-  PAYOUT_TAX_POLICY,
   payoutTaxMonth,
 } from '../payouts/payout-tax.service';
 import { QueryLedgerDto } from './dto/query-ledger.dto';
@@ -21,6 +19,7 @@ export class WalletSummaryService {
   ) {}
 
   async getMyWallet(collaboratorId: string) {
+    const fee = await kolFee(this.prisma);
     const taxPeriod = payoutTaxMonth();
     const monthlyWithdrawals = await this.prisma.payoutRequest.aggregate({
       where: { collaboratorId, status: { in: ['PENDING', 'PROCESSING', 'APPROVED'] }, createdAt: { gte: taxPeriod.start, lt: taxPeriod.end } },
@@ -183,11 +182,11 @@ export class WalletSummaryService {
       minimumWithdrawalAmount: this.policy.minimumAmount.toFixed(2),
       withdrawalTaxPolicy: {
         threshold: PAYOUT_TAX_THRESHOLD,
-        rate: PAYOUT_TAX_RATE,
-        policy: PAYOUT_TAX_POLICY,
+        rate: fee.rate,
+        policy: fee.policy,
         month: taxPeriod.month,
         monthlyGross: (monthlyWithdrawals._sum.amount ?? new Prisma.Decimal(0)).toFixed(2),
-        brackets: PAYOUT_TAX_BRACKETS,
+        brackets: [{ ceiling: null, rate: fee.rate }],
       },
       kycStatus: profile?.kycStatus ?? KycStatus.UNVERIFIED,
       canWithdraw:

@@ -1,0 +1,708 @@
+@reference "tailwindcss";
+#admin-finance-payouts-page .finance-main-tabs > button > svg {
+  @apply text-[#b88e4f];
+  @apply flex-none;
+}
+#admin-finance-payouts-page .finance-main-tabs > button[aria-pressed] {
+  @apply text-[#231d15];
+  @apply [font-weight:600];
+}
+#admin-finance-payouts-page .finance-main-tabs > button[aria-pressed=true] {
+  @apply border-[#c59b58];
+}
+.finance-kol-workspace, .finance-escrow-workspace { @apply [container:payouts_/_inline-size]; }
+.finance-escrow-workspace { @apply flex; @apply flex-col; @apply gap-[12px]; @apply min-w-[0]; }
+.kol-metrics strong small { @apply text-[14px]; @apply [line-height:1]; @apply align-baseline; }
+.kol-metrics {
+  @apply grid;
+  @apply grid-cols-[repeat(4,_minmax(0,_1fr))];
+  @apply gap-[12px];
+}
+.kol-metrics article {
+  @apply relative;
+  @apply grid;
+  @apply gap-[6px];
+  @apply p-[17px];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply [background:white];
+  @apply text-[#1a1612];
+}
+.kol-metrics article:first-child { @apply border-[#c59b58]; @apply [background:#fbf5eb]; }
+.kol-metrics article > svg {
+  @apply absolute;
+  @apply top-[13px];
+  @apply right-[13px];
+  @apply w-[34px];
+  @apply h-[34px];
+  @apply p-[7px];
+  @apply [background:#fbf5eb];
+  @apply rounded-[7px];
+  @apply text-[#996723];
+}
+.kol-metrics article:first-child > svg { @apply [background:#f6e8cd]; }
+.kol-metrics h3 { @apply m-[0]; @apply pr-[32px]; @apply text-[14px]; @apply [line-height:20px]; @apply [font-weight:600]; }
+.kol-metrics strong {
+  @apply text-[clamp(19px,_2.2cqi,_27px)];
+  @apply [line-height:1.3];
+  @apply [letter-spacing:-.4px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [overflow-wrap:anywhere];
+}
+.kol-metrics span, .kol-metrics button { @apply text-[13px]; @apply [line-height:19px]; @apply text-[#675b48]; }
+.kol-metrics button {
+  @apply inline-flex;
+  @apply items-center;
+  @apply gap-[5px];
+  @apply [justify-self:start];
+  @apply text-[#865719];
+  @apply [font-weight:600];
+  @apply [text-decoration:underline];
+  @apply [text-underline-offset:3px];
+  @apply cursor-pointer;
+}
+.kol-metrics .kol-card-filter, .customer-metrics .customer-card-filter {
+  @apply absolute; @apply inset-[0]; @apply z-1; @apply w-full; @apply h-full;
+  @apply p-[0]; @apply [border:0]; @apply rounded-[8px]; @apply [background:transparent];
+}
+.kol-metrics .kol-filter-note, .customer-metrics .customer-card-note {
+  @apply inline-flex; @apply items-center; @apply gap-[5px]; @apply text-[#865719]; @apply [font-weight:600];
+}
+.customer-metrics[data-filtered=true] article:not([data-selected=true]) { @apply border-[#eae4d7]; @apply [background:white]; }
+.customer-metrics[data-filtered=true] article:not([data-selected=true]) > svg { @apply [background:#fbf5eb]; }
+.customer-metrics article[data-selected=true] { @apply border-[#c59b58]; @apply [background:#fbf5eb]; }
+.customer-metrics article[data-selected=true] > svg { @apply [background:#f6e8cd]; }
+.finance-kol-workspace .kol-metrics[data-filtered=true] article:first-child:not(:has([aria-pressed=true])) {
+  @apply [background:white]; @apply border-[#eae4d7];
+}
+.finance-kol-workspace .kol-metrics article:has(.kol-card-filter[aria-pressed=true]) {
+  @apply [background:#fbf5eb]; @apply border-[#c59b58];
+}
+.kol-metrics article:has(.kol-card-filter):is(:hover,:focus-within),
+.customer-metrics[data-filtered] article:is(:hover,:focus-within) { @apply [outline:1px_solid_#b88e4f]; }
+.kol-toolbar {
+  @apply grid;
+  @apply grid-cols-[1fr_minmax(290px,_39%)_minmax(190px,_20%)];
+  @apply p-[16px_18px];
+  @apply gap-[12px];
+  @apply items-center;
+}
+.kol-toolbar select { @apply text-ellipsis; @apply whitespace-nowrap; }
+.kol-toolbar h2 { @apply text-[19px]; @apply [font-weight:700]; @apply m-[0]; }
+.kol-toolbar label { @apply relative; @apply min-w-[0]; }
+.kol-toolbar svg { @apply absolute; @apply left-[13px]; @apply top-[50%]; @apply [transform:translateY(-50%)]; @apply pointer-events-none; @apply text-[#7d715e]; }
+.kol-toolbar svg:last-child { @apply left-auto; @apply right-[12px]; }
+#admin-finance-payouts-page .kol-toolbar :is(input, select) {
+  @apply [appearance:none];
+  @apply w-full;
+  @apply h-[42px];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[5px];
+  @apply p-[0_12px_0_38px];
+  @apply [background:white];
+  @apply text-[#1a1612];
+  @apply text-[13px];
+}
+#admin-finance-payouts-page .kol-toolbar select {
+  @apply flex;
+  @apply items-center;
+  @apply pr-[32px];
+  @apply cursor-pointer;
+  @apply [font-weight:600];
+}
+.kol-toolbar select::picker-icon { @apply hidden; }
+.kol-toolbar label:focus-within { @apply [outline:1px_solid_#b88e4f]; @apply rounded-[5px]; }
+
+#admin-finance-payouts-page {
+  --payout-row: 67px;
+  --payout-head: 46px;
+}
+@container payouts (max-width:1100px) {
+  #admin-finance-payouts-page :is(.finance-kol-panel,.finance-customer-table,.escrow-workspace,.cost-list) {
+    --payout-row: 61px;
+    --payout-head: 41px;
+  }
+}
+.kol-ledger table {
+  @apply min-w-[1080px];
+  @apply [table-layout:fixed];
+  @apply [border-collapse:collapse];
+  @apply [font-variant-numeric:tabular-nums];
+}
+.kol-ledger th, .kol-ledger td {
+  @apply p-[7px_10px];
+  @apply align-middle;
+  @apply text-[13px];
+  @apply [line-height:20px];
+  @apply text-[#1a1612];
+}
+.kol-ledger th { @apply h-[var(--payout-head)]; @apply [background:#f3efe6]; @apply [font-weight:600]; @apply whitespace-nowrap; }
+.kol-ledger th:nth-child(1) {@apply w-[18%]}
+.kol-ledger th:nth-child(2) {@apply w-[20%]}
+.kol-ledger th:nth-child(3) {@apply w-[22%]}
+.kol-ledger th:nth-child(4) {@apply w-[12%]}
+.kol-ledger th:nth-child(5) {@apply w-[13%]}
+.kol-ledger th:nth-child(6) {@apply w-[15%]}
+.kol-ledger td { @apply [line-height:1.5]; @apply h-[var(--payout-row)]; @apply [border-top:1px_solid_#eae4d7]; }
+.kol-ledger .payout-request-code {@apply flex;@apply items-center;@apply gap-[5px];@apply whitespace-nowrap;@apply text-[13px];@apply [font-weight:700]}
+.kol-ledger time {@apply text-[12px];@apply [line-height:16px];@apply text-[#7d715e];@apply mt-[2px]}
+.kol-ledger .kol-profile {@apply min-w-[0];@apply text-left;@apply cursor-pointer}
+.kol-ledger .kol-profile .kol-risk {@apply text-[#9e5300];@apply mt-[0]}
+.kol-ledger .kol-bank-logo svg {@apply text-[#b88e4f]}
+.kol-photo {
+  @apply w-[34px];
+  @apply h-[34px];
+  @apply object-cover;
+  @apply flex-none;
+  @apply rounded-[50%];
+  @apply [background:#fbf5eb];
+}
+.kol-bank-logo {
+  @apply grid;
+  @apply place-items-center;
+  @apply relative;
+  @apply overflow-hidden;
+  @apply flex-none;
+  @apply w-[54px];
+  @apply h-[34px];
+}
+.kol-bank-logo img { @apply absolute; @apply w-full; @apply h-full; @apply object-contain; @apply [background:white]; }
+/* The VCB mark sits above the wordmark in the VietQR image. */
+.kol-bank-logo[data-bank="VCB"] img {
+  @apply w-[177px];
+  @apply max-w-none;
+  @apply h-auto;
+  @apply left-[-98px];
+  @apply top-[-8px];
+  @apply [clip-path:polygon(60%_0,_81%_0,_81%_56%,_74%_56%,_74%_61%,_68%_61%,_68%_56%,_60%_56%)];
+}
+.kol-money { @apply text-[15px]; @apply [font-weight:600]; @apply whitespace-nowrap; @apply cursor-pointer; }
+.kol-money:hover, .kol-profile:hover strong { @apply [text-decoration:underline]; }
+.payout-state {
+  @apply inline-flex;
+  @apply items-center;
+  @apply gap-[6px];
+  @apply h-[26px];
+  @apply text-[12px];
+  @apply [font-weight:600];
+  @apply [line-height:18px];
+  @apply whitespace-nowrap;
+  @apply text-[#1a1612];
+}
+.payout-state > span {
+  @apply grid;
+  @apply place-items-center;
+  @apply w-[22px];
+  @apply h-[22px];
+  @apply rounded-[5px];
+  @apply text-[#996723];
+}
+.payout-state[data-status="PENDING"] {@apply text-[#915500]}
+.payout-state[data-status="PENDING"] > span {@apply [background:#fbf5eb]}
+.payout-state[data-status="APPROVED"] svg {@apply text-[#059669]}
+.payout-state[data-status="REJECTED"] {@apply text-[#b91c1c]}
+.payout-state[data-status="REJECTED"] svg {@apply text-[#dc2626]}
+#admin-finance-payouts-page :is(.finance-customer-workspace .finance-customer-table,.kol-ledger) table tr > :nth-child(5) {@apply text-left}
+:is(.kol-ledger,.cost-list) .kol-view {
+  @apply [line-height:18px];
+  @apply w-full;
+  @apply min-w-[112px];
+  @apply max-w-[155px];
+  @apply h-[36px];
+  @apply rounded-[5px];
+  @apply [border:1px_solid_#c59b58];
+  @apply [background:#fbf5eb];
+  @apply text-[#714816];
+  @apply [font-weight:600];
+  @apply text-[11px];
+  @apply cursor-pointer;
+}
+:is(.kol-ledger,.cost-list) .kol-view:hover { @apply [background:#eedfc6]; }
+
+#admin-finance-payouts-page td .withdrawal-action {
+  @apply h-[36px];
+  @apply inline-flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[6px];
+  @apply w-full;
+  @apply max-w-[155px];
+  @apply min-h-[36px];
+  @apply p-[4px];
+  @apply text-[12px];
+  @apply [line-height:16px];
+  @apply [font-weight:600];
+  @apply rounded-[5px];
+  @apply [border:1px_solid_#EEDFC6];
+  @apply [background:#fff];
+  @apply text-[#231D15];
+  @apply cursor-pointer;
+}
+#admin-finance-payouts-page .withdrawal-action svg {@apply flex-none}
+#admin-finance-payouts-page td .withdrawal-action[data-status=PENDING] {@apply [background:#C59B58];@apply border-[#C59B58];@apply text-[#1A1612]}
+#admin-finance-payouts-page td .withdrawal-action[data-status=PROCESSING] {@apply [background:#FBF5EB];@apply border-[#C59B58];@apply text-[#714816]}
+#admin-finance-payouts-page td .withdrawal-action[data-status=REJECTED] {@apply [background:#fff5f5];@apply border-[#fecaca];@apply text-[#b91c1c]}
+#admin-finance-payouts-page td .withdrawal-action:hover {@apply [filter:brightness(.95)]}
+#admin-finance-payouts-page td .withdrawal-action:focus-visible {@apply [outline:2px_solid_#B88E4F];@apply [outline-offset:2px]}
+@container payouts (max-width: 1000px) {
+  .kol-metrics { @apply grid-cols-[repeat(2,_minmax(0,_1fr))]; }
+}
+@container payouts (max-width: 720px) {
+  .kol-toolbar { @apply grid-cols-[1fr]; @apply p-[12px]; }
+}
+@container payouts (max-width: 495px) {
+  .kol-metrics { @apply grid-cols-[1fr]; }
+  .kol-metrics article { @apply p-[12px]; @apply gap-[3px]; }
+}
+
+.payout-report-header {
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply [background:#fff];
+}
+.payout-report-heading, .payout-report-heading h1, .payout-report-actions, .payout-report-actions > button {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[12px];
+}
+.payout-report-heading {
+  @apply min-h-[67px];
+  @apply p-[12px_18px];
+  @apply flex-wrap;
+  @apply justify-between;
+  @apply [border-bottom:1px_solid_#eae4d7];
+}
+.payout-report-heading h1 { @apply text-[#1a1612]; @apply text-[19px]; @apply [font-weight:700]; @apply m-[0]; }
+.payout-report-heading h1 svg, .payout-period svg:first-child { @apply text-[#b88e4f]; }
+#admin-finance-payouts-page .payout-report-header .finance-main-tabs {
+  @apply m-[0];
+  @apply [border:none]!;
+  @apply rounded-[0_0_8px_8px]!;
+  @apply [box-shadow:none];
+}
+.payout-period { @apply relative; }
+.payout-period svg { @apply absolute; @apply left-[10px]; @apply top-[50%]; @apply [transform:translateY(-50%)]; @apply pointer-events-none; }
+.payout-period svg:last-child { @apply left-auto; @apply right-[8px]; }
+#admin-finance-payouts-page .payout-report-actions > button,
+#admin-finance-payouts-page .payout-period select {
+  @apply flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply w-[158px];
+  @apply h-[42px];
+  @apply min-h-[42px];
+  @apply gap-[7px];
+  @apply text-[13px];
+  @apply [font-weight:600];
+  @apply [border:1px_solid_#eae4d7];
+  @apply [background:white];
+  @apply text-[#1a1612];
+  @apply rounded-[6px];
+  @apply p-[0_7px];
+  @apply cursor-pointer;
+}
+#admin-finance-payouts-page .payout-period select { @apply p-[0_23px_0_30px]; @apply [appearance:none]; @apply text-center; @apply whitespace-nowrap; @apply text-[12px]; }
+.payout-period select::picker-icon { @apply hidden; }
+#admin-finance-payouts-page .payout-report-actions > button:not(.payout-export) {
+  @apply min-w-max;
+  @apply gap-[5px];
+  @apply whitespace-nowrap;
+}
+#admin-finance-payouts-page .payout-report-actions > button:not(.payout-export) > span > span {
+  @apply text-[13px];
+  @apply text-center;
+  @apply whitespace-nowrap;
+}
+#admin-finance-payouts-page .payout-report-actions .payout-export { @apply [background:#c59b58]; @apply border-[#c59b58]; }
+#admin-finance-payouts-page .payout-report-actions .payout-export:hover { @apply [background:#b88e4f]; }
+#admin-finance-payouts-page .payout-report-actions button:disabled { @apply opacity-[.65]; @apply [cursor:wait]; }
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar { @apply grid-cols-[minmax(0,1fr)]; }
+@media(max-width: 760px) {
+  .payout-report-heading { @apply p-[10px]; }
+  .payout-report-actions { @apply gap-[6px]; @apply flex-wrap; }
+  #admin-finance-payouts-page .payout-report-actions .payout-export { @apply w-[126px]; }
+}
+
+
+/* Customer withdrawals, fee statements and reward approvals */
+#admin-finance-payouts-page .finance-customer-workspace {
+  @apply [container:payouts_/_inline-size];
+  @apply grid-cols-[minmax(0,1fr)];
+  @apply gap-[12px];
+}
+.fee-report-title h3, .reward-policy-title h3 {
+  @apply m-[0];
+  @apply text-[#1a1612];
+  @apply text-[17px];
+  @apply [line-height:24px];
+  @apply [font-weight:650];
+}
+.withdraw-person {@apply flex;@apply items-center;@apply gap-[10px];@apply min-w-[0]}
+.withdraw-person > svg {
+  @apply flex-none;@apply w-[34px];@apply h-[34px];@apply p-[7px];
+  @apply text-[#996723];@apply [background:#fbf5eb];@apply rounded-[50%];
+}
+.withdraw-person > div {@apply min-w-[0]}
+.withdraw-person :is(strong,small) {@apply block;@apply overflow-hidden;@apply text-ellipsis;@apply whitespace-nowrap}
+.withdraw-person strong {@apply text-[13px];@apply text-[#1a1612];@apply [font-weight:600]}
+.withdraw-person small {@apply text-[11px];@apply mt-[4px];@apply text-[#675b48]}
+#admin-finance-payouts-page .finance-customer-workspace .finance-customer-table table tbody tr td {
+  @apply h-[var(--payout-row)];
+  @apply p-[7px_10px];
+  @apply align-middle;
+}
+#admin-finance-payouts-page .finance-customer-table .withdraw-view {
+  @apply inline-flex;
+  @apply justify-center;
+  @apply items-center;
+  @apply gap-[4px];
+  @apply p-[6px_9px];
+  @apply whitespace-nowrap;
+  @apply text-[12px];
+  @apply text-[#795a2d];
+  @apply [background:white];
+  @apply [border:1px_solid_#eedfc6];
+  @apply rounded-[5px];
+  @apply cursor-pointer;
+}
+#admin-finance-payouts-page .finance-customer-table .withdraw-view:hover {@apply [background:#fbf5eb]}
+.reward-overview,.reward-counts,.reward-counts>span,.reward-period-buttons,.reward-policy-title {
+  @apply flex;@apply items-center;@apply flex-wrap;@apply gap-[10px];
+}
+.reward-overview {
+  @apply p-[12px_16px];@apply [background:white];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];
+  @apply text-[#514737];@apply text-[13px];
+}
+.reward-counts {@apply mr-auto;@apply gap-[16px]}
+.reward-counts>span+span {@apply pl-[16px];@apply [border-left:1px_solid_#eae4d7]}
+.reward-counts strong {@apply [font-weight:650];@apply text-[#1a1612];@apply text-[22px]}
+.reward-period-buttons button {@apply justify-center;@apply min-w-[104px];@apply min-h-[36px];@apply cursor-pointer}
+.reward-period-buttons button[aria-pressed=false] {@apply [background:white]}
+#admin-finance-payouts-page .reward-overview>button {@apply min-h-[36px];@apply rounded-[5px]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body.reward-decision {
+  @apply grid-cols-[1fr_1fr_auto];
+  @apply p-[16px];
+  @apply gap-[12px];
+}
+#admin-finance-payouts-page .reward-decision .monthly-reward-metric:first-of-type {@apply [border:0];@apply pl-[0]}
+@media(max-width:1100px){
+  #admin-finance-payouts-page .monthly-reward-policy-review-body.reward-decision {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+}
+@media(max-width:760px){
+  .reward-counts {@apply gap-[8px]}
+  .reward-counts>span+span {@apply pl-[0];@apply [border:0]}
+  .reward-period-buttons button {@apply min-w-[0]}
+}
+
+#admin-finance-payouts-page #finance-operation-panel-tax td button {
+  @apply inline-flex;@apply items-center;@apply justify-center;@apply gap-[6px];@apply whitespace-nowrap;
+}
+#admin-finance-payouts-page .finance-customer-workspace .finance-customer-table td .withdraw-view {
+  @apply text-[12px];@apply [font-weight:600];
+}
+
+#admin-finance-payouts-page .finance-customer-table tbody td:first-child time {@apply mt-[2px]}
+#admin-finance-payouts-page .finance-customer-table tbody td:first-child span {@apply [font:inherit];@apply [font-weight:700]}
+#admin-finance-payouts-page .finance-customer-table :is(th,td):first-child {@apply pl-[20px]}
+#admin-finance-payouts-page .finance-customer-table :is(th,td):last-child {@apply text-center}
+#admin-finance-payouts-page .finance-customer-table tbody td .withdraw-view,
+#admin-finance-payouts-page .escrow-workspace .escrow-view-button {
+  @apply h-[36px];
+  @apply w-full;
+  @apply max-w-[155px];
+  @apply [background:#fbf5eb];
+  @apply [border:1px_solid_#c59b58];
+  @apply text-[#714816];
+  @apply text-[12px];
+  @apply [font-weight:600];
+}
+#admin-finance-payouts-page :is(.withdraw-view,.escrow-view-button):hover {@apply [background:#eedfc6]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace :is(th,td).escrow-actions:last-child {
+  @apply text-center;
+  @apply px-[10px];
+}
+#admin-finance-payouts-page .escrow-workspace .escrow-view-button[data-tone=review] {@apply [background:#C59B58];@apply text-[#1A1612]}
+#admin-finance-payouts-page .escrow-workspace .escrow-view-button[data-tone=settled] {@apply [background:#fff];@apply border-[#EEDFC6];@apply text-[#231D15]}
+#admin-finance-payouts-page .escrow-workspace .escrow-view-button[data-tone=reversed] {@apply [background:#fff5f5];@apply border-[#fecaca];@apply text-[#b91c1c]}
+#admin-finance-payouts-page .escrow-workspace .escrow-view-button:hover {@apply [filter:brightness(.95)]}
+
+.kol-fee-dialog .modal-header,
+.kol-fee-dialog .modal-footer { @apply p-[14px_clamp(16px,_4vw,_24px)]; }
+.kol-fee-dialog .kol-fee-body { @apply p-[24px_clamp(16px,_4vw,_24px)]; }
+.kol-fee-dialog .modal-footer button { @apply rounded-[7px]!; @apply min-h-[42px]; @apply text-[14px]; }
+.kol-fee-dialog button:enabled { @apply cursor-pointer; }
+.kol-fee-dialog .modal-footer button[type=submit]:enabled { @apply [background:#C59B58]; @apply text-[#1A1612]; }
+.kol-fee-dialog .modal-footer button[type=submit]:enabled:hover { @apply [background:#B88E4F]; }
+.kol-fee-info-toggle {
+  @apply [display:inline-grid];
+  @apply place-items-center;
+  @apply w-[30px];
+  @apply h-[30px];
+  @apply text-[#865719];
+}
+.kol-fee-info-toggle:is(:hover,[aria-expanded=true]) { @apply [background:#FBF5EB]; @apply rounded-[50%]; }
+
+.kol-fee-dialog { @apply relative; @apply overflow-visible!; }
+.kol-fee-dialog .modal-header { @apply rounded-[16px_16px_0_0]; }
+.kol-fee-dialog .modal-footer button[type=submit]:disabled { @apply [background:#f3efe6]; @apply text-[#7d715e]; @apply [cursor:not-allowed]; }
+.kol-fee-rates {
+  @apply grid; @apply grid-cols-[1fr_1fr]; @apply items-stretch;
+  @apply [border:1px_solid_#eae4d7]; @apply rounded-[12px]; @apply relative;
+}
+.kol-fee-rates > svg {
+  @apply absolute; @apply left-[50%]; @apply top-[50%]; @apply [transform:translate(-50%,-50%)];
+  @apply w-[34px]; @apply h-[34px]; @apply p-[7px]; @apply rounded-[50%];
+  @apply [background:white]; @apply text-[#996723]; @apply [border:1px_solid_#eedfc6];
+}
+.kol-fee-rates > label, .fee-current {
+  @apply grid; @apply [align-content:center]; @apply gap-[10px]; @apply min-w-[0];
+  @apply p-[21px_26px]; @apply text-[15px]; @apply [font-weight:600];
+}
+.fee-current {
+  @apply rounded-[12px_0_0_12px]; @apply [border-right:1px_solid_#eae4d7];
+  @apply [background:linear-gradient(110deg,#fbf5eb,#faf8f5)];
+}
+.fee-current span { @apply flex; @apply gap-[7px]; @apply items-center; @apply text-[#785523]; }
+.fee-current strong { @apply text-[32px]; @apply [line-height:48px]; @apply [font-weight:650]; @apply [letter-spacing:-1px]; }
+.kol-fee-rates > label { @apply pl-[32px]; }
+.kol-fee-value {
+  @apply flex; @apply items-center; @apply h-[48px]; @apply min-w-[0];
+  @apply [border:1px_solid_#c59b58]; @apply rounded-[7px]; @apply overflow-hidden;
+}
+.kol-fee-value > span {
+  @apply grid; @apply place-items-center; @apply h-full; @apply w-[46px]; @apply flex-none;
+  @apply [background:#fbf5eb]; @apply [border-left:1px_solid_#eedfc6]; @apply text-[18px]; @apply text-[#865719];
+}
+.kol-fee-value:focus-within { @apply [box-shadow:0_0_0_3px_#fbf5eb]; }
+.kol-fee-value:has([aria-invalid=true]) { @apply border-[#dc2626]; }
+#kol-fee-input {
+  @apply w-full; @apply min-w-[0]; @apply p-[0_14px]; @apply [border:0]; @apply [outline:none];
+  @apply [box-shadow:none]; @apply text-[21px]; @apply [font-weight:600]; @apply [background:transparent];
+}
+.fee-notice-preview { @apply mt-[20px]; }
+.fee-notice-heading, .fee-notice-heading > span:first-child {
+  @apply flex; @apply items-center; @apply gap-[8px];
+}
+.fee-notice-heading { @apply justify-between; @apply mb-[10px]; @apply [font-weight:600]; @apply text-[15px]; }
+.fee-notice-heading svg { @apply text-[#996723]; }
+.fee-notice-heading > span:last-child { @apply text-[12px]; @apply text-[#7d715e]; @apply [font-weight:500]; }
+.fee-notice-message {
+  @apply p-[15px_18px]; @apply [border:1px_solid_#eae4d7]; @apply [border-left:3px_solid_#c59b58];
+  @apply [background:#faf8f5]; @apply rounded-[8px]; @apply text-[14px];
+}
+.fee-notice-message strong { @apply [font-weight:600]; @apply text-[#1a1612]; }
+.fee-notice-message p { @apply [line-height:1.6]; @apply text-[#675b48]; @apply m-[5px_0_0]; }
+.fee-notice-message b { @apply [font-weight:650]; @apply text-[#865719]; }
+@media (min-width: 640px) {
+  .kol-fee-dialog .modal-header h3 { @apply text-[20px]; }
+  .kol-fee-rates > label, .fee-current { @apply py-[24px]; @apply text-[16px]; }
+  .fee-notice-message p { @apply min-h-[3.2em]; }
+}
+.fee-side {
+  @apply absolute; @apply right-[calc(100%_+_16px)]; @apply top-[0]; @apply w-[308px];
+  @apply rounded-[14px]; @apply [border:1px_solid_#eae4d7]; @apply [background:white];
+  @apply [box-shadow:0_12px_36px_#231d1521]; @apply max-h-full; @apply overflow-auto;
+}
+.fee-side header { @apply flex; @apply justify-between; @apply items-center; @apply p-[12px_17px]; @apply [font-weight:650]; @apply [border-bottom:1px_solid_#eae4d7]; }
+.fee-side header button { @apply grid; @apply place-items-center; @apply w-[30px]; @apply h-[30px]; @apply text-[#7d715e]; }
+.fee-side header button:hover { @apply [background:#fbf5eb]; }
+.fee-side .fee-help-content, .fee-help-modal .modal-scroll-body { @apply p-[16px_18px]; }
+.fee-help-content { @apply text-[13px]; @apply text-[#675b48]; }
+.fee-help-content dl { @apply grid; @apply gap-[11px]; @apply m-[0]; @apply [font-variant-numeric:tabular-nums]; }
+.fee-help-content dl > div { @apply flex; @apply items-center; @apply justify-between; @apply gap-[6px]; }
+.fee-help-content dd { @apply m-[0]; @apply text-[#1a1612]; @apply [font-weight:600]; }
+.fee-help-content dl > div:last-child { @apply [border-top:1px_solid_#eae4d7]; @apply pt-[10px]; @apply [font-weight:600]; @apply text-[#1a1612]; }
+.fee-help-content dl > div:last-child dd { @apply text-[#865719]; @apply text-[17px]; }
+.fee-help-content p { @apply flex; @apply gap-[9px]; @apply m-[14px_0_0]; @apply [line-height:1.55]; }
+.fee-help-content p svg { @apply text-[#b88e4f]; @apply flex-none; @apply mt-[2px]; }
+@media(max-width:520px) {
+  .kol-fee-rates { @apply grid-cols-[minmax(0,1fr)]; }
+  .kol-fee-rates > svg { @apply hidden; }
+  .kol-fee-rates > label, .fee-current { @apply p-[16px]; }
+  .fee-current { @apply flex; @apply items-center; @apply justify-between; @apply rounded-[12px_12px_0_0]; @apply [border-right:none]; @apply [border-bottom:1px_solid_#eae4d7]; }
+  .fee-current strong { @apply text-[24px]; @apply [line-height:32px]; }
+}
+.kol-statement .modal-header, .kol-statement .modal-footer { @apply p-[15px_24px]; }
+.kol-statement .modal-scroll-body { @apply p-[15px_24px]; }
+.kol-statement-body {
+  @apply grid;
+  @apply gap-[18px];
+  @apply text-[14px];
+  @apply text-[#1a1612];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply [overflow-wrap:anywhere];
+}
+.kol-statement-meta, .kol-statement-totals > div {
+  @apply flex;
+  @apply items-center;
+  @apply justify-between;
+  @apply gap-[10px];
+  @apply text-[#675b48];
+}
+.kol-statement-meta { @apply flex-wrap; @apply text-[13px]; }
+.kol-statement-meta strong { @apply text-[#1a1612]; }
+.kol-statement-reason { @apply p-[12px_16px]; @apply [background:#fff7f7]; @apply [border-left:3px_solid_#dc2626]; @apply rounded-[6px]; }
+.kol-statement-parties { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; }
+.kol-statement-parties section:first-child { @apply pr-[20px]; }
+.kol-statement-parties section + section { @apply pl-[20px]; @apply [border-left:1px_solid_#eae4d7]; }
+.kol-statement-parties h4 { @apply text-[13px]; @apply [font-weight:500]; @apply m-[0_0_10px]; @apply text-[#675b48]; }
+.kol-statement-parties small { @apply block; @apply text-[#7d715e]; @apply mt-[3px]; @apply text-[12px]; }
+.kol-statement-totals { @apply [border:1px_solid_#eae4d7]; @apply rounded-[10px]; @apply m-[0]; @apply overflow-hidden; }
+.kol-statement-totals > div { @apply p-[12px_18px]; }
+.kol-statement-totals > div:nth-child(2) { @apply pt-[0]; }
+.kol-statement-totals dd { @apply m-[0]; @apply text-right; @apply [font-weight:600]; @apply text-[#1a1612]; }
+.kol-statement-totals > div:last-child { @apply [background:#fbf5eb]; @apply [border-top:1px_solid_#eedfc6]; @apply text-[#1a1612]; @apply [font-weight:600]; }
+.kol-statement-totals > div:last-child dd { @apply text-[#865719]; @apply text-[22px]; }
+.kol-statement-totals small { @apply text-[13px]; }
+.kol-statement-actions { @apply flex; @apply gap-[10px]; @apply flex-wrap; }
+.kol-statement-actions button {
+  @apply inline-flex; @apply items-center; @apply justify-center; @apply gap-[7px];
+  @apply p-[0_13px]; @apply min-h-[40px]; @apply cursor-pointer; @apply text-[13px]; @apply [font-weight:600];
+  @apply [border:1px_solid_#eae4d7]; @apply rounded-[7px]!;
+}
+.kol-statement-actions button:hover { @apply [background:#fbf5eb]; }
+.kol-statement-actions button.kol-statement-bill { @apply ml-auto; @apply [background:#c59b58]; @apply text-[#1a1612]; @apply border-[#c59b58]; }
+.kol-statement-actions button.kol-statement-bill:hover { @apply [background:#b88e4f]; }
+.kol-statement-decisions {
+  @apply grid;
+  @apply grid-cols-[repeat(2,_minmax(0,_136px))];
+  @apply [justify-content:end];
+  @apply gap-[12px];
+  @apply mt-[14px];
+  @apply pt-[14px];
+  @apply [border-top:1px_solid_#eae4d7];
+}
+.kol-statement .modal-footer .kol-statement-decisions button {
+  @apply inline-flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[8px];
+  @apply h-[42px];
+  @apply rounded-[8px]!;
+  @apply text-[14px];
+  @apply [font-weight:600];
+  @apply whitespace-nowrap;
+  @apply cursor-pointer;
+  @apply [transition:background-color_.15s,_border-color_.15s];
+}
+.kol-statement-decisions button.kol-decline { @apply [background:white]; @apply [border:1px_solid_#f4baba]; @apply text-[#dc2626]; }
+.kol-statement-decisions button.kol-decline:hover { @apply [background:#fff5f5]; @apply border-[#dc2626]; }
+.kol-statement-decisions button.kol-approve { @apply [background:#c59b58]; @apply [border:1px_solid_#c59b58]; @apply text-[#1a1612]; }
+.kol-statement-decisions button.kol-approve:enabled:hover { @apply [background:#b88e4f]; @apply border-[#b88e4f]; }
+.kol-statement-decisions button:focus-visible { @apply [outline:2px_solid_#865719]; @apply [outline-offset:3px]; }
+.kol-statement .kol-statement-decisions button:disabled { @apply opacity-[.55]; @apply [cursor:not-allowed]; }
+@media (max-width: 640px) {
+  .kol-statement-decisions { @apply grid-cols-[repeat(2,_minmax(0,_1fr))]; }
+  .kol-statement .modal-header, .kol-statement .modal-footer, .kol-statement .modal-scroll-body { @apply p-[12px_16px]; }
+  .kol-statement-parties { @apply grid-cols-[1fr]; @apply gap-[14px]; }
+  .kol-statement-parties section + section { @apply p-[0]; @apply [border:0]; }
+  .kol-statement-actions button { @apply flex-[1_1_auto]; }
+  .kol-statement-totals > div { @apply p-[10px]; }
+  .kol-statement-totals > div:last-child dd { @apply text-[18px]; }
+}
+
+.kol-statement { @apply h-[548px]; }
+@media (max-width: 639px) {
+  .kol-statement { @apply h-[min(700px,_calc(100dvh_-_24px))]; }
+  .kol-statement .kol-statement-body { @apply min-h-full; @apply [align-content:space-between]; }
+}
+@media (min-width: 640px) {
+  .customer-statement .kol-statement-body { @apply min-h-full; @apply [align-content:space-between]; }
+  .customer-statement .kol-statement-totals > div:first-child { @apply pt-[18px]; }
+  .customer-statement .kol-statement-totals > div { @apply pb-[18px]; }
+  .customer-statement .kol-statement-totals > div:last-child { @apply pt-[18px]; }
+}
+.customer-statement .kol-statement-decisions {
+  @apply m-[0]; @apply p-[0]; @apply [border:0]; @apply grid-cols-[repeat(2,minmax(0,218px))];
+}
+@media (max-width: 500px) {
+  .customer-statement .kol-statement-decisions { @apply grid-cols-[1fr]; @apply gap-[8px]; }
+}
+
+/* Monthly reward review shares payout cards, controls and table dimensions. */
+.reward-admin { @apply [container:payouts_/_inline-size]; @apply min-w-[0]; }
+.reward-admin-policy {
+  @apply m-[12px_0];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply [background:white];
+}
+.reward-admin-policy header, .reward-admin-details, .reward-admin-actions,
+.reward-admin-filters, .reward-admin-policy h2, .reward-admin-state {
+  @apply flex;
+  @apply items-center;
+  @apply flex-wrap;
+  @apply gap-[10px];
+}
+.reward-admin-policy header, .reward-admin-details { @apply p-[16px_18px]; }
+.reward-admin-policy h2 { @apply m-[0]; @apply text-[19px]; @apply [font-weight:700]; @apply [overflow-wrap:anywhere]; }
+.reward-admin-policy h2 svg, .reward-admin .monthly-reward-row-status svg { @apply text-[#b88e4f]; }
+.reward-admin-state { @apply [background:#fbf5eb]; @apply p-[5px_9px]; @apply rounded-[5px]; @apply text-[#795a2d]; @apply text-[12px]; @apply gap-[6px]; }
+.reward-admin-filters {
+  @apply ml-auto;
+  @apply grid;
+  @apply grid-cols-[minmax(0,_1fr)_auto];
+  @apply w-[min(100%,_492px)];
+  @apply min-w-[0];
+}
+.reward-admin-filters > div { @apply min-w-[0]; @apply w-full; }
+.reward-admin-filters > button:only-child { @apply col-2; }
+.reward-admin .kol-metrics article { @apply grid-cols-[minmax(0,_1fr)]; }
+#admin-finance-payouts-page .reward-admin-filters > button,
+#admin-finance-payouts-page .reward-admin-filters > div > button { @apply h-[42px]; @apply min-h-[42px]; @apply rounded-[5px]; @apply text-[13px]; @apply [background:white]; }
+.reward-admin-details { @apply [border-top:1px_solid_#eae4d7]; @apply gap-[16px]; }
+.reward-admin-details > div:not(.reward-admin-actions) { @apply flex-[1_1_135px]; @apply text-[13px]; @apply text-[#7d715e]; }
+.reward-admin-details > div:nth-child(2), .reward-admin-details > div:nth-child(3) { @apply pl-[16px]; @apply [border-left:1px_solid_#eae4d7]; }
+.reward-admin-details strong { @apply block; @apply mt-[4px]; @apply text-[20px]; @apply [font-variant-numeric:tabular-nums]; @apply text-[#1a1612]; @apply [overflow-wrap:anywhere]; }
+.reward-admin-details > div:nth-child(2) strong { @apply text-[#946527]; }
+.reward-admin-actions { @apply ml-auto; @apply justify-end; }
+#admin-finance-payouts-page .reward-admin-actions button { @apply w-auto; @apply min-h-[38px]; @apply p-[0_15px]; @apply rounded-[6px]; @apply text-[13px]; }
+#admin-finance-payouts-page .reward-admin-actions .monthly-reward-action-approve { @apply [background:#c59b58]; @apply text-[#231d15]; @apply border-[#c59b58]; }
+#admin-finance-payouts-page .reward-admin-actions .monthly-reward-action-approve:hover:enabled { @apply [background:#b88e4f]; }
+#admin-finance-payouts-page .reward-admin .monthly-reward-team-table { @apply min-w-[830px]; }
+#admin-finance-payouts-page .reward-admin .monthly-reward-team-table th {
+  @apply h-[var(--payout-head)]; @apply [background:#f3efe6]; @apply text-[#1a1612];
+  @apply p-[8px_10px]; @apply text-[13px]; @apply [font-weight:600];
+}
+#admin-finance-payouts-page .reward-admin .monthly-reward-team-table td {
+  @apply h-[var(--payout-row)]; @apply p-[7px_10px]; @apply align-middle;
+}
+.reward-admin .monthly-reward-initials { @apply relative; @apply rounded-[50%]; @apply overflow-hidden; }
+.reward-admin .monthly-reward-initials img { @apply absolute; @apply inset-[0]; @apply w-full; @apply h-full; @apply object-cover; }
+.reward-admin .monthly-reward-row-status { @apply text-[12px]; @apply text-[#231d15]; }
+.reward-admin .monthly-reward-row-status:has(svg)::before { @apply hidden; }
+.reward-admin .monthly-reward-team-table .monthly-reward-bonus { @apply text-[#1a1612]; @apply [font-weight:600]; }
+.reward-admin .monthly-reward-progress-track { @apply h-[5px]; }
+@container payouts (max-width: 850px) {
+  .reward-admin-filters { @apply w-full; }
+  .reward-admin-actions { @apply basis-full; }
+}
+@container payouts (max-width: 510px) {
+  .reward-admin-filters { @apply grid-cols-[minmax(0,_1fr)]; }
+  .reward-admin-filters > button, .reward-admin-filters > button:only-child { @apply col-1; @apply justify-between; }
+  .reward-admin-details > div:not(.reward-admin-actions) { @apply basis-full; @apply p-[0]; @apply [border:none]; }
+  .reward-admin-details strong { @apply text-[17px]; }
+}
+.reward-admin-pages { @apply flex; @apply justify-end; @apply gap-[6px]; @apply p-[12px_18px]; @apply [border-top:1px_solid_#eae4d7]; }
+.reward-admin-pages button { @apply grid; @apply place-items-center; @apply min-w-[32px]; @apply h-[32px]; @apply rounded-[6px]; @apply [border:1px_solid_#eae4d7]; @apply text-[13px]; }
+.reward-admin-pages button:is([aria-current],:hover:enabled) { @apply border-[#c59b58]; @apply [background:#fbf5eb]; }
+.reward-admin-pages button:disabled { @apply opacity-[.45]; }
+#admin-finance-payouts-page .finance-kol-panel .finance-pagination button {
+  @apply min-w-[64px];
+  @apply [font-weight:600];
+}
+#admin-finance-payouts-page .finance-kol-panel .finance-pagination button:enabled {
+  @apply text-[#1a1612];
+  @apply [background:#c59b58];
+  @apply border-[#c59b58];
+  @apply cursor-pointer;
+}
+#admin-finance-payouts-page .finance-kol-panel .finance-pagination button:enabled:hover {
+  @apply [background:#b88e4f];
+}
+#admin-finance-payouts-page .finance-kol-panel .finance-pagination button:disabled {
+  @apply [background:#f3efe6];
+  @apply text-[#7d715e];
+  @apply opacity-[.7];
+  @apply [cursor:not-allowed];
+}

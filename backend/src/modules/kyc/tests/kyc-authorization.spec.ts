@@ -11,6 +11,7 @@ describe('KYC HTTP authorization (real RolesGuard)', () => {
   let app: INestApplication;
   let role: UserRole;
   const service = {
+    policyHistory:jest.fn(),savePolicy:jest.fn(),
     getPendingKycList: jest.fn(),
     getUpgradeApplications: jest.fn(),
     getKolReviewHistory: jest.fn(),
@@ -20,7 +21,17 @@ describe('KYC HTTP authorization (real RolesGuard)', () => {
     reviewShopApplication: jest.fn(),
     getMyKyc: jest.fn(),
   };
+  const body={age:18,followers:0,channels:1,platforms:['TIKTOK'],bank:false,proof:false,phone:false,hours:48,reminders:false,supplement:true,supplementDays:7,retry:true,retryDays:0,reason:'Áp dụng chính sách mới'};
+  it('only permits admin to save review criteria',async()=>{
+    role=UserRole.SYSTEM_MANAGER;
+    await request(app.getHttpServer()).post('/kyc/admin/policy').send(body).expect(403);
+    role=UserRole.SYSTEM_ADMIN;
+    await request(app.getHttpServer()).post('/kyc/admin/policy').send({...body,age:12}).expect(400);
+    await request(app.getHttpServer()).post('/kyc/admin/policy').send(body).expect(201);
+    expect(service.savePolicy).toHaveBeenCalledTimes(1);
+  });
   const routes = [
+    ['get','/kyc/admin/policy','policyHistory'],
     ['get', '/kyc/admin/pending', 'getPendingKycList'],
     ['get', '/kyc/admin/applications', 'getUpgradeApplications'],
     ['get', '/kyc/admin/review-history', 'getKolReviewHistory'],

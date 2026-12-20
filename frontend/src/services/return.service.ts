@@ -135,7 +135,7 @@ export interface ExchangeFeeQuote {
 
 export const returnService = {
   getOversightQueue: async <T extends ReturnDetail | ReturnDisputeRecord>(
-    kind: 'active' | 'rejected' | 'ghn' | 'stalled' | 'disputes', page = 1, filters?: { query?: string; storeId?: string },
+    kind: 'active' | 'rejected' | 'ghn' | 'stalled' | 'disputes' | 'ruled', page = 1, filters?: { query?: string; storeId?: string; from?: string; to?: string },
   ) => unwrap<{ total: number; page: number; pageSize: number; items: T[] }>(
     await api.get('/admin/return-disputes/queue', {
       params: { kind, page, ...filters }, headers: { 'x-skip-cache': 'true' },
@@ -214,9 +214,9 @@ export const returnService = {
   getAdminStalled: async () => unwrap<ReturnDetail[]>(await api.get('/admin/return-disputes/overdue-inspections', {
     headers: { 'x-skip-cache': 'true' },
   })),
-  getAdminHistory: async (page = 1, query = '', storeId?: string) => unwrap<{ total: number; page: number; pageSize: number; items: ReturnDetail[] }>(
+  getAdminHistory: async (page = 1, query = '', storeId?: string, range?: {from?: string; to?: string}) => unwrap<{ total: number; page: number; pageSize: number; items: ReturnDetail[] }>(
     await api.get('/admin/return-disputes/history', {
-      params: { page, query, ...(storeId ? { storeId } : {}) },
+      params: { page, query, ...range, ...(storeId ? { storeId } : {}) },
       headers: { 'x-skip-cache': 'true' },
     })),
   resolveDispute: async (id: string, data: {

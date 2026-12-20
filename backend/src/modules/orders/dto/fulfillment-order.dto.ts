@@ -4,6 +4,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  IsDateString,
   Matches,
   MaxLength,
   MinLength,
@@ -49,6 +50,16 @@ export class UpdateOrderFulfillmentDto {
 }
 
 export class QueryStoreOrdersDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  to?: string;
+
   @ApiPropertyOptional({ description: 'Lọc đúng tài khoản khách trong hội thoại, không tìm theo tên' })
   @IsOptional()
   @IsUUID('all')

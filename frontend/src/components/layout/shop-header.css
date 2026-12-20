@@ -1,0 +1,118 @@
+@reference "tailwindcss";
+.workspace-topbar[data-workspace-role] {@apply [background:#fffaf2];@apply text-[#231d15];@apply border-[#eedfc6]}
+.workspace-topbar[data-workspace-role]>div:first-child {@apply gap-[12px];@apply h-[48px]}
+.workspace-topbar[data-workspace-role]>div:first-child>div:first-child>a,
+.workspace-topbar[data-workspace-role] .workspace-account {@apply relative;@apply [isolation:isolate];@apply h-[48px]}
+.workspace-topbar[data-workspace-role]>div:first-child>div:first-child>a::before,
+.workspace-topbar[data-workspace-role] .workspace-account::before {
+ @apply [content:""];@apply absolute;@apply inset-[0_-22px_0_-40vw];@apply [background:#2a1e11];@apply z-[-1];@apply [transform:skew(-12deg)];
+}
+.workspace-topbar[data-workspace-role] .workspace-account::before {@apply inset-[0_-40vw_0_-20px]}
+.workspace-topbar[data-workspace-role] .header-account-trigger>span:first-child {@apply w-[28px];@apply h-[28px]}
+.workspace-topbar[data-workspace-role]>div:first-child>div:first-child>a>div {@apply [transform:scale(.92)];@apply [transform-origin:left_center]}
+.workspace-topbar[data-workspace-role] .workspace-account {@apply ml-[24px];@apply text-[white]}
+.workspace-topbar[data-workspace-role]>div:first-child>div:first-child>a:hover {@apply [scale:1]}
+.workspace-topbar[data-workspace-role] .workspace-store {@apply [background:none];@apply [border:none];@apply [box-shadow:none];@apply gap-[10px];@apply pl-[15px]}
+
+.workspace-topbar[data-workspace-role] .workspace-store svg {@apply text-[#b88e4f];@apply w-[20px];@apply h-[20px];@apply flex-none}
+.workspace-topbar[data-workspace-role] .workspace-store strong {@apply text-[#231d15];@apply text-[14px]}
+.workspace-topbar[data-workspace-role] .workspace-store span,.workspace-topbar[data-workspace-role] .workspace-tools>span:not([role]) {@apply hidden}
+.workspace-topbar[data-workspace-role] .workspace-tools>a {
+ @apply [background:#d4ad70];@apply text-[#1a1612];@apply [border:1px_solid_#b88e4f];@apply rounded-[5px];
+ @apply h-[32px];@apply p-[0_11px];@apply text-[12px];@apply [box-shadow:none]
+}
+.workspace-topbar[data-workspace-role] .workspace-tools>a svg {@apply text-inherit;@apply w-[15px];@apply h-[15px]}
+.workspace-topbar[data-workspace-role] .workspace-tools>a:hover {@apply [background:#b88e4f]}
+:is(.workspace-topbar[data-workspace-role],.commerce-tools) [data-account-connection] {
+ @apply bg-transparent text-[#352516] border-0 shadow-none h-[32px] px-[5px] font-semibold;
+}
+:is(.workspace-topbar[data-workspace-role],.commerce-tools) [data-account-connection=offline] {@apply text-[#a52222];}
+:is(.workspace-topbar[data-workspace-role],.commerce-tools) [data-account-connection=offline]>span:first-child {@apply [background:#dc2626]}
+:is(.workspace-topbar[data-workspace-role],.commerce-tools) button[aria-controls="scanms-notification-panel"] {
+ @apply bg-transparent text-[#352516] border-0 shadow-none;
+}
+:is(.workspace-topbar[data-workspace-role],.commerce-tools) button[aria-controls="scanms-notification-panel"]:is(:hover,[aria-expanded=true]) {
+ @apply bg-transparent text-[#925f21];
+}
+@media(max-width:767px){
+ .workspace-topbar[data-workspace-role] .workspace-tools>a {@apply w-[36px];@apply h-[36px];@apply p-[0];@apply justify-center}
+}
+.shop-news {@apply flex;@apply [background:#302211];@apply text-[#fff8ed];@apply text-[13px];@apply overflow-hidden;@apply pr-[max(24px,calc((100%_-_1456px)/2))]}
+/* Reserve the ribbon once inside the scrolling content so it never resizes the dashboard. */
+.workspace-shell:has(.shop-news) {--shop-ribbon:34px}
+.workspace-topbar[data-workspace-role] .shop-news {
+ @apply absolute;@apply top-full;@apply [inset-inline:0];@apply h-[var(--shop-ribbon)];
+ @apply [clip-path:inset(0)];@apply [transform:translateY(0)]
+}
+.shop-news[data-collapsed]:not(:has(:focus-visible)) {
+ @apply [transform:translateY(-100%)];@apply [clip-path:inset(100%_0_0)];@apply [visibility:hidden];@apply pointer-events-none
+}
+@media(min-width:1024px){
+ .workspace-shell:has(.shop-news) .workspace-page-column {@apply pt-[calc(1.25rem_+_var(--shop-ribbon))];@apply [scroll-padding-top:var(--shop-ribbon)]}
+ .workspace-shell:has(.shop-news) #workspace-mobile-navigation {@apply pt-[var(--shop-ribbon)]}
+}
+@media(max-width:1023px){
+ .workspace-shell>div:has(.shop-news)+div {@apply mt-[var(--shop-ribbon)]}
+}
+.shop-news button,.shop-news span {@apply flex;@apply items-center;@apply gap-[8px]}
+.shop-news button {@apply cursor-pointer}
+.shop-news .shop-news-open {@apply flex-1;@apply min-w-[0];@apply gap-[19px]}
+.shop-news-tag {@apply relative;@apply overflow-hidden;@apply self-stretch;@apply p-[0_30px_0_max(24px,calc((100vw_-_1456px)/2))];@apply [background:#e3ba74];@apply text-[#231d15];@apply [font-weight:700];@apply [clip-path:polygon(0_0,100%_0,calc(100%_-_14px)_100%,0_100%)]}
+.shop-news .shop-news-copy {@apply min-w-[0];@apply flex-1;@apply gap-[18px]}
+.shop-news-copy span:first-child {@apply block;@apply overflow-hidden;@apply text-ellipsis;@apply whitespace-nowrap}
+.shop-news-rate,.shop-news-link,.shop-news-next {@apply [border-left:1px_solid_#ac854c];@apply pl-[18px]}
+.shop-news-rate b,.shop-news-link,.shop-news-date svg {@apply text-[#ffda91]}
+.shop-news-rate b {@apply text-[14px]}
+.shop-news svg {@apply w-[16px];@apply h-[16px];@apply flex-none}
+.shop-news-link {@apply [font-weight:600]}
+.shop-news-next {@apply ml-[12px]}
+.shop-news-open:hover .shop-news-link {@apply text-[white]}
+.shop-news button:focus-visible {@apply [outline:2px_solid_#e3ba74];@apply [outline-offset:-2px]}
+@media(prefers-reduced-motion:no-preference){
+ .shop-news-tag svg {@apply [transform-origin:40%_70%];@apply [animation:shop-announce_4.8s_ease-in-out_infinite]}
+ .shop-minute-hand {@apply [transform-origin:12px_12px];@apply [animation:shop-clock_12s_linear_infinite]}
+ .shop-news {@apply [transition:transform_.26s_cubic-bezier(.22,.68,.32,1),clip-path_.26s_cubic-bezier(.22,.68,.32,1),visibility_.26s]}
+ .shop-news-tag::after {@apply [content:""];@apply absolute;@apply inset-[0];@apply [background:linear-gradient(110deg,transparent_32%,#fff8dc85_50%,transparent_68%)];@apply [animation:shop-glint_6s_ease-in-out_infinite]}
+ .shop-news-copy {@apply [animation:shop-arrive_.4s_ease-out]}
+ .shop-news:hover .shop-news-tag::after {@apply [animation-play-state:paused]}
+}
+@keyframes shop-clock {to{transform:rotate(360deg)}}
+@keyframes shop-announce {
+ 0%,20%,100% {transform:rotate(0)}
+ 5%,13% {transform:rotate(-12deg) scale(1.08)}
+ 9%,17% {transform:rotate(7deg)}
+}
+@keyframes shop-glint {0%{transform:translateX(-100%)}30%,100%{transform:translateX(100%)}}
+@keyframes shop-arrive {from{opacity:0;transform:translateY(4px)}}
+@media(max-width:900px){
+ .shop-news .shop-news-date {@apply hidden}
+ .shop-news .shop-news-open,.shop-news .shop-news-copy {@apply gap-[10px]}
+}
+@media(max-width:640px){
+ .workspace-topbar[data-workspace-role] .workspace-tools {@apply gap-[6px]}
+ .workspace-topbar[data-workspace-role] .workspace-account::before {@apply left-[-10px]}
+ .workspace-topbar[data-workspace-role]>div:first-child>div:first-child>a::before {@apply right-[-10px]}
+ .shop-news {@apply text-[11px];@apply pr-[10px]}
+ .shop-news-tag {@apply p-[0_16px_0_8px]}
+ .shop-news .shop-news-tag svg,.shop-news-link span {@apply hidden}
+ .shop-news .shop-news-rate {@apply pl-[5px];@apply gap-[3px]}
+ .shop-news-rate b {@apply text-[14px]}
+ .workspace-topbar[data-workspace-role] .workspace-account {@apply ml-[14px]}
+ .shop-news-link,.shop-news-next {@apply pl-[6px]}
+}
+.workspace-topbar[data-workspace-role] {@apply overflow-x-clip}
+
+.commerce-tools .commerce-account {
+  @apply relative isolate ml-3 h-12;
+}
+.commerce-tools .commerce-account::before {
+  @apply absolute inset-y-0 -left-3 -right-12 -z-10 -skew-x-12 bg-[#2a1e11] content-[''];
+}
+@media (max-width: 899px) {
+  .commerce-tools > div:first-child { @apply flex-col items-start justify-center gap-0 text-xs; }
+  .commerce-tools > div:first-child > span,
+  .commerce-tools > div:last-child > span { @apply hidden; }
+}
+@media (max-width: 719px) {
+  .commerce-tools .header-account-trigger > span:last-child { @apply hidden; }
+}

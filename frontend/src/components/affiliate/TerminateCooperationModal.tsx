@@ -143,7 +143,7 @@ export function TerminateCooperationModal({
     },
     {
       key: 'VOUCHER',
-      label: 'Mã ưu đãi KOC',
+      label: 'Mã ưu đãi KOL',
       detail: (mode === 'kol' && eligibility?.blockers?.find(blocker => blocker.key === 'VOUCHER')?.detail) || 'Đang hoạt động hoặc chờ xử lý',
       icon: Ticket,
       count: eligibility?.counts?.activeVouchersCount ?? 0,
@@ -287,7 +287,7 @@ export function TerminateCooperationModal({
                     <div className="space-y-0.5 text-xs leading-5 text-[#7D715E]">
                       <p className="m-0 font-semibold text-[#1A1612]">Sau khi chấm dứt</p>
                       <p className="m-0">{mode === 'shop' ? 'KOL' : 'Cửa hàng'} vẫn xem được lịch sử chat và đối soát hoa hồng tiêu chuẩn của đơn cũ.</p>
-                      <p className="m-0">Cần kết nối lại để tạo Deal, mã KOC hoặc yêu cầu mẫu mới.</p>
+                      <p className="m-0">Cần kết nối lại để tạo Deal, mã KOL hoặc yêu cầu mẫu mới.</p>
                     </div>
                   </div>
                   <div>

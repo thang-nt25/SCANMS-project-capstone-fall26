@@ -1934,7 +1934,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
                     <div className="flex items-center justify-between text-[#B45309]">
                       <span className="flex items-center gap-1.5 font-bold">
                         <Tag size={13} className="text-[#D97706]" />
-                        Mã ưu đãi KOC ({Object.values(appliedShopCoupons).map((c) => c.code).filter(Boolean).join(', ')})
+                        Mã ưu đãi KOL ({Object.values(appliedShopCoupons).map((c) => c.code).filter(Boolean).join(', ')})
                       </span>
                       <strong className="font-black text-sm tabular-nums">
                         −{formatMoney(totalShopDiscount)}

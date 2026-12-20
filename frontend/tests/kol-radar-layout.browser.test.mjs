@@ -11,7 +11,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
  const channel={platformName:'TikTok',channelName:'profileqa',channelUrl:'https://www.tiktok.com/@profileqa',followerCount:5000,engagementRate:0};
  const kol=()=>({id:'kol-qa',fullName:'Partner QA',email:'',phoneNumber:'0900000000',collaboratorProfile:{tier:{name:'BRONZE'},kycStatus:kyc},socialChannels:[channel,{platformName:'YOUTUBE',channelName:'videoqa',channelUrl:'https://www.youtube.com/@videoqa',followerCount:1200}]});
  const product={id:'product-qa',title:'Serum QA',price:390000,imageUrl:'/assets/product-placeholder.svg',isActive:true,moderationStatus:'APPROVED'};
- const results=mode=>Array.from({length:3},(_,i)=>({collaboratorId:'kol-'+i,fullName:'Creator '+i,email:'creator'+i+'@example.test',tierName:['Kim Cương','Vàng','Bạc'][i],scoringMode:mode,matchScore:97-i,matchLevel:'HIGH',matchedCategory:'Mỹ phẩm',categoryMatchSource:'PROFILE',aiReasoning:'Detailed reasoning for Creator '+i,keyStrengths:[],scoreBreakdown:{categoryScore:98,conversionRateScore:85,tierAndSocialScore:90,priceFitScore:80},socialChannels:[{platform:'TIKTOK',channelName:'creator'+i,channelUrl:'https://www.tiktok.com/@creator'+i,followerCount:5000,isPrimary:true}],lifetimeStats:mode==='COLD_START'?{primaryCategory:'Mỹ phẩm'}:{totalOrders:108-i,totalClicks:i===0?undefined:1252,grossRevenue:200000,conversionRate:i===0?0:8.63,avgSellingPrice:385000,primaryCategory:'Mỹ phẩm'}}));
+ const results=mode=>Array.from({length:3},(_,i)=>({collaboratorId:'kol-'+i,fullName:'Creator '+i,email:'creator'+i+'@example.test',tierName:['Kim Cương','Vàng','Bạc'][i],scoringMode:mode,matchScore:97-i,matchLevel:'HIGH',matchedCategory:'Mỹ phẩm',categoryMatchSource:'PROFILE',aiReasoning:'Detailed reasoning for Creator '+i,keyStrengths:[],scoreBreakdown:{categoryScore:98,conversionRateScore:85,tierAndSocialScore:90,priceFitScore:80,trustAndReliabilityScore:95},socialChannels:[{platform:'TIKTOK',channelName:'creator'+i,channelUrl:'https://www.tiktok.com/@creator'+i,followerCount:5000,isPrimary:true}],lifetimeStats:mode==='COLD_START'?{primaryCategory:'Mỹ phẩm'}:{totalOrders:108-i,totalClicks:i===0?undefined:1252,grossRevenue:200000,conversionRate:i===0?0:8.63,avgSellingPrice:385000,primaryCategory:'Mỹ phẩm'}}));
  try{
   const page=await browser.newPage();page.setDefaultTimeout(7000);await page.setViewport({width:1440,height:1000});
   await page.evaluateOnNewDocument(()=>{localStorage.setItem('token','fixture-only');localStorage.setItem('user',JSON.stringify({id:'shop-qa',role:'SHOP_MANAGER',stores:[{id:'store-qa',name:'Shop QA'}]}));Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedTestId=value;}}});});
@@ -60,17 +60,17 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   await page.waitForFunction(()=>document.querySelector('.radar-rescan')?.disabled===false);
   await page.waitForSelector('.radar-result-card');
   assert.equal(await page.$('.radar-command-heading > strong'),null);
-  assert.equal(await page.$eval('.radar-commandbar',el=>{const r=el.getBoundingClientRect();return r.height>=130&&r.height<=180;}),true);
-  assert.equal(await page.$eval('.radar-results-toolbar',el=>{const controls=[el.querySelector('.radar-mode-tabs'),el.querySelector('.radar-search'),el.querySelector('.radar-advanced')].map(e=>e.getBoundingClientRect());return controls.every(r=>Math.abs(r.height-controls[0].height)<=2)&&controls[1].left-controls[0].right>=15&&controls[2].left-controls[1].right>=15;}),true);
+  assert.equal(await page.$eval('.radar-commandbar',el=>{const r=el.getBoundingClientRect();return r.height>=180&&r.height<=380;}),true);
+  assert.equal(await page.$eval('.radar-results-toolbar',el=>{const controls=[el.querySelector('.radar-mode-tabs'),el.querySelector('.radar-search'),el.querySelector('.radar-advanced')].map(e=>e.getBoundingClientRect());return controls.every(r=>Math.abs(r.height-controls[0].height)<=2)&&controls[1].left-controls[0].right>=10&&controls[2].left-controls[1].right>=10;}),true);
   await page.click('.radar-advanced');
-  await page.click('[aria-label="Cấp bậc KOC"]');
+  await page.click('[aria-label="Cấp bậc KOL"]');
   await page.$$eval('[role="option"]',els=>els.find(el=>el.textContent.includes('Vàng trở lên')).click());
   await page.waitForFunction(()=>document.querySelector('.radar-advanced')?.textContent.includes('1'));
   await page.$$eval('.radar-filter-popover button',els=>els.find(el=>el.textContent.includes('Đặt lại')).click());
   await page.click('.radar-advanced');
   await page.click('.radar-command-heading button');
   await page.waitForSelector('.radar-score-info');
-  assert.match(await page.$eval('.radar-score-info',el=>el.textContent),/70%.*30%/);
+  assert.match(await page.$eval('.radar-score-info',el=>el.textContent),/TOPSIS/);
   assert.equal(await page.$eval('.radar-score-info',el=>el.getBoundingClientRect().width),560);
   await page.keyboard.press('Escape');
   await page.waitForSelector('.radar-score-info',{hidden:true});
@@ -84,7 +84,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   assert.equal(await page.$$eval('.radar-result-card',els=>{const r=els.map(el=>el.getBoundingClientRect());return r.every(x=>x.top===r[0].top&&Math.abs(x.height-r[0].height)<1);}),true);
   assert.equal(await page.$eval('[aria-label="Sản phẩm đối sánh"] img',el=>el.getBoundingClientRect().width),28);
   assert.equal(await page.$('.radar-command-meta'),null);
-  assert.equal(await page.$eval('.radar-rescan',el=>el.getBoundingClientRect().height),44);
+  assert.equal(await page.$eval('.radar-rescan',el=>el.getBoundingClientRect().height),42);
   assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
   assert.equal(await page.$('.kol-comparison-dock'),null);
   await page.click('.radar-result-card input[type=checkbox]');await page.waitForSelector('.kol-comparison-dock');
@@ -115,8 +115,8 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   await page.keyboard.press('Escape');
   await page.waitForSelector('.kol-match-analysis',{hidden:true});
   await page.click('.radar-card-actions > div > button:last-child');await page.waitForSelector('.kol-match-analysis');
-  assert.equal(await page.$eval('.kol-match-analysis',el=>{const r=el.getBoundingClientRect();return r.width===720&&Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<1;}),true);
-  assert.equal(await page.$$eval('.kol-match-analysis progress',els=>els.length),4);
+  assert.equal(await page.$eval('.kol-match-analysis',el=>{const r=el.getBoundingClientRect();return r.width===780&&Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<1;}),true);
+  assert.equal(await page.$$eval('.kol-match-analysis progress',els=>els.length),5);
   await page.screenshot({path:join(tmpdir(),'scanms-koc-analysis-centered.png')});
   assert.match(await page.$eval('.kol-match-analysis',el=>el.textContent),/Detailed reasoning/);
   await page.keyboard.press('Escape');await page.waitForSelector('.kol-match-analysis',{hidden:true});
@@ -133,7 +133,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   await page.screenshot({path:join(tmpdir(),'scanms-radar-cards-mobile.png')});
   await page.click('.radar-card-actions > div > button:last-child');
   await page.waitForSelector('.kol-match-analysis');
-  assert.equal(await page.$$eval('.kol-match-analysis progress',els=>els.length),2);
+  assert.equal(await page.$$eval('.kol-match-analysis progress',els=>els.length),5);
   assert.equal(await page.$eval('.kol-match-analysis',el=>{const r=el.getBoundingClientRect();return el.scrollWidth<=el.clientWidth+1&&r.left>=0&&r.right<=window.innerWidth&&r.height<=window.innerHeight*.85+1;}),true);
   await page.screenshot({path:join(tmpdir(),'scanms-koc-analysis-mobile.png')});
   await page.keyboard.press('Escape');

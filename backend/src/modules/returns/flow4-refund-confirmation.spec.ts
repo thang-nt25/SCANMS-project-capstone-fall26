@@ -40,6 +40,7 @@ function fixture(
     $queryRaw: jest.fn().mockResolvedValue([{ id: 'return-1' }]),
     returnRequest: {
       findUnique: jest.fn(async () => current),
+      findMany: jest.fn(async () => [current]),
       updateMany: jest.fn(async ({ where, data }) => {
         if (current.status !== where.status) return { count: 0 };
         Object.assign(current, data);
@@ -47,8 +48,9 @@ function fixture(
       }),
     },
     order: {
+      findUnique: jest.fn(async () => current.order),
       updateMany: jest.fn(async ({ where, data }) => {
-        if (current.order.status !== where.status) return { count: 0 };
+        if (typeof where.status === 'string' ? current.order.status !== where.status : !where.status.in.includes(current.order.status)) return { count: 0 };
         Object.assign(current.order, data);
         return { count: 1 };
       }),
@@ -211,7 +213,7 @@ describe('Flow 4 customer consent gates refund settlement', () => {
       UserRole.CUSTOMER,
       current.id,
     );
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2); // Case/refund lock, then shared order lock.
     expect(current.status).toBe(ReturnRequestStatus.COMPLETED);
     expect(current.refund.status).toBe('SUCCEEDED');
     expect(balance()).toBe('621001.00');

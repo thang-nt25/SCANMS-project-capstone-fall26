@@ -8,13 +8,14 @@ describe('Product detail for moderation', () => {
       { id: 'variant-b', name: 'Mẫu B', sku: 'QA-B', price: 210000, stockQuantity: 100 },
     ];
     const findFirst = jest.fn().mockResolvedValue({
-      id: 'product-id',
+      id: 'product-id',storeId:'store',store:{id:'store',categoryName:null},
       isDeleted: false,
       variants,
     });
     const service = new ProductsService(
       {
         product: { findFirst },
+        auditLog: {findMany:jest.fn().mockResolvedValue([])},
         mediaAsset: { findMany: jest.fn().mockResolvedValue([]) },
       } as never,
       {} as never,
@@ -28,6 +29,7 @@ describe('Product detail for moderation', () => {
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
+          mediaAssets: expect.objectContaining({where:expect.objectContaining({OR:[{caption:null},{caption:{not:{startsWith:'SCANMS_PRODUCT_EVIDENCE:'}}}]})}),
           variants: expect.objectContaining({
             where: { isActive: true },
             select: expect.objectContaining({

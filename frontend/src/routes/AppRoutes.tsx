@@ -25,6 +25,7 @@ const KolDashboardPage = lazyRetry(() => import('@/pages/collaborator/KolDashboa
 const KolMarketingReportsPage = lazyRetry(() => import('@/pages/collaborator/KolMarketingReportsPage'));
 
 const LoginPage = lazyRetry(() => import('@/pages/auth/LoginPage'));
+const StaffActivationPage = lazyRetry(() => import('@/pages/auth/StaffActivationPage'));
 const RegisterPage = lazyRetry(() => import('@/pages/auth/RegisterPage'));
 
 const ProductDetailPage = lazyRetry(() => import('@/pages/public/ProductDetailPage'));
@@ -172,6 +173,7 @@ function AppRoutes() {
         <Route path="/customer/wallet/topup" element={<CustomerPortalPage />} />
 
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/staff/activate" element={<StaffActivationPage />} />
         <Route path="/register" element={<RegisterPage />} />
 
         <Route path="/r/:shortCode" element={<RedirectHandlerPage />} />
@@ -305,7 +307,7 @@ function AppRoutes() {
               <Route path="admin/returns/:id" element={<ReturnDetailPage mode="admin" />} />
               <Route path="admin/customer-reviews" element={<CustomerReviewModerationPage />} />
               <Route path="admin/leaderboard" element={<Navigate to="/admin/analytics?tab=leaderboard" replace />} />
-              <Route path="admin/kol-recommendations" element={<Navigate to="/admin/analytics?tab=ai-matching" replace />} />
+              <Route path="admin/kol-recommendations" element={<Navigate to="/admin/affiliate-oversight?tab=ai-matching" replace />} />
               <Route path="admin/referral-links" element={<Navigate to="/admin/affiliate-oversight?tab=links" replace />} />
               <Route path="admin/coupons" element={<Navigate to="/admin/affiliate-oversight?tab=coupons" replace />} />
             </Route>

@@ -1,3 +1,5 @@
+import VndAmountInput from '../wallet/TopUpAmountInput';
+import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { publicWebsiteUrl } from '@/utils/public-url';
 import { handleAvatarImageError, handleProductImageError } from '@/utils/image-fallback.utils';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -88,6 +90,8 @@ const defaultVipTerms = {
 };
 
 export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
+  const { data: commissionPolicy } = useCommissionPolicy();
+
   // Main Tab: 'ACTIVE' | 'PENDING' | 'HISTORY'
   const [voucherTermsById, setVoucherTermsById] = useState<Record<string, typeof defaultVipTerms>>({});
   const [activeSubTab, setActiveSubTab] = useState<'ACTIVE' | 'PENDING' | 'HISTORY'>('ACTIVE');
@@ -347,7 +351,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
               <select aria-label="Lọc mức thù lao" value={rateFilter} onChange={event => setRateFilter(event.target.value)}
                 className="w-full rounded-lg border border-[#EAE4D7] bg-white text-xs text-[#1A1612] focus:border-[#C59B58] focus:outline-none">
                 <option value="ALL">Tất cả mức thù lao</option>
-                {Array.from({ length: 16 }, (_, index) => index + 10).map(rate => <option key={rate} value={String(rate)}>Thù lao: {rate}%</option>)}
+                {Array.from({ length: Math.max(0, Math.floor(commissionPolicy?.maxRate ?? 25) - Math.ceil(commissionPolicy?.baseRate ?? 10) + 1) }, (_, index) => index + Math.ceil(commissionPolicy?.baseRate ?? 10)).map(rate => <option key={rate} value={String(rate)}>Thù lao: {rate}%</option>)}
               </select>
             </div>
           )}
@@ -469,34 +473,24 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
                           Đơn tối thiểu (₫)
-                          <input
-                            type="text" inputMode="numeric" disabled={busyId !== null}
-                            min={0}
-                            step={10000}
-                            value={String(terms.minimumOrderAmount) === '' || terms.minimumOrderAmount == null ? '' : Number(terms.minimumOrderAmount).toLocaleString('vi-VN')}
-                            onChange={(e) =>
-                              setVoucherTermsById((curr) => ({
-                                ...curr,
-                                [item.id]: { ...terms, minimumOrderAmount: e.target.value.replace(/\D/g, '') === '' ? ('' as unknown as number) : Number(e.target.value.replace(/\D/g, '')) },
-                              }))
-                            }
+                          <VndAmountInput disabled={busyId !== null}
+                            value={String(terms.minimumOrderAmount ?? '')}
+                            onAmountChange={digits => setVoucherTermsById(curr => ({
+                              ...curr,
+                              [item.id]: { ...terms, minimumOrderAmount: digits === '' ? ('' as unknown as number) : Number(digits) },
+                            }))}
                             className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
                           Giảm tối đa (₫)
-                          <input
-                            type="text" inputMode="numeric" disabled={busyId !== null}
-                            min={1000}
-                            step={5000}
-                            value={String(terms.maximumDiscountAmount) === '' || terms.maximumDiscountAmount == null ? '' : Number(terms.maximumDiscountAmount).toLocaleString('vi-VN')}
-                            onChange={(e) =>
-                              setVoucherTermsById((curr) => ({
-                                ...curr,
-                                [item.id]: { ...terms, maximumDiscountAmount: e.target.value.replace(/\D/g, '') === '' ? ('' as unknown as number) : Number(e.target.value.replace(/\D/g, '')) },
-                              }))
-                            }
+                          <VndAmountInput disabled={busyId !== null}
+                            value={String(terms.maximumDiscountAmount ?? '')}
+                            onAmountChange={digits => setVoucherTermsById(curr => ({
+                              ...curr,
+                              [item.id]: { ...terms, maximumDiscountAmount: digits === '' ? ('' as unknown as number) : Number(digits) },
+                            }))}
                             className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
@@ -519,17 +513,12 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
                           Ngân sách (₫)
-                          <input
-                            type="text" inputMode="numeric" disabled={busyId !== null}
-                            min={10000}
-                            step={100000}
-                            value={String(terms.budgetTotal) === '' || terms.budgetTotal == null ? '' : Number(terms.budgetTotal).toLocaleString('vi-VN')}
-                            onChange={(e) =>
-                              setVoucherTermsById((curr) => ({
-                                ...curr,
-                                [item.id]: { ...terms, budgetTotal: e.target.value.replace(/\D/g, '') === '' ? ('' as unknown as number) : Number(e.target.value.replace(/\D/g, '')) },
-                              }))
-                            }
+                          <VndAmountInput disabled={busyId !== null}
+                            value={String(terms.budgetTotal ?? '')}
+                            onAmountChange={digits => setVoucherTermsById(curr => ({
+                              ...curr,
+                              [item.id]: { ...terms, budgetTotal: digits === '' ? ('' as unknown as number) : Number(digits) },
+                            }))}
                             className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
@@ -587,7 +576,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
-                        <span>{busyId === item.id ? 'Đang xử lý…' : item.proposedCommissionRate > 16 ? 'Chấp thuận & trình Admin' : 'Phê duyệt'}</span>
+                        <span>{busyId === item.id ? 'Đang xử lý…' : item.proposedCommissionRate > (item.approvalThreshold ?? commissionPolicy?.approvalThreshold ?? 16) ? 'Chấp thuận & trình Admin' : 'Phê duyệt'}</span>
                       </button>
                     </div>
                   </div>
