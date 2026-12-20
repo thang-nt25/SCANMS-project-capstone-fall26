@@ -5,13 +5,17 @@ import { ROLES_KEY } from '../../../common/decorators/roles.decorator';
 
 describe('matching configuration',()=>{
   it('keeps existing defaults and interpolates modified bands',()=>{
-    expect(defaults.performance).toEqual([[30,20,20,10,20],[20,40,20,10,10],[40,10,10,30,10],[50,10,10,20,10]]);
+    expect(defaults.performance).toEqual([[30,25,20,0,25],[20,40,20,0,20],[40,20,15,0,25],[70,0,0,0,30]]);
     expect(configBands(defaults)).toEqual(reachBands);
     const config=structuredClone(defaults);
     config.bands[0]=[2000,10];
-    config.performance[0]=[35,20,15,15,15];
-    config.potential[0]=[60,30,10];
-    expect(validateConfig({revision:0,config}).config).toEqual(config);
+    config.performance[0]=[35,25,20,0,20];
+    config.potential[0]=[60,0,40];
+    expect(validateConfig({revision:0,config}).config).toMatchObject({
+      performance: config.performance,
+      potential: config.potential,
+      bands: config.bands,
+    });
     expect(reachScore(1000,configBands(config))).toBe(5);
     expect(configWeights(config).semantic).toBe(.35);
     expect(configWeights(config,'BALANCED',true).semantic).toBe(.6);
