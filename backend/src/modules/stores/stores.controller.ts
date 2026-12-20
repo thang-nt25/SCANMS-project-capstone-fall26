@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Headers,
   Put,
   Post,
   Delete,
@@ -89,8 +90,8 @@ export class StoresController {
   @ApiOperation({
     summary: 'Chủ Shop lấy thông tin cấu hình gian hàng của mình',
   })
-  async getMyStore(@CurrentUser('id') ownerId: string) {
-    return this.storesService.getMyStore(ownerId);
+  async getMyStore(@CurrentUser('id') ownerId: string, @Headers('x-skip-cache') skipCache?: string) {
+    return this.storesService.getMyStore(ownerId, skipCache === 'true');
   }
 
   @Put('my-store')

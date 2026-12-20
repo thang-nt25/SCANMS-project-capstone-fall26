@@ -1,3 +1,5 @@
+import { readStoreCommissionPolicy, storeStandardRate, assertDealRate } from '../commissions/store-commission-policy';
+import { readCommissionSettings } from '../commissions/commission-settings';
 import { resolvePublicAppUrl } from '../../common/public-app-url';
 import { createDealProposal } from './deal-proposal-creation';
 import { activeDealMap, sameDealScope } from './deal-scope.policy';
@@ -81,11 +83,21 @@ export class AffiliateDealsService {
     @Optional() private readonly walletsService?: WalletsService,
   ) {}
 
+  private async attachIndustryPolicy<T extends {storeId:string;store?:{categoryName?:string|null}}>(rows:T[]) {
+    const policies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
+    return Promise.all(rows.map(async row=>{
+      if(!policies.has(row.storeId))policies.set(row.storeId,readStoreCommissionPolicy(this.prisma,{id:row.storeId,categoryName:row.store?.categoryName}));
+      const policy=await policies.get(row.storeId)!;
+      return {...row,publicCommissionRate:policy.baseRate,approvalThreshold:policy.approvalThreshold,maxRate:policy.maxRate,maxVoucherRate:policy.maxVoucherRate,policyVersion:policy.version};
+    }));
+  }
   private isSystemReviewer(role: UserRole) {
     return role === UserRole.SYSTEM_ADMIN || role === UserRole.SYSTEM_MANAGER;
   }
 
   private async calculateProgress(deal: KpiDeal, db: any = this.prisma) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
+    deal = { ...deal, baseRate: commissionPolicy.baseRate, maxRate: commissionPolicy.maxRate };
     // Older approved deals have a commitment window but no persisted settlement end.
     if (!deal.settlementEndsAt && deal.commitmentEndsAt) {
       deal = { ...deal, settlementEndsAt: new Date(deal.commitmentEndsAt.getTime() + DEAL_SETTLEMENT_DAYS * 86400000) };
@@ -106,7 +118,7 @@ export class AffiliateDealsService {
       });
       const tier = profile?.tier;
       const tierBonus = tier?.name
-        ? tierBonusByName(tier.name)
+        ? tierBonusByName(tier.name, commissionPolicy)
         : Number(tier?.extraBonusPercentage || 0);
       deal = { ...deal, tierBonus };
     }
@@ -274,6 +286,7 @@ export class AffiliateDealsService {
       throw new NotFoundException('Không tìm thấy đề nghị VIP.');
     if (role !== UserRole.COLLABORATOR || proposal.collaboratorId !== userId)
       await this.assertStoreAccess(proposal.storeId, userId, role);
+    const commissionPolicy=await readStoreCommissionPolicy(this.prisma,proposal.storeId);
     const shortCode = proposal.referralLink?.shortCode;
     return {
       id: proposal.id,
@@ -289,7 +302,8 @@ export class AffiliateDealsService {
       products: proposal.scopeProducts?.length ? proposal.scopeProducts.map(item => item.product) : proposal.product ? [proposal.product] : [],
       productTitle: proposal.product?.title,
       storeName: proposal.store.name,
-      publicCommissionRate: 10,
+      publicCommissionRate: commissionPolicy.baseRate,
+      approvalThreshold:commissionPolicy.approvalThreshold,maxRate:commissionPolicy.maxRate,maxVoucherRate:commissionPolicy.maxVoucherRate,policyVersion:commissionPolicy.version,
       approvedCommissionRate: proposal.approvedCommissionRate,
       proposedCommissionRate: proposal.proposedCommissionRate,
       exceptionNote: proposal.exceptionNote,
@@ -346,6 +360,7 @@ export class AffiliateDealsService {
   }
 
   async getMyProposals(collaboratorId: string, page?: number, after?: string) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
     const proposals = await this.prisma.exclusiveDealProposal.findMany({
       where: { collaboratorId, ...dealCursorWhere(after) },
       include: {
@@ -365,7 +380,7 @@ export class AffiliateDealsService {
             id: true,
             name: true,
             logoUrl: true,
-            defaultCommissionRate: true,
+            defaultCommissionRate: true, categoryName:true,
           },
         },
         referralLink: {
@@ -396,7 +411,7 @@ export class AffiliateDealsService {
         proposal.approvedCommissionRate === null
           ? null
           : Number(proposal.approvedCommissionRate),
-      publicCommissionRate: 10,
+      publicCommissionRate: commissionPolicy.baseRate,
       shortUrl: proposal.referralLink
         ? `${resolvePublicAppUrl(process.env.PUBLIC_APP_URL, process.env.FRONTEND_URL)}/r/${proposal.referralLink.shortCode}`
         : null,
@@ -413,7 +428,7 @@ export class AffiliateDealsService {
                 .approvedCommissionRate,
             ),
     }));
-    return result;
+    return this.attachIndustryPolicy(result);
   }
 
   private static readonly dealsMemoryCache = new Map<
@@ -427,6 +442,7 @@ export class AffiliateDealsService {
     page?: number,
     after?: string,
   ) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
     const cursorWhere = dealCursorWhere(after);
     const cacheKey = `deals:shop:${userId}:${role}:${page ?? 'all'}:${after ?? ''}`;
     const now = Date.now();
@@ -466,7 +482,7 @@ export class AffiliateDealsService {
           },
         },
         store: {
-          select: { id: true, name: true, defaultCommissionRate: true },
+          select: { id: true, name: true, defaultCommissionRate: true, categoryName:true },
         },
         referralLink: {
           select: {
@@ -488,7 +504,7 @@ export class AffiliateDealsService {
         productId: proposal.productId,
       })),
     );
-    const shopProposalsResult = proposals.map((proposal) => ({
+    const shopProposalsResult = await this.attachIndustryPolicy(proposals.map((proposal) => ({
       ...proposal,
       vipVoucherCode: proposal.referralLink?.customCouponCode || null,
       proposedCommissionRate: Number(proposal.proposedCommissionRate),
@@ -496,7 +512,7 @@ export class AffiliateDealsService {
         proposal.approvedCommissionRate === null
           ? null
           : Number(proposal.approvedCommissionRate),
-      publicCommissionRate: 10,
+      publicCommissionRate: commissionPolicy.baseRate,
       isCurrentDeal:
         proposal.status === 'APPROVED' &&
         !proposal.closedAt &&
@@ -510,7 +526,7 @@ export class AffiliateDealsService {
                 `${proposal.collaboratorId}:${proposal.productId}`,
               ).approvedCommissionRate,
             ),
-    }));
+    })));
     AffiliateDealsService.dealsMemoryCache.set(cacheKey, {
       data: shopProposalsResult,
       cachedAt: now,
@@ -522,6 +538,7 @@ export class AffiliateDealsService {
   }
 
   async getShopActivePartners(userId: string, role: UserRole) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
     // The set of accessible stores may change while the cached data is alive.
     const stores = await this.prisma.store.findMany({
       where: this.isSystemReviewer(role)
@@ -607,7 +624,7 @@ export class AffiliateDealsService {
           try {
             const tierName =
               deal.collaborator?.collaboratorProfile?.tier?.name || 'BRONZE';
-            const tierBonus = tierBonusByName(tierName);
+            const tierBonus = tierBonusByName(tierName, commissionPolicy);
             progress = await this.calculateProgress({ ...deal, tierBonus });
           } catch {}
 
@@ -633,7 +650,7 @@ export class AffiliateDealsService {
             dealCommissionRate: Number(
               deal.approvedCommissionRate || deal.proposedCommissionRate || 10,
             ),
-            publicCommissionRate: 10,
+            publicCommissionRate: commissionPolicy.baseRate,
             targetOrders: deal.targetOrders || 0,
             targetRevenue:
               deal.targetRevenue == null ? null : Number(deal.targetRevenue),
@@ -758,7 +775,7 @@ export class AffiliateDealsService {
           imageUrl: true,
           price: true,
           storeId: true,
-          store: { select: { id: true, name: true } },
+          store: { select: { id: true, name: true, categoryName: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -776,12 +793,16 @@ export class AffiliateDealsService {
     ]);
 
     const now = new Date();
-    return products.map((product) => {
+    const creator = await this.prisma.user.findUnique({where:{id:collaboratorId},include:{collaboratorProfile:{include:{tier:true}}}});
+    const policies = new Map<string, ReturnType<typeof readStoreCommissionPolicy>>();
+    return Promise.all(products.map(async (product) => {
+      if(!policies.has(product.storeId))policies.set(product.storeId,readStoreCommissionPolicy(this.prisma,product.store));
+      const commissionPolicy=await policies.get(product.storeId)!;
       const deal = activeDeals.find(
         (d) =>
-          d.scopeType === 'STORE_WIDE' ||
+          d.storeId === product.storeId && (d.scopeType === 'STORE_WIDE' ||
           d.productId === product.id ||
-          d.scopeProducts.some((sp) => sp.productId === product.id),
+          d.scopeProducts.some((sp) => sp.productId === product.id)),
       );
 
       let activeDealInfo: any = null;
@@ -826,10 +847,13 @@ export class AffiliateDealsService {
         price: Number(product.price),
         storeId: product.storeId,
         storeName: product.store.name,
-        baseRate: 10,
+        baseRate: commissionPolicy.baseRate,
+        standardRate: storeStandardRate(commissionPolicy,creator?.collaboratorProfile?.tier?.name),
+        maxRate: commissionPolicy.maxRate, approvalThreshold: commissionPolicy.approvalThreshold,
+        maxVoucherRate: commissionPolicy.maxVoucherRate, policyVersion: commissionPolicy.version,
         activeDeal: activeDealInfo,
       };
-    });
+    }));
   }
 
   async createShopOffer(
@@ -866,6 +890,7 @@ export class AffiliateDealsService {
       );
     }
     const storeId = products[0].storeId;
+    const commissionPolicy = await readStoreCommissionPolicy(this.prisma, products[0].store);
     if (products.some((p) => p.storeId !== storeId)) {
       throw new BadRequestException(
         'Tất cả sản phẩm phải thuộc cùng một gian hàng.',
@@ -890,7 +915,7 @@ export class AffiliateDealsService {
 
     const collaborator = await this.prisma.user.findUnique({
       where: { id: dto.collaboratorId },
-      include: { collaboratorProfile: true },
+      include: { collaboratorProfile: { include: { tier: true } } },
     });
     if (
       !collaborator ||
@@ -904,15 +929,7 @@ export class AffiliateDealsService {
     }
 
     const proposedRate = Number(dto.proposedCommissionRate);
-    if (
-      !Number.isFinite(proposedRate) ||
-      proposedRate < 11 ||
-      proposedRate > 25
-    ) {
-      throw new BadRequestException(
-        'Mức thù lao độc quyền phải từ 11% đến 25% (trần toàn hệ thống).',
-      );
-    }
+    assertDealRate(commissionPolicy, proposedRate, storeStandardRate(commissionPolicy, collaborator.collaboratorProfile?.tier?.name));
 
     // Check if any product has an active deal that hasn't finished KPI commitment
     const now = new Date();
@@ -1002,12 +1019,12 @@ export class AffiliateDealsService {
         title: p.title,
         imageUrl: p.imageUrl,
         price: Number(p.price),
-        baseRate: 10,
+        baseRate: commissionPolicy.baseRate,
       })),
       scopeType,
       storeId,
       storeName: firstProduct.store.name,
-      publicCommissionRate: 10,
+      publicCommissionRate: commissionPolicy.baseRate,
       proposedCommissionRate: proposedRate,
       targetOrders: dto.targetOrders,
       commitmentDays: dto.commitmentDays,
@@ -1016,7 +1033,7 @@ export class AffiliateDealsService {
       offeredBy: 'SHOP',
       initiatorRole: 'SHOP_MANAGER',
       status: ExclusiveDealStatus.PENDING,
-      requiresAdminApproval: proposedRate > 16,
+      requiresAdminApproval: proposedRate > commissionPolicy.approvalThreshold,
       createdAt: new Date().toISOString(),
     };
 
@@ -1131,6 +1148,7 @@ export class AffiliateDealsService {
   }
 
   async listExceptions(role: UserRole, tab?: string, page?: number) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
     if (role !== UserRole.SYSTEM_ADMIN) {
       throw new ForbiddenException('Chỉ Admin được xem hàng đợi thỏa thuận đặc cách.');
     }
@@ -1147,7 +1165,7 @@ export class AffiliateDealsService {
         status: 'APPROVED',
         OR: [
           { adminApprovedById: { not: null } },
-          { proposedCommissionRate: { gt: 16 } },
+          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
         ],
       };
     } else if (normalizedTab === 'rejected') {
@@ -1156,14 +1174,14 @@ export class AffiliateDealsService {
         OR: [
           { adminApprovedById: { not: null } },
           { exceptionNote: { not: null } },
-          { proposedCommissionRate: { gt: 16 } },
+          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
         ],
       };
     } else if (normalizedTab === 'all') {
       whereCondition = {
         OR: [
           { status: 'PENDING_ADMIN_APPROVAL' },
-          { proposedCommissionRate: { gt: 16 } },
+          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
           { adminApprovedById: { not: null } },
         ],
       };
@@ -1239,7 +1257,7 @@ export class AffiliateDealsService {
             status: 'APPROVED',
             OR: [
               { adminApprovedById: { not: null } },
-              { proposedCommissionRate: { gt: 16 } },
+              { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
             ],
           },
         }),
@@ -1249,7 +1267,7 @@ export class AffiliateDealsService {
             OR: [
               { adminApprovedById: { not: null } },
               { exceptionNote: { not: null } },
-              { proposedCommissionRate: { gt: 16 } },
+              { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
             ],
           },
         }),
@@ -1747,7 +1765,7 @@ export class AffiliateDealsService {
         where: { id: proposalId },
         data: {
           closedAt: new Date(),
-          shopResponse: `[ĐÃ QUYẾT TOÁN THÀNH CÔNG]: KOC hoàn thành ${finalProgress.percent}% KPI cam kết. Đã giải phóng toàn bộ Quỹ Ký Quỹ Escrow Deal VIP vào số dư khả dụng.`,
+          shopResponse: `[ĐÃ QUYẾT TOÁN THÀNH CÔNG]: KOL hoàn thành ${finalProgress.percent}% KPI cam kết. Đã giải phóng toàn bộ Quỹ Ký Quỹ Escrow Deal VIP vào số dư khả dụng.`,
         },
       });
 
@@ -1861,7 +1879,7 @@ export class AffiliateDealsService {
         {
           type: 'EXCLUSIVE_DEAL_SETTLED',
           title: 'Quyết toán Deal VIP thành công',
-          content: `🎉 Chúc mừng! Hợp đồng Deal VIP đã hoàn tất xuất sắc (${progress.percent}% KPI). Toàn bộ Quỹ Ký Quỹ Escrow đã được giải phóng vào Số dư Khả dụng của KOC!`,
+          content: `🎉 Chúc mừng! Hợp đồng Deal VIP đã hoàn tất xuất sắc (${progress.percent}% KPI). Toàn bộ Quỹ Ký Quỹ Escrow đã được giải phóng vào Số dư Khả dụng của KOL!`,
           proposalId,
           percent: progress.percent,
         },

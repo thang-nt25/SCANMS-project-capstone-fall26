@@ -49,7 +49,7 @@ export default function ShopPromotionsHubPage() {
     },
     {
       id: 'creator-incentives',
-      label: 'Mã ưu đãi KOC',
+      label: 'Mã ưu đãi KOL',
       icon: Tag,
       badge: couponCount ?? undefined,
     },

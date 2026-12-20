@@ -24,7 +24,7 @@ export function ShopEvidencePanel({ request }: { request: ReturnDetail }) {
   const canSend = (request.status === 'SHOP_REJECTED' && !request.dispute) || (request.status === 'DISPUTED' && request.dispute?.status === 'OPEN');
   const busy = uploading || action.isPending;
   const valid = details.trim().length >= 20 && details.trim().length <= 2000 && files.length >= 1 && files.length <= 5;
-  const formId = `shop-evidence-${request.id}`;
+  const formId = `shop-evidence-${request.status === 'DISPUTED' ? 'disputed-' : ''}${request.id}`;
   if (!canSend || submissions.length >= 10) return null;
 
   async function submit(event: FormEvent) {

@@ -1,3 +1,4 @@
+jest.mock('../commissions/commission-settings', () => {const actual=jest.requireActual('../commissions/commission-settings');return {...actual,readCommissionSettings:jest.fn(async()=>({...actual.DEFAULT_COMMISSION_SETTINGS,version:'default',effectiveAt:null}))};});
 import {
   dealOrderWhere,
   dealWindow,

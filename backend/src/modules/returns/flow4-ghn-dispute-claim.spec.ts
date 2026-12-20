@@ -17,10 +17,11 @@ describe('GHN compensation after manager arbitration', () => {
   };
   function setup(rawPayload: unknown = detail.order.rawPayload) {
     const tx = {
-      returnRequest: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'order-1' }]),
+      returnRequest: { findMany: jest.fn().mockResolvedValue([{ ...detail, status: 'AWAITING_CUSTOMER_CONFIRMATION', items: [] }]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       dispute: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       returnEvent: { create: jest.fn().mockResolvedValue({}) },
-      order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: { findUnique: jest.fn().mockResolvedValue({ orderItems: [] }), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       refund: { upsert: jest.fn().mockResolvedValue({}) },
       notification: { create: jest.fn().mockResolvedValue({}) },
     };

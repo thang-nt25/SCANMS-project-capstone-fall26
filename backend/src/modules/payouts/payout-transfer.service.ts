@@ -71,6 +71,7 @@ export class PayoutTransferService {
       where: {
         status: 'PROCESSING',
         batchId: null,
+        OR: [{ transferProvider: null }, { transferProvider: { not: 'MANUAL' } }],
         approvedById: { not: null },
       },
       select: { id: true, approvedById: true },

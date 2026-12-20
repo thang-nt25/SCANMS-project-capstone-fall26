@@ -53,13 +53,42 @@ describe('Collaborator link list scope and pagination', () => {
   });
   it('uses actual non-cancelled orders for admin rows while preserving click counters', async () => {
     const { service, referralLink } = createService();
-    referralLink.findMany.mockResolvedValue([
+    referralLink.findMany.mockResolvedValueOnce([
+      { channel: 'TIKTOK', totalClicks: 3, _count: { orders: 2 } },
+      { channel: null, totalClicks: 0, _count: { orders: 0 } },
+      { channel: 'TIKTOK', totalClicks: 471, _count: { orders: 6 } },
+    ]).mockResolvedValueOnce([
       { id: 'stale-link', shortCode: 'stale', totalOrders: 37, totalClicks: 3, uniqueClicks: 2, _count: { orders: 2 } },
       { id: 'new-link', shortCode: 'new', totalOrders: 0, totalClicks: 0, uniqueClicks: 0, _count: { orders: 0 } },
     ] as any);
     const result = await service.getAdminReferralLinks({ page: 1, limit: 10 } as any);
     expect(result.data.map(row => [row.totalClicks, row.uniqueClicks, row.totalOrders])).toEqual([[3, 2, 2], [0, 0, 0]]);
-    expect(referralLink.findMany.mock.calls[0][0].include._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
-    expect(result.meta.limit).toBe(10);
+    expect(referralLink.findMany.mock.calls[1][0].include._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
+    expect(result.meta.channels).toEqual([
+      { channel: 'TIKTOK', count: 2, clicks: 474, orders: 8 },
+      { channel: null, count: 1, clicks: 0, orders: 0 },
+    ]);
+    expect(result.meta).toMatchObject({ total: 3, limit: 10, totalClicks: 474, totalOrders: 8 });
+  });
+  it('exports only report fields in stable batches using the admin filters', async () => {
+    const { service, referralLink } = createService();
+    referralLink.findMany.mockResolvedValueOnce([{ id: 'a', shortCode: 'ref', _count: { orders: 2 } }]);
+    const query = { page: 2, search: 'test', channel: 'TIKTOK', from: '2026-12-01' } as any;
+    const result = await service.getAdminLinkReport(query);
+    expect(result.data[0]).toMatchObject({ shortUrl: 'http://localhost:5173/r/ref', totalOrders: 2 });
+    expect(referralLink.findMany).toHaveBeenCalledTimes(1);
+    const report = referralLink.findMany.mock.calls[0][0];
+    expect(report).toMatchObject({ skip: 500, take: 500, orderBy: [{createdAt:'desc'},{id:'desc'}] });
+    expect(report.select._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
+    await service.getAdminReferralLinks(query);
+    expect(report.where).toEqual(referralLink.findMany.mock.calls[1][0].where);
+  });
+  it('uses the same Vietnam date range for admin rows, clicks and converted orders', async () => {
+    const { service, referralLink } = createService();
+    await service.getAdminReferralLinks({ from: '2026-12-01', to: '2026-12-02' } as any);
+    const where = referralLink.findMany.mock.calls[0][0].where;
+    expect(where.createdAt).toEqual({ gte: new Date('2026-11-30T17:00:00Z'), lt: new Date('2026-12-02T17:00:00Z') });
+    expect(referralLink.findMany.mock.calls[1][0].where).toEqual(where);
+    expect(referralLink.findMany.mock.calls[0][0].select._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
   });
 });

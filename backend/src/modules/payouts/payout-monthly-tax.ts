@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { ConflictException } from '@nestjs/common';
-import { PAYOUT_TAX_POLICY, PayoutTaxService, payoutTaxMonth } from './payout-tax.service';
+import { kolFee } from './kol-fee';
+import { PayoutTaxService, payoutTaxMonth } from './payout-tax.service';
 
 export function assertPayoutNetSnapshot(request: { taxContext?: Prisma.JsonValue | null; netAmount: Prisma.Decimal }, expected?: string) {
   if (request.taxContext != null && (!expected || !/^\d{1,13}(\.\d{1,2})?$/.test(expected) || !request.netAmount.eq(expected)))
@@ -19,8 +20,9 @@ export async function lockPayoutTaxForRequest(tx: Prisma.TransactionClient, id: 
 
 export async function monthlyPayoutTax(tx: Prisma.TransactionClient, collaboratorId: string, amount: Prisma.Decimal, now = new Date()) {
   const period = payoutTaxMonth(now);
-  const calculation = new PayoutTaxService().calculateTax(amount);
-  return { ...calculation, taxContext: { policy: PAYOUT_TAX_POLICY, month: period.month, rate: '0.10', segments: calculation.segments } };
+  const { rate, policy } = await kolFee(tx);
+  const calculation = new PayoutTaxService().calculateTax(amount, undefined, rate);
+  return { ...calculation, taxContext: { policy, month: period.month, rate, segments: calculation.segments } };
 }
 
 // Compatibility entry point for approval/rejection callers. Saved tax snapshots

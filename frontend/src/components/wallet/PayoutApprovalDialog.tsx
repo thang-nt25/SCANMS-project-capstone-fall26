@@ -50,7 +50,7 @@ export function PayoutApprovalDialog({ item, busy, uploadProgress = 0, onClose, 
       {busy && <p role="status" aria-live="polite" className="compact-payout-notice">{uploadProgress < 100 ? `Đang tải chứng từ · ${uploadProgress}%` : 'Đang lưu chứng từ và ghi nhận chi trả…'}</p>}
       <PayoutCompactSummary name={item.collaboratorName} code="Thực nhận" amount={item.netAmount} bankName={item.bankName} accountNumber={item.bankAccountNumber} accountName={item.bankAccountName} detail={item.amount && item.taxAmount ? `Yêu cầu ${Number(item.amount).toLocaleString('vi-VN')} đ · Phí vận hành ${Number(item.taxAmount).toLocaleString('vi-VN')} đ` : undefined}/>
 
-      {reconciling && <p className="compact-payout-notice">Đối soát lệnh đã gửi trước khi chuyển mới.</p>}
+      {reconciling && <p className="compact-payout-notice">Kiểm tra giao dịch ngân hàng trước khi xác nhận giải ngân. Không chuyển tiền hai lần.</p>}
       {blocked && <div role="alert" className="compact-payout-issues">
         <button type="button" className="compact-payout-issues-heading" onClick={() => onViewIssue(failedChecks[0]?.code)}>Chưa đủ điều kiện chi trả · Xem lý do →</button>
         {failedChecks.map(check => <button type="button" key={check.code} className="compact-payout-issue" onClick={() => onViewIssue(check.code)}>{check.label}<span>{check.blocking ? 'Chưa đạt' : 'Cần bổ sung'} →</span></button>)}

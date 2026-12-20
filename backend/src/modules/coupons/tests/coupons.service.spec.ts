@@ -1,3 +1,4 @@
+jest.mock('../../commissions/commission-settings', () => { const actual = jest.requireActual('../../commissions/commission-settings'); return { ...actual, readCommissionSettings: jest.fn(async () => ({ ...actual.DEFAULT_COMMISSION_SETTINGS, version: 'default', effectiveAt: null })) }; });
 import { Test, TestingModule } from '@nestjs/testing';
 import { CouponsService } from '../coupons.service';
 import { PrismaService } from '../../../core/database/prisma.service';
@@ -56,6 +57,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       findMany: jest.fn(),
     },
     coupon: {
+      aggregate: jest.fn(),
       findUnique: jest.fn(),
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -86,15 +88,24 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       count: jest.fn(),
     },
     product: {
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     auditLog: {
+      findFirst:jest.fn(async()=>null),
       create: jest.fn(),
     },
-    $transaction: jest.fn((cb) => cb(mockPrisma)),
+    $transaction: jest.fn((cb) => cb({ ...mockPrisma })),
     $queryRaw: jest.fn(),
   };
 
+  it('enforces industry voucher limits for percentages and fixed discounts',async()=>{
+    mockPrisma.store.findUnique.mockResolvedValue({id:'store',categoryName:'Điện tử & Gia dụng'});
+    mockPrisma.auditLog.findFirst.mockResolvedValue({id:'industry-v1',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}} as any);
+    await expect((service as any).validateKolCouponBounds(DiscountType.PERCENTAGE,6,200000,50000,'store')).rejects.toThrow('5%');
+    await expect((service as any).validateKolCouponBounds(DiscountType.PERCENTAGE,5,200000,50000,'store')).resolves.toBeUndefined();
+    await expect((service as any).validateKolCouponBounds(DiscountType.FIXED_AMOUNT,20000,200000,20000,'store')).rejects.toThrow('5%');
+    await expect((service as any).validateKolCouponBounds(DiscountType.FIXED_AMOUNT,10000,200000,10000,'store')).resolves.toBeUndefined();
+  });
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -108,6 +119,19 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
     service = module.get<CouponsService>(CouponsService);
     prisma = module.get<PrismaService>(PrismaService);
     jest.clearAllMocks();
+    mockPrisma.product.findMany.mockResolvedValue([]);
+  });
+
+  it('includes global KOL metrics with a filtered admin page', async () => {
+    const store = { id: 's1', name: 'Sora' };
+    const db = mockPrisma.coupon;
+    db.count.mockResolvedValueOnce(1).mockResolvedValueOnce(8).mockResolvedValueOnce(2);
+    db.findMany.mockResolvedValueOnce([{ id: 'c1' }]).mockResolvedValueOnce([{ store }]);
+    db.aggregate.mockResolvedValueOnce({ _count: 12, _sum: { usageCount: 36 } });
+    const result = await service.getAdminCoupons({ page: 1, limit: 5, status: 'PENDING_BLOCK_APPROVAL' });
+    expect(result.meta.total).toBe(1);
+    expect(result.summary).toEqual({ total: 12, active: 8, pending: 2, uses: 36, stores: [store] });
+    expect(db.aggregate.mock.calls[0][0].where).not.toHaveProperty('status');
   });
 
   it('paginates the latest code of each store after filtering the pending queue', async () => {
@@ -628,7 +652,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
         fundingSource: CouponFundingSource.SHOP_FUNDED,
         collaborator: { role: UserRole.COLLABORATOR },
       });
-      mockPrisma.coupon.update.mockResolvedValue({ id: couponId, status: CouponStatus.ACTIVE });
+      mockPrisma.coupon.update.mockResolvedValue({ id: couponId, storeId, status: CouponStatus.ACTIVE });
 
       await service.approveCoupon(storeId, couponId, userId, UserRole.SHOP_MANAGER, {
         discountType: DiscountType.PERCENTAGE,

@@ -1,4 +1,9 @@
+import { snapshotOrderCost } from './order-cost';
+import { readStoreCommissionPolicy, resolveStoreProductCommission, storeStandardRate } from '../commissions/store-commission-policy';
+import { productPolicyAttributes } from '../products/applied-product-commission';
+import { assertRetainedFloor } from '../pricing/retained-floor.policy';
 import { reversePendingIncome } from '../commissions/reverse-pending-income';
+import { maskReviewProfanity } from '../../common/utils/review-profanity';
 import { storeOrderSearch } from './store-order-search';
 import {
   lockPricingProducts,
@@ -270,8 +275,8 @@ export class OrdersService {
       );
 
     try {
-      const createdOrder = await this.prisma.$transaction((tx) =>
-        tx.order.create({
+      const createdOrder = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.order.create({
           data: {
             storeId: store.id,
             sourcePlatform,
@@ -301,8 +306,10 @@ export class OrdersService {
             },
           },
           select: this.webhookOrderSelect,
-        }),
-      );
+        });
+        if (created.status === OrderStatus.COMPLETED) await snapshotOrderCost(tx, created.id, created.storeId);
+        return created;
+      });
 
       this.logger.log(`Created order from webhook: ${logContext}`);
       return this.buildWebhookResponse(createdOrder, true);
@@ -464,7 +471,7 @@ export class OrdersService {
           'Sự kiện không được phép lùi trạng thái đơn hàng',
         );
       // Refund amount changes are reconciled through the refund transaction, never silently overwritten.
-      return tx.order.update({
+      const updated = await tx.order.update({
         where: { id: current.id },
         data: {
           status: normalized.status,
@@ -479,6 +486,9 @@ export class OrdersService {
         },
         select: this.webhookOrderSelect,
       });
+      if (current.status !== OrderStatus.COMPLETED && normalized.status === OrderStatus.COMPLETED)
+        await snapshotOrderCost(tx, updated.id, updated.storeId);
+      return updated;
     });
   }
 
@@ -801,6 +811,7 @@ export class OrdersService {
       },
       include: {
         store: true,
+        variants: {where:{isActive:true},select:{attributes:true,isActive:true}},
       },
     });
 
@@ -1760,7 +1771,10 @@ export class OrdersService {
     });
     if (selfReferral) overrideReason = `SELF_REFERRAL_${selfReferral}`;
 
-    let extraTierRate = 0;
+    const commissionPolicy = await readStoreCommissionPolicy(tx, lockedStore);
+    const standardBaseRate = commissionPolicy.baseRate;
+    let extraTierRate = commissionPolicy.tierBonuses.bronze;
+    let productTierName='';
     let selfReferralDetected = false;
     let selfReferralRiskSignals: string[] = [];
     if (attributedCollaboratorId) {
@@ -1778,7 +1792,8 @@ export class OrdersService {
           },
         },
       });
-      extraTierRate = tierBonusByName(collabProfile?.tier?.name);
+      productTierName=collabProfile?.tier?.name || '';
+      extraTierRate = storeStandardRate(commissionPolicy,productTierName)-commissionPolicy.baseRate;
       selfReferralDetected = isSelfReferral(
         { customerId: dto.customerId, customerPhone, customerEmail },
         collabProfile?.user,
@@ -1854,6 +1869,7 @@ export class OrdersService {
       ]),
     );
 
+    const productPolicyLines:any[]=dto.items.map(()=>null);
     const campaignBonusReservations = new Map<string, number>();
     const commissionDealIds: Array<string | null> = dto.items.map(() => null);
     const campaignLineBonuses = dto.items.map(() => ({
@@ -1872,12 +1888,15 @@ export class OrdersService {
       const quantity = item.quantity;
       const approvedExclusiveDeal = currentDealByProduct.get(prod.id);
 
-      const tierBonus = Math.min(3, Math.max(0, extraTierRate));
+      const linePolicy=resolveStoreProductCommission(commissionPolicy,productPolicyAttributes(prod as any,item.variantId?variantMap.get(item.variantId):null),productTierName);
+      productPolicyLines[lineIndex]={baseRate:linePolicy.baseRate,standardRate:linePolicy.standardRate,maxRate:linePolicy.maxRate,tierCode:linePolicy.tierCode,multiplier:linePolicy.multiplier,categoryCode:linePolicy.categoryCode,version:linePolicy.version};
+      const tierBonus = Math.max(0, linePolicy.standardRate-linePolicy.baseRate);
       const dealBonus = exclusiveDealBonus(
         approvedExclusiveDeal,
         prod.id,
         attributedCollaboratorId,
         lockedStore.id,
+        linePolicy.baseRate,
       );
       const campaign = attributedReferralLink?.campaign;
       const campaignBonus = campaignBonusRate(campaign, lockedStore.id);
@@ -1896,8 +1915,9 @@ export class OrdersService {
         ? 0
         : precedenceCommissionRate(
             tierBonus,
-            10 + dealBonus,
-            10 + campaignBonus,
+            linePolicy.baseRate + dealBonus,
+            linePolicy.baseRate + campaignBonus,
+            linePolicy.baseRate, linePolicy.maxRate,
           );
       if (
         !isBlockedSelfReferral &&
@@ -1919,6 +1939,10 @@ export class OrdersService {
       const calculatedCommission =
         remunerationBase * (finalCommissionRate / 100);
 
+      const effectiveFloor = Number((item.variantId ? variantMap.get(item.variantId)?.floorPrice : null) ?? prod.floorPrice ?? 0);
+      assertRetainedFloor({ gross: remunerationBase, discount: linePricing[lineIndex].shopDiscount,
+        commission: attributedCollaboratorId ? calculatedCommission : 0, floor: effectiveFloor, quantity,
+        context: `SKU ${(item.variantId ? variantMap.get(item.variantId)?.sku : null) || prod.sku || prod.title}` });
       finalOrderItemsToSave.push({
         productId: prod.id,
         variantId: item.variantId || null,
@@ -2039,11 +2063,13 @@ export class OrdersService {
               platformFunded,
             }),
           ),
+          commissionPolicy: { ...JSON.parse(JSON.stringify(commissionPolicy)), tierBonusRate: extraTierRate, standardRate: standardBaseRate + extraTierRate },
           goodsPricing: dto.items.map((item, index) => ({
             productId: item.productId,
             variantId: item.variantId || null,
             ...linePricing[index],
             ...campaignLineBonuses[index],
+            productCommissionPolicy:productPolicyLines[index],
             commissionDealId: commissionDealIds[index],
           })),
           commissionBasisPolicy: 'GOODS_BEFORE_SHOP_VOUCHER_V1',
@@ -2156,6 +2182,8 @@ export class OrdersService {
       finalOrderItemsToSave.map((item, index) => ({
         ...item,
         netGoods: linePricing[index].netGoods,
+        retainedGoods: linePricing[index].gross - linePricing[index].shopDiscount -
+          (attributedCollaboratorId ? item.calculatedCommissionAmount : 0),
       })),
     );
     await notifyCustomerOrderEvent(tx, order, 'ORDER_CREATED', {
@@ -3791,7 +3819,7 @@ export class OrdersService {
           id: review.id,
           productId: review.productId,
           rating: review.rating,
-          comment: review.comment,
+          comment: maskReviewProfanity(review.comment || ''),
           createdAt: review.createdAt,
           customerName: 'Khách mua hàng',
           images: review.images,
@@ -3907,7 +3935,7 @@ export class OrdersService {
           customerName:
             dto.customerName || order.customerName || 'Khách mua hàng',
           rating: dto.rating,
-          comment: dto.comment.trim(),
+          comment: maskReviewProfanity(dto.comment.trim()),
           reviewImageUrl: dto.images?.[0] ?? dto.reviewImageUrl ?? null,
           images:
             dto.images ?? (dto.reviewImageUrl ? [dto.reviewImageUrl] : []),
@@ -4201,6 +4229,8 @@ export class OrdersService {
       paymentStatus?: string;
       search?: string;
       searchField?: string;
+      from?: string;
+      to?: string;
       page?: number | string;
       limit?: number | string;
       storeId?: string;
@@ -4245,7 +4275,7 @@ export class OrdersService {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
 
     // Cache hit cho trang đầu không có tìm kiếm văn bản tự do
-    const isCacheableOrderQuery = !query.search?.trim() && page === 1;
+    const isCacheableOrderQuery = !query.from && !query.to && !query.search?.trim() && page === 1;
     const orderCacheKey = `orders:store:${targetStoreId || userId}:metrics-v2:${query.customerId || 'ALL'}:${query.status || 'ALL'}:${query.paymentStatus || 'ALL'}:${limit}`;
     if (isCacheableOrderQuery && !fresh && this.cacheService) {
       const cached = await this.cacheService.get(orderCacheKey);
@@ -4261,6 +4291,13 @@ export class OrdersService {
     const where: Prisma.OrderWhereInput = {};
     if (targetStoreId) {
       where.storeId = targetStoreId;
+    }
+    if (query.from || query.to) {
+      if (query.from && query.to && query.from > query.to) throw new BadRequestException('Khoảng ngày không hợp lệ');
+      where.createdAt = {
+        ...(query.from && { gte: new Date(query.from + 'T00:00:00+07:00') }),
+        ...(query.to && { lt: new Date(Date.parse(query.to + 'T00:00:00+07:00') + 86400000) }),
+      };
     }
     if (query.customerId) where.customerId = query.customerId;
     const pendingShopWork: Prisma.OrderWhereInput = {
@@ -4306,6 +4343,7 @@ export class OrdersService {
 
     // Metrics span all pages and status tabs, retaining store/customer/search scope.
     const metricsWhere: Prisma.OrderWhereInput = {
+      ...(where.createdAt && { createdAt: where.createdAt }),
       ...(targetStoreId ? { storeId: targetStoreId } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(where.OR ? { OR: where.OR } : {}),

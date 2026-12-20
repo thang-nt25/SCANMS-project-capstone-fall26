@@ -297,6 +297,8 @@ export class ReturnDisputeAdminController {
   listQueue(
     @CurrentUser('role') role: UserRole,
     @Query('kind') kind: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
     @Query('page') rawPage?: string,
     @Query('query') query = '',
     @Query('storeId') storeId?: string,
@@ -307,6 +309,7 @@ export class ReturnDisputeAdminController {
       'ghn',
       'stalled',
       'disputes',
+      'ruled',
     ] as const;
     if (!allowed.includes(kind as (typeof allowed)[number]))
       throw new BadRequestException('Nhóm hồ sơ không hợp lệ');
@@ -319,6 +322,7 @@ export class ReturnDisputeAdminController {
       page,
       query,
       storeId,
+      from, to,
     );
   }
 
@@ -328,7 +332,7 @@ export class ReturnDisputeAdminController {
     @Query(new ReturnZodPipe(returnHistoryQuerySchema))
     query: ReturnHistoryQuery,
   ) {
-    return this.returns.listHistory(role, query.page, query.query, query.storeId);
+    return this.returns.listHistory(role, query.page, query.query, query.storeId, query.from, query.to);
   }
 
   @Get('active-returns')

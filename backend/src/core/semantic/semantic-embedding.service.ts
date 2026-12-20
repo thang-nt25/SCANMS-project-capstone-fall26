@@ -36,6 +36,12 @@ export class SemanticEmbeddingService {
   private queued = 0;
   constructor(private readonly config: ConfigService) {}
 
+  async warmLocalModel() {
+    if (this.config.get('SEMANTIC_ALLOW_DOWNLOAD') === 'true') return false;
+    await this.load();
+    return true;
+  }
+
   private load(): Promise<Extractor> {
     if (!this.extractor)
       this.extractor = (async () => {

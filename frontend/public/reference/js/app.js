@@ -943,7 +943,7 @@ function authScreen() {
     } else if (isCustomer) {
       artBadgeText = "Không gian Khách hàng & Quản lý Đơn Mua Sắm";
       artTitleHtml = `Theo dõi đơn hàng, <span class="art-hl">sổ địa chỉ & đánh giá tiện lợi.</span>`;
-      artDesc = "Tra cứu hành trình vận chuyển chi tiết, quản lý sổ địa chỉ giao hàng và nhận mã voucher độc quyền từ các đối tác KOL/KOC.";
+      artDesc = "Tra cứu hành trình vận chuyển chi tiết, quản lý sổ địa chỉ giao hàng và nhận mã voucher độc quyền từ các đối tác KOL.";
       artStat1 = "Tiến Trình";
       artStatLabel1 = "Timeline GHN/GHTK";
       artStatIcon1 = "ph-truck";
@@ -1495,7 +1495,7 @@ function authScreen() {
               <div class="auth-spec-role-caption">CHỌN VAI TRÒ</div>
               <div class="auth-spec-role-grid" role="radiogroup" aria-label="Chọn vai trò">
                 <div class="auth-spec-role-row-top">
-                  <button type="button" class="auth-role-btn ${isKol ? 'active' : ''}" data-role="kol" title="Cộng tác viên / KOL / KOC tiếp thị">
+                  <button type="button" class="auth-role-btn ${isKol ? 'active' : ''}" data-role="kol" title="Cộng tác viên / KOL tiếp thị">
                     <i class="ph ph-sparkle"></i>
                     <span>KOL/CTV</span>
                   </button>
@@ -2572,7 +2572,7 @@ function shopCollaboratorsScreen() {
   return `<iframe id="store-collaborators-iframe" src="/merchant/collaborators" style="width:100%;min-height:760px;height:calc(100vh - 125px);border:0;background:transparent;display:block" title="Quản lý Đội ngũ Cộng tác viên"></iframe>`;
   return `${header(
     "Quản lý Đội ngũ Cộng tác viên",
-    "Theo dõi danh sách KOL/KOC đang chạy tiếp thị cho Sora Skin, doanh số mang về và thiết lập hoa hồng riêng.",
+    "Theo dõi danh sách KOL đang chạy tiếp thị cho Sora Skin, doanh số mang về và thiết lập hoa hồng riêng.",
     `<button class="btn">${icon("ph-user-plus")} Mời KOL mới</button>`
   )}
   <div class="grid kpis">
@@ -2596,7 +2596,7 @@ function shopCollaboratorsScreen() {
     <table>
       <thead>
         <tr>
-          <th>KOL / KOC</th>
+          <th>KOL</th>
           <th>Kênh MXH</th>
           <th>Cấp bậc</th>
           <th>Doanh số đem lại</th>

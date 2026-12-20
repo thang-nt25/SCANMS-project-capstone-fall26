@@ -1,0 +1,81 @@
+@reference "tailwindcss";
+.price-details-dialog.proposal-review {
+  @apply rounded-[10px];
+  --inset: clamp(12px, 2vw, 20px);
+}
+.proposal-review .modal-header,
+.proposal-review .modal-footer { @apply p-[9px_var(--inset)]; }
+.proposal-review .modal-header h3 { @apply text-[17px]; }
+.proposal-review .modal-header > div > div:first-child:not(:last-child) {
+  @apply w-[34px];
+  @apply h-[34px];
+  @apply rounded-[6px];
+}
+.proposal-review .price-details-body {
+  @apply grid-cols-[minmax(0,_1fr)];
+  @apply p-[12px_var(--inset)];
+  @apply gap-[12px];
+  @apply [overflow-wrap:anywhere];
+}
+.proposal-review .price-details-product { @apply pb-[0]; @apply [border:0]; }
+.proposal-review .price-details-product > img {
+  @apply w-[58px]!;
+  @apply h-[58px]!;
+  @apply rounded-[6px]!;
+}
+.proposal-review .price-details-product p { @apply m-[2px_0]; }
+.proposal-review .price-details-status { @apply self-center; @apply rounded-[5px]; }
+.proposal-review .price-details-grid { @apply gap-[12px]; }
+.proposal-review .price-details-grid > section {
+  @apply p-[12px_14px];
+  @apply rounded-[6px];
+}
+.proposal-review .price-details-grid h4 { @apply mb-[10px]; }
+.proposal-review .price-details-offer { @apply mb-[10px]; }
+.proposal-review .price-details-offer strong { @apply text-[22px]; }
+.proposal-review .price-details-grid dl { @apply gap-[7px]; }
+.proposal-review .price-details-period .price-details-dates {
+  @apply p-[0_0_10px];
+  @apply [align-content:space-evenly];
+}
+.proposal-review .price-details-dates > div { @apply flex; @apply gap-[6px]; }
+.proposal-review .price-details-dates dd { @apply [font-weight:600]; }
+.proposal-review .price-details-period > div:last-child { @apply pt-[9px]; }
+.proposal-review .price-details-reason,
+.proposal-review .admin-price-proposal-warning {
+  @apply rounded-[6px];
+  @apply p-[9px_12px];
+  @apply gap-[4px];
+}
+.proposal-review .price-details-reason p { @apply mt-[3px]; @apply [line-height:1.45]; }
+.proposal-review .price-details-footer > div { @apply flex-wrap; @apply ml-auto; }
+.proposal-review .price-details-footer :is(button, .proposal-waiting) {
+  @apply inline-flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[6px];
+  @apply min-h-[36px];
+  @apply p-[0_12px];
+  @apply rounded-[5px];
+  @apply whitespace-nowrap;
+  @apply text-[12px];
+}
+.proposal-review .price-details-footer button { @apply cursor-pointer; }
+.proposal-review .price-details-footer button:hover { @apply [background:#FAF8F5]; }
+.proposal-review .price-details-footer .proposal-reject { @apply text-[#DC2626]; @apply border-[#DC2626]; }
+.proposal-review .price-details-footer .proposal-approve {
+  @apply [background:#C59B58];
+  @apply text-[#1A1612];
+  @apply border-[#C59B58];
+  @apply [font-weight:600];
+}
+.proposal-review .price-details-footer .proposal-approve:hover { @apply [background:#B88E4F]; }
+.proposal-review .proposal-waiting { @apply text-[#795A2D]; @apply [background:#FBF5EB]; }
+@media (max-width: 600px) {
+  .proposal-review .price-details-footer { @apply gap-[6px]; }
+  .proposal-review .price-details-footer > div {
+    @apply w-full;
+    @apply grid;
+    @apply grid-cols-[repeat(auto-fit,_minmax(122px,_1fr))];
+  }
+}

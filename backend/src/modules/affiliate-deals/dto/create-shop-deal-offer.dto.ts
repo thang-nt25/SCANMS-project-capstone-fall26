@@ -35,8 +35,8 @@ export class CreateShopDealOfferDto {
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(11, { message: 'Mức thù lao độc quyền phải từ 11% trở lên.' })
-  @Max(25, { message: 'Mức thù lao tối đa là 25% (trần toàn hệ thống).' })
+  @Min(0)
+  @Max(99.99)
   proposedCommissionRate: number;
 
   @Type(() => Number)

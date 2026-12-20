@@ -1,0 +1,67 @@
+@reference "tailwindcss";
+.store-confirmation {
+  --inset: clamp(16px, 4vw, 24px);
+  @apply max-w-[34rem];
+  @apply text-[#1A1612];
+}
+.store-confirmation .modal-header,
+.store-confirmation .modal-footer { @apply p-[12px_var(--inset)]; }
+.store-confirmation .modal-scroll-body { @apply p-[18px_var(--inset)]; }
+.store-confirmation-summary {
+  @apply [border:1px_solid_#EAE4D7];
+  @apply rounded-[9px];
+  @apply [background:#FAF8F5];
+  @apply p-[14px_16px];
+}
+.store-confirmation-logo {
+  @apply grid;
+  @apply place-items-center;
+  @apply flex-none;
+  @apply w-[48px];
+  @apply h-[48px];
+  @apply overflow-hidden;
+  @apply [background:white];
+  @apply text-[#B88E4F];
+  @apply [border:1px_solid_#EAE4D7];
+  @apply rounded-[7px];
+}
+.store-confirmation-change {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[12px];
+  @apply mt-[12px];
+  @apply pt-[12px];
+  @apply [border-top:1px_solid_#EAE4D7];
+  @apply text-[#716552];
+  @apply text-[.825rem];
+}
+.store-confirmation-change strong { @apply text-[#815A25]; }
+.store-confirmation-note {
+  @apply flex;
+  @apply gap-[9px];
+  @apply m-[14px_0_0];
+  @apply text-[.825rem];
+  @apply [line-height:1.55];
+  @apply text-[#594F41];
+}
+.store-confirmation-note svg { @apply flex-none; @apply mt-[.15em]; @apply text-[#B88E4F]; }
+.store-confirmation .modal-footer button {
+  @apply h-[40px];
+  @apply min-w-[min(27vw,_88px)];
+  @apply p-[0_16px];
+  @apply rounded-[5px]!;
+  @apply [font-weight:600];
+}
+.store-confirmation .modal-footer button:last-child {
+  @apply min-w-[min(42vw,_144px)];
+  @apply [background:#C59B58]!;
+  @apply border-[#C59B58]!;
+  @apply text-[#231D15]!;
+}
+.store-confirmation .modal-footer button:last-child:enabled:hover { @apply [background:#B88E4F]!; }
+.store-confirmation-pause .modal-footer button:last-child {
+  @apply [background:#DC2626]!;
+  @apply border-[#DC2626]!;
+  @apply text-[white]!;
+}
+.store-confirmation-pause .modal-footer button:last-child:enabled:hover { @apply [background:#B91C1C]!; }

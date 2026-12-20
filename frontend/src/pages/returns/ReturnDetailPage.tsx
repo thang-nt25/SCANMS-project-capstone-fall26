@@ -1,8 +1,10 @@
+import './return-arbitration.css';
+import { toast } from '../../utils/toast';
 import { ReturnActionDialog } from '../../components/returns/ReturnActionDialog';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Download, Truck, ClipboardCheck, Play, Copy, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, Clock3, Wallet, Download, Truck, ClipboardCheck, Play, Copy, Check } from 'lucide-react';
 import { authService } from '../../services/auth.service';
 import { returnService, type ReturnDetail } from '../../services/return.service';
 import { useReturnAction, useReturnDetail } from '../../hooks/useReturnDetail';
@@ -231,8 +233,8 @@ function ShopActions({ request }: { request: ReturnDetail }) {
     {request.status === 'REQUESTED' && <ShopReturnDecisionForm key={request.id} orderId={request.orderId} request={request} />}
     {mayEditWarehouse && <ReturnWarehouseCard key={request.id} request={request} />}
     {request.customerShipment && <ShopReturnShipmentPanel key={request.id} request={request} />}
-    {!request.customerShipment && request.status === 'RETURN_SHIPPED' && <div><button type="button" disabled={receiptAction.isPending} onClick={() => void receiptAction.mutateAsync(undefined).catch(() => undefined)} className={primary}>{receiptAction.isPending ? 'Đang cập nhật…' : 'Xác nhận Shop đã nhận hàng trả'}</button><ErrorText error={receiptAction.error} /></div>}
-    {!request.customerShipment && request.status === 'RETURN_RECEIVED' && <div><button type="button" disabled={startAction.isPending} onClick={() => void startAction.mutateAsync(undefined).catch(() => undefined)} className={primary}>{startAction.isPending ? 'Đang cập nhật…' : 'Bắt đầu kiểm tra'}</button><ErrorText error={startAction.error} /></div>}
+    {!request.customerShipment && request.status === 'RETURN_SHIPPED' && <div><button type="button" disabled={receiptAction.isPending} onClick={() => void receiptAction.mutateAsync(undefined).catch(() => undefined)} data-case-action="primary" className={primary}>{receiptAction.isPending ? 'Đang cập nhật…' : 'Xác nhận Shop đã nhận hàng trả'}</button><ErrorText error={receiptAction.error} /></div>}
+    {!request.customerShipment && request.status === 'RETURN_RECEIVED' && <div><button type="button" disabled={startAction.isPending} onClick={() => void startAction.mutateAsync(undefined).catch(() => undefined)} data-case-action="primary" className={primary}>{startAction.isPending ? 'Đang cập nhật…' : 'Bắt đầu kiểm tra'}</button><ErrorText error={startAction.error} /></div>}
     {request.status === 'INSPECTING' && <ShopReturnInspectionDialog key={request.id} request={request} />}
   </div>;
 }
@@ -317,14 +319,14 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
 
   return <div className={mode === 'customer' ? 'customer-return-layout customer-portal-layout min-h-dvh bg-[#FAF8F5] text-[#1A1612] flex flex-col font-sans' : ''}>
     {mode === 'customer' && <div className="sticky top-0 isolate shrink-0 bg-[#FAF8F5] z-40"><MarketplaceHeader showShortcuts={false} onOpenTracking={() => navigate('/tracking')} /></div>}
-    <main className={mode === 'customer' ? 'w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-0 pb-0 flex-1 min-h-0 flex flex-col' : mode === 'shop' ? 'shop-return-workspace min-h-screen bg-[#FAF8F5] text-[#1A1612]' : 'min-h-screen bg-[#FAF8F5] px-4 py-6 text-[#1A1612] sm:px-6'}>
+    <main data-shop-case={mode === 'shop' ? detail.data?.status : undefined} className={mode === 'customer' ? 'w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-0 pb-0 flex-1 min-h-0 flex flex-col' : mode === 'shop' ? 'shop-return-workspace min-h-screen bg-[#FAF8F5] text-[#1A1612]' : 'min-h-screen bg-[#FAF8F5] px-4 py-6 text-[#1A1612] sm:px-6'}>
       <div className={mode === 'customer' ? 'flex flex-col lg:flex-row gap-5 lg:gap-6 items-start flex-1 min-h-0' : ''}>
       {mode === 'customer' && <aside className="relative hidden w-full lg:w-[265px] lg:shrink-0 lg:sticky lg:top-[155px] lg:flex lg:flex-col after:pointer-events-none after:absolute after:top-7 after:bottom-5 after:-right-3 after:w-px after:bg-[#EAE4D7]"><Sidebar currentUser={user} className="px-0 lg:max-h-[calc(100dvh-165px)] lg:overflow-y-auto no-scrollbar" onLogout={() => { authService.logout(); navigate('/login'); }} /></aside>}
       <div className={mode === 'customer' ? 'workspace-page-column w-full flex-1 min-w-0 min-h-0 lg:px-3 pt-4 sm:pt-5 pb-5 [scrollbar-gutter:stable] flex flex-col gap-4 text-left [scrollbar-width:thin] [scrollbar-color:rgba(180,140,75,0.45)_transparent]' : ''}>
       <div className={`mx-auto space-y-4 ${mode === 'customer' ? 'shrink-0 min-w-0 w-full border border-[#EAE4D7] rounded-2xl bg-white overflow-hidden shadow-[0_8px_30px_rgba(110,84,39,.06)] [&>div]:p-4 sm:[&>div]:p-4 [&>section]:p-4 sm:[&>section]:p-[22px] [&>div]:border-b [&>div]:border-[#EAE4D7] [&>section]:border-b [&>section]:border-[#EAE4D7] [&>*:last-child]:border-b-0' : mode === 'shop' ? 'shop-return-detail' : 'max-w-5xl'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to={back} state={mode === 'customer' ? { returnedOrderCode: detail.data?.order.externalOrderSn, clearOrderSearch: true } : undefined} className="inline-flex items-center gap-2 text-sm font-semibold text-[#7D715E] hover:text-[#B88E4F]">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {backLabel}
+          <Link to={back} state={mode === 'customer' ? { returnedOrderCode: detail.data?.order.externalOrderSn, clearOrderSearch: true } : undefined} className="return-case-back inline-flex items-center gap-2 text-sm font-semibold text-[#7D715E] hover:text-[#B88E4F]">
+            <ArrowLeft size={22} className="shrink-0" aria-hidden="true" /> {backLabel}
           </Link>
           {mode === 'customer' && detail.data && <div className="ml-auto min-w-0 text-right">
             <h1 className="text-base font-bold">Hồ sơ đổi trả</h1>
@@ -347,7 +349,7 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
             <div><p className="text-xs text-[#7D715E]">Hồ sơ đổi trả</p>
             <h1 className="mt-1 text-lg font-semibold">{detail.data.order.externalOrderSn}</h1>
             <p className="mt-1 text-xs text-[#7D715E]">{detail.data.order.storeName}</p></div>
-            <div className="shop-return-heading-status"><span>{returnStatusLabel(detail.data.status)}</span><time>Gửi lúc {new Date(detail.data.submittedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time></div>
+            <div className="shop-return-heading-status"><span>{mode === 'shop' && ['DISPUTED','EXPIRED'].includes(detail.data.status) && <CircleAlert size={15} aria-hidden="true"/>}{returnStatusLabel(detail.data.status)}</span><time>Gửi lúc {new Date(detail.data.submittedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time></div>
           </header>}
           {mode === 'admin' && <ReturnCaseAudit request={detail.data} />}
           <ReturnTimeline request={detail.data} />
@@ -358,13 +360,13 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
             <p className="mt-2 text-xl font-black text-[#8A6736]">{money(detail.data.partnerIncome.amount)}</p>
             <p className="mt-1 text-sm text-[#7D715E]">
               {detail.data.partnerIncome.status === 'REVERSED'
-                ? 'Đã thu hồi toàn bộ thu nhập của đơn sau khi hoàn tiền thành công; ví KOC còn 0 ₫ từ đơn này.'
+                ? 'Đã thu hồi toàn bộ thu nhập của đơn sau khi hoàn tiền thành công; ví KOL còn 0 ₫ từ đơn này.'
                 : detail.data.resolution === 'EXCHANGE'
-                  ? 'Đổi hàng 1-1: khoản thu nhập của KOC được bảo lưu.'
+                  ? 'Đổi hàng 1-1: khoản thu nhập của KOL được bảo lưu.'
                   : detail.data.partnerIncome.status === 'PENDING'
                     ? 'Đang tạm giữ trong Escrow, chưa thể rút.'
                     : detail.data.partnerIncome.status === 'AVAILABLE'
-                      ? 'Đã giải tỏa vào số dư khả dụng của KOC.'
+                      ? 'Đã giải tỏa vào số dư khả dụng của KOL.'
                       : 'Mức dự kiến theo đơn; hệ thống sẽ ghi ví khi đơn đủ điều kiện.'}
             </p>
           </section>}
@@ -421,7 +423,7 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
             <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-[#7D715E]">{event.data?.details}</p></div>
             <div className="flex flex-wrap gap-2">
               {event.data?.evidenceUrls?.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer"
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs font-semibold text-[#8A6736]"><Download size={14} />Bằng chứng {index + 1}</a>)}
+                className="case-evidence-link inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs font-semibold text-[#8A6736]"><Download size={14} />Bằng chứng {index + 1}</a>)}
             </div></div>
           </section>)}
           {mode === 'shop' ? <><ShopEvidencePanel request={detail.data} /><ShopActions request={detail.data} /></> : mode === 'customer' ? <CustomerActions request={detail.data} /> :
@@ -443,6 +445,14 @@ function AdminReturnWorkspace() {
   const rawPanel = params.get('panel');
   const panel: ReturnDetailPanel = rawPanel === 'handling' || rawPanel === 'evidence' || rawPanel === 'shipping' || rawPanel === 'history' ? rawPanel : 'products';
   const setPanel = (next: ReturnDetailPanel) => setParams(previous => { const updated = new URLSearchParams(previous); updated.set('panel',next); return updated; },{replace:true,state:location.state});
+  async function copyOrder(code:string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success('Đã sao chép mã đơn');
+    } catch {
+      toast.error('Không thể sao chép mã đơn');
+    }
+  }
   const savedReturnTo = location.state?.returnTo;
   const returnTo = typeof savedReturnTo === 'string' && /^\/admin\/arbitration\?/.test(savedReturnTo) ? savedReturnTo : '/admin/arbitration?tab=returns';
   const request = detail.data;
@@ -455,24 +465,42 @@ function AdminReturnWorkspace() {
   };
   function openPanel(next: ReturnDetailPanel) {
     setPanel(next);
-    document.getElementById('return-admin-workspace-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('return-admin-workspace-content')?.scrollIntoView({ block: 'nearest' });
   }
   return <div className="return-admin-workspace">
     <section className="return-workspace-card" aria-label="Hồ sơ đổi trả">
-    <div className="return-workspace-toolbar"><Link to={returnTo}><ArrowLeft size={15}/>Danh sách đổi trả</Link>
+    <div className="return-workspace-toolbar"><Link className="return-case-back" to={returnTo}><ArrowLeft size={22} className="shrink-0" aria-hidden="true"/>Danh sách đổi trả</Link>
       {request && <button type="button" onClick={() => downloadReturnCaseReport(request, findings)}><Download size={15}/>Tải hồ sơ</button>}</div>
     {!request && <p role={detail.error ? 'alert' : 'status'}>{detail.error ? 'Không tải được hồ sơ đổi trả.' : 'Đang tải hồ sơ…'}{detail.error && <button type="button" onClick={() => void detail.refetch()}>Thử lại</button>}</p>}
     {request && <><header className="return-workspace-summary">
       {products[0] && <CaseProductImage product={products[0]} size={56}/>}
-      <div><h1>Hồ sơ #{request.order.externalOrderSn}</h1><p>{request.order.storeName} · {request.order.customerName || 'Chưa có tên khách'}</p></div>
-      <span className="return-workspace-status">{returnStatusLabel(request.status)}</span>
+      <div className="case-identity"><h1>Hồ sơ #{request.order.externalOrderSn}
+        <button type="button" aria-label="Sao chép mã đơn" onClick={()=>void copyOrder(request.order.externalOrderSn)}><Copy size={15}/></button>
+      </h1><p>{request.order.storeName} · {request.order.customerName || 'Chưa có tên khách'}</p></div>
+      {request.partnerIncome && <div className="case-income">
+        <Wallet size={22} aria-hidden="true"/>
+        <div>Thu nhập KOL {({REVERSED:'đã thu hồi',PENDING:'đang tạm giữ',AVAILABLE:'khả dụng',NOT_POSTED:'dự kiến'})[request.partnerIncome.status]}
+          <strong>{money(request.partnerIncome.amount)}</strong>
+        </div>
+      </div>}
+      <span className="return-workspace-status">{request.dispute?.status==='OPEN' && <Clock3 size={15}/>}{returnStatusLabel(request.status)}</span>
     </header>
-    {!!findings.length && <section className="return-workspace-findings" aria-label="Mục cần xử lý"><h2>Cần kiểm tra <span>{findings.length}</span></h2>
-      <div className="return-finding-items">{findings.map(finding => <article key={finding.code} className="return-finding-item"><div><h3>{finding.title}</h3><p>{finding.detail}</p></div><button type="button" onClick={() => openPanel(destinations[finding.code] || 'handling')} aria-label={`Xử lý: ${finding.title}`}>Đến xử lý<span aria-hidden="true">↗</span></button></article>)}</div>
+    {!!findings.length && <section className="return-workspace-findings" aria-label="Mục cần xử lý">
+      <div className="return-finding-items">{findings.map(finding => {
+        const isOpenDispute = finding.code === 'DISPUTE_OPEN';
+        const evidence = isOpenDispute && panel === 'handling';
+        return <article key={finding.code} className="return-finding-item">
+          <CircleAlert size={17} aria-hidden="true"/>
+          <div>{isOpenDispute ? <p>Cần đối chiếu bằng chứng của hai bên trước khi phân xử.</p> : <><h3>{finding.title}</h3><p>{finding.detail}</p></>}</div>
+          <button type="button" onClick={() => openPanel(evidence?'evidence':destinations[finding.code] || 'handling')}>
+            {evidence?'Xem bằng chứng':'Đến xử lý'}<ArrowRight size={14}/>
+          </button>
+        </article>;
+      })}</div>
     </section>}
     <div id="return-admin-workspace-content"><ReturnOversightDetail key={request.id} snapshot={request} activePanel={panel} onPanelChange={setPanel}
-      onChanged={async () => { await Promise.all([detail.refetch(),...['rejected-return-reviews','active-return-oversight','ghn-claims','stalled-return-inspections','return-disputes','return-history'].map(key=>client.invalidateQueries({queryKey:[key]}))]); }}
-      handlingActions={current => <><AdminRefundRetry request={current}/>{!current.dispute && <AdminActions request={current}/>}{current.partnerIncome && <section className="return-detail-box"><h4>Thu nhập KOL của đơn</h4><strong>{money(current.partnerIncome.amount)}</strong><p>{({REVERSED:'Đã thu hồi',PENDING:'Đang tạm giữ',AVAILABLE:'Đã khả dụng',NOT_POSTED:'Dự kiến theo đơn'})[current.partnerIncome.status]}</p></section>}</>}
+      onChanged={async () => { await Promise.all([detail.refetch(),...['rejected-return-reviews','active-return-oversight','ghn-claims','stalled-return-inspections','return-disputes','return-resolved-disputes','return-history'].map(key=>client.invalidateQueries({queryKey:[key]}))]); }}
+      handlingActions={current => <><AdminRefundRetry request={current}/>{!current.dispute && <AdminActions request={current}/>}</>}
       shippingActions={current => <div className="return-workspace-ghn-actions"><GhnClaimEditor request={current}/></div>}/></div>
     </>}
     </section>

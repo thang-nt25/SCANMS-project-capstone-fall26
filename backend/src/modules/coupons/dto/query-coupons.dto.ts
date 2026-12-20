@@ -40,7 +40,7 @@ export class QueryCouponsDto {
   storeId?: string;
 
   @ApiPropertyOptional({
-    description: 'Lọc theo ID đối tác KOC/KOL',
+    description: 'Lọc theo ID đối tác KOL',
   })
   @IsOptional()
   @IsUUID('all')

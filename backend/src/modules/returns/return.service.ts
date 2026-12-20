@@ -1,3 +1,4 @@
+import { snapshotOrderCost } from '../orders/order-cost';
 import {
   BadRequestException,
   ConflictException,
@@ -35,6 +36,7 @@ import {
 } from '../shipping/shipping-package';
 import { PickupGateway } from './pickup.gateway';
 import { configuredReturnWarehouse } from './return.schemas';
+import { aggregateReturnOrderStatus, reservesReturnQuantity } from './return-order-state';
 import {
   advanceGhnClaim,
   latestGhnClaim,
@@ -197,6 +199,32 @@ export class ReturnService {
           selected.quantity === item.quantity,
       ),
     );
+  }
+
+  /** One case must never complete, expire or resolve the other cases in its order. */
+  private async syncOrderReturnStatus(tx: Prisma.TransactionClient, orderId: string, originalStatus: string) {
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+    const [order, requests] = await Promise.all([
+      tx.order.findUnique({ where: { id: orderId }, select: { storeId: true, completedAt: true, orderItems: { select: { id: true, quantity: true } } } }),
+      tx.returnRequest.findMany({ where: { orderId }, include: { items: true } }),
+    ]);
+    if (!order) throw new NotFoundException('Không tìm thấy đơn hàng');
+    const reserved = new Map<string, number>();
+    for (const request of requests) {
+      if (!reservesReturnQuantity(request.status)) continue;
+      const items = request.items.length ? request.items : order.orderItems.map(item => ({ orderItemId: item.id, quantity: item.quantity }));
+      for (const item of items) reserved.set(item.orderItemId, (reserved.get(item.orderItemId) || 0) + item.quantity);
+    }
+    if (order.orderItems.some(item => (reserved.get(item.id) || 0) > item.quantity))
+      throw new ConflictException('Số lượng của hồ sơ đã được xử lý hoặc đang thuộc hồ sơ khác; vui lòng kiểm tra các yêu cầu trong đơn.');
+    const status = aggregateReturnOrderStatus(requests, order.orderItems, originalStatus);
+    const changed = await tx.order.updateMany({
+      where: { id: orderId, status: { in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.RETURNED, OrderStatus.RETURN_REQUESTED, OrderStatus.DISPUTED] } },
+      data: { status, ...(status === OrderStatus.COMPLETED && !order.completedAt ? { completedAt: new Date() } : {}) },
+    });
+    if (changed.count !== 1) throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
+    if (status === OrderStatus.COMPLETED && originalStatus !== OrderStatus.COMPLETED)
+      await snapshotOrderCost(tx, orderId, order.storeId);
   }
 
   private scope(
@@ -569,10 +597,11 @@ export class ReturnService {
 
   async listOversightQueue(
     role: UserRole,
-    kind: 'active' | 'rejected' | 'ghn' | 'stalled' | 'disputes',
+    kind: 'active' | 'rejected' | 'ghn' | 'stalled' | 'disputes' | 'ruled',
     page: number,
     query = '',
     storeId?: string,
+    from?: string, to?: string,
   ) {
     if (role !== UserRole.SYSTEM_ADMIN && role !== UserRole.SYSTEM_MANAGER)
       throw new ForbiddenException(
@@ -580,8 +609,8 @@ export class ReturnService {
       );
     const pageSize = 10;
     const skip = (page - 1) * pageSize;
-    if (kind === 'disputes') {
-      const where: Prisma.DisputeWhereInput = { status: 'OPEN', ...(query.trim() || storeId ? { returnRequest: this.oversightSearch(query, storeId) } : {}) };
+    if (kind === 'disputes' || kind === 'ruled') {
+      const where: Prisma.DisputeWhereInput = { status: kind === 'ruled' ? 'RESOLVED' : 'OPEN', ...(query.trim() || storeId || from || to ? { returnRequest: this.oversightSearch(query, storeId, from, to) } : {}) };
       const [total, rows] = await this.prisma.$transaction([
         this.prisma.dispute.count({ where }),
         this.prisma.dispute.findMany({
@@ -644,7 +673,7 @@ export class ReturnService {
         : kind === 'stalled'
           ? { receivedAt: 'asc' }
           : { updatedAt: 'desc' };
-    if (query.trim() || storeId) where.AND = [this.oversightSearch(query, storeId)];
+    if (query.trim() || storeId || from || to) where.AND = [this.oversightSearch(query, storeId, from, to)];
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.returnRequest.count({ where }),
       this.prisma.returnRequest.findMany({
@@ -663,11 +692,21 @@ export class ReturnService {
     };
   }
 
-  private oversightSearch(query: string, storeId?: string): Prisma.ReturnRequestWhereInput {
+  private oversightSearch(query: string, storeId?: string, from?: string, to?: string): Prisma.ReturnRequestWhereInput {
+    const day = (value: string) => {
+      const date = new Date(value + 'T00:00:00Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== value)
+        throw new BadRequestException('Ngày lọc không hợp lệ');
+      return date.getTime() - 7 * 3600000;
+    };
+    const start = from === undefined ? undefined : new Date(day(from));
+    const end = to === undefined ? undefined : new Date(day(to) + 86400000);
+    if (start && end && start >= end) throw new BadRequestException('Khoảng ngày không hợp lệ');
     if (storeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(storeId)) throw new BadRequestException('Cửa hàng không hợp lệ');
     if (query.length > 80) throw new BadRequestException('Từ khóa tối đa 80 ký tự');
     const search = query.trim();
     return {
+      ...(start || end ? { submittedAt: { gte: start, lt: end } } : {}),
       ...(storeId ? { order: { storeId } } : {}),
       ...(search ? { OR: [
         { order: { OR: [
@@ -683,7 +722,7 @@ export class ReturnService {
     };
   }
 
-  async listHistory(role: UserRole, page = 1, query = '', storeId?: string) {
+  async listHistory(role: UserRole, page = 1, query = '', storeId?: string, from?: string, to?: string) {
     if (role !== UserRole.SYSTEM_ADMIN && role !== UserRole.SYSTEM_MANAGER)
       throw new ForbiddenException(
         'Chỉ vận hành hệ thống được xem lịch sử đổi trả',
@@ -700,7 +739,7 @@ export class ReturnService {
           ReturnRequestStatus.EXPIRED,
         ],
       },
-      ...this.oversightSearch(search, storeId),
+      ...this.oversightSearch(search, storeId, from, to),
     };
     const [total, records] = await this.prisma.$transaction([
       this.prisma.returnRequest.count({ where }),
@@ -2427,17 +2466,7 @@ export class ReturnService {
           `Đơn ${current.order.externalOrderSn}: bạn đã xác nhận hoàn tiền; khoản hoàn đã được ghi vào ví.`,
         );
       }
-      const orderChanged = await tx.order.updateMany({
-        where: { id: current.orderId, status: OrderStatus.RETURN_REQUESTED },
-        data: {
-          status:
-            refund && this.fullReturn(current)
-              ? OrderStatus.RETURNED
-              : OrderStatus.COMPLETED,
-        },
-      });
-      if (orderChanged.count !== 1)
-        throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
+      await this.syncOrderReturnStatus(tx, current.orderId, current.originalOrderStatus);
       await this.notify(
         tx,
         current,
@@ -2482,14 +2511,7 @@ export class ReturnService {
           },
         });
         if (changed.count !== 1) return;
-        await tx.order.updateMany({
-          where: { id: record.orderId, status: OrderStatus.RETURN_REQUESTED },
-          data: {
-            status: this.fullReturn(record)
-              ? OrderStatus.RETURNED
-              : OrderStatus.COMPLETED,
-          },
-        });
+        await this.syncOrderReturnStatus(tx, record.orderId, record.originalOrderStatus);
         await tx.returnEvent.create({
           data: {
             returnRequestId: record.id,
@@ -2589,12 +2611,7 @@ export class ReturnService {
         },
       });
       if (startDispute) {
-        const changed = await tx.order.updateMany({
-          where: { id: detail.orderId, status: detail.order.status },
-          data: { status: OrderStatus.DISPUTED },
-        });
-        if (changed.count !== 1)
-          throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
+        await this.syncOrderReturnStatus(tx, detail.orderId, detail.originalOrderStatus);
       }
       await this.notify(
         tx,
@@ -2670,12 +2687,7 @@ export class ReturnService {
           details: input.details,
         },
       });
-      const orderChanged = await tx.order.updateMany({
-        where: { id: detail.orderId, status: detail.order.status },
-        data: { status: OrderStatus.DISPUTED },
-      });
-      if (orderChanged.count !== 1)
-        throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
+      await this.syncOrderReturnStatus(tx, detail.orderId, detail.originalOrderStatus);
       await this.notify(
         tx,
         detail,
@@ -2778,12 +2790,7 @@ export class ReturnService {
             'Manager mở phân xử hồ sơ sau khi Shop từ chối yêu cầu đổi trả.',
         },
       });
-      const changed = await tx.order.updateMany({
-        where: { id: detail.orderId, status: detail.order.status },
-        data: { status: OrderStatus.DISPUTED },
-      });
-      if (changed.count !== 1)
-        throw new ConflictException('Đơn hàng đã thay đổi; hãy tải lại');
+      await this.syncOrderReturnStatus(tx, detail.orderId, detail.originalOrderStatus);
       for (const recipient of new Set([
         detail.customerId,
         detail.order.store.ownerId,
@@ -3011,21 +3018,7 @@ export class ReturnService {
           adminId,
         );
       }
-      if (target === ReturnRequestStatus.CLOSED) {
-        const orderChanged = await tx.order.updateMany({
-          where: { id: detail.orderId, status: OrderStatus.DISPUTED },
-          data: { status: detail.originalOrderStatus },
-        });
-        if (orderChanged.count !== 1)
-          throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
-      } else {
-        const orderChanged = await tx.order.updateMany({
-          where: { id: detail.orderId, status: OrderStatus.DISPUTED },
-          data: { status: OrderStatus.RETURN_REQUESTED },
-        });
-        if (orderChanged.count !== 1)
-          throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
-      }
+      await this.syncOrderReturnStatus(tx, detail.orderId, detail.originalOrderStatus);
       await this.notify(
         tx,
         detail,
@@ -3175,12 +3168,7 @@ export class ReturnService {
               type: 'SHIPMENT_DEADLINE_EXPIRED',
             },
           });
-          const orderChanged = await tx.order.updateMany({
-            where: { id: item.orderId, status: OrderStatus.RETURN_REQUESTED },
-            data: { status: item.originalOrderStatus },
-          });
-          if (orderChanged.count !== 1)
-            throw new ConflictException('Đơn hàng đã thay đổi trạng thái');
+          await this.syncOrderReturnStatus(tx, item.orderId, item.originalOrderStatus);
           for (const recipient of [item.customerId, item.order.store.ownerId]) {
             await tx.notification.create({
               data: {

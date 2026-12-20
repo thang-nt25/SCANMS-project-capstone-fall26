@@ -80,8 +80,8 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
   };
   return <div className="grid gap-5 p-4 sm:p-6">
     <div className="grid items-stretch gap-5 lg:grid-cols-2">
-      <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5">
-        <div className="flex items-center gap-3"><Building2 size={21} className="text-[#B88E4F]"/><div><h3 className="m-0 text-base font-bold">Rút về ngân hàng</h3><p className="m-0 mt-1 text-xs text-[#7D715E]">Tối thiểu 200.000 đ · Không khấu trừ phí vận hành</p></div></div>
+      <form onSubmit={submit} className="grid content-start gap-4 !rounded-md border border-[#EAE4D7] bg-white p-4 sm:p-5 [&_input:not([type=checkbox])]:!rounded [&_input:not([type=checkbox])]:!min-h-11 [&_input:not([type=checkbox])]:!h-11 [&_button]:!rounded [&_label]:!text-xs [&_label]:!font-medium">
+        <header className="flex items-center justify-between gap-3 border-b border-[#EAE4D7] pb-3"><div className="flex items-center gap-2.5"><span className="inline-flex size-9 shrink-0 items-center justify-center rounded border border-[#EEDFC6] bg-[#FBF5EB]"><Building2 size={18} className="text-[#B88E4F]" /></span><div><h3 className="m-0 text-base font-semibold">Rút về ngân hàng</h3><p className="m-0 mt-0.5 text-[11px] text-[#7D715E]">Nhận đủ số tiền yêu cầu · Không thu phí vận hành</p></div></div></header>
         <BankSelectTrigger
           label="Ngân hàng nhận tiền"
           value={bankName}
@@ -89,7 +89,7 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
           placeholder="Chọn ngân hàng nhận tiền"
           disabled={busy}
         />
-        <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-medium">Số tài khoản<input required inputMode="numeric" autoComplete="off" maxLength={30} value={account} onChange={e => setAccount(e.target.value.replace(/\D/g, ''))} className={withdrawalInputClass}/></label><label className="grid gap-1.5 text-sm font-medium">Chủ tài khoản<input required maxLength={150} value={holder} onChange={e => setHolder(e.target.value)} className={`${withdrawalInputClass} uppercase`}/></label></div>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-medium">Số tài khoản<input required inputMode="numeric" autoComplete="off" placeholder="Nhập số tài khoản" maxLength={30} value={account} onChange={e => setAccount(e.target.value.replace(/\D/g, ''))} className={withdrawalInputClass}/></label><label className="grid gap-1.5 text-sm font-medium">Chủ tài khoản<input required placeholder="HỌ TÊN CHỦ TÀI KHOẢN" maxLength={150} value={holder} onChange={e => setHolder(e.target.value)} className={`${withdrawalInputClass} uppercase placeholder:normal-case placeholder:text-xs`}/></label></div>
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="customer-withdrawal-amount" className="text-sm font-medium">Số tiền rút</label>
@@ -97,7 +97,7 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
               type="button"
               disabled={busy || !Number.isSafeInteger(wholeBalance) || wholeBalance < 200000}
               onClick={() => setAmount(String(wholeBalance))}
-              className="text-xs font-medium text-[#805B27] hover:underline disabled:opacity-50"
+              className="min-h-7 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-[11px] font-medium text-[#805B27] hover:border-[#C59B58] disabled:opacity-50"
             >
               Rút toàn bộ
             </button>
@@ -123,8 +123,9 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
             <span id="customer-withdrawal-currency" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-medium text-muted">VND</span>
           </div>
         </div>
-        <label className="flex items-start gap-2 text-xs leading-5 text-[#7D715E]"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 accent-[#C59B58]"/>Tôi đã kiểm tra đúng tài khoản nhận tiền và số tiền muốn rút.</label>
-        <button disabled={!valid || busy} className={withdrawalButtonClass}>{busy ? <Loader2 size={17} className="animate-spin"/> : <ArrowUpRight size={17}/>}Gửi yêu cầu rút tiền</button>
+        <div className="-mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7D715E]"><span>Tối thiểu {withdrawalMoney(200000)}</span><span>Có thể rút <strong className="ml-1 font-semibold tabular-nums text-[#1A1612]">{withdrawalMoney(balance)}</strong></span></div>
+        <label className="flex cursor-pointer items-start gap-2 border-t border-[#EAE4D7] pt-3 text-xs leading-5 text-[#7D715E]"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 size-3.5 shrink-0 accent-[#C59B58]"/>Tôi xác nhận đúng tài khoản nhận tiền và số tiền rút.</label>
+        <button disabled={!valid || busy} className={`${withdrawalButtonClass} !bg-[#C59B58] !border-[#C59B58] hover:!bg-[#B88E4F] disabled:!border-[#EAE4D7] disabled:!bg-[#F3EFE6] disabled:!text-[#7D715E] disabled:!opacity-100`}>{busy ? <Loader2 size={17} className="animate-spin"/> : <ArrowUpRight size={17}/>}Gửi yêu cầu rút tiền</button>
       </form>
       <aside className="flex min-w-0 flex-col gap-5 rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 sm:p-5" aria-label="Thông tin rút tiền">
         <div className="rounded-xl border border-[#EAE4D7] bg-white p-4 sm:p-5">

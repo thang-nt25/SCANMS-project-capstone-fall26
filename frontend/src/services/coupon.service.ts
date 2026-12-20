@@ -255,7 +255,7 @@ export const couponService = {
 
 
   getKolCoupons: async (params?: CouponFilterParams) => {
-    const res = await api.get('/collaborator/coupons', { params });
+    const res = await api.get('/collaborator/coupons', { params, headers: { 'x-skip-cache': 'true' } });
     return res.data;
   },
 

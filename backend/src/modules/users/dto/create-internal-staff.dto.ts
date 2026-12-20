@@ -71,6 +71,12 @@ export class CreateInternalStaffDto {
 }
 
 export class ToggleUserStatusDto {
+  @IsOptional() @IsString() @MinLength(10) @MaxLength(1000)
+  reason?: string;
+
+  @IsOptional() @IsUUID()
+  successorId?: string;
+
   @ApiPropertyOptional({
     description: 'Trạng thái kích hoạt tài khoản',
     example: true,

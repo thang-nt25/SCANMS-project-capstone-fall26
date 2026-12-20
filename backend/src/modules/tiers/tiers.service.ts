@@ -1,3 +1,4 @@
+import { readCommissionSettings } from '../commissions/commission-settings';
 import {
   ConflictException,
   Injectable,
@@ -50,14 +51,16 @@ export class TiersService implements OnApplicationBootstrap {
   }
 
   private tierBonus(tier: CollaboratorTier) {
-    return tierBonusByName(tier.name);
+    return Number(tier.extraBonusPercentage);
   }
 
   /**
    * Lấy danh mục tất cả cấp bậc KOL
    */
   async getAllTiers() {
-    const cached = await this.cache.get<any>('tiers:all');
+    const policy = await readCommissionSettings(this.prisma);
+    const key = `tiers:all:${policy.version}`;
+    const cached = await this.cache.get<any>(key);
     if (cached) return cached;
 
     const tiers = await this.prisma.collaboratorTier.findMany({
@@ -73,7 +76,7 @@ export class TiersService implements OnApplicationBootstrap {
     const result = tiers
       .map((tier) => ({
         ...tier,
-        extraBonusPercentage: new Prisma.Decimal(this.tierBonus(tier)),
+        extraBonusPercentage: new Prisma.Decimal(tierBonusByName(tier.name, policy)),
       }))
       .filter((tier) => {
         const key = this.policyKey(tier);
@@ -82,7 +85,7 @@ export class TiersService implements OnApplicationBootstrap {
         return true;
       });
 
-    await this.cache.set('tiers:all', result, 300);
+    await this.cache.set(key, result, 30);
     return result;
   }
 
@@ -259,6 +262,7 @@ export class TiersService implements OnApplicationBootstrap {
    * Xem cấp bậc hiện tại và tiến độ lên hạng của KOL (Hỗ trợ Ngưỡng duy trì 60% & Ân hạn 30 ngày)
    */
   async getMyTierStatus(userId: string) {
+    const commissionPolicy = await readCommissionSettings(this.prisma);
     const profile = await this.prisma.collaboratorProfile.findUnique({
       where: { userId },
       include: { tier: true },
@@ -393,10 +397,11 @@ export class TiersService implements OnApplicationBootstrap {
     }
 
     return {
+      commissionPolicy,
       currentTier: {
         id: currentTier.id,
         name: currentTier.name,
-        extraBonusPercentage: this.tierBonus(currentTier),
+        extraBonusPercentage: tierBonusByName(currentTier.name, commissionPolicy),
         minRevenueThreshold: Number(currentTier.minRevenueThreshold),
         maintenanceThreshold,
       },
@@ -411,7 +416,7 @@ export class TiersService implements OnApplicationBootstrap {
       qualifiedTier: {
         id: currentTier.id,
         name: currentTier.name,
-        extraBonusPercentage: this.tierBonus(currentTier),
+        extraBonusPercentage: tierBonusByName(currentTier.name, commissionPolicy),
         minRevenueThreshold: Number(currentTier.minRevenueThreshold),
       },
       nextTier: nextTier
@@ -419,7 +424,7 @@ export class TiersService implements OnApplicationBootstrap {
             id: nextTier.id,
             name: nextTier.name,
             minRevenueThreshold: Number(nextTier.minRevenueThreshold),
-            extraBonusPercentage: this.tierBonus(nextTier),
+            extraBonusPercentage: tierBonusByName(nextTier.name, commissionPolicy),
           }
         : null,
       progressPercentage,
@@ -436,7 +441,7 @@ export class TiersService implements OnApplicationBootstrap {
           ? {
               id: stepDownTier.id,
               name: stepDownTier.name,
-              extraBonusPercentage: this.tierBonus(stepDownTier),
+              extraBonusPercentage: tierBonusByName(stepDownTier.name, commissionPolicy),
             }
           : null,
       recommendedProducts,

@@ -10,6 +10,7 @@ export interface CustomSelectProps {
   id?: string;
   value: string;
   onChange: (value: string) => void;
+  onOptionIntent?: (value: string) => void;
   options: CustomSelectOption[];
   placeholder?: string;
   disabled?: boolean;
@@ -25,6 +26,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   id,
   value,
   onChange,
+  onOptionIntent,
   options,
   placeholder = '-- Chọn --',
   disabled = false,
@@ -252,6 +254,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     type="button"
                     role="option"
                     aria-selected={isSelected}
+                    onPointerEnter={onOptionIntent && (() => onOptionIntent(opt.value))}
+                    onFocus={onOptionIntent && (() => onOptionIntent(opt.value))}
                     onClick={() => {
                       onChange(opt.value);
                       setIsOpen(false);

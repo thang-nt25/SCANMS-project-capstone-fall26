@@ -1,3 +1,4 @@
+import { createPortal as renderActions } from 'react-dom';
 import { KolMatchAnalysisDialog } from '../../components/ai/KolMatchAnalysisDialog';
 import { Modal } from '../../components/ui/Modal';
 import { CreateExclusiveDealModal } from '../../components/chat/CreateExclusiveDealModal';
@@ -14,6 +15,7 @@ import {
   MessageSquare,
   Info,
   RotateCcw,
+  Settings2,
   TrendingUp,
   UserPlus,
   CheckCircle2,
@@ -29,10 +31,18 @@ import {
   type KolMatchResult,
   type TargetProductSummary,
 } from '../../services/ai-recommendation.service';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { MatchingConfigDialog, policyPresets, readPolicy, toBands } from '../../components/ai/MatchingConfigDialog';
+import { authService } from '@/services/auth.service';
 import api from '../../services/api';
 import { Select } from '../../components/ui/Select';
 import { KolComparisonModal, KolComparisonDock } from '../../components/ai/KolComparisonPanel';
 import { getKolPriceComparison } from '../../utils/ai-price.utils';
+import { matchingAxes, matchingPresets, potentialAxes, potentialPresets, rebalanceWeights } from '../../components/ai/matching-settings';
+import { ScoreGuide } from '../../components/ai/ScoreGuide';
+import { MatchingContributions, ScoreDetails } from '../../components/ai/MatchingContributions';
+import type { AiRecommendationResponse } from '../../services/ai-recommendation.service';
+import './kol-matching.css';
 
 const PRICE_RANGES = [
   { label: 'Tất cả khoảng giá', value: 'ALL' },
@@ -50,13 +60,6 @@ const TIERS = [
   { label: 'Kim Cương', value: 'DIAMOND' },
 ];
 
-function formatFollowersCompact(count: number): string {
-  if (!count || count <= 0) return '0';
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return count.toLocaleString('vi-VN');
-}
-
 function matchingPreferencesKey() {
   return `scanms-kol-matching:v3:${window.location.pathname}:${localStorage.getItem('current_store_id') || 'platform'}`;
 }
@@ -69,7 +72,69 @@ function readMatchingPreferences(): { productId?: string; autoScan?: boolean } {
   }
 }
 
-export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: { onReturn?: () => void; storeId?: string } = {}) {
+function matchingPolicyQuery(userId?: string) {
+  return { queryKey: ['matching-policy', userId], queryFn: () => readPolicy(), staleTime: 15_000 };
+}
+
+function eligibleProducts(res: any) {
+  const body = res?.data?.data || res?.data || res;
+  return (Array.isArray(body) ? body : body?.items || []).filter(
+    (p: any) => p.moderationStatus === 'APPROVED' && p.isActive !== false && !p.isDeleted,
+  );
+}
+
+function matchingKeys(admin: boolean, user: string | undefined, product: string, mode: string,
+  revision: number, goal: string, weights: object, price = 'ALL', tier = '', rate = 0, limit: number | 'all' = 'all') {
+  const scopeKey = JSON.stringify([admin, user, product, mode, revision]);
+  return { scopeKey, scanKey: JSON.stringify([scopeKey, price, tier, rate, limit, goal, weights]) };
+}
+
+function normalizedWeights(weights: typeof matchingPresets[number]['weights']) {
+  return Object.fromEntries(Object.entries(weights).map(([key,value])=>[key,value/100])) as typeof weights;
+}
+
+export async function prefetchAdminMatching(client: QueryClient, userId: string) {
+  try {
+    const url = new URLSearchParams(window.location.search);
+    const preferred = url.get('productId') || readMatchingPreferences().productId;
+    const [catalog, policy] = await Promise.all([
+      client.fetchQuery(matchingProductsQuery(userId)),
+      client.fetchQuery({...matchingPolicyQuery(userId), retry:false}),
+    ]);
+    const list = eligibleProducts(catalog);
+    const id = list.find((p:any)=>p.id === preferred)?.id ?? list[0]?.id;
+    if (!id) return;
+    const mode = url.get('kolTab') === 'COLD_START' ? 'COLD_START' : 'PERFORMANCE';
+    const goal = policyPresets(policy.config, mode === 'COLD_START')[0];
+    const {scopeKey,scanKey} = matchingKeys(true,userId,id,mode,policy.revision,goal.id,goal.weights);
+    await client.prefetchQuery({
+      queryKey: ['admin-kol-matches', scopeKey, scanKey],
+      queryFn: async () => {
+        const result = await aiRecommendationService.getRecommendationsForProduct(id, {
+          resultScope:'all', mode, campaignGoal:goal.id, weights:normalizedWeights(goal.weights),
+        });
+        if (result.targetProduct?.productId !== id) throw new Error('Kết quả không đúng sản phẩm.');
+        return result;
+      },
+      staleTime:15_000, gcTime:60_000, retry:false,
+    });
+  } catch {
+    // The visible page handles retry and errors if the speculative request fails.
+  }
+}
+
+export function matchingProductsQuery(userId?: string) {
+  return {
+    queryKey: ['matching-products', userId],
+    queryFn: () => api.get('/products', { params: { limit: 100 } }),
+    staleTime: 30_000,
+    retry: false,
+  };
+}
+
+export default function KolRecommendationPage({ actions, onReturn: _onReturn, storeId, administrative = false, active = true }: { actions?: HTMLElement | null; onReturn?: () => void; storeId?: string; administrative?: boolean; active?: boolean } = {}) {
+  const client = useQueryClient();
+  const userId = authService.getCurrentUser()?.id;
   const navigate = useNavigate();
   const [products, setProducts] = useState<any[]>([]);
   const [searchParams] = useSearchParams();
@@ -84,9 +149,13 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   const [dealRecipient, setDealRecipient] = useState<KolMatchResult | null>(null);
 
   const [productsReady, setProductsReady] = useState(false);
+  const [productLoadFailed, setProductLoadFailed] = useState(false);
+  const [productReload, setProductReload] = useState(0);
   const [autoScan, setAutoScan] = useState(() => readMatchingPreferences().autoScan === true);
   const [calculatedAt, setCalculatedAt] = useState('');
   const [scanError, setScanError] = useState('');
+  const [weightsOpen, setWeightsOpen] = useState(false);
+  const [matchingModel, setMatchingModel] = useState<AiRecommendationResponse['matchingModel']>();
   const lastSuccessfulScan = useRef('');
   const scanVersion = useRef(0);
   const scanBusy = useRef(false);
@@ -96,6 +165,32 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   const [activeMode, setActiveMode] = useState<'PERFORMANCE' | 'COLD_START'>(
     urlKolTab === 'COLD_START' ? 'COLD_START' : 'PERFORMANCE',
   );
+  const potential = activeMode === 'COLD_START';
+  const axes = potential ? potentialAxes : matchingAxes;
+  const axisHelp = {
+    semantic: 'Ưu tiên chuyên môn và nội dung sát sản phẩm.',
+    conversion: 'Ưu tiên khả năng tạo đơn từ lượt nhấp hợp lệ.',
+    priceFit: 'Ưu tiên KOL từng bán ở mức giá tương đương.',
+    social: potential ? 'Xét số người theo dõi khai báo, bỏ qua hạng KOL.' : 'Xét độ phủ các kênh và hạng KOL.',
+    trust: 'Xét hoàn trả, nộp mẫu và rủi ro truy cập. Hệ số rủi ro vẫn áp dụng khi đặt 0%.',
+  };
+  const [configOpen,setConfigOpen] = useState(false);
+  const policyOptions = matchingPolicyQuery(userId);
+  const policyKey = policyOptions.queryKey;
+  const policyQuery = useQuery({...policyOptions,enabled:active,retry:1,
+    refetchInterval:active ? 60000 : false});
+  const policy = policyQuery.data;
+  const revision = policy?.revision ?? 0;
+  const presets = useMemo(()=>policy?.config ? policyPresets(policy.config,potential)
+    : potential ? potentialPresets : matchingPresets,[policy,potential]);
+  const [settings, setSettings] = useState<Partial<Record<typeof activeMode, typeof matchingPresets[number] & {revision:number}>>>({});
+  const chosen = settings[activeMode];
+  const selection = chosen?.revision === revision ? chosen : presets.find(p=>p.id===chosen?.id) ?? presets[0];
+  const {id: campaignGoal, weights} = selection;
+  const groupName = potential ? 'KOL mới' : 'KOL đã có hiệu suất';
+  const groupHint = potential
+    ? 'Dưới 5 đơn hợp lệ trong 365 ngày. Chấm tiềm năng theo ngành, nội dung, kênh và độ tin cậy. Chưa tính giá bán hoặc chuyển đổi.'
+    : 'Từ 5 đơn hợp lệ trong 365 ngày. Đánh giá cả ngành, nội dung, chuyển đổi, mức giá, sức ảnh hưởng và độ tin cậy.';
   const [summaryCounts, setSummaryCounts] = useState<{ performanceCount: number; coldStartCount: number }>({
     performanceCount: 0,
     coldStartCount: 0,
@@ -103,7 +198,8 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>('ALL');
   const [selectedMinTier, setSelectedMinTier] = useState<string>('');
   const [minConversionRate, setMinConversionRate] = useState<number>(0);
-  const [limit, setLimit] = useState<number>(6);
+  const defaultLimit = administrative ? 'all' : 6;
+  const [limit, setLimit] = useState<number | 'all'>(defaultLimit);
   const [totalScanned, setTotalScanned] = useState(0);
   const invitationLock = useRef(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -135,6 +231,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   >({});
 
   const loadShopCooperations = useCallback(async () => {
+    if (administrative) return;
     try {
       const res: any = await api.get('/store-collaborators/shop', {
         headers: { 'x-skip-cache': '1' },
@@ -159,7 +256,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
     } catch {
       /* keep fallback statuses from AI response */
     }
-  }, []);
+  }, [administrative]);
 
   useEffect(() => {
     void loadShopCooperations();
@@ -201,15 +298,17 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
   // 1. Fetch Merchant Products to populate dropdown
   useEffect(() => {
+    let cancelled = false;
     const fetchProducts = async () => {
+      setProductsReady(false);
+      setProductLoadFailed(false);
       try {
-        const res: any = await api.get('/products', { params: { limit: 100 } });
-        const body = res?.data?.data || res?.data || res;
-        const list = (Array.isArray(body) ? body : body?.items || []).filter(
-          (p: any) => p.moderationStatus === 'APPROVED' && p.isActive !== false && !p.isDeleted,
-        );
-        if (Array.isArray(list) && list.length > 0) {
-          setProducts(list);
+        const catalog = matchingProductsQuery(userId);
+        const res: any = administrative ? await client.fetchQuery(catalog) : await catalog.queryFn();
+        if (cancelled) return;
+        const list = eligibleProducts(res);
+        setProducts(list);
+        if (list.length > 0) {
           setSelectedProductId((prev) => {
             const chosen = urlProductId || prev;
             return list.some((product: any) => product.id === chosen) ? chosen : list[0]?.id || '';
@@ -218,23 +317,31 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
           setSelectedProductId('');
         }
       } catch {
+        if (cancelled) return;
+        setProductLoadFailed(true);
         toast.error('Không tải được sản phẩm của shop. Bạn vẫn có thể quét hồ sơ KOL chung.');
       } finally {
-        setProductsReady(true);
+        if (!cancelled) setProductsReady(true);
       }
     };
     fetchProducts();
-  }, [urlProductId]);
+    return () => { cancelled = true; };
+  }, [urlProductId, productReload, administrative, client, userId]);
 
   // 2. Fetch recommendations whenever product or filters change
+  const {scopeKey,scanKey} = matchingKeys(administrative,userId,selectedProductId,activeMode,
+    revision,campaignGoal,weights,selectedPriceRange,selectedMinTier,minConversionRate,limit);
+  const [loadedScope, setLoadedScope] = useState('');
+  const sliderChanged = useRef(false);
   const fetchRecommendations = useCallback(async (isManualRefresh = false) => {
     const version = ++scanVersion.current;
-    const scanKey = JSON.stringify([selectedProductId, selectedPriceRange, selectedMinTier, minConversionRate, limit, activeMode]);
+
     scanBusy.current = true;
     setScanError('');
+    const queryKey = ['admin-kol-matches', scopeKey, scanKey];
     setLoading(true);
     try {
-      const params: any = { limit, mode: activeMode };
+      const params: any = { ...(limit === 'all' ? { resultScope: 'all' } : { limit }), mode: activeMode, campaignGoal, weights: normalizedWeights(weights) };
       if (activeMode !== 'COLD_START') {
         if (selectedPriceRange && selectedPriceRange !== 'ALL') {
           params.priceRange = selectedPriceRange;
@@ -247,18 +354,24 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         params.minTier = selectedMinTier;
       }
 
-      let res;
-      if (selectedProductId) {
-        res = await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params, isManualRefresh);
-      } else {
-        res = await aiRecommendationService.getGeneralRecommendations(params, isManualRefresh);
-      }
-
+      const request = async () => {
+        const result = selectedProductId
+          ? await aiRecommendationService.getRecommendationsForProduct(selectedProductId, params, isManualRefresh)
+          : await aiRecommendationService.getGeneralRecommendations(params, isManualRefresh);
+        if (selectedProductId && result.targetProduct?.productId !== selectedProductId) {
+          throw new Error('Kết quả chưa đúng sản phẩm đang chọn. Vui lòng quét lại.');
+        }
+        return result;
+      };
+      if (isManualRefresh) await client.invalidateQueries({queryKey: ['admin-kol-matches', scopeKey], refetchType: 'none'});
+      const res = await client.fetchQuery({
+        queryKey, queryFn: request,
+        staleTime: isManualRefresh ? 0 : 15_000, gcTime: 60_000, retry: false,
+      });
       if (version !== scanVersion.current) return;
-      if (selectedProductId && res.targetProduct?.productId !== selectedProductId) {
-        throw new Error('Kết quả chưa đúng sản phẩm đang chọn. Vui lòng quét lại.');
-      }
+      setLoadedScope(scopeKey);
       setCalculatedAt(res.calculatedAt || new Date().toISOString());
+      setMatchingModel(res.matchingModel);
       setTotalScanned(res.totalKolsScanned || 0);
       setKols(res.recommendedKols || []);
       if (res.summaryCounts) {
@@ -281,40 +394,40 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         setLoading(false);
       }
     }
-  }, [selectedProductId, selectedPriceRange, selectedMinTier, minConversionRate, limit, activeMode]);
+  }, [client, scopeKey, scanKey, selectedProductId, selectedPriceRange, selectedMinTier, minConversionRate, limit, activeMode, campaignGoal, weights]);
 
   const latestRecommendationScan = useRef(fetchRecommendations);
 
   useEffect(() => {
-    if (!productsReady) return;
+    if (!productsReady || !active || !policy) return;
+    const sliding = sliderChanged.current;
+    sliderChanged.current = false;
     setLoading(true);
     setScanError('');
-    setTargetProduct(null);
     setAnalyzingKol(null);
     setInvitingKol(null);
-    const debounce = setTimeout(() => {
-      void fetchRecommendations();
-    }, 300);
+    const debounce = sliding ? setTimeout(() => void fetchRecommendations(), 120) : undefined;
+    if (!sliding) void fetchRecommendations();
     return () => {
       clearTimeout(debounce);
       scanVersion.current += 1;
       scanBusy.current = false;
     };
-  }, [productsReady, fetchRecommendations]);
+  }, [productsReady, fetchRecommendations, active,policy]);
 
   useEffect(() => {
     latestRecommendationScan.current = fetchRecommendations;
   }, [fetchRecommendations]);
 
   useEffect(() => {
-    if (!productsReady || !autoScan) return;
+    if (!productsReady || !autoScan || !active || !policy) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible' && !scanBusy.current) {
         void latestRecommendationScan.current();
       }
     }, 60000);
     return () => clearInterval(timer);
-  }, [productsReady, autoScan]);
+  }, [productsReady, autoScan, active,policy]);
 
   // Filtered KOLs by search
   const displayedKols = useMemo(() => {
@@ -352,6 +465,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   }, [kols, compareKolIds]);
 
   const handleNegotiateDeal = (kol: KolMatchResult) => {
+    if (administrative) return;
     navigate(`/merchant/kol-hub?kol=${kol.collaboratorId}&tab=messages`);
   };
 
@@ -366,7 +480,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
 
   // Handle Cooperation Invitation Submission
   const handleSendVipInvite = async () => {
-    if (!invitingKol || invitationLock.current) return;
+    if (administrative || !invitingKol || invitationLock.current) return;
     invitationLock.current = true;
     setIsSendingInvite(true);
     try {
@@ -401,7 +515,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   };
 
   const handleApproveKolRequest = async (kol: KolMatchResult, coopId?: string) => {
-    if (!coopId || approvingCoopId) return;
+    if (administrative || !coopId || approvingCoopId) return;
     setApprovingCoopId(coopId);
     try {
       await api.patch(`/store-collaborators/${coopId}/shop-approve`, {});
@@ -442,14 +556,14 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
   const getRankBadge = (idx: number) => <span className="text-xs font-semibold tabular-nums text-[#7D715E]">#{idx + 1}</span>;
 
   const getMatchScorePill = (score: number) => {
-    if (score >= 85) {
+    if (score >= 78) {
       return (
         <span className="rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-0.5 text-[10px] font-bold text-[#8C6226]">
           Rất phù hợp
         </span>
       );
     }
-    if (score >= 70) {
+    if (score >= 65) {
       return (
         <span className="rounded-full border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-bold text-[#7D715E]">
           Phù hợp
@@ -458,31 +572,76 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
     }
     return (
       <span className="rounded-full border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">
-        Tiềm năng
+        Cần cân nhắc
       </span>
     );
   };
 
-  const activeFilterCount = Number(Boolean(selectedMinTier)) + Number(limit !== 6)
+  const activeFilterCount = Number(Boolean(selectedMinTier)) + Number(limit !== defaultLimit)
     + (activeMode === 'PERFORMANCE' ? Number(selectedPriceRange !== 'ALL') + Number(minConversionRate > 0) : 0);
   const hasActiveFilters = activeFilterCount > 0;
 
   return (
     <div className="kol-recommendation-page space-y-5">
+      {policyQuery.isError && <p role="alert">Chưa tải được cấu hình AI. <button onClick={()=>void policyQuery.refetch()}>Thử lại</button></p>}
+      {administrative && authService.getCurrentUser()?.role==='SYSTEM_ADMIN' && configOpen && policy &&
+        <MatchingConfigDialog initial={policy} onClose={()=>setConfigOpen(false)} onSave={next=>{
+          client.setQueryData(policyKey,next);
+          setConfigOpen(false);
+        }}/>}
       <div className="radar-commandbar">
         <div className="radar-product-toolbar">
-          <Select aria-label="Sản phẩm đối sánh" value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)}
-            triggerContent={selectedProduct ? <span className="flex min-w-0 items-center gap-2 text-left">
+          <div className="radar-product-field"><label htmlFor="matching-target-product" className="mb-1.5 block text-xs font-medium text-[#7D715E]">Sản phẩm đối sánh</label><Select id="matching-target-product" className="w-full radar-product-select" aria-label="Sản phẩm đối sánh" value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)}
+            triggerContent={selectedProduct ? <span className="flex min-w-0 flex-1 items-center justify-center gap-2 text-center">
               <img src={selectedProduct.imageUrl || selectedProduct.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" />
               <span className="min-w-0"><span className="block truncate text-xs font-medium" title={selectedProduct.title || selectedProduct.name}>{selectedProduct.title || selectedProduct.name}</span><span className="block text-[10px] leading-3 text-[#7D715E] tabular-nums">{Number(selectedProduct.price || 0).toLocaleString('vi-VN')} ₫</span></span>
-            </span> : undefined}
-            options={[{ value: '', label: productsReady ? 'Tất cả hồ sơ KOL' : 'Đang tải sản phẩm…' }, ...products.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
-          <div className="radar-command-heading"><button type="button" aria-label="Cơ chế đối sánh" title="Cơ chế đối sánh" onClick={() => setShowInfoModal(true)}><Info size={15} /><span>Cách tính điểm</span></button>
+            </span> : <span className="min-w-0 flex-1 truncate text-center">{productsReady ? 'Tất cả sản phẩm' : 'Đang tải sản phẩm…'}</span>}
+            options={[{ value: '', label: productsReady ? 'Tất cả sản phẩm' : 'Đang tải sản phẩm…' }, ...products.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
+          </div>{administrative && <button className="marketing-weights" type="button" aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(true)}>Tinh chỉnh trọng số</button>}{administrative ? actions && renderActions(<>
+            {authService.getCurrentUser()?.role==='SYSTEM_ADMIN' && <button className="config-open" type="button" disabled={!policy?.config} onClick={()=>setConfigOpen(true)}><Settings2/>Cấu hình AI</button>}
+            <button type="button" onClick={() => setShowInfoModal(true)}><Info/>Cách tính điểm</button>
+            <button type="button" disabled={loading} onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }}>
+              <RotateCcw className={loading ? 'animate-spin' : ''}/>Tính lại
+            </button>
+          </>, actions) : <div className="radar-command-heading"><button type="button" aria-label="Cơ chế đối sánh" title="Cơ chế đối sánh" onClick={() => setShowInfoModal(true)}><Info size={15} /><span>Cách tính điểm</span></button>
             <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý KOL"
               title={`Quét lại${calculatedAt ? ` · Cập nhật ${new Date(calculatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
               onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }} disabled={loading} aria-busy={loading}>
               <RotateCcw size={16} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
-            </button>          </div>
+            </button>          </div>}
+        </div>
+        {productsReady && products.length === 0 && <div className="flex flex-wrap items-center gap-2 pb-3 text-xs text-[#7D715E]" role="status">
+          <span>{productLoadFailed ? 'Chưa tải được danh sách sản phẩm đối sánh.' : 'Chưa có sản phẩm đã duyệt để đối sánh. Bạn vẫn có thể xem tất cả hồ sơ KOL.'}</span>
+          <button type="button" className="rounded border border-[#EAE4D7] bg-white px-2 py-1 text-[#B88E4F]" onClick={() => setProductReload(value => value + 1)}>Tải lại sản phẩm</button>
+        </div>}
+        <div className="matching-strategy">
+          <div className="matching-strategy-heading"><span>Mục tiêu đối sánh</span>{!administrative && <button type="button" aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(value=>!value)}>Tinh chỉnh trọng số</button>}</div>
+          <div className="matching-goals" role="group" aria-label="Mục tiêu đối sánh">{presets.map(preset=><button type="button" key={preset.id} aria-pressed={campaignGoal===preset.id && matchingAxes.every(axis=>weights[axis.key]===preset.weights[axis.key])} onClick={()=>setSettings(current=>({...current,[activeMode]:{...preset,revision}}))}>{preset.label}</button>)}</div>
+          <Modal isOpen={weightsOpen} onClose={()=>setWeightsOpen(false)} title="Tinh chỉnh trọng số"
+            subtitle={groupName} maxWidth="xl" className="matching-weights-dialog"
+            footer={<button type="button" className="matching-evidence-close" onClick={()=>setWeightsOpen(false)}>Hoàn tất</button>}>
+            <div className="matching-weight-controls">
+              <p>{groupHint}</p>
+              {axes.map(axis=><label key={axis.key}>
+                <span>{axis.label}</span>
+                <input type="range" min="0" max="100" step="1" value={weights[axis.key]}
+                  onChange={event=>{
+                    const value = Number(event.target.value);
+                    sliderChanged.current = true;
+                    setSettings(current=>({...current,[activeMode]:{
+                      ...selection, revision, weights:rebalanceWeights(current[activeMode]?.revision===revision ? current[activeMode]!.weights : weights,axis.key,value,axes),
+                    }}));
+                  }} aria-label={'Trọng số '+axis.label}/>
+                <output>{weights[axis.key]}%</output>
+                <small className="axis-help">{axisHelp[axis.key]}</small>
+              </label>)}
+              <p>Tổng 100% · Các tiêu chí tự cân bằng trong nhóm này. Trọng số của nhóm còn lại được giữ nguyên.</p>
+              <button type="button" className="text-xs font-semibold text-[#805b27]" onClick={()=>{
+                const preset = presets.find(item=>item.id===campaignGoal)!;
+                setSettings(current=>({...current,[activeMode]:{...preset,revision}}));
+              }}>Khôi phục trọng số theo mục tiêu</button>
+            </div>
+          </Modal>
         </div>
         <div className="radar-results-toolbar">
           <div className="radar-mode-tabs" role="group" aria-label="Nhóm KOL"><div>
@@ -503,7 +662,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                           setSelectedPriceRange('ALL');
                           setSelectedMinTier('');
                           setMinConversionRate(0);
-                          setLimit(6);
+                          setLimit(defaultLimit);
                         }}
                         className="radar-filter-reset"
                       >
@@ -538,9 +697,10 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                     <label className="block text-[11px] font-semibold text-[#7D715E] mb-1">Số gợi ý</label>
                     <Select
                       value={String(limit)}
-                      onChange={(e) => setLimit(Number(e.target.value))}
+                      onChange={(e) => setLimit(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                       className="w-full text-xs"
                     >
+                      {administrative && <option value="all">Tất cả KOL</option>}
                       <option value="3">3 KOL</option>
                       <option value="6">6 KOL</option>
                       <option value="12">12 KOL</option>
@@ -560,7 +720,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                       step="0.5"
                       value={minConversionRate}
                       disabled={activeMode === 'COLD_START'}
-                      onChange={(e) => setMinConversionRate(parseFloat(e.target.value))}
+                      onChange={(e) => { sliderChanged.current = true; setMinConversionRate(parseFloat(e.target.value)); }}
                       className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[#EAE4D7] accent-[#C59B58] mt-1.5"
                     />
                   </div>
@@ -587,8 +747,8 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
       )}
 
       {/* 4. Results Grid: State-of-the-art Matchmaker Cards */}
-      <div className="kol-results-container">
-        {loading ? (
+      <div className="kol-results-container" aria-busy={loading} inert={loading && loadedScope === scopeKey}>
+        {loading && (loadedScope !== scopeKey || !kols.length) ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {[1, 2, 3].map((n) => (
               <div
@@ -653,7 +813,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                 kol.lifetimeStats?.avgSellingPrice,
                 targetProduct?.price,
               );
-              const totalFollowers = (kol.socialChannels || []).reduce(
+              const totalFollowers = kol.evidence?.followers ?? (kol.socialChannels || []).reduce(
                 (sum, ch) => sum + Number(ch.followerCount || 0),
                 0,
               );
@@ -764,12 +924,16 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                     </div>
                   </div>
 
-                  <div className="radar-card-score"><span>Điểm phù hợp</span><div><strong>{kol.matchScore}</strong><span>/100</span>{getMatchScorePill(kol.matchScore)}</div></div>
-
-
+                  <div className="radar-card-score">
+                    <span>{isColdStart ? 'Điểm tiềm năng' : 'Điểm phù hợp'}</span>
+                    <div><strong>{kol.matchScore}</strong><span>/100</span>{!administrative && (isColdStart ? <span className="rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-xs font-semibold text-[#79552B]">{kol.matchLevel}</span> : getMatchScorePill(kol.matchScore))}</div>
+                    {administrative && <progress className="match-progress" aria-label="Điểm phù hợp" value={kol.matchScore} max={100}/>}
+                  </div>
+                  <ScoreDetails kol={kol}/>
+                  {/* Performance metrics */}
                   <div className="radar-card-metrics">
                     {(isColdStart ? [
-                      { label: 'Người theo dõi', value: kol.socialChannels?.length ? formatFollowersCompact(totalFollowers) : '—' },
+                      { label: 'Người theo dõi', value: kol.socialChannels?.length ? totalFollowers.toLocaleString('vi-VN') : '—' },
                       { label: 'Kênh liên kết', value: primaryPlatform },
                       { label: 'Ngành hàng', value: kol.matchedCategory || kol.lifetimeStats?.primaryCategory || '—' },
                     ] : [
@@ -778,14 +942,17 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                       { label: 'Chuyển đổi', value: kol.lifetimeStats?.conversionRate != null ? `${Number(kol.lifetimeStats.conversionRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%` : '—' },
                     ]).map(metric => <div key={metric.label}><span>{metric.label}</span><strong title={String(metric.value)}>{metric.value}</strong></div>)}
                   </div>
-                  <div className="radar-card-price">
+                  {isColdStart ? <div className="radar-card-price">
+                    <div><span>Ngành &amp; nội dung</span><strong>{kol.scoreBreakdown.categoryScore.toLocaleString('vi-VN',{maximumFractionDigits:2})}/100</strong></div>
+                    <div><span>Đơn hợp lệ trong 365 ngày</span><strong>{kol.lifetimeStats.totalOrders}</strong></div>
+                  </div> : <div className="radar-card-price">
                     <div><span>Giá bán TB đã ghi nhận</span><strong>{!isColdStart && priceComp.hasData ? priceComp.formattedAvgPrice : '—'}</strong></div>
                     <div><span>So với sản phẩm đang chọn</span><strong>{!isColdStart && priceComp.hasData ? priceComp.badgeText.replace('Cao hơn SP +', 'Cao hơn ').replace(/Thấp hơn SP -/, 'Thấp hơn ').replace('Ngang tầm giá SP', 'Tương đương') : '—'}</strong></div>
-                  </div>
+                  </div>}
 
                   {/* Primary & Secondary Action CTAs */}
                   <div className="radar-card-actions">
-                    <div className="radar-card-action-row">
+                    {administrative ? <button type="button" className="matching-admin-analysis" onClick={()=>setAnalyzingKol(kol)}>Xem hồ sơ ›</button> : <div className="radar-card-action-row">
                     {coopStatus === 'APPROVED' ? (
                       <button
                         type="button"
@@ -871,35 +1038,9 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
                       >
                         <span>Xem phân tích ↗</span>
                       </button>
-                    </div>
+                    </div>}
 
-                    {/* Compact On-Card Radar Breakdown (At-a-glance without opening overlay) */}
-                    {isColdStart ? (
-                      <div className="radar-score-breakdown radar-score-breakdown-cold">
-                        <div className="rounded-lg bg-[#FAF8F5] border border-[#EAE4D7] px-2 py-1 flex items-center justify-between">
-                          <span className="text-[#7D715E]">Ngành &amp; Hồ sơ</span>
-                          <strong className="text-[#1A1612] tabular-nums">{kol.scoreBreakdown?.categoryScore || 0}</strong>
-                        </div>
-                        <div className="rounded-lg bg-[#FAF8F5] border border-[#EAE4D7] px-2 py-1 flex items-center justify-between">
-                          <span className="text-[#7D715E]">Follower MXH</span>
-                          <strong className="text-[#1A1612] tabular-nums">{kol.scoreBreakdown?.tierAndSocialScore || 0}</strong>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="radar-score-breakdown">
-                        {[
-                          { label: 'Ngành', val: kol.scoreBreakdown?.categoryScore || 0 },
-                          { label: 'CR%', val: kol.scoreBreakdown?.conversionRateScore || 0 },
-                          { label: 'Giá', val: kol.scoreBreakdown?.priceFitScore || 0 },
-                          { label: 'Hạng', val: kol.scoreBreakdown?.tierAndSocialScore || 0 },
-                        ].map((ax) => (
-                          <div key={ax.label} className="rounded-lg bg-[#FAF8F5] border border-[#EAE4D7] px-1.5 py-1 text-center">
-                            <span className="text-[#7D715E] block leading-tight">{ax.label}</span>
-                            <strong className="text-[#1A1612] tabular-nums">{ax.val}</strong>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {!administrative && <MatchingContributions kol={kol}/>}
                   </div>
 
 
@@ -910,6 +1051,7 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         )}
       </div>
 
+      {!administrative && matchingModel && <p className="matching-model-note">{matchingModel.semanticSource === 'MULTILINGUAL_SENTENCE_EMBEDDING' ? 'Đối sánh ngữ nghĩa đa ngôn ngữ' : matchingModel.semanticSource === 'NO_TARGET' ? 'Chọn sản phẩm để đối sánh ngữ nghĩa; hiện đang xem tổng quan hồ sơ' : 'Chế độ dự phòng: đối chiếu hồ sơ bằng từ khóa, chưa dùng mô hình ngữ nghĩa'} · Điểm tham khảo, không phải xác suất bán hàng.</p>}
       {/* 5. Floating Bottom Dock for KOL Comparison */}
       <KolComparisonDock
         selectedKols={selectedCompareKols}
@@ -922,23 +1064,15 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
         isOpen={isCompareModalOpen}
         onClose={() => setIsCompareModalOpen(false)}
         selectedKols={selectedCompareKols}
-        onNegotiateDeal={handleNegotiateDeal}
+        onNegotiateDeal={administrative ? undefined : handleNegotiateDeal}
         onViewAnalysis={setAnalyzingKol}
         productTitle={selectedProduct?.title || selectedProduct?.name}
       />
 
-      {/* 7. AI Mechanism Info Modal */}
-      <Modal isOpen={showInfoModal} onClose={() => setShowInfoModal(false)} title="Cách tính điểm phù hợp" maxWidth="xl" stickyHeader className="radar-score-info max-w-[560px]!">
-        <div className="space-y-4 text-xs text-[#655A49]">
-          <div><h4 className="mb-2 font-semibold text-[#1A1612]">KOL đã có hiệu suất · Từ 5 đơn</h4>
-            <dl className="divide-y divide-[#EAE4D7]">{[
-              ['Ngành hàng', '35%', 'Độ liên quan với sản phẩm'], ['Chuyển đổi', '25%', 'Đơn / lượt nhấp hợp lệ'], ['Phân khúc giá', '20%', 'So với giá trị đơn trung bình'], ['Cấp bậc & mạng xã hội', '20%', 'Hạng và dữ liệu kênh liên kết'],
-            ].map(([label, weight, description]) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_40px] gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_40px_minmax(0,1.1fr)]"><dt className="font-medium text-[#1A1612]">{label}</dt><dd className="text-right font-semibold tabular-nums text-[#90682F]">{weight}</dd><dd className="col-span-2 text-[#7D715E] sm:col-span-1">{description}</dd></div>)}</dl>
-          </div>
-          <div className="border-t border-[#EAE4D7] pt-3"><h4 className="font-semibold text-[#1A1612]">KOL mới · Dưới 5 đơn</h4><p className="mt-1 leading-relaxed">Ngành hàng 70% · Người theo dõi kênh liên kết 30%.</p></div>
-          <p className="border-t border-[#EAE4D7] pt-3 text-[11px] text-[#7D715E]">Điểm dùng để tham khảo, không bảo đảm doanh số.{totalScanned > 0 && <> Đã quét {totalScanned} hồ sơ.</>}</p>
-        </div>
-      </Modal>
+      {showInfoModal && <ScoreGuide onClose={() => setShowInfoModal(false)}
+        cold={potential} group={groupName} hint={groupHint} scanned={totalScanned}
+        goal={axes.every(axis => weights[axis.key] === presets.find(p => p.id === campaignGoal)?.weights[axis.key]) ? selection.label : 'Tùy chỉnh'}
+        weights={weights} bands={policy?.config && toBands(policy.config.bands)} />}
 
       {/* 8. VIP Invitation Modal */}
       {invitingKol && (
@@ -1076,13 +1210,13 @@ export default function KolRecommendationPage({ onReturn: _onReturn, storeId }: 
       {analyzingKol && (
         <KolMatchAnalysisDialog
           kol={analyzingKol}
-          product={targetProduct}
+          product={targetProduct && { ...targetProduct, imageUrl: targetProduct.imageUrl || selectedProduct?.imageUrl || selectedProduct?.thumbnailUrl }}
           onClose={() => setAnalyzingKol(null)}
-          onMessage={() => {
+          onMessage={administrative ? undefined : () => {
             handleNegotiateDeal(analyzingKol);
             setAnalyzingKol(null);
           }}
-          onInvite={(() => {
+          onInvite={!administrative && (() => {
             const st = coopByKolId[analyzingKol.collaboratorId]?.status || analyzingKol.cooperationStatus;
             return !st || st === 'REJECTED' || st === 'TERMINATED';
           })()

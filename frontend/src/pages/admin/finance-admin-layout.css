@@ -1,0 +1,275 @@
+@reference "tailwindcss";
+/* Finance workspace: restrained surfaces, shared baselines and numeric columns. */
+/* Customer withdrawals share the compact KOL and escrow layout. */
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace{@apply gap-[12px]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis{@apply h-[96px];@apply p-[12px_0]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div{@apply grid;@apply grid-rows-[18px_28px_14px];@apply gap-[4px];@apply [align-content:center];@apply [justify-content:stretch];@apply min-h-[0];@apply p-[0_22px]!}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div>div:first-child{@apply h-[18px];@apply min-h-[18px];@apply m-[0];@apply text-[12px];@apply [line-height:18px]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div>div:first-child>span:first-child{@apply text-[12px];@apply [font-weight:400]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div>div:first-child>span:last-child{@apply w-[20px];@apply h-[20px];@apply p-[3px];@apply rounded-[4px]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis strong{@apply text-[23px];@apply [line-height:28px];@apply [font-weight:650];@apply [letter-spacing:-.4px]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div>div:nth-child(2){@apply [display:contents]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis p{@apply text-[10px];@apply [line-height:14px];@apply m-[0]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar{@apply grid;@apply grid-cols-[1fr];@apply gap-[18px];@apply p-[18px_18px_16px];@apply rounded-[0]!}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar>label{@apply row-1;@apply flex;@apply items-center;@apply h-[42px];@apply min-w-[0]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar>label input{@apply h-[42px]!;@apply min-h-[42px]!;@apply text-[13px];@apply [font-weight:400]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar>[role=group]{@apply grid;@apply grid-cols-[repeat(5,minmax(0,1fr))];@apply gap-[10px];@apply overflow-visible}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar [role=group]>button{@apply h-[36px]!;@apply min-h-[36px]!;@apply p-[5px_10px];@apply text-[12px];@apply rounded-[5px]!}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(1){@apply w-[18%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(2){@apply w-[20%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(3){@apply w-[22%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(4){@apply w-[12%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(5){@apply w-[13%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th:nth-child(6){@apply w-[15%]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table th{@apply h-[var(--payout-head)];@apply p-[8px_10px];@apply [border-top:0];@apply [background:#F3EFE6];@apply text-[#1A1612];@apply text-[13px];@apply [font-weight:600]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table>div.overflow-x-auto{@apply [border-top:0]}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table table td{@apply align-middle}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table .customer-payout-actions button{@apply h-[32px];@apply min-h-[32px]!}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table .customer-payout-actions{@apply grid;@apply grid-cols-[1fr];@apply gap-[6px];@apply w-full}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table .customer-payout-actions>button{@apply col-[1/-1];@apply w-full;@apply min-w-[0];@apply justify-center}
+#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .finance-customer-table .customer-payout-confirm{@apply [background:#FBF5EB]!;@apply border-[#EEDFC6]!;@apply text-[#795A2D]!}
+@media(max-width:1200px){#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div{@apply px-[15px]!}#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis strong{@apply text-[20px]}}
+@media(max-width:760px){#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis{@apply h-auto;@apply min-h-[96px]}#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-kpis>div{@apply grid-rows-[18px_28px_minmax(14px,auto)]}#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar{@apply p-[14px]}#admin-finance-payouts-page .finance-customer-workspace.finance-customer-workspace .customer-withdrawal-toolbar>[role=group]{@apply grid-cols-[repeat(3,minmax(0,1fr))]}}
+/* KOL withdrawals use the escrow report's summary proportions. */
+#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid{@apply h-[96px];@apply p-[12px_0]}
+#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div{@apply grid;@apply grid-rows-[18px_28px_14px];@apply [align-content:center];@apply [justify-content:stretch];@apply min-h-[0];@apply gap-[4px];@apply p-[0_22px]!}
+#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div>div:first-child{@apply h-auto;@apply min-h-[0];@apply m-[0];@apply text-[12px];@apply [line-height:18px]}
+#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div>div:nth-child(2){@apply m-[0];@apply text-[23px];@apply [line-height:28px];@apply [font-weight:650];@apply [letter-spacing:-.4px];@apply text-[#1A1612]}
+#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div>div:last-child{@apply m-[0];@apply text-[10px];@apply [line-height:14px]}
+#admin-finance-payouts-page .finance-kol-panel{@apply overflow-hidden;@apply [border:1px_solid_#EAE4D7];@apply rounded-[7px];@apply [background:white]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter{@apply grid;@apply grid-cols-[1fr];@apply gap-[18px];@apply p-[18px_18px_16px];@apply [border:0];@apply rounded-[0]!;@apply m-[0]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter>label{@apply row-1;@apply flex;@apply items-center;@apply h-[42px];@apply min-h-[42px]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter>label input{@apply h-[42px]!;@apply min-h-[42px]!;@apply text-[13px]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter>div:first-child{@apply grid;@apply grid-cols-[repeat(5,minmax(0,1fr))];@apply gap-[10px];@apply p-[0];@apply [border:0];@apply [background:transparent]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter.finance-filter button[aria-pressed]{@apply h-[36px]!;@apply min-h-[36px]!;@apply p-[5px_10px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px]!;@apply text-[12px];@apply [font-weight:400];@apply [background:white];@apply text-[#7D715E];@apply [box-shadow:none]}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter.finance-filter button[aria-pressed=true]{@apply [background:#FBF5EB];@apply text-[#8F682E];@apply border-[#EEDFC6];@apply [font-weight:600]}
+#admin-finance-payouts-page .finance-kol-panel .finance-payout-table.finance-ledger-table{@apply [border:0];@apply rounded-[0]!;@apply m-[0]}
+#admin-finance-payouts-page .finance-kol-panel .finance-payout-table.finance-ledger-table th{@apply h-[52px];@apply p-[13px_14px];@apply [border-top:1px_solid_#EAE4D7]}
+#admin-finance-payouts-page .finance-kol-panel .finance-pagination{@apply m-[0];@apply p-[12px_16px];@apply [border:0];@apply [border-top:1px_solid_#EAE4D7];@apply rounded-[0]!;@apply [background:white];@apply text-[12px]}
+#admin-finance-payouts-page .finance-kol-panel .payout-person-tools{@apply flex;@apply flex-col;@apply items-start;@apply gap-[4px]!}
+#admin-finance-payouts-page .finance-kol-panel .payout-month-total{@apply inline-flex;@apply [align-items:baseline];@apply flex-wrap;@apply gap-[4px];@apply max-w-full;@apply min-h-[0];@apply p-[0];@apply [border:0]!;@apply rounded-[0]!;@apply [background:transparent]!;@apply text-[11px];@apply [line-height:18px];@apply text-[#7D715E];@apply [box-shadow:none]}
+#admin-finance-payouts-page .finance-kol-panel .payout-month-total :is(span,strong){@apply text-[11px];@apply [line-height:18px];@apply [font-weight:400]}
+#admin-finance-payouts-page .finance-kol-panel .payout-month-total strong{@apply text-[#51412A];@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-kol-panel .payout-month-total:hover strong{@apply [text-decoration:underline]}
+#admin-finance-payouts-page .finance-kol-panel .payout-risk-trigger{@apply inline-flex;@apply justify-start;@apply gap-[5px];@apply min-w-[0];@apply min-h-[22px];@apply p-[0];@apply [border:0]!;@apply rounded-[0]!;@apply [background:transparent]!;@apply [box-shadow:none];@apply text-[11px];@apply [line-height:18px]}
+#admin-finance-payouts-page .finance-kol-panel .payout-risk-trigger span{@apply text-[11px];@apply [font-weight:500]}
+#admin-finance-payouts-page .finance-kol-panel td:nth-child(5)>span{@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-kol-panel .payout-bank-account{@apply w-full;@apply m-[0]!;@apply text-left;@apply justify-start}
+#admin-finance-payouts-page .finance-kol-workspace{@apply flex;@apply flex-col;@apply gap-[12px]}
+#admin-finance-payouts-page .finance-kol-workspace>div{@apply mt-[0]!;@apply mb-[0]!}
+#admin-finance-payouts-page .finance-kol-panel .finance-filter button[aria-pressed]{@apply box-border;@apply w-full;@apply shrink-0}
+@media(max-width:1200px){#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div{@apply px-[15px]!}#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid>div>div:nth-child(2){@apply text-[20px]}}
+@media(max-width:1000px){#admin-finance-payouts-page .finance-kol-panel .finance-filter{@apply grid-cols-[1fr]}}
+@media(max-width:760px){#admin-finance-payouts-page .finance-kol-workspace .finance-kpis.admin-stat-grid{@apply h-auto;@apply min-h-[96px]}}
+@media(max-width:600px){#admin-finance-payouts-page .finance-kol-panel .finance-filter>div:first-child{@apply grid-cols-[repeat(3,minmax(0,1fr))]}}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid,
+#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-kpis{
+  @apply grid;@apply grid-cols-[repeat(4,minmax(0,1fr))];@apply gap-[0];@apply p-[18px_0];
+  @apply [border:1px_solid_#EAE4D7];@apply rounded-[7px];@apply [background:#FFFFFF];@apply [box-shadow:none];
+}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid>div,
+#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-kpis>div{
+  @apply flex;@apply flex-col;@apply justify-start;@apply min-w-[0];@apply min-h-[96px];
+  @apply m-[0];@apply p-[0_20px]!;@apply [border:0];@apply [border-right:1px_solid_#EAE4D7];@apply rounded-[0]!;
+  @apply [background:transparent];@apply [box-shadow:none];
+}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid>div:last-child,
+#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-kpis>div:last-child{@apply [border-right:0]}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid>div>div:first-child,
+#admin-finance-payouts-page .customer-withdrawal-kpis>div>div:first-child{
+  @apply h-[22px];@apply min-h-[22px];@apply m-[0_0_10px];@apply flex;@apply items-center;
+  @apply text-[#7D715E];@apply text-[12px];@apply [font-weight:400];@apply [line-height:20px];@apply [letter-spacing:0];@apply [text-transform:none];
+}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid>div>div:nth-child(2),
+#admin-finance-payouts-page .customer-withdrawal-kpis strong{
+  @apply block;@apply m-[0];@apply [font-family:inherit];@apply text-[25px];@apply [font-weight:650];@apply [line-height:32px];
+  @apply [letter-spacing:-.4px];@apply [font-variant-numeric:tabular-nums];@apply text-[#1A1612];@apply whitespace-nowrap;
+}
+#admin-finance-payouts-page .finance-kpis.admin-stat-grid>div>div:last-child,
+#admin-finance-payouts-page .customer-withdrawal-kpis p{@apply m-[8px_0_0];@apply text-[11px];@apply [font-weight:400];@apply [line-height:18px];@apply text-[#7D715E]}
+#admin-finance-payouts-page .customer-withdrawal-kpis>div>div:nth-child(2){@apply mt-[0]}
+#admin-finance-payouts-page .customer-withdrawal-kpis>div>div:first-child>span:last-child{@apply flex;@apply items-center;@apply justify-center;@apply w-[24px];@apply h-[24px];@apply p-[4px];@apply rounded-[5px];@apply [background:#FBF5EB];@apply text-[#B88E4F]}
+#admin-finance-payouts-page .finance-filter,
+#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-toolbar{
+  @apply grid;@apply grid-cols-[minmax(0,1fr)_minmax(280px,.45fr)];@apply gap-[14px];@apply p-[14px];
+  @apply items-center;@apply rounded-[7px]!;@apply [box-shadow:none];@apply [background:#FFFFFF];
+}
+#admin-finance-payouts-page .finance-filter>div:first-child,
+#admin-finance-payouts-page .customer-withdrawal-toolbar>[role=group]{@apply grid;@apply grid-cols-[repeat(5,minmax(0,1fr))];@apply gap-[6px];@apply min-w-[0]}
+#admin-finance-payouts-page .finance-filter.finance-filter button[aria-pressed],
+#admin-finance-payouts-page .customer-withdrawal-toolbar [role=group]>button{
+  @apply flex;@apply items-center;@apply justify-center;@apply min-w-[0];@apply h-[38px]!;@apply min-h-[38px]!;
+  @apply p-[6px_10px];@apply rounded-[5px]!;@apply text-[12px];@apply [font-weight:500];@apply [line-height:18px];@apply whitespace-nowrap;
+}
+#admin-finance-payouts-page .finance-filter input,
+#admin-finance-payouts-page .customer-withdrawal-toolbar input{@apply h-[38px]!;@apply min-h-[38px]!;@apply rounded-[5px]!;@apply text-[12px];@apply [font-weight:400]}
+#admin-finance-payouts-page .finance-payout-table.finance-ledger-table,
+#admin-finance-payouts-page .finance-customer-workspace .finance-customer-table{@apply rounded-[7px]!;@apply [box-shadow:none]}
+#admin-finance-payouts-page .finance-payout-table.finance-ledger-table table,
+#admin-finance-payouts-page .finance-customer-table table{@apply w-full;@apply min-w-[1080px];@apply [table-layout:fixed];@apply [border-collapse:collapse]}
+#admin-finance-payouts-page .finance-payout-table.finance-ledger-table th,
+#admin-finance-payouts-page .finance-customer-table th{@apply h-[44px];@apply p-[12px_14px];@apply [background:#F3EFE6];@apply text-[#7D715E];@apply text-[12px];@apply [font-weight:500];@apply [line-height:20px];@apply [border-bottom:1px_solid_#EAE4D7];@apply whitespace-normal}
+#admin-finance-payouts-page .finance-payout-table.finance-ledger-table td,
+#admin-finance-payouts-page .finance-customer-table td{@apply p-[16px_14px];@apply align-top;@apply text-[13px];@apply [line-height:20px];@apply [border-bottom:1px_solid_#EAE4D7];@apply [overflow-wrap:anywhere]}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(1){@apply w-[18%]}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(2){@apply w-[23%]}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(3){@apply w-[20%]}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(4){@apply w-[17%];@apply text-right}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(5){@apply w-[11%];@apply text-center}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(6){@apply w-[11%];@apply text-right}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) td:nth-child(4){@apply text-right;@apply [font-variant-numeric:tabular-nums]}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) td:nth-child(5){@apply text-center}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) td:nth-child(6){@apply text-right}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) th:nth-child(-n+3){@apply text-left!}
+#admin-finance-payouts-page .finance-customer-workspace .finance-customer-table td:nth-child(3) .payout-bank-account{@apply m-[0];@apply text-left}
+#admin-finance-payouts-page .finance-customer-workspace .finance-customer-table td{@apply align-top}
+#admin-finance-payouts-page .finance-customer-workspace .customer-payout-actions{@apply grid;@apply grid-cols-[1fr];@apply gap-[6px];@apply min-w-[0];@apply w-full}
+#admin-finance-payouts-page .finance-customer-workspace .customer-payout-actions button{@apply w-full;@apply min-w-[0];@apply h-[30px];@apply min-h-[30px]!;@apply justify-center;@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-customer-workspace .customer-payout-actions button:not(.customer-payout-reject){@apply [background:#FFFFFF]!;@apply [border:1px_solid_#EAE4D7]!;@apply text-[#795A2D]!}
+#admin-finance-payouts-page .finance-customer-workspace .customer-payout-actions .customer-payout-reject{@apply [border:1px_solid_#F3CACA]!;@apply [background:#FFFFFF]!;@apply text-[#DC2626]!}
+#admin-finance-payouts-page .finance-ledger-table .payout-settlement{@apply w-full;@apply max-w-none;@apply m-[0];@apply text-right}
+#admin-finance-payouts-page .finance-ledger-table .payout-settlement-net{@apply text-[19px];@apply [line-height:26px];@apply [font-weight:650]}
+#admin-finance-payouts-page .finance-ledger-table .payout-settlement-lines{@apply m-[7px_0_0];@apply text-[11px]}
+#admin-finance-payouts-page .finance-ledger-table .payout-settlement-heading{@apply text-[10px];@apply [line-height:16px]}
+#admin-finance-payouts-page .finance-ledger-table .payout-month-summary{@apply max-w-full;@apply text-[10px];@apply rounded-[4px]!}
+#admin-finance-payouts-page .finance-ledger-table .payout-risk-trigger{@apply max-w-full;@apply min-w-[0];@apply min-h-[28px];@apply p-[3px_7px];@apply text-[10px];@apply rounded-[4px]!}
+#admin-finance-payouts-page :is(.finance-payout-table.finance-ledger-table,.finance-customer-workspace .finance-customer-table) td:last-child button{@apply min-h-[32px];@apply rounded-[5px]!;@apply text-[11px];@apply [line-height:18px]}
+#admin-finance-payouts-page .finance-ledger-table .payout-actions{@apply justify-end;@apply flex-wrap;@apply gap-[6px]}
+#admin-finance-payouts-page .finance-operations{@apply grid;@apply gap-[12px];@apply p-[0];@apply [border:0];@apply rounded-[0]!;@apply [background:transparent]}
+#admin-finance-payouts-page .finance-operations> *{@apply my-[0]}
+
+#admin-finance-payouts-page .finance-operations{@apply grid-cols-[minmax(0,1fr)];@apply [container:payouts_/_inline-size]}
+.fee-report{@apply min-w-[0];@apply [border:1px_solid_#EAE4D7];@apply rounded-[8px];@apply [background:white]}
+
+.kol-metrics.fee-overview{@apply grid-cols-[repeat(3,minmax(0,1fr))]}
+#admin-finance-payouts-page .finance-operations .fee-overview h3{@apply m-[0];@apply [line-height:20px]}
+@container (max-width:720px){
+  .kol-metrics.fee-overview{@apply grid-cols-[1fr]}
+  .fee-overview article{@apply p-[12px];@apply gap-[3px]}
+}
+.fee-report-title,.finance-operation-actions{@apply flex;@apply items-center;@apply flex-wrap;@apply gap-[10px]}
+.fee-report-title{@apply justify-between;@apply p-[14px_18px]}
+#admin-finance-payouts-page .fee-report-title h3{@apply text-[17px];@apply [font-weight:700];@apply m-[0]}
+.finance-operation-actions>button[aria-haspopup]{@apply w-[180px]}
+#admin-finance-payouts-page .fee-selector{@apply relative;@apply flex;@apply items-center}
+#admin-finance-payouts-page .fee-selector select{@apply flex;@apply items-center;@apply [appearance:none];@apply cursor-pointer;@apply w-[206px];@apply h-[38px];@apply min-h-[38px];@apply p-[0_26px_0_31px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px];@apply [background:white];@apply text-[#1A1612];@apply text-[13px];@apply [font-weight:600]}
+.fee-selector select::picker-icon{@apply hidden}
+.fee-selector svg{@apply absolute;@apply left-[9px];@apply w-[15px];@apply h-[15px];@apply pointer-events-none;@apply text-[#B88E4F]}
+.fee-selector svg:last-child{@apply left-auto;@apply right-[8px];@apply text-[#7D715E]}
+.fee-selector select:focus-visible{@apply [outline:2px_solid_#B88E4F]}
+#admin-finance-payouts-page .finance-operation-panels{@apply grid;@apply min-h-[376px];@apply min-w-[0]}
+.ledger-heading{@apply flex;@apply items-center;@apply gap-[14px];@apply flex-wrap}
+.ledger-heading span{@apply [border-left:1px_solid_#eae4d7];@apply pl-[14px];@apply text-[#675b48];@apply text-[13px]}
+#finance-operation-panel-ledger .reconciliation-panel{@apply grid-cols-[minmax(0,1fr)]}
+#finance-operation-panel-ledger .reconciliation-table-scroll{@apply [border:0];@apply rounded-[0]}
+#finance-operation-panel-ledger .reconciliation-table th{@apply [background:#f3efe6];@apply text-[#231d15];@apply [font-weight:600];@apply h-[42px]}
+#finance-operation-panel-ledger .reconciliation-table :is(th,td){@apply p-[8px_16px]}
+#finance-operation-panel-ledger .reconciliation-table td{@apply h-[56px];@apply text-[#1a1612];@apply [font-weight:500]}
+#finance-operation-panel-ledger .reconciliation-table td:first-child{@apply [font-weight:600]}
+#finance-operation-panel-ledger .reconciliation-table :is(th,td):nth-child(5){@apply text-center}
+#finance-operation-panel-ledger .reconciliation-table :is(th,td):last-child{@apply w-[112px];@apply text-center}
+#finance-operation-panel-ledger .reconciliation-table button.ledger-view{@apply justify-center;@apply gap-[6px];@apply w-[80px];@apply h-[32px];@apply [border:1px_solid_#eedfc6];@apply rounded-[6px];@apply text-[#81551d];@apply [font-weight:600]}
+#finance-operation-panel-ledger .reconciliation-table button.ledger-view:hover{@apply [background:#fbf5eb];@apply [text-decoration:none]}
+.ledger-match{@apply inline-flex;@apply items-center;@apply gap-[6px];@apply [font-weight:600]}
+.ledger-match svg{@apply text-[#059669]}
+.reconciliation-table [data-matched=false] .ledger-match svg{@apply text-[#d97706]}
+#finance-operation-panel-ledger [data-matched=false] td:nth-child(4){@apply text-[#995108];@apply [font-weight:700]}
+#finance-operation-panel-ledger [data-matched=false] td{@apply [background:#fbf5eb]}
+#finance-operation-panel-ledger .reconciliation-footer{@apply p-[0_16px_14px]}
+#admin-finance-payouts-page .finance-tax-result table{@apply min-w-[790px];@apply [font-variant-numeric:tabular-nums]}
+#admin-finance-payouts-page .finance-tax-result :is(th,td){@apply p-[8px_16px];@apply text-[13px];@apply align-middle;@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-tax-result th{@apply h-[42px];@apply [background:#F3EFE6];@apply [font-weight:600];@apply text-[#231D15]}
+#admin-finance-payouts-page .finance-tax-result td{@apply h-[58px]}
+#admin-finance-payouts-page .finance-tax-result td:nth-child(2){@apply text-[#7D715E]}
+#admin-finance-payouts-page .finance-tax-result :is(th,td):nth-child(n+3){@apply text-right}
+.fee-person{@apply flex;@apply items-center;@apply gap-[10px]}
+.fee-person strong{@apply whitespace-normal;@apply [overflow-wrap:anywhere];@apply min-w-[100px]}
+.fee-person :is(img,svg){@apply w-[32px];@apply h-[32px];@apply flex-none;@apply rounded-[50%];@apply object-cover;@apply [background:#FBF5EB]}
+.fee-person svg{@apply p-[7px];@apply text-[#996723]}
+.fee-report .finance-tax-caption{@apply p-[0_16px_12px]}
+@media(max-width:720px){
+
+  #admin-finance-payouts-page .fee-selector,#admin-finance-payouts-page .fee-selector select,.finance-operation-actions{@apply w-full}
+}
+#admin-finance-payouts-page .finance-operation-panel{@apply relative;@apply [grid-area:1/1];@apply self-stretch;@apply min-w-[0];@apply min-h-[0];@apply overflow-visible;@apply [scrollbar-gutter:auto];@apply [overscroll-behavior:auto]}
+#admin-finance-payouts-page .finance-operation-panel[aria-hidden=true]{@apply [visibility:hidden];@apply pointer-events-none}
+#admin-finance-payouts-page .finance-operation-panel .finance-tax-result{@apply mt-[0];@apply pt-[0];@apply [border-top:0]}
+#admin-finance-payouts-page .finance-operation-loading{@apply grid;@apply gap-[20px];@apply pt-[4px];@apply min-h-[360px]}
+#admin-finance-payouts-page .finance-operation-loading-totals{@apply grid;@apply grid-cols-[repeat(3,minmax(0,1fr))];@apply gap-[16px];@apply h-[108px]}
+#admin-finance-payouts-page .finance-operation-loading-totals>i{@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px];@apply [background:#FAF8F5]}
+#admin-finance-payouts-page .finance-operation-loading-table{@apply grid;@apply grid-rows-[40px_repeat(3,56px)];@apply overflow-hidden;@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px]}
+#admin-finance-payouts-page .finance-operation-loading-table>i{@apply block;@apply [border-bottom:1px_solid_#EAE4D7];@apply [background:#FFFFFF]}
+#admin-finance-payouts-page .finance-operation-loading-table>i:first-child{@apply [background:#FAF8F5]}
+#admin-finance-payouts-page .finance-operation-loading-table>i:last-child{@apply [border:0]}
+#admin-finance-payouts-page .finance-operation-error{@apply flex;@apply items-center;@apply gap-[10px];@apply p-[12px_14px];@apply mb-[14px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px];@apply [background:#FAF8F5];@apply text-[#7D715E];@apply text-[12px]}
+#admin-finance-payouts-page .finance-operation-error>svg{@apply shrink-0;@apply text-[#D97706]}
+#admin-finance-payouts-page .finance-operation-error>button{@apply shrink-0;@apply ml-auto;@apply min-h-[32px];@apply p-[5px_12px];@apply [border:1px_solid_#EEDFC6];@apply rounded-[5px]!;@apply [background:#FFFFFF];@apply text-[#795A2D]}
+#admin-finance-payouts-page .finance-operation-refresh{@apply absolute;@apply top-[-10px];@apply left-[0];@apply right-[0];@apply h-[2px];@apply [background:#EEDFC6];@apply overflow-hidden}
+#admin-finance-payouts-page .finance-operation-refresh::after{@apply [content:""];@apply block;@apply w-[25%];@apply h-full;@apply [background:#C59B58];@apply [animation:finance-operation-refresh_1.2s_ease-in-out_infinite]}
+@keyframes finance-operation-refresh{from{transform:translateX(-100%)}to{transform:translateX(400%)}}
+@media(prefers-reduced-motion:reduce){#admin-finance-payouts-page .finance-operation-refresh::after{@apply [animation:none]}}
+@media(max-width:600px){#admin-finance-payouts-page .finance-operation-loading-totals{@apply gap-[8px]}}
+#admin-finance-payouts-page .finance-operation-actions>button{@apply h-[38px];@apply min-h-[38px];@apply p-[6px_12px];@apply rounded-[5px]!;@apply text-[12px]}
+#admin-finance-payouts-page .finance-tax-result td button{@apply h-[32px];@apply min-h-[32px];@apply p-[5px_12px];@apply rounded-[5px]!;@apply text-[12px]}
+/* Monthly reward controls and policy review share the same light surface. */
+#admin-finance-payouts-page .finance-reward-controls{@apply grid;@apply gap-[12px];@apply overflow-visible;@apply [border:0];@apply rounded-[0];@apply [background:transparent]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar{@apply grid;@apply grid-cols-[200px_minmax(0,1fr)];@apply gap-[20px];@apply min-h-[78px];@apply p-[14px_16px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[8px];@apply [background:white]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-month{@apply w-[200px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-month>button{@apply w-full;@apply min-w-[0];@apply h-[48px];@apply min-h-[48px];@apply p-[4px_12px];@apply gap-[10px];@apply [background:white];@apply border-[#EEDFC6];@apply rounded-[6px]!}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-month>button>svg{@apply w-[18px];@apply h-[18px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-month>button>span>span:first-child{@apply text-[11px];@apply [line-height:16px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-month>button>span>span:last-child{@apply text-[14px];@apply [line-height:20px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary{@apply grid;@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply grid-rows-[16px_28px];@apply h-[48px];@apply w-[340px];@apply max-w-full;@apply gap-x-[0];@apply gap-y-[4px];@apply m-[0]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary>span{@apply flex;@apply items-center;@apply gap-[8px];@apply p-[0_16px];@apply [border-left:0];@apply [border-right:1px_solid_#EAE4D7];@apply text-[12px];@apply [line-height:28px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary>span:last-child{@apply [border:0]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary .reward-work-label{@apply col-[1/-1];@apply p-[0_16px];@apply [border:0];@apply text-[11px];@apply [line-height:16px];@apply text-[#7D715E]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary strong{@apply text-[20px];@apply [line-height:28px];@apply text-[#1A1612];@apply [font-variant-numeric:tabular-nums]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-periods{@apply min-h-[64px];@apply p-[14px_20px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[8px];@apply [background:white];@apply gap-[10px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-periods>span{@apply mr-[14px];@apply text-[12px]}
+#admin-finance-payouts-page .finance-reward-controls .finance-reward-periods>button{@apply h-[34px];@apply min-h-[34px];@apply min-w-[126px];@apply rounded-[5px]!}
+#admin-finance-payouts-page .monthly-reward-policy-review{@apply [border:1px_solid_#EAE4D7];@apply rounded-[8px];@apply [background:white]}
+#admin-finance-payouts-page .monthly-reward-policy-review-heading{@apply min-h-[58px];@apply p-[12px_20px];@apply [background:white];@apply [border-bottom:1px_solid_#EAE4D7]}
+#admin-finance-payouts-page .monthly-reward-policy-review-heading .reward-pending-badge{@apply inline-flex;@apply items-center;@apply gap-[7px];@apply m-[0];@apply p-[5px_9px];@apply rounded-[5px];@apply [background:#FBF5EB];@apply text-[12px];@apply [font-weight:500];@apply text-[#8F682E]}
+#admin-finance-payouts-page .reward-policy-meta{@apply flex;@apply items-center;@apply gap-[14px];@apply min-w-[0];@apply text-[12px];@apply text-[#7D715E]}
+#admin-finance-payouts-page .reward-policy-meta>button{@apply h-[32px];@apply min-h-[32px];@apply rounded-[5px]!}
+#admin-finance-payouts-page .monthly-reward-policy-review-body{@apply grid;@apply grid-cols-[minmax(0,1.4fr)_minmax(0,.85fr)_minmax(0,.8fr)_minmax(250px,auto)];@apply gap-[20px];@apply items-center;@apply p-[20px]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-identity{@apply col-auto;@apply min-w-[0]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-identity h3{@apply text-[15px];@apply [line-height:22px];@apply m-[0]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-identity p{@apply text-[12px];@apply [line-height:18px];@apply m-[5px_0_0];@apply [overflow-wrap:anywhere]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-metric{@apply pl-[20px];@apply [border-left:1px_solid_#EAE4D7];@apply min-w-[0]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-metric span{@apply text-[12px];@apply [line-height:18px]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-metric strong{@apply text-[20px];@apply [line-height:28px];@apply whitespace-nowrap;@apply [font-variant-numeric:tabular-nums]}
+#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-policy-actions{@apply col-auto}
+#admin-finance-payouts-page .monthly-reward-policy-action-pair{@apply grid;@apply grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)];@apply w-full;@apply gap-[8px]}
+#admin-finance-payouts-page .monthly-reward-policy-action-pair .monthly-reward-action{@apply h-[38px];@apply min-h-[38px];@apply p-[7px_12px];@apply rounded-[6px]!;@apply text-[12px];@apply [line-height:20px];@apply whitespace-nowrap}
+#admin-finance-payouts-page .monthly-reward-policy-action-pair .monthly-reward-action-approve{@apply [background:#C59B58];@apply border-[#C59B58];@apply text-[#231D15]}
+#admin-finance-payouts-page .monthly-reward-policy-action-pair .monthly-reward-action-reject{@apply [background:#FFFFFF];@apply border-[#FECACA];@apply text-[#DC2626]}
+@media(max-width:1100px){#admin-finance-payouts-page .monthly-reward-policy-review-body{@apply grid-cols-[repeat(2,minmax(0,1fr))]}#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-identity,#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-policy-actions{@apply col-[1/-1]}#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-metric{@apply pl-[0];@apply [border-left:0]}#admin-finance-payouts-page .monthly-reward-policy-action-pair{@apply max-w-[300px]}}
+@media(max-width:760px){#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar{@apply grid-cols-[1fr];@apply gap-[16px];@apply p-[16px]}#admin-finance-payouts-page .finance-reward-controls .finance-reward-month{@apply w-full}#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar>div:last-child{@apply gap-[16px]}#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary{@apply gap-x-[16px]}#admin-finance-payouts-page .finance-reward-controls .finance-reward-toolbar .reward-work-summary>span{@apply pr-[16px];@apply text-[12px]}#admin-finance-payouts-page .finance-reward-controls .finance-reward-periods{@apply p-[14px_16px]}#admin-finance-payouts-page .finance-reward-controls .finance-reward-periods>span{@apply basis-full}#admin-finance-payouts-page .monthly-reward-policy-review-body,#admin-finance-payouts-page .monthly-reward-policy-review-heading{@apply p-[14px]}#admin-finance-payouts-page .monthly-reward-policy-review-body{@apply gap-[16px]}#admin-finance-payouts-page .monthly-reward-policy-review-body .monthly-reward-metric strong{@apply text-[18px]}#admin-finance-payouts-page .reward-policy-meta{@apply gap-[8px]}#admin-finance-payouts-page .monthly-reward-policy-action-pair{@apply max-w-none}}
+#admin-finance-payouts-page .finance-reward-toolbar{@apply p-[14px_16px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[7px];@apply [background:white];@apply gap-[18px];@apply min-h-[86px]}
+#admin-finance-payouts-page .finance-reward-month{@apply w-[220px]}
+#admin-finance-payouts-page .finance-reward-month>button{@apply w-full;@apply h-[54px];@apply min-h-[54px];@apply rounded-[5px]!;@apply p-[8px_12px];@apply [background:#FAF8F5]}
+#admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary{@apply grid;@apply grid-cols-[auto_auto_auto];@apply items-center;@apply gap-[0];@apply m-[0];@apply text-[12px]}
+#admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary>span{@apply p-[4px_18px];@apply [border-right:1px_solid_#EAE4D7];@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary>span:first-child{@apply pl-[0]}
+#admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary strong{@apply text-[20px];@apply [font-weight:600];@apply [font-variant-numeric:tabular-nums]}
+#admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary+button[aria-haspopup=dialog]{@apply h-[38px];@apply min-h-[38px];@apply rounded-[5px]!;@apply text-[12px]}
+#admin-finance-payouts-page .finance-reward-periods{@apply min-h-[54px];@apply p-[10px_16px];@apply rounded-[6px];@apply gap-[8px];@apply [background:#FAF8F5]}
+#admin-finance-payouts-page .finance-reward-periods>span{@apply mr-[8px];@apply text-[12px]}
+#admin-finance-payouts-page .finance-reward-periods>button{@apply min-w-[112px];@apply h-[32px];@apply min-h-[32px];@apply justify-center;@apply rounded-[4px]!;@apply [background:white];@apply text-[12px]}
+#admin-finance-payouts-page .finance-reward-periods>button[aria-pressed=true]{@apply [background:#FBF5EB]}
+@media(max-width:1200px){
+  #admin-finance-payouts-page .finance-filter,#admin-finance-payouts-page .customer-withdrawal-toolbar{@apply grid-cols-[1fr]}
+  #admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary>span{@apply px-[10px]}
+}
+@media(max-width:760px){
+  #admin-finance-payouts-page .finance-kpis.admin-stat-grid,#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-kpis{@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[18px_0]}
+  #admin-finance-payouts-page .finance-kpis.admin-stat-grid>div,#admin-finance-payouts-page .finance-customer-workspace .customer-withdrawal-kpis>div{@apply px-[14px]!}
+  #admin-finance-payouts-page .finance-kpis.admin-stat-grid>div:nth-child(2),#admin-finance-payouts-page .customer-withdrawal-kpis>div:nth-child(2){@apply [border-right:0]}
+  #admin-finance-payouts-page .finance-kpis.admin-stat-grid>div>div:nth-child(2),#admin-finance-payouts-page .customer-withdrawal-kpis strong{@apply text-[21px]}
+  #admin-finance-payouts-page .finance-filter>div:first-child,#admin-finance-payouts-page .customer-withdrawal-toolbar>[role=group]{@apply grid-cols-[repeat(3,minmax(0,1fr))]}
+  #admin-finance-payouts-page .finance-reward-month{@apply w-full}
+  #admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary{@apply grid-cols-[1fr_1fr];@apply gap-y-[12px]}
+  #admin-finance-payouts-page .finance-reward-toolbar .reward-work-label{@apply col-[1/-1];@apply [border:0]}
+  #admin-finance-payouts-page .finance-reward-toolbar .reward-work-summary>span{@apply pl-[0];@apply pr-[12px]}
+}

@@ -1,0 +1,121 @@
+@reference "tailwindcss";
+#admin-arbitration-hub {
+  @apply [container-type:inline-size];
+  @apply [font-variant-numeric:tabular-nums];
+}
+#admin-arbitration-hub .pm-cards {@apply m-[0]}
+#admin-arbitration-hub #return-oversight-page {@apply grid-cols-[minmax(0,1fr)]}
+#admin-arbitration-hub .arb-samples {@apply [background:white];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply overflow-hidden}
+#admin-arbitration-hub .arb-tools {
+  @apply grid;
+  @apply grid-cols-[minmax(200px,1fr)_minmax(200px,1.3fr)_19%_20%];
+  @apply gap-[12px];
+  @apply items-center;
+  @apply p-[16px_18px];
+  @apply [background:white];
+  @apply [border-bottom:0];
+}
+#admin-arbitration-hub .arb-tools h2 {@apply text-[19px];@apply [font-weight:700];@apply [letter-spacing:-.4px]}
+#admin-arbitration-hub .arb-tools :is(label,.pm-picker) {
+  @apply flex;@apply items-center;@apply gap-[9px];@apply min-w-[0];@apply w-full;@apply h-[42px];
+  @apply [border:1px_solid_#eae4d7];@apply rounded-[5px];@apply p-[0_12px];@apply text-[13px];
+}
+#admin-arbitration-hub .arb-tools label {@apply text-[#7d715e]}
+#admin-arbitration-hub .arb-tools label input {
+  @apply min-w-[0];@apply flex-1;@apply [border:0];@apply [box-shadow:none];@apply p-[0];@apply [outline:none];@apply text-[#1a1612];@apply [background:transparent];
+}
+#admin-arbitration-hub .arb-tools .pm-picker {@apply justify-between;@apply cursor-pointer}
+#admin-arbitration-hub .arb-tools :is(.pm-picker:hover,.pm-picker[aria-expanded=true],label:focus-within) {@apply border-[#c59b58]}
+#admin-arbitration-hub .arb-scroll {@apply overflow-auto}
+#admin-arbitration-hub .arb-table {@apply [table-layout:fixed];@apply w-full;@apply [border-collapse:collapse];@apply min-w-[820px];@apply text-[13px];@apply text-left}
+.arb-table th:first-child {@apply w-[27%]}
+.arb-table th:nth-child(2),.arb-table th:nth-child(5) {@apply w-[17%]}
+.arb-table th:last-child {@apply w-[14%]}
+.arb-table :is(td,th):last-child:not([colspan]) {@apply text-center}
+#admin-arbitration-hub .arb-table td {@apply p-[10px];@apply [overflow-wrap:anywhere];@apply [border-top:1px_solid_#eae4d7];@apply h-[80px]}
+#admin-arbitration-hub :is(.arb-table,.return-list-table) th {
+  @apply h-[46px];@apply p-[0_10px];@apply [background:#f3efe6];@apply text-[#1a1612];@apply text-[13px];@apply [font-weight:600];
+}
+#admin-arbitration-hub :is(.arb-table,.return-list-table) strong {@apply text-[13px];@apply [font-weight:600]}
+#admin-arbitration-hub .arb-product {@apply flex;@apply gap-[10px];@apply items-center}
+.arb-product img {@apply w-[48px];@apply h-[48px];@apply object-contain;@apply [border:1px_solid_#eae4d7];@apply rounded-[6px];@apply flex-none}
+.arb-product div {@apply min-w-[0]}
+#admin-arbitration-hub :is(.arb-product,.return-product-cell) p {
+  @apply whitespace-nowrap;@apply block;@apply text-ellipsis;@apply overflow-hidden;@apply m-[2px_0];@apply text-[#7d715e];@apply text-[12px];
+}
+#admin-arbitration-hub :is(.arb-status,.return-status-badge) {@apply inline-flex;@apply items-center;@apply gap-[5px];@apply text-[12px]}
+.arb-status svg,.arb-copy {@apply text-[#b88e4f];@apply flex-none}
+.arb-copy {@apply align-middle;@apply cursor-pointer}
+#admin-arbitration-hub .return-list-table small.text-red-600 {@apply text-[#dc2626]}
+#admin-arbitration-hub :is(.arb-action,.return-row-action[data-primary=true]) {
+  @apply inline-flex;@apply justify-center;@apply items-center;@apply gap-[7px];@apply min-h-[36px];
+  @apply p-[0_12px];@apply rounded-[5px];@apply [background:#c59b58];@apply [border:1px_solid_#c59b58];
+  @apply text-[13px];@apply [font-weight:600];@apply text-[#1a1612];@apply cursor-pointer;
+}
+#admin-arbitration-hub :is(.arb-action,.return-row-action[data-primary=true]):hover {@apply [background:#b88e4f]}
+.arb-pages {@apply flex;@apply items-center;@apply justify-end;@apply gap-[12px];@apply p-[12px];@apply [border-top:1px_solid_#eae4d7]}
+.arb-pages button {@apply [border:1px_solid_#eae4d7];@apply rounded-[5px];@apply p-[7px_12px];@apply cursor-pointer}
+.arb-pages button:disabled {@apply opacity-[.5];@apply [cursor:default]}
+@media(min-width:901px) {
+  #admin-arbitration-hub .return-list-table td {@apply p-[8px_10px];@apply h-[80px];@apply text-[13px]}
+}
+@container (max-width:920px) {
+  #admin-arbitration-hub .arb-tools {@apply grid-cols-[1fr_1fr];@apply gap-[10px];@apply p-[12px]}
+}
+@container (max-width:570px) {
+  #admin-arbitration-hub .arb-tools {@apply grid-cols-[minmax(0,1fr)]}
+}
+
+@container (max-width:840px) {
+  #admin-arbitration-hub .arb-table {@apply min-w-[0];@apply block}
+  .arb-table thead {@apply hidden}
+  .arb-table tbody {@apply block}
+  .arb-table tr {
+    @apply grid;@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[12px];
+    @apply p-[14px];@apply [border-top:1px_solid_#eae4d7];
+  }
+  #admin-arbitration-hub .arb-table td {@apply p-[0];@apply [border:0];@apply h-auto;@apply min-w-[0]}
+  .arb-table td:first-child,.arb-table td.arb-last {@apply col-[1/-1]}
+  .arb-table [data-label]::before {@apply [content:attr(data-label)];@apply block;@apply text-[#7d715e];@apply text-[11px];@apply mb-[4px]}
+  .arb-table .arb-action {@apply w-full}
+}
+
+#admin-arbitration-hub .sample-lock-toggle[aria-pressed=true] {
+  @apply [background:#fbf5eb];@apply border-[#b88e4f];@apply text-[#805b27];
+}
+#admin-arbitration-hub .arb-blocked-tools {
+  @apply flex;@apply justify-between;@apply flex-wrap;
+}
+.arb-back {
+  @apply text-[#805b27];@apply [border:1px_solid_#eedfc6];@apply rounded-[5px];
+  @apply min-h-[42px];@apply p-[0_14px];@apply cursor-pointer;
+}
+.arb-back:hover {@apply [background:#fbf5eb]}
+#admin-arbitration-hub .arb-sample-tools .payout-period-control {@apply w-full}
+#admin-arbitration-hub .arb-sample-tools .pm-options {
+  --filter-height: 240px;
+  @apply p-[5px];
+}
+#admin-arbitration-hub .arb-sample-tools .pm-options section button {
+  @apply min-h-[32px];
+  @apply p-[5px_9px];
+  @apply m-[0];
+  @apply [border:0];
+  @apply rounded-[5px];
+}
+#admin-arbitration-hub .arb-sample-tools .period-menu section button[data-value="custom"] {
+  @apply [border-top:1px_solid_#eae4d7];
+  @apply mt-[3px];
+}
+#admin-arbitration-hub .arb-sample-tools .period-button {
+  @apply grid;@apply grid-cols-[16px_minmax(0,1fr)_16px];@apply gap-[4px];@apply px-[9px];
+}
+@container (min-width:951px) {
+  #admin-arbitration-hub .arb-sample-tools {
+    @apply grid-cols-[minmax(190px,1fr)_minmax(186px,1.35fr)_172px_17%_18%];
+  }
+}
+@container (min-width:571px) and (max-width:950px) {
+  #admin-arbitration-hub .arb-sample-tools {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+  .arb-sample-tools h2 {@apply col-[1/-1]}
+}

@@ -1,0 +1,31 @@
+@reference "tailwindcss";
+.product-pricing-explanation .price-estimate-help[aria-expanded=true] svg {
+  @apply [fill:#93682e]; @apply text-[white];
+}
+.product-help-popover {
+  @apply fixed; @apply inset-auto; @apply m-[0]; @apply p-[0]; @apply overflow-visible;
+  @apply [border:1px_solid_#eedfc6]; @apply rounded-[6px]; @apply [background:white]; @apply text-[#1a1612];
+  @apply [box-shadow:0_10px_32px_#231d1526,0_2px_6px_#231d150d];
+  @apply text-[13px]; @apply [line-height:1.55]; @apply text-left;
+}
+.product-help-popover::before {
+  @apply [content:""]; @apply absolute; @apply w-[14px]; @apply h-[14px]; @apply [background:white];
+  @apply [border:solid_#eedfc6]; @apply [border-width:1px_1px_0_0];
+}
+.product-help-popover[data-edge=right]::before {@apply right-[-8px];@apply top-[calc(var(--tip)_-_7px)];@apply [transform:rotate(45deg)]}
+.product-help-popover[data-edge=top]::before {@apply top-[-8px];@apply left-[calc(var(--tip)_-_7px)];@apply [transform:rotate(-45deg)]}
+.product-help-popover[data-edge=bottom]::before {@apply bottom-[-8px];@apply left-[calc(var(--tip)_-_7px)];@apply [transform:rotate(135deg)]}
+.product-help-inner {@apply max-h-[calc(100dvh_-_28px)];@apply overflow-auto;@apply p-[10px_13px];@apply text-[12px];@apply [line-height:1.45]}
+.product-help-heading {@apply flex;@apply items-center;@apply justify-between;@apply text-[15px];@apply [font-weight:650];@apply mb-[8px];@apply pb-[6px];@apply [border-bottom:1px_solid_#eae4d7]}
+.product-help-heading button {@apply grid;@apply place-items-center;@apply w-[28px];@apply h-[28px];@apply cursor-pointer;@apply text-[#7d715e]}
+.product-help-heading button:hover {@apply [background:#fbf5eb];@apply text-[#231d15]}
+.product-help-inner .price-estimate-formula {@apply grid;@apply gap-[3px];@apply [background:#fbf5eb];@apply [border:1px_solid_#eedfc6];@apply rounded-[4px];@apply p-[10px_12px];@apply m-[0_0_12px]}
+.price-estimate-formula strong {@apply pt-[6px];@apply mt-[3px];@apply [border-top:1px_solid_#eedfc6]}
+.product-help-inner ul {@apply [list-style:disc];@apply pl-[17px];@apply m-[4px_0_0];@apply text-[#655a4a]}
+.product-help-inner li+li {@apply mt-[4px]}
+@media(prefers-reduced-motion:no-preference){
+  .product-help-popover:popover-open {@apply [animation:product-help-in_.15s_ease-out]}
+  @keyframes product-help-in {from{opacity:0;translate:0 4px}}
+}
+.product-entry-industry-dialog .product-help-inner p {@apply text-[12px];@apply [line-height:1.45];@apply m-[0];@apply text-[#655a4a]}
+.product-entry-industry-dialog .product-help-inner p+p {@apply mt-[7px]}

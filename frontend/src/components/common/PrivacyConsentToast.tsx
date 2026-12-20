@@ -37,7 +37,7 @@ export function PrivacyConsentToast() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs sm:text-sm font-bold text-[#1A1612] m-0 flex items-center gap-1.5">
-              <span>Bảo mật & Tiếp thị KOC</span>
+              <span>Bảo mật & Tiếp thị KOL</span>
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-white text-[10px] font-semibold text-[#059669] border border-[#DFD6C5]">
                 <ShieldCheck className="w-2.5 h-2.5" /> Chuẩn GDPA
               </span>
@@ -52,7 +52,7 @@ export function PrivacyConsentToast() {
             </button>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-[#6B5E4B]">
-            SCANMS sử dụng cookie kỹ thuật và định danh an toàn để ghi nhận mã tiếp thị của Nhà sáng tạo (KOC) và bảo chứng đơn hàng của bạn.
+            SCANMS sử dụng cookie kỹ thuật và định danh an toàn để ghi nhận mã tiếp thị của Nhà sáng tạo (KOL) và bảo chứng đơn hàng của bạn.
           </p>
 
           <div className="mt-3 flex items-center gap-2">

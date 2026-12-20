@@ -1,3 +1,4 @@
+import VndAmountInput from '../../components/wallet/TopUpAmountInput';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryClient } from '@/config/query-client.config';
@@ -166,6 +167,14 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     }
   };
   const [amount, setAmount] = useState("");
+  const draftFee = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const rate = wallet?.withdrawalTaxPolicy?.rate;
+    if (amount && rate != null && draftFee.current != null && Number(rate) !== Number(draftFee.current)) {
+      toast.info('Phí rút tiền đã thay đổi. Vui lòng kiểm tra lại số tiền thực nhận.');
+    }
+    draftFee.current = amount ? rate : undefined;
+  }, [amount, wallet?.withdrawalTaxPolicy?.rate]);
   const [loading, setLoading] = useState(() => !lastWalletSnapshot?.wallet);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -313,7 +322,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     if (!background && !wallet) setLoading(true);
     try {
       const [summary, withdrawals, ledgerHistory] = await Promise.all([
-        walletService.getMyWallet(forceFresh),
+        walletService.getMyWallet(forceFresh || background),
         walletService.getMyWithdrawals(page, forceFresh, withdrawalStatus || undefined, focusedPayoutId),
         walletService.getMyLedger(ledgerPage, forceFresh, ledgerFilters),
       ]);
@@ -367,11 +376,12 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         : grossMinor > toMinorUnits(wallet.availableBalance) ? 'Số tiền vượt số dư khả dụng.' : ''
     : '';
   const isWithdrawEligible = Boolean(
-    !walletSyncError && wallet?.canWithdraw &&
+    !walletSyncError && wallet?.withdrawalTaxPolicy?.rate != null && wallet.canWithdraw &&
       toMinorUnits(wallet.availableBalance) >= toMinorUnits(wallet.minimumWithdrawalAmount)
   );
-  const taxVnd = grossMinor > 0n ? Math.round((Number(grossMinor) / 100) * 0.1) : 0;
-  const taxMinor = BigInt(taxVnd) * 100n;
+  const feeRate = wallet?.withdrawalTaxPolicy?.rate;
+  const feeBps = Math.round(Number(feeRate ?? 0) * 10000);
+  const taxMinor = (grossMinor * BigInt(feeBps) + 5000n) / 10000n;
   const previewMoney = (minorUnits: bigint) =>
     formatMoney(
       `${minorUnits / 100n}.${(minorUnits % 100n).toString().padStart(2, "0")}`,
@@ -423,7 +433,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     submissionInFlight.current = true;
     setSubmitting(true);
     try {
-      const result = await walletService.createWithdrawal(normalizedAmount);
+      const result = await walletService.createWithdrawal(normalizedAmount, undefined, feeRate);
       void walletQueryClient.invalidateQueries({ queryKey: [...recentLedgerKey, walletUserId] });
       toast.success('Đã tạo yêu cầu rút tiền', {
         description: `${payoutDisplayCode(result.request.id, result.request.createdAt)} · Chờ duyệt`,
@@ -441,7 +451,11 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
       if (page === 1) await loadWallet();
       else setPage(1);
     } catch (err: unknown) {
-
+      if ((err as { response?: { status: number } }).response?.status === 409) {
+        await loadWallet(true, true);
+        setError(getErrorMessage(err));
+        return;
+      }
       setError(
         `${getErrorMessage(err)} Nếu kết nối bị gián đoạn, hãy tải lại lịch sử trước khi gửi lại.`,
       );
@@ -543,7 +557,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
           { key: 'available', label: 'Có thể rút', icon: Wallet, value: wallet?.availableBalance, note: `Tối thiểu ${wallet ? formatMoney(wallet.minimumWithdrawalAmount) : '200.000 ₫'}` },
           { key: 'pending', label: 'Chờ đối soát', icon: ShieldCheck, value: wallet?.pendingBalance, note: '14 ngày sau khi giao thành công' },
           { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và qua 14 ngày đối soát' },
-          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý · Phí vận hành 10%' : 'Không có yêu cầu đang chờ' },
+          { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý' : 'Không có yêu cầu đang chờ' },
         ] as const).map(({ key, label, icon: Icon, value, note }) => (
           <div key={key} className="wallet-balance-cell" data-active={activeInfoCard === key}>
             <div className="wallet-balance-label">
@@ -584,9 +598,9 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
                   {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
-                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng 10% cộng mức theo bậc KOL. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
-                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − (10% + Bậc%). Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
-                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Hệ thống khấu trừ 10% phí vận hành hệ thống. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
+                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng mức cơ sở cộng phần theo bậc KOL tại thời điểm đặt hàng. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
+                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − thù lao tiêu chuẩn đã chốt khi đặt hàng. Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
+                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Phí được tính theo mức tại lúc gửi từng yêu cầu. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>
             </div>
@@ -751,7 +765,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         <form
           aria-label="Yêu cầu rút tiền"
           onSubmit={(event) => void handleWithdrawal(event)}
-          className={cn("kol-wallet-transfer wallet-withdraw-row min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5 flex flex-col gap-4", embedded && "kol-wallet-transfer wallet-withdraw-row rounded-xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4 shadow-xs flex flex-col justify-between [border:1px_solid_#eae4d7]! rounded-[16px]! bg-[#fff]! p-[16px_18px]! [box-shadow:0_2px_5px_#231d1504]! [&_h2]:text-[length:14px]! [&_h2]:font-[650]! flex! flex-col! gap-[12px]! min-w-0! [@media(max-width:639px)]:p-[14px]! ")}
+          className={cn("!rounded-md !p-4 !gap-3 [&_.wallet-withdraw-fields]:!space-y-3 [&_.wallet-amount-layout]:!block [&_.wallet-amount-control_input]:!h-14 [&_.wallet-amount-control_input]:!rounded [&_.wallet-amount-control_input]:!text-2xl [&_.wallet-amount-control_input]:!font-semibold [&_.wallet-quick-group]:!mt-3 [&_.wallet-available-line]:!mb-2 [&_.wallet-available-line]:!text-xs [&_.wallet-available-line_strong]:!text-sm [&_.wallet-quick-amounts]:!grid [&_.wallet-quick-amounts]:!grid-cols-3 [&_.wallet-quick-amounts]:!gap-2 [&_.wallet-quick-amounts_button]:!h-9 [&_.wallet-quick-amounts_button]:!rounded [&_.wallet-quick-amounts_button]:!bg-white [&_.wallet-quick-amounts_button]:!text-xs [&_.wallet-quick-amounts_button[aria-pressed=true]]:!border-[#C59B58] [&_.wallet-quick-amounts_button[aria-pressed=true]]:!bg-[#FBF5EB] [&_.wallet-estimate]:!rounded [&_.wallet-estimate]:!p-3 [&_.wallet-estimate]:!space-y-2 [&_.wallet-estimate]:!bg-[#FAF8F5] [&_.wallet-estimate>div]:!text-xs [&_.wallet-estimate>div:last-child]:!pt-3 [&_.wallet-estimate>div:last-child>span:last-child]:!text-xl [&_.wallet-estimate_span]:!font-sans [&_.wallet-estimate_span]:!tabular-nums [&_.wallet-withdraw-submit]:!h-11 [&_.wallet-withdraw-submit]:!rounded [&_.wallet-withdraw-submit]:!bg-[#C59B58] [&_.wallet-withdraw-submit]:!border-[#C59B58] [&_.wallet-withdraw-submit]:!font-semibold [&_.wallet-withdraw-caption]:!mt-2 [&_.wallet-withdraw-caption]:!text-[11px] kol-wallet-transfer wallet-withdraw-row min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5 flex flex-col gap-4", embedded && "kol-wallet-transfer wallet-withdraw-row rounded-xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4 shadow-xs flex flex-col justify-between [border:1px_solid_#eae4d7]! rounded-[16px]! bg-[#fff]! p-[16px_18px]! [box-shadow:0_2px_5px_#231d1504]! [&_h2]:text-[length:14px]! [&_h2]:font-[650]! flex! flex-col! gap-[12px]! min-w-0! [@media(max-width:639px)]:p-[14px]! ")}
         >
           <div className={cn("wallet-withdraw-fields min-w-0 space-y-4", embedded && "wallet-withdraw-fields min-w-0! [&_>_div:first-child]:pb-[12px]! [&_>_div:first-child]:[border-bottom:0]! ")}>
             {/* Header: Tiêu đề + Giới hạn rút tối thiểu */}
@@ -764,7 +778,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                   Yêu cầu rút tiền
                 </h2>
               </div>
-              <span className="text-[11px] font-semibold text-[#7D715E] bg-[#FAF8F5] px-2 py-0.5 rounded-full border border-[#EAE4D7]">
+              <span className="text-[11px] font-normal text-[#7D715E] bg-white px-2 py-1 rounded border border-[#EAE4D7]">
                 Tối thiểu: <strong className="text-[#1A1612] font-mono">{wallet ? formatMoney(wallet.minimumWithdrawalAmount) : "200.000 ₫"}</strong>
               </span>
             </div>
@@ -776,7 +790,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
               <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
                 <label
                   htmlFor="withdrawal-amount"
-                  className="text-[11px] font-bold text-[#7D715E] uppercase tracking-wider"
+                  className="text-xs font-medium text-[#7D715E]"
                 >
                   Số tiền muốn rút
                 </label>
@@ -786,7 +800,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                     onClick={() => {
                       setAmount(Math.floor(effectiveStoreAvailable).toString());
                     }}
-                    className="text-[11px] font-bold text-[#B88E4F] hover:text-[#1A1612] transition cursor-pointer select-none"
+                    className="inline-flex min-h-7 items-center rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-[11px] font-medium text-[#795A2D] hover:border-[#C59B58] transition cursor-pointer select-none"
                   >
                     Rút tối đa
                   </button>
@@ -794,27 +808,11 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
               </div>
 
               <div className="relative wallet-amount-control">
-                <input
+                <VndAmountInput
                   id="withdrawal-amount"
                   aria-invalid={Boolean(amountHint)}
                   aria-describedby={amountHint ? 'withdrawal-amount-hint' : undefined}
-                  type="text"
-                  inputMode="numeric"
-                  value={amount ? new Intl.NumberFormat('vi-VN').format(BigInt(amount)) : ''}
-                  onChange={(event) => {
-                    const input = event.currentTarget;
-                    const beforeCaret = input.value.slice(0, input.selectionStart ?? input.value.length).replace(/\D/g, '').length;
-                    setAmount(input.value.replace(/\D/g, '').slice(0, 16));
-                    requestAnimationFrame(() => {
-                      let digits = 0;
-                      let position = 0;
-                      while (position < input.value.length && digits < beforeCaret) {
-                        if (/\d/.test(input.value[position])) digits++;
-                        position++;
-                      }
-                      input.setSelectionRange(position, position);
-                    });
-                  }}
+                  value={amount} decimals onAmountChange={setAmount}
                   placeholder="Nhập số tiền"
                   required
                   maxLength={21}
@@ -862,7 +860,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 </div>
                   <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
                     <span className="flex items-center gap-1">
-                      <span>Phí vận hành hệ thống (10%)</span>
+                      <span>Phí hệ thống ({(feeBps / 100).toLocaleString('vi-VN')}%)</span>
                     </span>
                     <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
                       {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}

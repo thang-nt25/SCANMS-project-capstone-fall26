@@ -1,3 +1,4 @@
+jest.mock('../commissions/commission-settings', () => { const actual=jest.requireActual('../commissions/commission-settings'); return {...actual,readCommissionSettings:jest.fn(async()=>({...actual.DEFAULT_COMMISSION_SETTINGS,version:'default',effectiveAt:null}))}; });
 // Pricing transactions have separate PostgreSQL integration coverage.
 jest.mock('../pricing/pricing-policy', () => ({ lockPricingProducts: jest.fn(), reservePromotionBudget: jest.fn(), releasePromotionBudget: jest.fn() }));
 import { Test, TestingModule } from '@nestjs/testing';
@@ -144,7 +145,7 @@ describe('OrdersService - Cart Validation & Multi-store Checkout', () => {
     expect(result.warnings[0]).toContain('chỉ còn 1 sản phẩm trong kho');
   });
 
-  it('createOrder with two variants of the same product should succeed and use correct variant prices', async () => {
+  it.each([false,true])('creates variant orders with correct prices and industry policy snapshots (configured=%s)', async (configured) => {
     const productId = '11111111-1111-4111-8111-111111111111';
     const variantId1 = '22222222-2222-4222-8222-222222222221';
     const variantId2 = '22222222-2222-4222-8222-222222222222';
@@ -201,10 +202,11 @@ describe('OrdersService - Cart Validation & Multi-store Checkout', () => {
       .fn()
       .mockImplementation(async (callback: any) => {
         const txMock = {
+          auditLog:{findFirst:jest.fn(async()=>configured?{id:'industry-v2',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}}:null)},
           store: {
             findUnique: jest.fn().mockResolvedValue({
               id: storeId,
-              name: 'Sora Shop',
+              name: 'Sora Shop', categoryName:configured?'Điện tử & Gia dụng':null,
               isActive: true,
               isDeleted: false,
             }),
@@ -274,6 +276,7 @@ describe('OrdersService - Cart Validation & Multi-store Checkout', () => {
     expect(result.confirmationEmailStatus).toBe('QUEUED');
     expect(result.confirmationEmailQueued).toBe(true);
     expect(savedOrderData.rawPayload.confirmationEmailStatus).toBe('QUEUED');
+    expect(savedOrderData.rawPayload.goodsPricing[0].productCommissionPolicy).toMatchObject({baseRate:configured?4:10,standardRate:configured?4:10,maxRate:configured?10:25,version:configured?'industry-v2':null});
     expect(mail.sendOrderConfirmation).not.toHaveBeenCalled();
   });
 

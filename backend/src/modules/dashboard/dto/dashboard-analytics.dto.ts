@@ -151,7 +151,7 @@ export class TopBreakdownQueryDto {
 }
 
 export class QueryReferralOrdersDto {
-  @ApiPropertyOptional({ description: 'Kỳ báo cáo hiệu suất KOC của Shop', enum: ['7d', '30d', 'month', 'all'] })
+  @ApiPropertyOptional({ description: 'Kỳ báo cáo hiệu suất KOL của Shop', enum: ['7d', '30d', 'month', 'all'] })
   @IsOptional()
   @IsIn(['7d', '30d', 'month', 'all'])
   period?: '7d' | '30d' | 'month' | 'all';

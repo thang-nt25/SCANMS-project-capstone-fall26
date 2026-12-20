@@ -39,6 +39,8 @@ export class ReviewSponsorshipDto {
 }
 
 export class SponsorshipListDto {
+  @IsOptional() @IsDateString() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @IsOptional() @IsDateString() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @IsOptional() @IsString() @MaxLength(200) keyword?: string;
   @IsOptional()
   @IsIn([...Object.values(SponsoredPlacementStatus), 'EXPIRED'])

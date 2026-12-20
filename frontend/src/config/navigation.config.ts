@@ -54,7 +54,7 @@ export const NAVIGATION_BY_ROLE: Record<string, RoleNavigationGroup> = {
   },
   COLLABORATOR: {
     title: 'KHÔNG GIAN ĐỐI TÁC',
-    subTitle: 'Nhà Sáng Tạo & KOC Tiếp Thị',
+    subTitle: 'Nhà Sáng Tạo & KOL Tiếp Thị',
     items: [
       { path: '/collaborator/dashboard', label: 'Tổng quan', icon: TrendingUp, group: 1 },
       { path: '/collaborator/reports', label: 'Báo cáo tiếp thị', icon: BarChart3, group: 1 },

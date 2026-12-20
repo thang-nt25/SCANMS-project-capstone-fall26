@@ -32,6 +32,30 @@ function setup(status = 'PENDING') {
 }
 
 describe('product report workflow', () => {
+  it('counts all matching statuses before paging and lists only the requested status group', async () => {
+    const { service, prisma } = setup();
+    const groupBy = jest.fn().mockResolvedValue([
+      { status: 'PENDING', _count: { _all: 22 } },
+      { status: 'HIDDEN', _count: { _all: 3 } },
+      { status: 'DISMISSED', _count: { _all: 2 } },
+    ]);
+    const findMany = jest.fn().mockResolvedValue([]);
+    Object.assign(prisma.productReport, { groupBy, findMany });
+    Object.assign(prisma.product, { findMany: jest.fn().mockResolvedValue([
+      { storeId: 'shop', categoryName: 'Skin', store: { name: 'Sora', categoryName: null } },
+    ]) });
+    prisma.$transaction.mockImplementation(queries => Promise.all(queries));
+    const result = await service.list('RESOLVED', 1, undefined, undefined, 'serum', 'Skin', 'shop');
+    expect(result.counts).toEqual({ ALL: 27, PENDING: 22, ESCALATED: 0, RESOLVED: 5 });
+    expect(result.total).toBe(5);
+    expect(result.stores).toEqual([{ id: 'shop', name: 'Sora', industry: 'Skin' }]);
+    const filters = groupBy.mock.calls[0][0].where;
+    expect(filters.product.storeId).toBe('shop');
+    expect(filters.product.OR[1].categoryName).toBe('Skin');
+    expect(filters.OR[0].product.title.contains).toBe('serum');
+    expect(findMany.mock.calls[0][0].where).toEqual({ ...filters, status: { in: ['DISMISSED', 'CORRECTION_REQUESTED', 'HIDDEN'] } });
+  });
+
   it('stores the selected variant snapshot and routes the report to platform staff', async () => {
     const { service, prisma } = setup();
     await service.submit('reporter', 'product', { reason: 'MISLEADING_INFORMATION', variantId: 'variant' });

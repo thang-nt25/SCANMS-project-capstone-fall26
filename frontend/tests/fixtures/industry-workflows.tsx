@@ -1,0 +1,11 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MemoryRouter} from 'react-router-dom';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {ExclusiveOfferModal} from '../../src/components/chat/ExclusiveOfferModal';
+import {MonthlyRewardsPanel} from '../../src/components/promotions/MonthlyRewardsPanel';
+import {QuickKolCouponModal} from '../../src/components/promotions/QuickKolCouponModal';
+import '../../src/index.css';
+const view=new URLSearchParams(location.search).get('view');
+const content=view==='reward'?<MonthlyRewardsPanel storeId="store-qa"/>:view==='coupon'?<QuickKolCouponModal isOpen storeId="store-qa" kol={{id:'kol-qa',fullName:'KOL QA',cooperationStatus:'APPROVED'}} onClose={()=>{}}/>:<ExclusiveOfferModal collaborator={{id:'kol-qa',fullName:'KOL QA'}} storeId="store-qa" onClose={()=>{}} onSuccess={()=>{}} mode="offer"/>;
+createRoot(document.getElementById('root')!).render(<MemoryRouter><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>{content}</QueryClientProvider></MemoryRouter>);

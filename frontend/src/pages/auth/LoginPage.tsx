@@ -25,7 +25,9 @@ import { safeLoginReturn } from '../../utils/login-return';
 import { getDemoLogin } from '../../utils/demo-login';
 
 type RoleType = 'customer' | 'kol' | 'shop' | 'manager' | 'admin';
-const showRoleSelector = import.meta.env.VITE_SHOW_LOGIN_ROLE_SELECTOR !== 'false';
+// Demo identities are available only on the local development server.
+// Production login always derives permissions from the authenticated account.
+const showRoleSelector = import.meta.env.DEV && import.meta.env.VITE_SHOW_LOGIN_ROLE_SELECTOR !== 'false';
 
 interface RoleOption {
   id: RoleType;
@@ -37,7 +39,7 @@ interface RoleOption {
 
 const ROLES: RoleOption[] = [
   { id: 'customer', label: 'Khách mua', icon: ShoppingBag, email: 'customer.an@scanms.vn', badge: 'Trần An (Ví 2.5Tr)' },
-  { id: 'kol', label: 'KOL/KOC', icon: Sparkles, email: 'kol.bronze@scanms.vn', badge: 'Lê Hoàng Yến Nhi (TikTok 25K, Đồng)' },
+  { id: 'kol', label: 'KOL', icon: Sparkles, email: 'kol.bronze@scanms.vn', badge: 'Lê Hoàng Yến Nhi (TikTok 25K, Đồng)' },
   { id: 'shop', label: 'Chủ Shop', icon: Store, email: 'manager.sora@scanms.vn', badge: 'Nguyễn Văn Minh (Sora Skin Tân Bình)' },
   { id: 'manager', label: 'Vận hành', icon: ShieldCheck, email: 'manager@scanms.vn', badge: 'Lê Thu Trang (Vận Hành & Tuân Thủ)' },
   { id: 'admin', label: 'Quản trị', icon: Crown, email: 'admin@scanms.vn', badge: 'Nguyễn Thành Thắng (Super Admin)' },

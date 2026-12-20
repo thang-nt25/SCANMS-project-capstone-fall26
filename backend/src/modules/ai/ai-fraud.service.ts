@@ -31,6 +31,24 @@ interface IncidentActionRecord {
 
 @Injectable()
 export class AiFraudService {
+  /** Batched observed traffic risk signal for matching; not a fraud probability. */
+  async matchingRiskSignals(collaboratorIds: string[], since: Date) {
+    if (!collaboratorIds.length) return new Map<string, number>();
+    const rows = await this.prisma.clickTrafficLog.groupBy({
+      by: ['collaboratorId', 'isValid'],
+      where: { collaboratorId: { in: collaboratorIds }, createdAt: { gte: since } },
+      _count: { _all: true },
+    });
+    const counts = new Map<string, { total: number; invalid: number }>();
+    for (const row of rows) {
+      if (!row.collaboratorId) continue;
+      const count = counts.get(row.collaboratorId) ?? { total: 0, invalid: 0 };
+      count.total += row._count._all;
+      if (!row.isValid) count.invalid += row._count._all;
+      counts.set(row.collaboratorId, count);
+    }
+    return new Map([...counts].map(([id, count]) => [id, Math.min(.8, count.invalid / (count.total + 50))]));
+  }
   private readonly logger = new Logger(AiFraudService.name);
 
   constructor(

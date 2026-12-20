@@ -14,7 +14,7 @@ export function accountMenuLinks(role: Role, accountRole: Role = role): AccountM
     );
   } else if (role === 'COLLABORATOR') {
     items.push(
-      { label: 'Không gian KOL/KOC', to: '/collaborator/dashboard', icon: 'kol' },
+      { label: 'Không gian KOL', to: '/collaborator/dashboard', icon: 'kol' },
       { label: 'Ví hoa hồng', to: '/collaborator/wallet', icon: 'wallet' },
       { label: 'Hợp tác & tin nhắn', to: '/collaborator/collaboration', icon: 'chat' },
     );

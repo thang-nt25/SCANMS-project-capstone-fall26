@@ -1,0 +1,42 @@
+@reference "tailwindcss";
+/* Shared workspace navigation: compact rows, preserving each role's routes. */
+.workspace-sidebar.workspace-sidebar-compact nav[aria-label="Menu chức năng"] { @apply gap-[3px]; @apply pt-[3px]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[10px];
+  @apply box-border;
+  @apply h-[38px];
+  @apply min-h-[38px];
+  @apply p-[0_10px];
+  @apply [border:1px_solid_transparent];
+  @apply rounded-[3px]!;
+  @apply [background:transparent];
+  @apply text-[#655A49];
+  @apply text-[13px];
+  @apply [font-weight:500];
+  @apply [line-height:20px];
+  @apply [box-shadow:none];
+  @apply [transition:background-color_150ms,_border-color_150ms,_color_150ms];
+}
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link > svg { @apply w-[16px]; @apply h-[16px]; @apply text-[#7D715E]; @apply [stroke-width:1.7]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link > span:first-of-type {
+  @apply [letter-spacing:0];
+  @apply text-[#1A1612];
+  @apply [font-weight:600];
+}
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link[aria-current=page] > span:first-of-type {
+  @apply [font-weight:700];
+}
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link:hover { @apply [background:#F3EFE6]; @apply text-[#805B27]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link[aria-current=page] { @apply border-transparent; @apply [background:#FBF5EB]; @apply text-[#1A1612]; @apply [font-weight:600]; @apply [box-shadow:inset_2px_0_0_#C59B58]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link[aria-current=page] > svg { @apply text-[#B88E4F]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link:focus-visible { @apply [outline:2px_solid_#B88E4F]; @apply [outline-offset:2px]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-nav-separator { @apply h-[1px]; @apply m-[7px_10px]; @apply [background:#EAE4D7]; @apply opacity-[.65]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-footer { @apply gap-[3px]; @apply pt-[10px]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-footer > :is(a,button) { @apply flex; @apply items-center; @apply gap-[10px]; @apply box-border; @apply h-[38px]; @apply min-h-[38px]; @apply p-[0_10px]; @apply [border:1px_solid_transparent]; @apply rounded-[3px]!; @apply text-[13px]; @apply [line-height:20px]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-footer > a:hover { @apply border-[#EAE4D7]; @apply [background:#F3EFE6]; }
+.workspace-sidebar.workspace-sidebar-compact .sidebar-footer > :is(a,button) svg { @apply w-[16px]; @apply h-[16px]; @apply [stroke-width:1.7]; }
+@media(max-width:1023px) {
+ .workspace-sidebar.workspace-sidebar-compact .sidebar-nav-link, .workspace-sidebar.workspace-sidebar-compact .sidebar-footer > :is(a,button) { @apply h-[42px]; @apply min-h-[42px]; }
+}

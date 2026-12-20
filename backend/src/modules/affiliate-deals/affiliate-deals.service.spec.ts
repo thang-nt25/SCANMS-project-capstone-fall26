@@ -1,3 +1,4 @@
+jest.mock('../commissions/commission-settings', () => { const actual = jest.requireActual('../commissions/commission-settings'); return { ...actual, readCommissionSettings: jest.fn(async () => ({ ...actual.DEFAULT_COMMISSION_SETTINGS, version: 'default', effectiveAt: null })) }; });
 import { ForbiddenException } from '@nestjs/common';
 import { AffiliateDealsService } from './affiliate-deals.service';
 import { couponTerms } from './exclusive-deal-activation';
@@ -57,6 +58,7 @@ describe('AffiliateDealsService', () => {
   beforeEach(() => {
     tx = {
       coupon: {
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest
           .fn()
           .mockResolvedValue({ id: '88888888-8888-4888-8888-888888888888' }),
@@ -64,6 +66,7 @@ describe('AffiliateDealsService', () => {
       couponProduct: { create: jest.fn() },
       referralLink: { update: jest.fn() },
       exclusiveDealProposal: {
+        findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn(),
         update: jest.fn(),
@@ -77,7 +80,7 @@ describe('AffiliateDealsService', () => {
     prisma = {
       user: { findUnique: jest.fn() },
       store: {
-        findUnique: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({id:storeId,ownerId:shopOwnerId,isActive:true}),
         findFirst: jest.fn().mockResolvedValue({ id: storeId }),
         findMany: jest.fn().mockResolvedValue([{ id: storeId }]),
       },
@@ -119,14 +122,15 @@ describe('AffiliateDealsService', () => {
       chatGateway,
       referralLinksService,
     );
-    tx.product = { ...prisma.product, findMany: jest.fn(async () => [{ id: productId, storeId, title: 'Serum' }]) };
+    tx.product = { ...prisma.product, findMany: jest.fn(async () => [{ id: productId, storeId, title: 'Serum', sku: 'SERUM', price: 350000, floorPrice: 150000, variants: [], isAffiliateEnabled: true }]) };
     tx.user = { findUnique: jest.fn(async (args: any) => args.select ? { isActive: true, isDeleted: false, role: 'SHOP_MANAGER' } : prisma.user.findUnique(args)) };
     tx.store = prisma.store;
     tx.exclusiveDealProduct = { createMany: jest.fn(), upsert: jest.fn() };
     tx.couponProduct.createMany = jest.fn();
     tx.referralLink.updateMany = jest.fn();
     tx.$queryRaw = jest.fn().mockResolvedValue([{ locked: 1 }]);
-    tx.auditLog = { create: jest.fn() };
+    tx.auditLog = { create: jest.fn(),findFirst:jest.fn(async()=>null) };
+    prisma.auditLog=tx.auditLog;
     tx.conversation.findFirst = prisma.conversation.findFirst;
     tx.conversation.create = prisma.conversation.create;
     tx.exclusiveDealProposal.findFirst = prisma.exclusiveDealProposal.findFirst;
@@ -293,6 +297,27 @@ describe('AffiliateDealsService', () => {
       shopOwnerId,
     );
     expect(prisma.conversation.create).not.toHaveBeenCalled();
+  });
+
+  it.each([{code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:25,rate:17,expected:'APPROVED'},
+    {code:'ELECTRONICS',category:'Điện tử & Gia dụng',base:4,threshold:7,cap:10,rate:8,expected:'PENDING_ADMIN_APPROVAL'}])('routes $code approvals using the current industry threshold',async f=>{
+    prisma.store.findUnique.mockResolvedValue({id:storeId,categoryName:f.category,isActive:true});
+    tx.auditLog.findFirst.mockResolvedValue({id:'industry-v1',details:{after:{baseRate:f.base,shopApprovalMaxRate:f.threshold,adminCeilingRate:f.cap,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}});
+    prisma.exclusiveDealProposal.findUnique.mockResolvedValue({id:proposalId,collaboratorId,storeId,productId,conversationId,status:'PENDING',proposedCommissionRate:f.rate,targetOrders:30,commitmentDays:14,
+      store:{id:storeId,categoryName:f.category,ownerId:shopOwnerId,name:'Store'},product:{id:productId,title:'Product'},referralLink:null});
+    tx.chatMessage.create.mockResolvedValue({id:'message'});
+    tx.user.findMany=jest.fn(async()=>[]);
+    const result=await service.approveProposal(proposalId,shopOwnerId,'SHOP_MANAGER');
+    expect(result.status).toBe(f.expected);
+    if(f.expected==='PENDING_ADMIN_APPROVAL')expect(referralLinksService.createReferralLink).not.toHaveBeenCalled();
+  });
+
+  it('blocks a pending Deal after Admin lowers the industry ceiling, but still permits rejection',async()=>{
+    prisma.store.findUnique.mockResolvedValue({id:storeId,categoryName:'Điện tử & Gia dụng'});
+    tx.auditLog.findFirst.mockResolvedValue({id:'new-policy',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}});
+    prisma.exclusiveDealProposal.findUnique.mockResolvedValue({id:proposalId,collaboratorId,storeId,productId,conversationId,status:'PENDING',proposedCommissionRate:11,store:{id:storeId},product:{id:productId},referralLink:null});
+    await expect(service.approveProposal(proposalId,shopOwnerId,'SHOP_MANAGER')).rejects.toThrow('10%');
+    expect(referralLinksService.createReferralLink).not.toHaveBeenCalled();
   });
 
   it('turns an approved proposal into one collaborator-bound VIP referral link', async () => {
@@ -511,7 +536,8 @@ describe('AffiliateDealsService', () => {
       .fn()
       .mockResolvedValue({ count: 1 });
     tx.collaboratorProfile = prisma.collaboratorProfile;
-    tx.auditLog = { create: jest.fn() };
+    tx.auditLog = { create: jest.fn(),findFirst:jest.fn(async()=>null) };
+    prisma.auditLog=tx.auditLog;
     jest
       .spyOn(service as any, 'appendDecisionMessage')
       .mockResolvedValue(undefined);

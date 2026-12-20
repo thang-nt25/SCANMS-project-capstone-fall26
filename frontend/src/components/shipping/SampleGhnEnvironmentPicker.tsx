@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, ChevronDown, CreditCard, FlaskConical, Loader2, Truck } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, CreditCard, FlaskConical, Loader2, Truck } from 'lucide-react';
 import api from '../../services/api';
 import { SandboxSampleReceipt } from './SandboxSampleReceipt';
 import { sandboxSampleStatusLabel, useSandboxSampleState } from './useSandboxSampleState';
@@ -7,12 +7,13 @@ export { useSandboxSampleState, sandboxSampleStatusLabel };
 
 export interface SampleWaybillCharge { environment?: string; trackingNumber: string; amount?: string | number | null }
 
-function SandboxShippingPayment({ code, amount, role }: { code: string; amount?: string | number | null; role: 'shop' | 'kol' }) {
+function SandboxShippingPayment({ code, amount, role, showReceipt }: { showReceipt: boolean; code: string; amount?: string | number | null; role: 'shop' | 'kol' }) {
   const { state, setState, error: trackingError } = useSandboxSampleState(code);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const payment = state?.shippingPayment;
   const paid = payment?.status === 'PAID_SIMULATED';
+  if (code.startsWith('SIM-')) amount = state?.simulatedFee;
   const fee = paid ? payment.amount : (typeof amount === 'number' || typeof amount === 'string' && amount.trim() !== '') ? Number(amount) : NaN;
   const knownFee = Number.isFinite(fee) && fee >= 0;
   const ReceiptContainer = role === 'kol' ? 'section' : 'details';
@@ -28,15 +29,15 @@ function SandboxShippingPayment({ code, amount, role }: { code: string; amount?:
     } finally { setBusy(false); }
   }
   return <div aria-label="Phí vận chuyển hàng mẫu" className="sample-freight mt-3 border-t border-[#EAE4D7] pt-3 text-[#7D715E] [&_dl]:m-0">
-    {role === 'kol' ? <div className="sample-freight-kol-summary"><Truck size={16} aria-hidden="true"/><strong>Shop chịu phí · KOL trả 0đ</strong><span>GHN thử nghiệm</span></div> : <div className="sample-freight__row flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[10px] bg-[#FAF8F5] px-3.5 py-3 [@media(max-width:480px)]:gap-2.5 [@media(max-width:480px)]:p-[11px]">
+    {role === 'kol' ? <div className="sample-freight-kol-summary"><Truck size={16} aria-hidden="true"/><strong>Shop chịu phí · KOL trả 0đ</strong><span>{code.startsWith('SIM-') ? 'Mô phỏng' : 'GHN thử nghiệm'}</span></div> : <div className="sample-freight__row flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[10px] bg-[#FAF8F5] px-3.5 py-3 [@media(max-width:480px)]:gap-2.5 [@media(max-width:480px)]:p-[11px]">
       <dl className="sample-freight__amounts grid min-w-[230px] flex-1 grid-cols-2 gap-3 [&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-[#EAE4D7] [&>div+div]:pl-4 [&_dt]:text-[10px] [&_dt]:leading-[1.5] [&_dd]:mx-0 [&_dd]:mb-0 [&_dd]:mt-[3px] [&_dd]:text-[15px] [&_dd]:font-bold [&_dd]:leading-[1.4] [&_dd]:text-[#231D15] [&_dd]:tabular-nums [&_dd>span]:text-[11px] [&_dd>span]:font-medium [@media(max-width:480px)]:basis-full [@media(max-width:480px)]:min-w-0 [@media(max-width:480px)]:[&_dt]:text-[9px] [@media(max-width:480px)]:[&_dd]:text-[14px] [&_dd[class*='unknown']]:text-[11px] [&_dd[class*='unknown']]:font-medium">
-        <div><dt>Shop chịu 100% phí ship</dt><dd className={!knownFee ? 'sample-freight__unknown' : undefined}>{role === 'shop' ? knownFee ? <>{fee.toLocaleString('vi-VN')} <span>đ</span></> : 'Chờ GHN xác nhận cước' : 'Shop thanh toán'}</dd></div>
+        <div><dt>Shop chịu 100% phí ship</dt><dd className={!knownFee ? 'sample-freight__unknown' : undefined}>{role === 'shop' ? knownFee ? <>{fee.toLocaleString('vi-VN')} <span>đ</span></> : code.startsWith('SIM-') ? 'Đang tải cước' : 'Chờ GHN xác nhận cước' : 'Shop thanh toán'}</dd></div>
         <div><dt>Thu hộ COD từ KOL</dt><dd>0 <span>đ</span></dd></div>
       </dl>
       {role === 'shop' && !paid && <button type="button" onClick={() => void pay()} disabled={busy || !state || Boolean(trackingError) || !knownFee} className="sample-freight__pay inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-[9px] border border-[#EEDFC6] bg-[#FBF5EB] px-[13px] py-[9px] text-[11px] font-semibold leading-[1.4] text-[#231D15] transition-[background,border-color] duration-150 ease-[ease] hover:border-[#C59B58] hover:bg-[#F3EFE6] [&>svg]:text-[#8C6B32] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#B88E4F] disabled:cursor-default disabled:opacity-50 [@media(max-width:480px)]:w-full">{busy ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />}{busy ? 'Đang lưu…' : 'Thanh toán cước thử'}</button>}
       {paid && <p role="status" className="sample-freight__paid m-0 flex max-w-[170px] items-center gap-1.5 text-[10px] font-semibold leading-[1.5] text-[#795A2D] [&>svg]:shrink-0 [@media(max-width:480px)]:max-w-none"><CheckCircle2 size={15} />Shop đã thanh toán cước mô phỏng</p>}
     </div>}
-    {(paid || role !== 'shop') && <ReceiptContainer className={`sample-freight__receipt sample-freight-details ${role === 'kol' ? 'sample-freight-always-visible' : ''} mt-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5`}>
+    {showReceipt && (paid || role !== 'shop') && <ReceiptContainer className={`sample-freight__receipt sample-freight-details ${role === 'kol' ? 'sample-freight-always-visible' : ''} mt-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5`}>
       {role === 'kol' ? <h5>Chi tiết cước thử nghiệm</h5> : <summary>Chi tiết cước thử nghiệm<ChevronDown size={14} aria-hidden="true"/></summary>}
       <div className="sample-freight-details-content">
       {paid && <div className="sample-freight__reference flex flex-wrap items-start justify-between gap-3 text-[10px] leading-relaxed">
@@ -56,16 +57,17 @@ function SandboxShippingPayment({ code, amount, role }: { code: string; amount?:
   </div>;
 }
 
-export function SampleSandboxStatus({ charges }: { charges?: SampleWaybillCharge[] }) {
+export function SampleSandboxStatus({ charges, withIcon = false }: { charges?: SampleWaybillCharge[]; withIcon?: boolean }) {
   const code = charges?.find(charge => charge.environment === 'TEST')?.trackingNumber;
-  return code ? <SandboxStatusText key={code} code={code} /> : null;
+  return code ? <SandboxStatusText key={code} code={code} withIcon={withIcon} /> : null;
 }
 
-function SandboxStatusText({ code }: { code: string }) {
+function SandboxStatusText({ code, withIcon }: { code: string; withIcon: boolean }) {
   const { state, error } = useSandboxSampleState(code);
-  return <span data-sandbox-status={code} className={state?.status === 'OVERDUE' && !state.videoUrl ? 'text-[#DC2626]' : undefined}>
+  const Icon = !error && state?.status === 'COMPLETED' ? Check : Truck;
+  return <>{withIcon && <Icon size={12} aria-hidden="true" />}<span data-sandbox-status={code} data-sample-stage={error || !state ? 'UNKNOWN' : state.status} className={state?.status === 'OVERDUE' && !state.videoUrl ? 'text-[#DC2626]' : undefined}>
     {error ? 'Chưa cập nhật trạng thái' : sandboxSampleStatusLabel(state)}
-  </span>;
+  </span></>;
 }
 
 export function isSandboxShipment(sample: {
@@ -93,7 +95,6 @@ export function SampleSandboxWaybills({ charges, role = 'kol', productId, produc
   sampleRequestId?: string;
   compact?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const tests = charges?.filter(charge => charge.environment === 'TEST') || [];
   if (!tests.length) return null;
   const code = tests[0].trackingNumber;
@@ -103,20 +104,17 @@ export function SampleSandboxWaybills({ charges, role = 'kol', productId, produc
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]"><Truck size={18} aria-hidden="true" /></span>
         <div className="min-w-0">
-          <div className="sample-waybill-carrier flex items-center gap-2"><h4 className="m-0 text-xs font-bold text-[#231D15]">Giao Hàng Nhanh</h4><span className="text-[10px] font-medium text-[#8C6B32]">Sandbox</span></div>
-          <code className="mt-0.5 block text-[11px] font-semibold tracking-wide text-[#7D715E]">{code}</code>
+          <div className="sample-waybill-carrier flex items-center gap-2"><h4 className="m-0 text-xs font-bold text-[#231D15]">{code.startsWith('SIM-') ? 'Mô phỏng nội bộ SCANMS' : 'Giao Hàng Nhanh'}</h4><span className="text-[10px] font-medium text-[#8C6B32]">Sandbox</span></div>
+          <code className="mt-0.5 block break-all text-[11px] font-semibold tracking-wide text-[#7D715E]">{code}</code>
         </div>
       </div>
-      {!compact && role === 'shop' && <button type="button" aria-label={open ? 'Thu gọn' : 'Xem hành trình'} title={open ? 'Thu gọn hành trình' : 'Xem hành trình giao hàng'} aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 border border-[#EAE4D7] bg-[#FAF8F5] text-[11px] font-semibold text-[#795A2D] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] h-9 w-9 rounded-full">
-        <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-      </button>}
     </div>
     <div key={`waybill-content-v2-${code}`} className="sample-waybill-body px-3.5 pb-3">
       <div className="sample-waybill-journey-slot">
-        <SandboxSampleReceipt code={code} role={role} productId={productId} productTitle={productTitle} sampleRequestId={sampleRequestId} expanded={role === 'kol' || compact || open} hideStatusSummary={compact} hideTestingControls={compact} />
+        <SandboxSampleReceipt code={code} role={role} productId={productId} productTitle={productTitle} sampleRequestId={sampleRequestId} expanded hideStatusSummary={compact} hideTestingControls={compact} />
       </div>
       <div className="sample-waybill-payment-slot">
-        <SandboxShippingPayment code={code} amount={tests[0].amount} role={role} />
+        <SandboxShippingPayment code={code} amount={tests[0].amount} role={role} showReceipt={compact || role === 'kol'} />
       </div>
     </div>
   </section>;

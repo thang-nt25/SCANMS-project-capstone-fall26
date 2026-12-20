@@ -1,6 +1,7 @@
+import { ReturnEvidenceViewer } from './ReturnEvidenceViewer';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ExternalLink, FileText, History, Info, Package, Scale, Truck } from 'lucide-react';
+import { UserRound, MessageSquareText, Store, ShieldCheck, Clock3, Save, ExternalLink, FileText, History, Info, Package, Scale, Truck } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
 import { returnService, type ReturnDetail } from '@/services/return.service';
 import { toast } from '@/utils/toast';
@@ -62,8 +63,32 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
         {request.refund && <section className="return-detail-box"><h4>Khoản hoàn cho khách</h4><strong>{returnMoney(request.refund.amount)}</strong><p>{({PENDING:'Chờ hoàn',PROCESSING:'Đang hoàn',SUCCEEDED:'Đã hoàn',FAILED:'Hoàn thất bại'})[request.refund.status]}</p>{request.refund.failureReason && <p className="return-warning">{request.refund.failureReason}</p>}</section>}
       </>}
       {panel === 'evidence' && <>
-        <section className="return-detail-box"><h4>Khách hàng cung cấp</h4>{request.imageUrls.length ? <div className="return-evidence-images">{request.imageUrls.map((url,index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Bằng chứng khách hàng ${index + 1}`}/></a>)}</div> : <p>Chưa có ảnh bằng chứng.</p>}{request.unboxingVideoUrl && <a className="return-file-link" href={request.unboxingVideoUrl} target="_blank" rel="noopener noreferrer">Video mở hộp <ExternalLink size={13}/></a>}</section>
-        <section className="return-detail-box"><h4>Phản hồi & bằng chứng Shop</h4><p>{request.shopResponse || 'Chưa có phản hồi của Shop.'}</p>{shopEvidence.map(event => <div key={event.id} className="return-shop-evidence"><p>{event.data?.details || 'Bằng chứng đính kèm'}</p><div className="return-file-links">{event.data?.evidenceUrls?.map((url,index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">Tệp Shop {index + 1} <ExternalLink size={13}/></a>)}</div></div>)}{!shopEvidence.length && <p>Chưa có bằng chứng Shop gửi.</p>}</section>
+        <div className="case-evidence">
+          <section>
+            <h4><FileText size={17}/>Tệp bằng chứng</h4>
+            <div className="case-evidence-body">
+              <ReturnEvidenceViewer key={request.id} images={request.imageUrls} videoUrl={request.unboxingVideoUrl}
+                shopFiles={shopEvidence.flatMap(event => event.data?.evidenceUrls ?? [])}/>
+            </div>
+          </section>
+          <section>
+            <h4><UserRound size={17}/>Ý kiến khách hàng</h4>
+            <div className="case-evidence-body">
+              <strong>{returnReasonLabel(request.reason)}</strong>
+              {request.details && <p>{request.details}</p>}
+            </div>
+            <h4><Store size={17}/>Phản hồi của cửa hàng</h4>
+            <div className="case-evidence-body">
+              {request.shopResponse && <p className="case-response">{request.shopResponse}</p>}
+              {shopEvidence.map(event => {
+                const details = event.data?.details?.trim();
+                return details && details !== request.shopResponse?.trim() && <p key={event.id}>{details}</p>;
+              })}
+              {!request.shopResponse && !shopEvidence.some(event => event.data?.details?.trim()) &&
+                <p>Chưa có phản hồi của cửa hàng.</p>}
+            </div>
+          </section>
+        </div>
         {request.inspectionNotes && <section className="return-detail-box"><h4>Kết quả kiểm tra hàng</h4><p>{request.inspectionNotes}</p></section>}
       </>}
       {panel === 'shipping' && <>
@@ -74,15 +99,25 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
       </>}
       {panel === 'handling' && <>
         {handlingActions?.(request)}
-        {request.dispute && <section className="return-arbitration-result" aria-label="Kết quả phân xử">
-          <header><h4>Kết quả phân xử</h4><span>{request.dispute.status === 'RESOLVED' && request.dispute.ruling ? 'Đã phân xử' : 'Chờ phân xử'}</span></header>
-          <div className="return-arbitration-columns"><section><h5>{request.dispute.reason === 'CUSTOMER_DISAGREES' ? 'Ý kiến khách hàng' : 'Phản hồi của Shop'}</h5><strong>{reasonLabels[request.dispute.reason] || request.dispute.reason}</strong><p className="return-arbitration-original">{request.dispute.details}</p></section>
-            <section><h5>Kết luận vận hành</h5><strong>{request.dispute.ruling ? rulingLabels[request.dispute.ruling] || request.dispute.ruling : 'Chưa có quyết định'}</strong>{request.dispute.resolutionNotes && <div className="return-arbitration-notes"><h6>Ghi chú quyết định</h6><p>{request.dispute.resolutionNotes}</p></div>}</section></div>
-        </section>}
         {request.status === 'SHOP_REJECTED' && !request.dispute && <section className="return-detail-box"><h4>Xem xét quyết định của Shop</h4><p>Mở phân xử để xác minh thêm; thao tác này chưa kết luận bên nào có lỗi.</p><button type="button" className="return-primary" disabled={busy} onClick={() => openReview.mutate()}>{openReview.isPending ? 'Đang mở…' : 'Mở phân xử'}</button></section>}
+        {request.dispute && <div className={canResolve?'case-ruling is-open':'case-ruling'}>
+        <section className="return-arbitration-result" aria-label="Kết quả phân xử">
+          <header><h4><MessageSquareText size={17}/>{canResolve?'Thông tin phân xử':'Kết quả phân xử'}</h4>
+            {!canResolve && <span>Đã phân xử</span>}
+          </header>
+          <div className="return-arbitration-columns"><section><h5>{request.dispute.reason==='CUSTOMER_DISAGREES'?<MessageSquareText size={16}/>:<Store size={16}/>}{request.dispute.reason === 'CUSTOMER_DISAGREES' ? 'Ý kiến khách hàng' : 'Phản hồi của cửa hàng'}</h5><strong>{reasonLabels[request.dispute.reason] || request.dispute.reason}</strong><p className="return-arbitration-original">{request.dispute.details}</p></section>
+            <section><h5><ShieldCheck size={16}/>Kết luận vận hành</h5>
+              {canResolve && <div className="case-pending"><Clock3 size={15}/>Chờ phân xử</div>}<strong>{request.dispute.ruling ? rulingLabels[request.dispute.ruling] || request.dispute.ruling : 'Chưa có quyết định'}</strong>{request.dispute.resolutionNotes && <div className="return-arbitration-notes"><h6>Ghi chú quyết định</h6><p>{request.dispute.resolutionNotes}</p></div>}</section></div>
+        </section>
         {canResolve && (
           <form className="return-ruling-form rounded-xl border border-[#EAE4D7] bg-white" onSubmit={submit} aria-busy={resolve.isPending}>
-            <h4 className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-semibold sm:px-5">Quyết định phân xử</h4>
+            <header>
+              <h4><Scale size={18}/>Quyết định phân xử</h4>
+              <details className="return-process-help min-w-0">
+                <summary ><Info size={15} aria-hidden="true" />Nguyên tắc xử lý</summary>
+                <p>Không đóng hồ sơ khi cửa hàng đang giữ hàng trả mà chưa có phương án xử lý. Kiểm tra bằng chứng trước khi kết luận. Hoàn tiền cho khách độc lập với bồi hoàn GHN. Khi ví sẵn sàng, khoản hoàn và phần thu nhập bị thu hồi được ghi cùng giao dịch. Hồ sơ chờ đối soát nếu ví chưa sẵn sàng.</p>
+              </details>
+            </header>
             <div className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
               <div className="grid min-w-0 content-start gap-1.5">
                 <label htmlFor="return-ruling-choice" className="text-xs font-semibold text-[#514737]">Quyết định <span className="text-[#DC2626]">*</span></label>
@@ -148,18 +183,16 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
               </div>
               {resolve.isError && <p role="alert" className="text-xs text-[#DC2626] sm:col-span-2">{resolve.error.message || 'Không thể lưu quyết định.'}</p>}
             </div>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-t border-[#EAE4D7] px-4 py-3 sm:flex-nowrap sm:px-5">
-              <details className="return-process-help min-w-0">
-                <summary className="min-h-[42px]"><Info size={15} aria-hidden="true" />Nguyên tắc xử lý</summary>
-                <p>Kiểm tra bằng chứng trước khi kết luận. Hoàn tiền cho khách độc lập với bồi hoàn GHN. Khi ví sẵn sàng, khoản hoàn và phần thu nhập bị thu hồi được ghi cùng giao dịch. Hồ sơ chờ đối soát nếu ví chưa sẵn sàng.</p>
-              </details>
-              <button type="submit" className="ml-auto h-[42px] shrink-0 cursor-pointer rounded-lg border border-[#C59B58] bg-[#C59B58] px-4 text-xs font-semibold text-[#231D15] transition-colors hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:border-[#EAE4D7] disabled:bg-[#F3EFE6] disabled:text-[#7D715E]" disabled={!canSave}>{resolve.isPending ? 'Đang lưu…' : 'Lưu quyết định'}</button>
+            <div className="case-save">
+              <small><b className="text-[#DC2626]">*</b> Thông tin bắt buộc</small>
+              <button type="submit" className="ml-auto h-[42px] shrink-0 cursor-pointer rounded-lg border border-[#C59B58] bg-[#C59B58] px-4 text-xs font-semibold text-[#231D15] transition-colors hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:border-[#EAE4D7] disabled:bg-[#F3EFE6] disabled:text-[#7D715E]" disabled={!canSave}><Save size={16}/>{resolve.isPending ? 'Đang lưu…' : 'Lưu quyết định'}</button>
             </div>
           </form>
         )}
+        </div>}
       </>}
       {panel === 'history' && <ReturnTimeline request={request} compact/>}
     </div>}
   </>;
-  return <section className="return-oversight-modal return-embedded-detail">{tabs}<div className="modal-scroll-body">{content}</div></section>;
+  return <section className="return-oversight-modal return-embedded-detail">{tabs}<div key={panel} className="modal-scroll-body">{content}</div></section>;
 }

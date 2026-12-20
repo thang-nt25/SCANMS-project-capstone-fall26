@@ -12,7 +12,7 @@ jest.mock('./payout-monthly-tax', () => ({ lockPayoutTaxForRequest: jest.fn(), a
 describe('Admin manual approval receipt failures', () => {
   beforeEach(() => jest.resetAllMocks());
   const setup = () => {
-    const row = { id: 'payout', collaboratorId: 'kol', status: 'PENDING', transferProvider: null, bankRefCode: null, amount: new Prisma.Decimal(200000), taxAmount: new Prisma.Decimal(10000), netAmount: new Prisma.Decimal(190000) };
+    const row = { id: 'payout', collaboratorId: 'kol', status: 'PROCESSING', transferProvider: 'MANUAL', approvedById: 'operator', bankRefCode: null, amount: new Prisma.Decimal(200000), taxAmount: new Prisma.Decimal(10000), netAmount: new Prisma.Decimal(190000) };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
       payoutRequest: { findUnique: jest.fn().mockResolvedValue(row), findFirst: jest.fn().mockResolvedValue(null), update: jest.fn().mockResolvedValue({ ...row, status: 'APPROVED' }) },
@@ -22,8 +22,22 @@ describe('Admin manual approval receipt failures', () => {
     const bills = { validateBill: jest.fn().mockReturnValue('a'.repeat(64)), uploadBill: jest.fn().mockResolvedValue({ publicId: 'new-proof', secureUrl: 'https://example.invalid/bill.png', format: 'png', sha256: 'a'.repeat(64) }), removeUnusedBill: jest.fn().mockResolvedValue(undefined) };
     const controller = new AdminPayoutsController(prisma as never, { serializePayout: x => x } as never, {} as never, bills as never, {} as never);
     const approve = (role = UserRole.SYSTEM_MANAGER) => controller.approve(row.id, { id: 'operator', role } as never, { bankRefCode: ' GD-20261114-0002 ', expectedNetAmount: '190000.00' }, {} as never);
-    return { prisma, tx, bills, approve };
+    return { prisma, tx, bills, approve, controller, row };
   };
+  it('requires a single claim before manual payment and restricts confirmation to the claimant', async () => {
+    const { row, controller, tx, approve, bills } = setup();
+    Object.assign(row, { status: 'PENDING', transferProvider: null, approvedById: null });
+    const claim = () => controller.claim(row.id, { id: 'operator', role: UserRole.SYSTEM_MANAGER } as never, { expectedNetAmount: '190000.00' });
+    await expect(approve()).rejects.toBeInstanceOf(ConflictException);
+    tx.payoutRequest.update.mockImplementationOnce(async ({ data }) => Object.assign(row, data));
+    await expect(claim()).resolves.toMatchObject({ status: 'PROCESSING', transferProvider: 'MANUAL', approvedById: 'operator' });
+    await expect(claim()).rejects.toBeInstanceOf(ConflictException);
+    row.approvedById = 'other';
+    await expect(approve()).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.payoutRequest.update).toHaveBeenCalledTimes(1);
+    expect(bills.uploadBill).not.toHaveBeenCalled();
+    expect(postPayoutCompletion).not.toHaveBeenCalled();
+  });
   it.each([UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN])('allows a valid receipt for %s without another wallet debit', async role => {
     const { approve, tx, bills } = setup();
     await expect(approve(role)).resolves.toMatchObject({ status: 'APPROVED' });

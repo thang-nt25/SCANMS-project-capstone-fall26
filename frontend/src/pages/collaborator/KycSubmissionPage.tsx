@@ -1,3 +1,4 @@
+import {ApplicantPolicy,useApplicantPolicy} from '../../components/admin/ApplicantPolicy';
 import React, { useState, useLayoutEffect, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -44,6 +45,7 @@ const channelPlatforms = [
   { value: 'FACEBOOK', label: 'Facebook', icon: Users },
   { value: 'YOUTUBE', label: 'YouTube', icon: Video },
   { value: 'INSTAGRAM', label: 'Instagram', icon: Camera },
+  ...['THREADS','ZALO','TELEGRAM','SHOPEE_VIDEO','LEMON8'].map(value=>({value,label:value,icon:Globe})),
   { value: 'OTHER', label: 'Nền tảng khác', icon: Globe },
 ] as const;
 const channelPlatformOptions = channelPlatforms.map(({ value, label, icon: Icon }) => ({
@@ -89,6 +91,8 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
   const [saving, setSaving] = useState(false);
 
   // Social Channels & Primary Channel (Matching PartnerUpgradeTab - Image 2)
+  const policy=useApplicantPolicy();
+  const [birthDate,setBirthDate]=useState('');
   const [platform, setPlatform] = useState('TIKTOK');
   const [channelName, setChannelName] = useState('');
   const [channelUrl, setChannelUrl] = useState('');
@@ -310,6 +314,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
     setSaving(true);
     try {
       await kycService.submitKyc({
+        ...(policy.data?.age?{birthDate}:{}),
         idCardNumber: idCardNumber.trim(),
         taxCode: taxCode.trim(),
         bankName,
@@ -382,6 +387,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
 
   return (
     <div className="kyc-page flex flex-col gap-3.5 w-full text-left" aria-busy={loading || isRefreshing}>
+      <ApplicantPolicy rules={policy.data} value={birthDate} onChange={setBirthDate}/>
       {searchParams.get('required') && <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#715126]">
         <strong className="font-medium">Hồ sơ cần kiểm tra để xử lý rút tiền</strong>
         <div className="mt-2 flex flex-wrap gap-2">{[
@@ -476,7 +482,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 id="kyc-platform"
                 value={platform}
                 onChange={(event) => setPlatform(event.target.value)}
-                options={channelPlatformOptions}
+                options={channelPlatformOptions.filter(p=>!policy.data?.age||policy.data.platforms.includes(p.value))}
                 selectedLabel={channelPlatforms.some(option => option.value === platform) ? undefined : 'Nền tảng khác'}
                 menuClassName={channelPlatformMenuClass}
                 className="h-11 w-full rounded-[10px]! px-3 py-1.5 text-sm"
@@ -573,7 +579,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                       value={otherPlatform}
                       onChange={(e) => setOtherPlatform(e.target.value)}
                       aria-label="Nền tảng của kênh phụ"
-                      options={channelPlatformOptions}
+                      options={channelPlatformOptions.filter(p=>!policy.data?.age||policy.data.platforms.includes(p.value))}
                       menuClassName={channelPlatformMenuClass}
                       className="h-11 w-full rounded-[10px]! px-3 text-sm"
                     />

@@ -63,6 +63,7 @@
     "ioredis": "^6.0.0",
     "jose": "^6.2.15",
     "jsonwebtoken": "^9.0.3",
+    "ml-matrix": "^6.15.1",
     "nodemailer": "^10.0.1",
     "otplib": "^13.5.0",
     "passport": "^0.7.0",

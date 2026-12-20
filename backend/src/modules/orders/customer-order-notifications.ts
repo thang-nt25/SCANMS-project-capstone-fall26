@@ -46,7 +46,7 @@ const notificationContent: Record<
   }),
   ORDER_COMPLETED: (orderCode) => ({
     title: 'Đơn hàng đã hoàn tất',
-    message: `Đơn ${orderCode} đã được xác nhận nhận hàng và hoàn tất.`,
+    message: `Đơn ${orderCode} đã hoàn tất. Hãy đánh giá các sản phẩm đã nhận trong mục Đơn mua để chia sẻ trải nghiệm của bạn.`,
   }),
   ORDER_CANCELLED: (orderCode, details) => ({
     title: 'Đơn hàng đã hủy',

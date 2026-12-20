@@ -1,5 +1,7 @@
+import { costBreakdown, costFile, costSource } from './finance-cost-detail';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -11,6 +13,8 @@ import { COMMISSION_HOLD_DAYS } from '../commissions/commission.constants';
 import { cleanGoodsRevenue } from './finance-revenue';
 import { escrowProductIncome } from './escrow-product-income';
 import { payoutFeeAccount, payoutFeeAccountAliases } from './finance-posting';
+import { escrowWalletBalances } from './escrow-wallet-summary';
+import { escrowReportWhere, type EscrowReportFilters } from './escrow-report-query';
 
 const resolvedReturnStatuses: ReturnRequestStatus[] = ['CLOSED', 'EXPIRED', 'COMPLETED', 'REFUNDED'];
 const waitingExchangeStatuses: ReturnRequestStatus[] = ['EXCHANGE_SHIPPED', 'AWAITING_CUSTOMER_CONFIRMATION'];
@@ -33,7 +37,7 @@ export class FinanceReportService {
   constructor(private readonly prisma: PrismaService) {}
 
   async pendingWork(userId: string) {
-    const [kol, customer, escrow, policies, grants, exchangeCandidates, rewardPolicies] = await Promise.all([
+    const [kol, customer, escrow, policies, grants, exchangeCandidates, rewardPolicies, paidMonths] = await Promise.all([
       this.prisma.payoutRequest.count({ where: { status: 'PENDING' } }),
       this.prisma.customerWithdrawal.count({ where: { status: 'PENDING' } }),
       this.prisma.commission.count({ where: escrowReviewWhere(true) }),
@@ -45,6 +49,9 @@ export class FinanceReportService {
       }),
       this.prisma.storeMonthlyRewardPolicy.findMany({
         select: { yearMonth: true, status: true, grants: { select: { status: true } } },
+      }),
+      this.prisma.monthlyBonusResult.groupBy({
+        by: ['yearMonth'], where: { status: 'PAID', store: { isDeleted: false } },
       }),
     ]);
     const periodMap = new Map<string, { month: string; pending: number; approved: number; rejected: number; other: number }>();
@@ -58,6 +65,11 @@ export class FinanceReportService {
       }
       periodMap.set(policy.yearMonth, period);
     }
+    for (const { yearMonth } of paidMonths) {
+      if (!periodMap.has(yearMonth)) {
+        periodMap.set(yearMonth, { month: yearMonth, pending: 0, approved: 0, rejected: 0, other: 0 });
+      }
+    }
     const escrowWaitingExchange = exchangeCandidates.filter(item => {
       const risk = item.order.rawPayload as Prisma.JsonObject | null;
       const active = item.order.returnRequests.filter(claim => !resolvedReturnStatuses.includes(claim.status));
@@ -70,7 +82,7 @@ export class FinanceReportService {
     }, checkedAt: new Date().toISOString() };
   }
 
-  async storePnl(storeId: string, userId: string, role: UserRole) {
+  async storePnl(storeId: string, userId: string, role: UserRole, includeEntries = false) {
     const store = await this.prisma.store.findFirst({
       where: { id: storeId, isDeleted: false },
       select: { id: true, ownerId: true, name: true },
@@ -175,9 +187,25 @@ export class FinanceReportService {
       .plus(bonus)
       .plus(shipping)
       .plus(sampleProductCost);
+    const canEdit = role === UserRole.SYSTEM_ADMIN || role === UserRole.SYSTEM_MANAGER;
+    const costEntries = includeEntries && canEdit ? (() => {
+      const codes = new Map(orders.map(order => [order.id, order.externalOrderSn]));
+      const sampleIds = new Set(sampleRequests.map(sample => sample.id));
+      return costs.filter(row =>
+        (row.subjectType === 'ORDER' && codes.has(row.subjectId)) ||
+        (row.subjectType === 'SAMPLE' && sampleIds.has(row.subjectId)),
+      ).map(row => ({
+        subjectType: row.subjectType,
+        subjectId: row.subjectId,
+        code: row.subjectType === 'ORDER' ? codes.get(row.subjectId) : null,
+        amount: row.amount.toFixed(2),
+        evidence: row.evidence,
+      }));
+    })() : undefined;
     return {
       storeId,
       storeName: store.name,
+      ...(costEntries && { costEntries }),
       scope: 'ALL_TIME',
       recognitionBasis: 'COMPLETED_ORDERS',
       unrecognizedCommissions: (unrecognizedCommissions._sum.commissionAmount ?? zero).toFixed(2),
@@ -301,70 +329,131 @@ export class FinanceReportService {
     );
   }
 
-  async recordCost(
-    storeId: string,
-    actorId: string,
-    input: {
-      subjectType: string;
-      subjectId: string;
-      amount: string;
-      evidence: string;
-    },
-  ) {
-    if (
-      !['ORDER', 'SAMPLE'].includes(input.subjectType) ||
-      !/^[0-9a-f-]{36}$/i.test(input.subjectId ?? '') ||
-      !/^\d{1,13}(\.\d{1,2})?$/.test(input.amount ?? '') ||
-      !input.evidence?.trim() ||
-      input.evidence.length > 500
-    )
-      throw new BadRequestException(
-        'Cần loại chi phí, mã đơn/mẫu, số tiền không âm và căn cứ kế toán',
-      );
-    const subject =
-      input.subjectType === 'ORDER'
-        ? await this.prisma.order.findFirst({
-            where: { id: input.subjectId, storeId },
-            select: { id: true },
-          })
-        : await this.prisma.sampleProductRequest.findFirst({
-            where: { id: input.subjectId, product: { storeId } },
-            select: { id: true },
-          });
-    if (!subject)
-      throw new NotFoundException('Không tìm thấy đơn/mẫu của nhãn hàng');
-    return this.prisma.$transaction(async (tx) => {
-      const row = await tx.financeCostEntry.upsert({
-        where: {
-          subjectType_subjectId: {
-            subjectType: input.subjectType,
-            subjectId: input.subjectId,
-          },
-        },
-        create: {
-          storeId,
-          subjectType: input.subjectType,
-          subjectId: input.subjectId,
-          amount: new Prisma.Decimal(input.amount),
-          evidence: input.evidence.trim(),
-          recordedById: actorId,
-        },
-        update: {
-          amount: new Prisma.Decimal(input.amount),
-          evidence: input.evidence.trim(),
-          recordedById: actorId,
-          recordedAt: new Date(),
-        },
+  async productCost(productId: string, userId: string, amount?: string) {
+    return this.prisma.$transaction(async tx => {
+      const product = await tx.product.findFirst({
+        where: { id: productId, isDeleted: false, store: {
+          isDeleted: false, isActive: true,
+          OR: [{ ownerId: userId }, { staffMembers: { some: { id: userId } } }],
+        } },
+        select: { storeId: true, unitCost: { select: { amount: true, storeId: true } } },
       });
-      await tx.auditLog.create({
-        data: {
-          userId: actorId,
-          action: 'RECORD_ACTUAL_FINANCE_COST',
-          details: { id: row.id, storeId, ...input },
-        },
+      if (!product) throw new NotFoundException('Không tìm thấy sản phẩm thuộc cửa hàng bạn quản lý.');
+      const { storeId, unitCost } = product;
+      const previous = unitCost?.storeId === storeId ? unitCost.amount.toFixed(2) : null;
+      if (amount === undefined) return { amount: previous };
+      const data = { storeId, amount: new Prisma.Decimal(amount), recordedById: userId };
+      await tx.productUnitCost.upsert({
+        where: { productId }, create: { productId, ...data }, update: { ...data, recordedAt: new Date() },
       });
-      return { id: row.id };
+      await tx.auditLog.create({ data: { userId, action: 'SET_PRODUCT_UNIT_COST', details: { storeId, productId, previous, amount } } });
+      return { amount };
     });
+  }
+
+  async monthlyCosts(yearMonth: string) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(yearMonth ?? ''))
+      throw new BadRequestException('Kỳ giá vốn phải có dạng YYYY-MM');
+    const [year, month] = yearMonth.split('-').map(Number);
+    const period = { gte: new Date(Date.UTC(year, month - 1, 1, -7)), lt: new Date(Date.UTC(year, month, 1, -7)) };
+    const store = { select: { id: true, name: true } };
+    const [orders, samples, stores] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { status: 'COMPLETED', completedAt: period },
+        select: { id: true, externalOrderSn: true, completedAt: true, store },
+      }),
+      this.prisma.sampleProductRequest.findMany({
+        where: { trackingNumber: { not: null }, OR: [{ grantedAt: period }, { grantedAt: null, createdAt: period }] },
+        select: { id: true, grantedAt: true, createdAt: true, product: { select: { store } } },
+      }),
+      this.prisma.store.findMany({ where: { isActive: true, isDeleted: false }, select: store.select }),
+    ]);
+    const subjects = [
+      ...orders.map(o => ({ subjectType: 'ORDER', subjectId: o.id, code: o.externalOrderSn || o.id.slice(0, 8).toUpperCase(), store: o.store, date: o.completedAt! })),
+      ...samples.map(s => ({ subjectType: 'SAMPLE', subjectId: s.id, code: s.id.slice(0, 8).toUpperCase(), store: s.product.store, date: s.grantedAt ?? s.createdAt })),
+    ];
+    const entries = await this.prisma.financeCostEntry.findMany({
+      where: { subjectId: { in: subjects.map(s => s.subjectId) } },
+      select: { subjectId: true, subjectType: true, storeId: true, amount: true, evidence: true },
+    });
+    const bySubject = new Map(entries.map(e => [e.subjectType + ':' + e.subjectId, e]));
+    const items = subjects.sort((a, b) => b.date.getTime() - a.date.getTime() || a.subjectId.localeCompare(b.subjectId))
+      .map(({ subjectType, subjectId, code, store }) => {
+        const entry = bySubject.get(subjectType + ':' + subjectId);
+        const cost = entry?.storeId === store.id ? entry : null;
+        return { subjectType, subjectId, code, storeId: store.id, storeName: store.name,
+          amount: cost?.amount.toFixed(2) ?? null, evidence: cost?.evidence ?? '' };
+      });
+    return { yearMonth, items, stores };
+  }
+
+  async costDetails(storeId: string, subjectType: string, subjectId: string) {
+    const [source, entry] = await Promise.all([
+      costSource(this.prisma, storeId, subjectType, subjectId),
+      this.prisma.financeCostEntry.findFirst({
+        where: { storeId, subjectType, subjectId },
+        select: { id: true, amount: true, evidence: true, recordedAt: true, detail: { select: { lines: true, fileName: true } } },
+      }),
+    ]);
+    const saved = entry?.detail?.lines;
+    const prices = new Map<string, string>();
+    if (Array.isArray(saved)) for (const line of saved) {
+      if (line && typeof line === 'object' && !Array.isArray(line) && typeof line.id === 'string' && typeof line.unitCost === 'string')
+        prices.set(line.id, line.unitCost);
+    }
+    return {
+      date: source.date, version: entry?.recordedAt.toISOString() ?? 'new',
+      amount: entry?.amount.toFixed(2) ?? null, evidence: entry?.evidence ?? '',
+      attachment: entry?.detail?.fileName ? { entryId: entry.id, name: entry.detail.fileName } : null,
+      items: source.items.map(({ id, product, variant, quantity }) => ({
+        id, quantity, title: product.title, variant: variant?.name || product.sku,
+        imageUrl: variant?.imageUrl || product.imageUrl,
+        unitCost: prices.get(id) ?? (entry && source.items.length === 1 && quantity === 1 ? entry.amount.toFixed(2) : null),
+      })),
+    };
+  }
+
+  async recordCost(storeId: string, actorId: string, input: {
+    subjectType: string; subjectId: string; amount: string; evidence: string; lines?: string; version?: string;
+  }, file?: Express.Multer.File) {
+    const { subjectType, subjectId, evidence, amount } = input;
+    if (!['ORDER', 'SAMPLE'].includes(subjectType) || !/^[0-9a-f-]{36}$/i.test(subjectId ?? '') ||
+        typeof amount !== 'string' || !/^\d{1,13}(\.\d{1,2})?$/.test(amount) ||
+        typeof evidence !== 'string' || !evidence.trim() || evidence.length > 500)
+      throw new BadRequestException('Kiểm tra giá vốn và căn cứ kế toán.');
+    const attachment = file ? costFile(file) : undefined;
+    return this.prisma.$transaction(async tx => {
+      const source = await costSource(tx, storeId, subjectType, subjectId);
+      const where = { subjectType_subjectId: { subjectType, subjectId } };
+      const current = await tx.financeCostEntry.findUnique({ where, select: {
+        storeId: true, recordedAt: true, detail: { select: { entryId: true } },
+      } });
+      if ((current && current.storeId !== storeId) ||
+          (input.version !== undefined && input.version !== (current?.recordedAt.toISOString() ?? 'new')))
+        throw new ConflictException('Dữ liệu đã thay đổi. Hãy mở lại khoản này để kiểm tra.');
+      const breakdown = input.lines === undefined ? null : costBreakdown(source.items, input.lines);
+      if (!breakdown && (attachment || current?.detail || input.version !== undefined))
+        throw new BadRequestException('Cần chi tiết giá vốn từng sản phẩm.');
+      if (breakdown && !breakdown.total.equals(amount))
+        throw new BadRequestException('Tổng giá vốn chưa khớp với chi tiết sản phẩm.');
+      const data = { amount: breakdown?.total ?? new Prisma.Decimal(amount), evidence: evidence.trim(), recordedById: actorId };
+      const row = await tx.financeCostEntry.upsert({
+        where, create: { storeId, subjectType, subjectId, ...data },
+        update: { ...data, recordedAt: new Date() }, select: { id: true },
+      });
+      if (breakdown) {
+        const detail = { lines: breakdown.lines, ...attachment };
+        await tx.financeCostDetail.upsert({
+          where: { entryId: row.id }, create: { entryId: row.id, ...detail }, update: detail,
+        });
+      }
+      await tx.auditLog.create({ data: {
+        userId: actorId, action: 'RECORD_ACTUAL_FINANCE_COST',
+        details: { id: row.id, storeId, subjectType, subjectId, amount, evidence: data.evidence,
+          lines: breakdown?.lines ?? [], uploadedFile: attachment?.fileName ?? null },
+      } });
+      return { id: row.id };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async monthlyTax(yearMonth: string, includeCertificates = false) {
@@ -387,7 +476,8 @@ export class FinanceReportService {
         collaborator: {
           select: {
             fullName: true,
-            collaboratorProfile: { select: { taxCode: true } },
+            avatarUrl: true,
+            collaboratorProfile: { select: { taxCode: true, avatarUrl: true } },
           },
         },
       },
@@ -599,15 +689,14 @@ export class FinanceReportService {
       },
     });
     if (!commission) throw new NotFoundException('Không tìm thấy khoản thù lao');
-    const dealEvents = await this.prisma.auditLog.findMany({
+    const [dealEvents, voucherCorrections] = await Promise.all([this.prisma.auditLog.findMany({
       where: { userId: commission.collaboratorId, action: 'CONDITIONAL_DEAL_MOVEMENT', details: { path: ['commissionId'], equals: commission.id } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 10, take: 11,
       select: { id: true, createdAt: true, details: true },
-    });
-    const voucherCorrections = await this.prisma.auditLog.findMany({
+    }), this.prisma.auditLog.findMany({
       where: { action: 'SHOP_VOUCHER_COMMISSION_FIX_V1', details: { path: ['commissionBefore', 'id'], equals: commission.id } },
       select: { eventId: true },
-    });
+    })]);
     // Refund clawbacks use the order refund ID rather than the commission ID.
     const where: Prisma.FinancialLedgerWhereInput = {
       wallet: { collaboratorId: commission.collaboratorId },
@@ -621,7 +710,9 @@ export class FinanceReportService {
         },
       ],
     };
-    const [items, total] = await this.prisma.$transaction([
+    // These are read-only ledger queries; run them together without transaction
+    // BEGIN/COMMIT round trips. Each query retains the same owner and reference scope.
+    const [items, total] = await Promise.all([
       this.prisma.financialLedger.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * 10, take: 10,
         select: { id: true, createdAt: true, transactionType: true, referenceType: true, balanceBucket: true,
@@ -629,7 +720,8 @@ export class FinanceReportService {
       }),
       this.prisma.financialLedger.count({ where }),
     ]);
-    return { items, total, page, limit: 10, orderCode: commission.order.externalOrderSn,
+    const walletBalances = await escrowWalletBalances(this.prisma, commission.collaboratorId, [...items.map(row => row.id), ...dealEvents.slice(0, 10).map(row => row.id)]);
+    return { items, total, page, limit: 10, orderCode: commission.order.externalOrderSn, walletBalances,
       dealHold: { amount: String(commission.dealBonusAmount ?? 0), status: commission.dealBonusStatus,
         isHeld: commission.dealBonusStatus === 'PENDING_KPI' || (commission.dealBonusStatus === 'QUALIFIED' && commission.status === 'PENDING') },
       dealMovements: dealEvents.slice(0, 10).map(event => ({ id: event.id, createdAt: event.createdAt, ...(event.details as Prisma.JsonObject) })),
@@ -637,19 +729,20 @@ export class FinanceReportService {
     };
   }
 
-  async escrow(page = 1, reviewOnly = false) {
+  async escrow(page = 1, reviewOnly = false, filters: EscrowReportFilters = {}) {
     if (!Number.isInteger(page) || page < 1)
       throw new BadRequestException('Trang không hợp lệ');
-    const where: Prisma.CommissionWhereInput = reviewOnly ? escrowReviewWhere(false) : { OR: [
+    const baseWhere: Prisma.CommissionWhereInput = reviewOnly ? escrowReviewWhere(false) : { OR: [
       { status: 'PENDING' },
       { status: { in: ['APPROVED', 'PAID'] }, dealBonusStatus: 'PENDING_KPI', dealBonusAmount: { gt: 0 } },
     ] };
-    const [items, total, aggregate] = await this.prisma.$transaction([
+    const where = escrowReportWhere(baseWhere, filters, new Date(), escrowReviewWhere(true));
+    const [[items, total, aggregate], summary] = await Promise.all([Promise.all([
       this.prisma.commission.findMany({
         where,
         orderBy: [{ order: { createdAt: 'desc' } }, { id: 'desc' }],
-        skip: (page - 1) * 20,
-        take: 20,
+        skip: (page - 1) * 10,
+        take: 10,
         select: {
           id: true,
           commissionAmount: true,
@@ -670,7 +763,9 @@ export class FinanceReportService {
               completedAt: true,
               clickedAt: true,
               referralLink: { select: { createdAt: true, shortCode: true } },
-              attributedCollaborator: { select: { fullName: true } },
+              attributedCollaborator: { select: {
+                fullName: true, avatarUrl: true, collaboratorProfile: { select: { avatarUrl: true } },
+              } },
                 finalAmount: true,
                 deliveredAt: true,
                 orderItems: { select: { id: true, quantity: true, unitPrice: true, appliedCommissionRate: true, product: { select: { title: true, imageUrl: true } }, variant: { select: { name: true } } } },
@@ -686,8 +781,9 @@ export class FinanceReportService {
         where,
         _sum: { commissionAmount: true },
       }),
-    ]);
+    ]), filters.includeSummary ? this.escrowReportSummary(where) : Promise.resolve(undefined)]);
     return {
+      ...(summary ? { summary } : {}),
       items: items.map((item) => {
         const { rawPayload, returnRequests, ...order } = item.order;
         const risk = rawPayload as Prisma.JsonObject | null;
@@ -701,6 +797,11 @@ export class FinanceReportService {
             ? (item.dealBonusAmount ?? new Prisma.Decimal(0)).toFixed(2) : '0.00',
           order: {
             ...order,
+            attributedCollaborator: order.attributedCollaborator ? {
+              fullName: order.attributedCollaborator.fullName,
+              avatarUrl: order.attributedCollaborator.avatarUrl?.trim()
+                || order.attributedCollaborator.collaboratorProfile?.avatarUrl?.trim() || null,
+            } : null,
             orderItems: order.orderItems?.map(line => ({ ...line, ...escrowProductIncome(line, returnRequests) })),
             hasReturnHistory: returnRequests.length > 0,
             returnRequest: returnRequests[0] ? { id: returnRequests[0].id, status: returnRequests[0].status } : null,
@@ -723,9 +824,25 @@ export class FinanceReportService {
       }),
       total,
       page,
-      limit: 20,
+      limit: 10,
       holdDays: COMMISSION_HOLD_DAYS,
       pendingAmount: aggregate._sum.commissionAmount?.toFixed(2) ?? '0.00',
+    };
+  }
+
+  private async escrowReportSummary(where: Prisma.CommissionWhereInput) {
+    const [known, legacy, deal, waitingCount, reviewCount, stores] = await Promise.all([
+      this.prisma.commission.aggregate({ where: { AND: [where, { status: 'PENDING', baseCommissionAmount: { not: null } }] }, _sum: { baseCommissionAmount: true } }),
+      this.prisma.commission.aggregate({ where: { AND: [where, { status: 'PENDING', baseCommissionAmount: null }] }, _sum: { commissionAmount: true } }),
+      this.prisma.commission.aggregate({ where: { AND: [where, { OR: [{ dealBonusStatus: 'PENDING_KPI' }, { status: 'PENDING', dealBonusStatus: 'QUALIFIED' }] }] }, _sum: { dealBonusAmount: true } }),
+      this.prisma.commission.count({ where: { AND: [where, { status: 'PENDING', availableAt: { gt: new Date() } }] } }),
+      this.prisma.commission.count({ where: { AND: [where, escrowReviewWhere(false)] } }),
+      this.prisma.store.findMany({ where: { isDeleted: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    ]);
+    return {
+      pendingStandardAmount: (known._sum.baseCommissionAmount ?? new Prisma.Decimal(0)).add(legacy._sum.commissionAmount ?? 0).toFixed(2),
+      pendingDealAmount: deal._sum.dealBonusAmount?.toFixed(2) ?? '0.00',
+      waitingCount, reviewCount, stores,
     };
   }
 

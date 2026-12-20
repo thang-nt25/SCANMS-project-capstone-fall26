@@ -1,5 +1,13 @@
+import { ProductEntryPolicyService, PublishProductEntryPolicyDto } from './product-entry-policy.service';
+import { CategoryCheckDto } from './product-category-check';
+import { QueryInternalCatalogueDto } from './dto/query-internal-catalogue.dto';
+import { ProductEvidenceService } from './product-evidence.service';
+import { CommissionSettingsService } from '../commissions/commission-settings.service';
+import { PricingEstimatePolicyService } from '../pricing/pricing-estimate-policy.service';
+import { UpdatePricingEstimatePolicyDto } from '../pricing/dto/pricing-estimate-policy.dto';
 import {
   Controller,
+  GoneException,
   Get,
   Post,
   Put,
@@ -14,6 +22,8 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFile,
+  ParseUUIDPipe,
+  Res,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -22,7 +32,7 @@ import {
   ApiParam,
   ApiQuery,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -45,7 +55,137 @@ import { ReviewEvidenceService } from './review-evidence.service';
 @ApiTags('Products Management')
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService, private readonly reviewEvidenceService: ReviewEvidenceService) {}
+  constructor(
+    private readonly productEntryPolicy: ProductEntryPolicyService,private readonly productsService: ProductsService, private readonly productEvidence: ProductEvidenceService, private readonly reviewEvidenceService: ReviewEvidenceService,
+    private readonly pricingEstimatePolicy: PricingEstimatePolicyService, private readonly commissionSettings: CommissionSettingsService) {}
+
+  @Post('evidence/images')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadProductEvidence(@CurrentUser('id') id: string, @CurrentUser('role') role: UserRole,
+    @Query('storeId', new ParseUUIDPipe()) storeId: string, @Query('kind') kind: string,
+    @UploadedFile() file: Express.Multer.File) {
+    return this.productEvidence.upload({id, role}, storeId, kind, file);
+  }
+
+  @Get('evidence/images/:imageId/metadata')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  productEvidenceMetadata(@CurrentUser('id') id: string, @CurrentUser('role') role: UserRole,
+    @Param('imageId', new ParseUUIDPipe()) imageId: string) {
+    return this.productEvidence.metadata({id, role}, imageId);
+  }
+
+  @Get('evidence/images/:imageId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  async readProductEvidence(@CurrentUser('id') id: string, @CurrentUser('role') role: UserRole,
+    @Param('imageId', new ParseUUIDPipe()) imageId: string, @Res() response: Response) {
+    const image = await this.productEvidence.image({id, role}, imageId);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Type', image.metadata.mimeType);
+    response.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(image.metadata.name)}`);
+    response.send(image.buffer);
+  }
+
+  @Get('commission-policy')
+  @UseGuards(JwtAuthGuard)
+  currentCommissionPolicy() { return this.commissionSettings.current(); }
+
+  @Get('commission-policy/admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  commissionPolicyAdmin() { return this.commissionSettings.administration(); }
+
+  @Put('commission-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  retiredGeneralPolicy() {
+    throw new GoneException('Vui lòng công bố chính sách theo ngành hàng và báo trước ít nhất một tháng.');
+  }
+
+  @Get('pricing-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  getPricingPolicy() { return this.pricingEstimatePolicy.read(); }
+
+  @Put('pricing-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  updatePricingPolicy(@CurrentUser('id') actor: string, @CurrentUser('role') role: UserRole, @Body() dto: UpdatePricingEstimatePolicyDto) {
+    return this.pricingEstimatePolicy.update(actor, role, dto);
+  }
+
+  @Get('entry-policy')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN, UserRole.COLLABORATOR)
+  entryPolicy(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole,@Query('storeId') storeId?:string) {
+    return this.productEntryPolicy.forStore(actor,role,storeId);
+  }
+
+  @Post('category-check')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  checkCategory(@CurrentUser('role') role:UserRole,@Body() dto:CategoryCheckDto){
+    return this.productsService.checkProductCategory(dto,role);
+  }
+
+  @Post('entry-policy/check')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  checkEntryPolicy(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole,@Body() dto:{storeId?:string;rows:Array<{floor:number;price:number}>}) {
+    return this.productEntryPolicy.check(actor,role,dto?.storeId,dto?.rows);
+  }
+
+  @Get('category-policy-notices')
+  @UseGuards(JwtAuthGuard)
+  categoryNotices(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole){
+    return this.productEntryPolicy.notices(actor,role);
+  }
+
+  @Post('category-entry-policies/:code/:id/revoke')
+  @UseGuards(JwtAuthGuard,RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  revokeCategory(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole,@Param('code') code:string,@Param('id') id:string,@Body('reason') reason:string){
+    return this.productEntryPolicy.respond(actor,role,code,id,reason,true);
+  }
+
+  @Post('category-entry-policies/:code/:id/feedback')
+  @UseGuards(JwtAuthGuard,RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN,UserRole.SYSTEM_MANAGER,UserRole.SHOP_MANAGER,UserRole.COLLABORATOR)
+  categoryFeedback(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole,@Param('code') code:string,@Param('id') id:string,@Body('message') message:string,@Body('revisionId') revisionId?:string){
+    return this.productEntryPolicy.respond(actor,role,code,id,message,false,revisionId);
+  }
+
+  @Get('category-entry-policies')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  categoryEntryPolicies(@CurrentUser('role') role:UserRole) { return this.productEntryPolicy.administration(role); }
+
+  @Get('category-entry-policies/:code/history')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  categoryEntryPolicyHistory(@CurrentUser('role') role:UserRole,@Param('code') code:string,
+    @Query('page',new DefaultValuePipe(1),ParseIntPipe) page:number) {
+    return this.productEntryPolicy.history(role,code,page);
+  }
+
+  @Put('category-entry-policies/:code')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  publishCategoryEntryPolicy(@CurrentUser('id') actor:string,@CurrentUser('role') role:UserRole,@Param('code') code:string,@Body() dto:PublishProductEntryPolicyDto) {
+    return this.productEntryPolicy.publish(actor,role,code,dto);
+  }
+
+  @Get('internal-catalogue')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  internalCatalogue(@CurrentUser('id') userId: string, @CurrentUser('role') role: UserRole,
+    @Query() query: QueryInternalCatalogueDto) {
+    return this.productsService.internalCatalogue(userId, role, query);
+  }
 
   @Get('identity-check')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -118,8 +258,9 @@ export class ProductsController {
   async listReviewsForModeration(
     @CurrentUser('id') userId: string,
     @CurrentUser('role') role: UserRole,
+    @Query('page', new DefaultValuePipe(0), ParseIntPipe) page = 0,
   ) {
-    return this.productsService.listReviewsForModeration(userId, role);
+    return this.productsService.listReviewsForModeration(userId, role, page);
   }
 
   @Get('reviews/moderation/history')
@@ -186,6 +327,19 @@ export class ProductsController {
     return this.productsService.listProductsForModeration(status);
   }
 
+  @Get(':id/verification-history')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_MANAGER,UserRole.SYSTEM_ADMIN)
+  verificationHistory(@Param('id',new ParseUUIDPipe()) id:string){return this.productsService.productVerificationHistory(id);}
+
+  @Patch(':id/alert')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SYSTEM_ADMIN)
+  reviewAlert(@CurrentUser('id') userId:string,@Param('id',new ParseUUIDPipe()) id:string,
+    @Body('action') action:string,@Body('note') note:string,@Body('version') version:string){
+    return this.productsService.reviewAlert(userId,id,action,note,version);
+  }
+
   @Patch(':id/moderation')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
@@ -210,7 +364,7 @@ export class ProductsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Xem chi tiết sản phẩm và media liên quan' })
   async findOne(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser('id') userId: string,
     @CurrentUser('role') role: UserRole,
   ) {

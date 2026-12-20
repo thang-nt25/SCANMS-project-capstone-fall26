@@ -48,7 +48,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const isTest = process.env.NODE_ENV === 'test';
     const now = Date.now();
     const cached = isTest ? undefined : userCache.get(payload.sub);
-    if (!isTest && cached && now - cached.cachedAt < USER_CACHE_TTL_MS) {
+    // Customers can be promoted to KOL while their original JWT remains valid.
+    // Re-read this transitional role rather than retaining obsolete permissions
+    // for 60 seconds (also covers approval on another backend instance).
+    if (!isTest && cached && cached.user.role !== 'CUSTOMER' &&
+        cached.user.role === payload.role && now - cached.cachedAt < USER_CACHE_TTL_MS) {
       return cached.user;
     }
 

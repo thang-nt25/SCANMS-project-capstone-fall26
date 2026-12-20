@@ -18,13 +18,31 @@ describe('Audit filters, export and complete statistics', () => {
     };
     service = new AuditService(prisma);
   });
+  it('labels marketing decisions without exposing placement identifiers', async () => {
+    const placementId = 'e3304789-20bc-4a69-8530-0e0036a764ef';
+    prisma.sponsoredPlacement = { findMany: jest.fn().mockResolvedValue([
+      { id: placementId, headline: 'Sale', store: { name: 'Sora' } },
+    ]) };
+    prisma.auditLog.findMany.mockResolvedValue([{ id: '1', action: 'SPONSORSHIP_REVIEWED',
+      details: { placementId, decision: 'APPROVE' }, createdAt: new Date() }]);
+    const result = await service.getAuditLogs({ reviewScope: 'sponsorship' });
+    expect(result.data.items[0].details).toEqual({ headline: 'Sale', storeName: 'Sora', decision: 'APPROVE' });
+  });
+  it('resolves missing coupon codes without exposing internal identifiers', async () => {
+    const couponId = 'e3304789-20bc-4a69-8530-0e0036a764ef';
+    prisma.coupon = { findMany: jest.fn().mockResolvedValue([{ id: couponId, displayCode: 'PUN1' }]) };
+    prisma.auditLog.findMany.mockResolvedValue([{ id: '1', action: 'COUPON_APPROVED_BY_MANAGER',
+      details: { couponId }, createdAt: new Date() }]);
+    const result = await service.getAuditLogs({ reviewScope: 'coupons' });
+    expect(result.data.items[0].details).toEqual({ displayCode: 'PUN1' });
+  });
   it.each(['', ' đăng nhập '])('accepts the search parameter from installed Android builds: %s', async search => {
     const query = plainToInstance(QueryAuditLogsDto, { page: '1', limit: '20', search });
     expect(await validate(query, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
     await service.getAuditLogs(query);
     const where = prisma.auditLog.count.mock.calls[0][0].where;
     if (search.trim()) expect(where.AND[0].OR).toContainEqual({ action: { contains: search.trim(), mode: 'insensitive' } });
-    else expect(where).toEqual({});
+    else expect(where.AND[0].action.notIn).toContain('ANALYTICS_PAGE_VIEW');
   });
   it('prefers keyword when an older search parameter is also supplied', async () => {
     await service.getAuditLogs({ keyword: 'new', search: 'old' });
@@ -38,6 +56,17 @@ describe('Audit filters, export and complete statistics', () => {
     expect(
       service.resolveActionMeta('HTTP_POST_AuthController_login'),
     ).toMatchObject({ severity: 'INFO', nameVi: 'Yêu cầu đăng nhập' });
+  });
+  it('keeps product views available separately without returning technical request data', async () => {
+    const action = 'HTTP_POST_PublicProductsController_trackAnalytics';
+    prisma.auditLog.findMany.mockResolvedValue([{
+      action, createdAt: new Date(), ipAddress: '127.0.0.1', user: null,
+      details: {route:'/api/private', method:'POST', input:{event:'page_view', metadata:{sku:'SP-16108', storeName:'Vela Store', storeId:'internal'}}},
+    }]);
+    const result = await service.getAuditLogs({action});
+    expect(prisma.auditLog.count.mock.calls[0][0].where.AND).toEqual([{action}]);
+    expect(result.data.items[0].ipAddress).toBeNull();
+    expect(result.data.items[0].details).toEqual({input:{event:'page_view',metadata:{sku:'SP-16108',storeName:'Vela Store'}}});
   });
   it('preserves missing IP and system actor data without inventing an address', async () => {
     prisma.auditLog.findMany.mockResolvedValue([
@@ -115,7 +144,8 @@ describe('Audit filters, export and complete statistics', () => {
     ]);
     const result = await service.exportAuditLogsCsv({});
     expect(result.csvContent).not.toContain('legacy-secret');
-    expect(result.csvContent).toContain('[REDACTED]');
+    expect(result.csvContent).not.toMatch(/password|JSON|USER_LOGIN|Địa chỉ IP/);
+    expect(result.csvContent).toContain('Đăng nhập hệ thống');
     expect(result.csvContent).toContain("'=HYPERLINK");
   });
   it('aggregates beyond the old 1000-record sample limit', async () => {

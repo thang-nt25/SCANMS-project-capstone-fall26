@@ -1,3 +1,4 @@
+import { readStoreCommissionPolicy, storeStandardRate } from '../commissions/store-commission-policy';
 import { resolvePublicAppUrl } from '../../common/public-app-url';
 import { activeDealMap } from '../affiliate-deals/deal-scope.policy';
 import {
@@ -17,7 +18,6 @@ import { findShortCode } from './utils/find-short-code';
 import {
   precedenceCommissionRate,
   campaignBonusRate,
-  tierBonusByName,
 } from '../commissions/commission-policy';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -148,6 +148,21 @@ export class ReferralLinksService {
     return { created: result.count };
   }
 
+  private async applyIndustryRates(links:any[]) {
+    const policies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
+    const profiles=new Map<string,Promise<any>>();
+    await Promise.all(links.map(async link=>{
+      if(!link.product)return;
+      const storeId=link.product.store?.id??link.storeId;
+      if(!storeId)return;
+      if(!policies.has(storeId))policies.set(storeId,readStoreCommissionPolicy(this.prisma,storeId));
+      const policy=await policies.get(storeId)!;
+      if(!policy.categoryPolicy)return;
+      if(!profiles.has(link.collaboratorId))profiles.set(link.collaboratorId,this.prisma.collaboratorProfile.findUnique({where:{userId:link.collaboratorId},include:{tier:true}}));
+      const profile=await profiles.get(link.collaboratorId);
+      link.product.customCommissionRate=new Prisma.Decimal(storeStandardRate(policy,profile?.tier?.name));
+    }));
+  }
   private readonly logger = new Logger(ReferralLinksService.name);
 
   constructor(
@@ -279,15 +294,18 @@ export class ReferralLinksService {
     });
 
     const entitlements = await activeDealMap(this.prisma, products.map(product => ({ collaboratorId, productId: product.id, storeId: product.store.id })));
-    const tier = tierBonusByName(collaborator.collaboratorProfile?.tier?.name);
-    return products.map((p) => {
-      const estimatedRate = precedenceCommissionRate(tier, Number(entitlements.get(collaboratorId + ':' + p.id)?.approvedCommissionRate || 0));
+    const policies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
+    return Promise.all(products.map(async (p) => {
+      if(!policies.has(p.store.id))policies.set(p.store.id,readStoreCommissionPolicy(this.prisma,p.store.id));
+      const commissionPolicy=await policies.get(p.store.id)!;
+      const tier=storeStandardRate(commissionPolicy,collaborator.collaboratorProfile?.tier?.name)-commissionPolicy.baseRate;
+      const estimatedRate = precedenceCommissionRate(tier, Number(entitlements.get(collaboratorId + ':' + p.id)?.approvedCommissionRate || 0), 0, commissionPolicy.baseRate, commissionPolicy.maxRate);
       return {
         ...p,
         estimatedCommissionRate: estimatedRate,
         estimatedCommissionAmount: (Number(p.price) * estimatedRate) / 100,
       };
-    });
+    }));
   }
 
   /**
@@ -833,6 +851,7 @@ export class ReferralLinksService {
     );
 
     const publicAppUrl = this.getPublicAppUrl();
+    await this.applyIndustryRates(items);
     const formattedItems = items.map((item) => {
       const effectiveStatus = computeEffectiveStatus(item);
 
@@ -915,6 +934,7 @@ export class ReferralLinksService {
     }
 
     const publicAppUrl = this.getPublicAppUrl();
+    await this.applyIndustryRates([link]);
     const effectiveStatus = computeEffectiveStatus(link);
 
     return {
@@ -1176,7 +1196,7 @@ export class ReferralLinksService {
               imageUrl: true,
               customCommissionRate: true,
               store: {
-                select: { defaultCommissionRate: true },
+                select: { id:true, defaultCommissionRate: true },
               },
             },
           },
@@ -1204,6 +1224,7 @@ export class ReferralLinksService {
         })),
     );
 
+    await this.applyIndustryRates(items);
     const publicAppUrl = this.getPublicAppUrl();
     return {
       data: items.map((item) => ({
@@ -1358,15 +1379,17 @@ export class ReferralLinksService {
   /**
    * 11. Quản trị viên (Admin) tra cứu danh sách link
    */
-  async getAdminReferralLinks(query: QueryReferralLinksDto) {
-    const page = Math.max(1, Number(query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
-    const skip = (page - 1) * limit;
-
+  private adminLinkFilter(query: QueryReferralLinksDto): Prisma.ReferralLinkWhereInput {
     const where: Prisma.ReferralLinkWhereInput = {
       deletedAt: null,
     };
 
+    if (query.from || query.to) {
+      where.createdAt = {
+        ...(query.from && { gte: new Date(query.from + 'T00:00:00+07:00') }),
+        ...(query.to && { lt: new Date(Date.parse(query.to + 'T00:00:00+07:00') + 86400000) }),
+      };
+    }
     if (query.status) where.status = query.status;
     if (query.channel) where.channel = query.channel;
     if (query.storeId) where.storeId = query.storeId;
@@ -1383,13 +1406,52 @@ export class ReferralLinksService {
       ];
     }
 
-    const [total, items] = await Promise.all([
-      this.prisma.referralLink.count({ where }),
+    return where;
+  }
+
+  async getAdminLinkReport(query: QueryReferralLinksDto) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = 500;
+    const links = await this.prisma.referralLink.findMany({
+      where: this.adminLinkFilter(query),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true, shortCode: true, createdAt: true, channel: true, totalClicks: true, status: true,
+        product: { select: { title: true } },
+        store: { select: { name: true } },
+        collaborator: { select: { fullName: true } },
+        _count: { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } },
+      },
+    });
+    const base = this.getPublicAppUrl();
+    return {
+      data: links.map(({ _count, ...row }) => ({
+        ...row, shortUrl: `${base}/r/${row.shortCode}`, totalOrders: _count.orders,
+      })),
+      meta: { page, limit },
+    };
+  }
+
+  async getAdminReferralLinks(query: QueryReferralLinksDto) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
+    const skip = (page - 1) * limit;
+
+    const where = this.adminLinkFilter(query);
+    const orderCount = { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } };
+    const [metrics, items] = await Promise.all([
+      // Only counters cross the database boundary for links outside the current page.
+      this.prisma.referralLink.findMany({
+        where,
+        select: { channel: true, totalClicks: true, _count: orderCount },
+      }),
       this.prisma.referralLink.findMany({
         where,
         include: {
-          _count: { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } },
-          collaborator: { select: { id: true, fullName: true, email: true } },
+          _count: orderCount,
+          collaborator: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
           store: { select: { id: true, name: true } },
           product: {
             select: { id: true, title: true, imageUrl: true, price: true },
@@ -1401,6 +1463,21 @@ export class ReferralLinksService {
       }),
     ]);
 
+    const channels = new Map<string | null, { count: number; clicks: number; orders: number }>();
+    let totalClicks = 0;
+    let totalOrders = 0;
+    for (const row of metrics) {
+      const stats = channels.get(row.channel) ?? { count: 0, clicks: 0, orders: 0 };
+      stats.count++;
+      stats.clicks += row.totalClicks;
+      stats.orders += row._count.orders;
+      channels.set(row.channel, stats);
+      totalClicks += row.totalClicks;
+      totalOrders += row._count.orders;
+    }
+    const total = metrics.length;
+
+    await this.applyIndustryRates(items);
     const publicAppUrl = this.getPublicAppUrl();
     return {
       data: items.map((item) => ({
@@ -1409,6 +1486,9 @@ export class ReferralLinksService {
         shortUrl: `${publicAppUrl}/r/${item.shortCode}`,
       })),
       meta: {
+        totalClicks,
+        channels: Array.from(channels, ([channel, stats]) => ({ channel, ...stats })),
+        totalOrders,
         total,
         page,
         limit,
@@ -2578,29 +2658,13 @@ export class ReferralLinksService {
 
     const effectiveDeal = (await activeDealMap(this.prisma, [{ collaboratorId: link.collaboratorId, productId: link.productId, storeId: params.storeId }])).get(link.collaboratorId + ':' + link.productId);
 
-    // A renewed deal applies to new orders through every VIP link; existing
-    // orders retain their immutable OrderItem commission snapshots.
-    const dealBonus =
-      effectiveDeal?.status === 'APPROVED' &&
-      effectiveDeal.approvedCommissionRate != null
-        ? Math.min(
-            15,
-            Math.max(0, Number(effectiveDeal.approvedCommissionRate) - 10),
-          )
-        : 0;
+    const commissionPolicy = await readStoreCommissionPolicy(this.prisma,params.storeId);
+    const base = commissionPolicy.baseRate;
+    const dealRate = effectiveDeal?.status === 'APPROVED' ? Number(effectiveDeal.approvedCommissionRate || 0) : 0;
     const campaignBonus = campaignBonusRate(link.campaign, params.storeId);
-    const tierBonus = tierBonusByName(
-      link.collaborator?.collaboratorProfile?.tier?.name,
-    );
-    const commissionRate = precedenceCommissionRate(
-      tierBonus,
-      10 + dealBonus,
-      10 + campaignBonus,
-      0,
-    );
-    const dealRate = 10 + dealBonus;
-    const campaignRate = 10 + campaignBonus;
-
+    const tierBonus = storeStandardRate(commissionPolicy,link.collaborator?.collaboratorProfile?.tier?.name)-base;
+    const campaignRate = base + campaignBonus;
+    const commissionRate = precedenceCommissionRate(tierBonus, dealRate, campaignRate, base, commissionPolicy.maxRate);
 
     const price = Number(link.product.price);
     const calculatedCommissionAmount = (price * commissionRate) / 100;
@@ -2611,8 +2675,8 @@ export class ReferralLinksService {
       referralLinkId: link.id,
       appliedCommissionRate: commissionRate,
       calculatedCommissionAmount,
-      campaignId: campaignRate > Math.max(dealRate, 10 + tierBonus) ? link.campaign?.id : undefined,
-      campaignBonus: campaignRate > Math.max(dealRate, 10 + tierBonus) ? campaignBonus : 0,
+      campaignId: campaignRate > Math.max(dealRate, base + tierBonus) ? link.campaign?.id : undefined,
+      campaignBonus: campaignRate > Math.max(dealRate, base + tierBonus) ? campaignBonus : 0,
     };
   }
 

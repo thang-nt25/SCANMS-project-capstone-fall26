@@ -29,7 +29,6 @@ export function DealKpiProgress({ id, product, storeName, collaboratorName, trig
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const tier = standardRate == null ? undefined : ({ 10: 'Đồng', 11: 'Bạc', 12: 'Vàng', 13: 'Kim Cương' } as Record<number, string>)[standardRate];
   const ratesKnown = standardRate != null && bonusRate != null;
 
   useEffect(() => {
@@ -85,7 +84,10 @@ export function DealKpiProgress({ id, product, storeName, collaboratorName, trig
       </button>
 
       {open && createPortal(
-        <Modal isOpen={open} onClose={() => setOpen(false)} title="Tiến độ Deal" maxWidth="3xl" stickyHeader className="deal-kpi-dialog" bodyClassName="deal-kpi-body">
+        <Modal isOpen={open} onClose={() => setOpen(false)} title="Tiến độ Deal" maxWidth="3xl" stickyHeader
+          className="deal-kpi-dialog !max-w-[780px] !rounded-lg [&_.deal-kpi-product]:!mb-3 [&_.deal-kpi-product]:!pb-3 [&_.deal-kpi-product_img]:!size-10 [&_.deal-kpi-product_img]:!rounded [&_.deal-kpi-product_h4]:!m-0 [&_.deal-kpi-product_p]:!mt-0.5 [&_.deal-kpi-product_p]:!mb-0 [&_.deal-kpi-money]:!mt-3 [&_.deal-kpi-money]:!rounded [&_.deal-kpi-money>div]:!gap-1 [&_.deal-kpi-money>div]:!px-3 [&_.deal-kpi-money>div]:!py-3 [&_.deal-kpi-money_span]:!text-xs [&_.deal-kpi-money_strong]:!text-xl [&_.deal-kpi-agreement]:!gap-2 [&_.deal-agreement-rate_strong]:!text-2xl [&_.deal-agreement-extra]:!pt-2 [&_.deal-kpi-overview]:!mt-3 [&_.deal-kpi-progress-heading_strong]:!text-2xl [&_.deal-kpi-progress-heading_small]:!text-sm [&_.deal-kpi-progress-heading>div:first-child]:!flex [&_.deal-kpi-progress-heading>div:first-child]:!items-center [&_.deal-kpi-progress-heading>div:first-child]:!gap-3 [&_.deal-kpi-progress-heading_strong]:!mt-0 [&_.deal-kpi-track]:!my-2 [&_.deal-kpi-track]:!h-1.5 [&_.deal-kpi-state>span]:!rounded [&_.deal-kpi-state>span]:!px-2 [&_.deal-kpi-state>span]:!py-1 [&_.deal-kpi-state>span]:!text-xs [&_.deal-kpi-note]:!my-3 [&_.deal-kpi-dates]:!pt-3 [&_.deal-kpi-dates_dd]:!mt-1 [&_.deal-kpi-dates_dd]:!mb-0 [&_.deal-kpi-settle]:!mt-3 [&_.deal-kpi-settle]:!min-h-9"
+          bodyClassName="deal-kpi-body !px-4 !py-3 sm:!px-5"
+          footer={<div className="flex justify-end"><button type="button" onClick={() => setOpen(false)} className="min-h-9 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-5 text-sm font-medium text-[#795A2D]">Đóng</button></div>}>
           {product && <div className="deal-kpi-product">
             <img src={getSafeProductImageUrl(product.imageUrl)} onError={handleProductImageError} alt={product.title || 'Sản phẩm'} />
             <div><h4>{product.title || 'Sản phẩm tiếp thị'}</h4><p>{storeName}</p></div>
@@ -96,9 +98,9 @@ export function DealKpiProgress({ id, product, storeName, collaboratorName, trig
             {readOnly && <section className="deal-kpi-money" aria-label="Khoản giữ trên đơn đang xem">
               <div><span>Chênh lệch đang giữ · đơn này</span><strong>{heldAmount == null ? 'Chưa có dữ liệu' : formatVnd(heldAmount)}</strong></div>
               <div className="deal-kpi-agreement">
-                <div className="deal-agreement-heading"><span className="deal-tier-badge">{tier ? `Hạng ${tier}` : 'Hạng chưa xác định'}</span><span className="deal-standard-label">Tiêu chuẩn {standardRate == null ? '—' : `${standardRate}%`}</span></div>
+                <div className="deal-agreement-heading"><span className="deal-tier-badge">Mức đã ghi nhận trên đơn</span><span className="deal-standard-label">Tiêu chuẩn {standardRate == null ? '—' : `${standardRate}%`}</span></div>
                 <div className="deal-agreement-rate"><span>Deal thỏa thuận</span><strong>{ratesKnown ? `${standardRate + bonusRate}` : '—'}<small>%</small></strong></div>
-                <div className="deal-agreement-extra"><span>Phần thêm chờ KPI</span><b>{bonusRate == null ? '—' : `${bonusRate}%`}</b><span className="deal-extra-amount">{heldAmount == null ? 'Chưa có dữ liệu tiền' : formatVnd(heldAmount)}</span></div>
+                <div className="deal-agreement-extra"><span>Phần thêm chờ KPI</span><b>{bonusRate == null ? '—' : `${bonusRate}%`}</b></div>
 <button type="button" className="deal-kpi-info-button" aria-label="Xem thông tin KOL và cách tính thù lao" aria-haspopup="dialog" onClick={() => setInfoOpen(true)}><Info size={18} /></button>
               </div>
             </section>}
@@ -131,12 +133,11 @@ export function DealKpiProgress({ id, product, storeName, collaboratorName, trig
           <section className="deal-kpi-explanation">
                   <dl>
                     <div><dt>KOL</dt><dd>{collaboratorName || 'Chưa có thông tin'}</dd></div>
-                    <div><dt>Hạng áp dụng trên đơn</dt><dd>{tier ? `${tier} · cộng ${standardRate! - 10}%` : 'Chưa xác định hạng từ mức ghi nhận'}</dd></div>
-                    <div><dt>Thù lao tiêu chuẩn</dt><dd>{tier ? `10% cơ bản + ${standardRate! - 10}% hạng = ${standardRate}%` : standardRate != null ? `${standardRate}% đã ghi nhận trên đơn` : 'Chưa có dữ liệu'}</dd></div>
+                    <div><dt>Thù lao tiêu chuẩn</dt><dd>{standardRate != null ? `${standardRate}% đã ghi nhận trên đơn` : 'Chưa có dữ liệu'}</dd></div>
                     <div><dt>Deal đã thỏa thuận</dt><dd>{ratesKnown ? `${standardRate + bonusRate}% tổng thù lao` : 'Chưa có dữ liệu'}</dd></div>
                     <div><dt>Phần thêm khi đạt KPI</dt><dd>{ratesKnown ? `${standardRate + bonusRate}% − ${standardRate}% = ${bonusRate}%${heldAmount == null ? '' : `, tương ứng ${formatVnd(heldAmount)} của đơn này`}` : 'Chưa có dữ liệu'}</dd></div>
                   </dl>
-                  <p>Hạng được đối chiếu từ mức tiêu chuẩn đã ghi nhận trên đơn. Phần thêm chỉ mở khóa khi đủ KPI và hoàn tất đối soát 14 ngày.</p>
+                  <p>Các mức trên được lưu theo đơn, không tính lại khi Admin đổi chính sách. Phần thêm chỉ mở khóa khi đủ KPI và hoàn tất đối soát 14 ngày.</p>
           </section>
         </Modal>, document.body
       )}

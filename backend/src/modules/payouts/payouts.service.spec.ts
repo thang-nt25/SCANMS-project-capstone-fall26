@@ -33,7 +33,7 @@ describe('PayoutsService FR-22', () => {
     };
     const tx = {
       financePosting: { create: jest.fn() },
-      auditLog: { create: jest.fn() },
+      auditLog: { findFirst: jest.fn(), create: jest.fn() },
       store: {
         findUnique: jest.fn().mockResolvedValue({
           id: selectedStoreId,
@@ -153,6 +153,17 @@ describe('PayoutsService FR-22', () => {
       expect.objectContaining({ where: { id: seededShopId } }),
     );
   });
+  it('locks the configured fee and rejects a stale preview', async () => {
+    const { service, tx } = createService('1000000');
+    tx.auditLog.findFirst.mockResolvedValue({ details: { basisPoints: 825 } });
+    const input = { storeId, amount: '400000' };
+    await expect(service.createWithdrawal(collaboratorId, { ...input, expectedFeeRate: '0.10' })).rejects.toMatchObject({ status: 409 });
+    expect(tx.payoutRequest.create).not.toHaveBeenCalled();
+    const response = await service.createWithdrawal(collaboratorId, { ...input, expectedFeeRate: '0.0825' });
+    expect(response.request.netAmount).toBe('367000.00');
+    expect(response.request.taxAmount).toBe('33000.00');
+  });
+
   it('uses 10% regardless of prior monthly withdrawal amounts', async () => {
     const { service, tx } = createService('1000000');
     tx.payoutRequest.aggregate.mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal(110000000) } });

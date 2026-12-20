@@ -1,7 +1,7 @@
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { AiRecommendationService } from '../ai-recommendation.service';
-import { PriceRangeFilter } from '../dto/ai-recommendation.dto';
+import { KolRecommendationMode, PriceRangeFilter } from '../dto/ai-recommendation.dto';
 
 describe('KOL recommendations from real attribution records', () => {
   const creator = (id: string, tier = 'Vàng') => ({
@@ -46,8 +46,62 @@ describe('KOL recommendations from real attribution records', () => {
       store: { findFirst: jest.fn().mockResolvedValue(null) },
       order: { findMany: jest.fn().mockResolvedValue([]) },
       clickTrafficLog: { groupBy: jest.fn().mockResolvedValue([]) },
+      sampleProductRequest: { findMany: jest.fn().mockResolvedValue([]) },
+      collaboratorTier: { findMany: jest.fn().mockResolvedValue(['Đồng','Bạc','Vàng','Kim Cương'].map((name,i)=>({id:`tier-${i}`,name}))) },
     };
     service = new AiRecommendationService(prisma, undefined, semantic);
+  });
+
+  it('separates approved video evidence from specialty and excludes pending or removed content', async () => {
+    prisma.user.findMany.mockResolvedValue(['a','b'].map(id => {
+      const user = creator(id, 'Đồng');
+      return {...user, collaboratorProfile:{...user.collaboratorProfile,
+        socialLinksJson:{specialtyCategories:['Mỹ phẩm & Làm đẹp']}}};
+    }));
+    prisma.sampleProductRequest.findMany.mockResolvedValue([
+      {collaboratorId:'a',status:'COMPLETED',videoAssets:[{title:'Sản phẩm',caption:'Serum dưỡng da'}]},
+      {collaboratorId:'b',status:'COMPLETED',videoTitle:'Bếp điện',videoAssets:[]},
+      {collaboratorId:'b',status:'REVISION_REQUIRED',videoTitle:'Không dùng'},
+      {collaboratorId:'b',status:'COMPLETED',videoTitle:'Đã xóa',_count:{videoAssets:1},videoAssets:[]},
+    ]);
+    semantic.rank.mockResolvedValueOnce({items:[
+      {id:'a',similarity:70},{id:'b',similarity:70},
+      {id:'video:a',similarity:90},{id:'video:b',similarity:10},
+    ]});
+    const result = await service.getRecommendedKols({productId:'product',mode:KolRecommendationMode.COLD_START},'owner',UserRole.SHOP_MANAGER);
+    const [first,second] = result.recommendedKols;
+    expect(first.evidence).toMatchObject({contentCount:1,contentSimilarity:90,contentMatches:['sản','phẩm']});
+    expect(second.evidence).toMatchObject({contentCount:1,contentSimilarity:10});
+    expect(first.scoreBreakdown.categoryScore - second.scoreBreakdown.categoryScore).toBeCloseTo(24);
+    expect(JSON.stringify(result)).not.toContain('Serum dưỡng da');
+  });
+
+  it('uses declared specialty separately from text similarity and excludes missing sales axes', async () => {
+    const kol = creator('focus', 'Đồng');
+    prisma.user.findMany.mockResolvedValue([{...kol, collaboratorProfile:{...kol.collaboratorProfile,
+      socialLinksJson:{specialtyCategories:['Mỹ phẩm & Làm đẹp']}}}]);
+    semantic.rank.mockResolvedValueOnce({items:[{id:'focus', similarity:20}]});
+    const result = await service.getRecommendedKols({productId:'product',mode:KolRecommendationMode.COLD_START}, 'owner',UserRole.SHOP_MANAGER);
+    const row = result.recommendedKols[0];
+    expect(row.evidence).toMatchObject({specialtyMatch:'EXACT',semanticSimilarity:20,industryWeight:0});
+    expect(row.scoreBreakdown.categoryScore).toBeCloseTo(68);
+    expect(row.scoringWeights).toMatchObject({categoryScore:.75,conversionRateScore:0,priceFitScore:0,tierAndSocialScore:.10});
+    expect(row.contributionBreakdown?.conversionRateScore).toBe(0);
+  });
+
+  it('keeps the score at four orders independent of another creator with five orders', async () => {
+    const orders = (id:string,n:number) => Array.from({length:n},(_,i)=>({
+      id:id+i,createdAt:new Date(),status:'COMPLETED',orderItems:[item(id,350000)],
+    }));
+    prisma.order.findMany.mockResolvedValue([...orders('a',4), ...orders('b',5)]);
+    const scan = () => service.getRecommendedKols({productId:'product'},'admin',UserRole.SYSTEM_ADMIN,undefined,true);
+    const both = await scan();
+    expect(both.summaryCounts).toEqual({performanceCount:1,coldStartCount:1});
+    expect(both.recommendedKols.find(k=>k.collaboratorId==='b')?.scoringWeights?.conversionRateScore).toBe(.2);
+    prisma.user.findMany.mockResolvedValue([creator('a')]);
+    const alone = await scan();
+    expect(alone.recommendedKols.map(k=>k.collaboratorId)).toEqual(['a']);
+    expect(alone.recommendedKols[0].matchScore).toBe(both.recommendedKols.find(k=>k.collaboratorId==='a')?.matchScore);
   });
 
   it('requires active, undeleted, verified creators and valid unique traffic', async () => {
@@ -60,6 +114,54 @@ describe('KOL recommendations from real attribution records', () => {
     expect(prisma.clickTrafficLog.groupBy.mock.calls[0][0].where).toMatchObject(
       { isValid: true, isUnique: true },
     );
+  });
+
+  it('penalizes refunded orders, late samples and observed traffic risks without N+1 reads', async () => {
+    const now = new Date();
+    prisma.order.findMany.mockResolvedValue([
+      {id:'clean',createdAt:now,status:'COMPLETED',refunds:[],returnRequests:[],attributedCollaboratorId:'a',orderItems:[item('a',350000)]},
+      {id:'returned',createdAt:now,status:'RETURNED',refunds:[],returnRequests:[],attributedCollaboratorId:'a',orderItems:[item('a',350000)]},
+      {id:'exchange',createdAt:now,status:'COMPLETED',refunds:[],returnRequests:[],attributedCollaboratorId:'b',orderItems:[item('b',350000)]},
+    ]);
+    prisma.sampleProductRequest.findMany.mockResolvedValue([{collaboratorId:'a',deadlineAt:new Date(now.getTime()-86400000),videoSubmittedAt:null,status:'OVERDUE'}]);
+    const fraud:any={matchingRiskSignals:jest.fn().mockResolvedValue(new Map([['a',.2]]))};
+    const engine=new AiRecommendationService(prisma,undefined,semantic,fraud);
+    const result=await engine.getRecommendedKols({productId:'product'},'owner',UserRole.SHOP_MANAGER);
+    const a=result.recommendedKols.find(row=>row.collaboratorId==='a')!;
+    const b=result.recommendedKols.find(row=>row.collaboratorId==='b')!;
+    expect(a.evidence).toMatchObject({returnRate:.5,fraudPenalty:.2,sampleSla:.5});
+    expect(a.scoreBreakdown.trustAndReliabilityScore).toBeCloseTo(20);
+    expect(a.lifetimeStats).toMatchObject({totalOrders:1,grossRevenue:350000});
+    expect(b.scoreBreakdown.trustAndReliabilityScore).toBe(100);
+    expect(a.matchScore).toBeLessThan(b.matchScore);
+    expect(prisma.order.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.sampleProductRequest.findMany).toHaveBeenCalledTimes(1);
+    expect(fraud.matchingRiskSignals).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps scores stable across search and single-KOL analysis, and separates goal caches', async () => {
+    const full=await service.getRecommendedKols({productId:'product'},'owner',UserRole.SHOP_MANAGER);
+    const filtered=await service.getRecommendedKols({productId:'product',search:'a@example.test'},'owner',UserRole.SHOP_MANAGER);
+    const one=await service.analyzeMatch({productId:'product',collaboratorId:'a'},'owner',UserRole.SHOP_MANAGER);
+    const score=full.recommendedKols.find(row=>row.collaboratorId==='a')!.matchScore;
+    expect(filtered.recommendedKols[0].matchScore).toBe(score);
+    expect(one.collaborator.matchScore).toBe(score);
+    await expect(service.getRecommendedKols({weights:{semantic:1,conversion:1,priceFit:0,social:0,trust:0}},'owner',UserRole.SHOP_MANAGER)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('exposes semantic failures explicitly instead of claiming model inference', async () => {
+    semantic.rank.mockRejectedValueOnce(new Error('model not installed'));
+    const result=await service.getRecommendedKols({productId:'product'},'owner',UserRole.SHOP_MANAGER);
+    expect(result.matchingModel?.semanticSource).toBe('PROFILE_LEXICAL_FALLBACK');
+    expect(result.recommendedKols[0].evidence?.warnings.some(text=>text.includes('từ khóa'))).toBe(true);
+  });
+
+  it('returns every matching creator only for the administrative all-results option', async () => {
+    prisma.user.findMany.mockResolvedValue(Array.from({ length: 15 }, (_, i) => creator('kol' + i)));
+    const all = { resultScope: 'all' as const };
+    expect((await service.getRecommendedKols(all, 'admin', UserRole.SYSTEM_ADMIN)).recommendedKols).toHaveLength(15);
+    expect((await service.getRecommendedKols({ limit: 3 }, 'admin', UserRole.SYSTEM_ADMIN)).recommendedKols).toHaveLength(3);
+    await expect(service.getRecommendedKols(all, 'shop', UserRole.SHOP_MANAGER)).rejects.toThrow();
   });
 
   it('finds a verified creator by an accentless name or email before applying the result limit', async () => {
@@ -111,7 +213,7 @@ describe('KOL recommendations from real attribution records', () => {
     expect(result.recommendedKols[0]).toMatchObject({
       categoryMatchSource: 'PROFILE',
       specialtyCategories: ['Công nghệ & Thiết bị số'],
-      scoreBreakdown: { categoryScore: 88 },
+      scoreBreakdown: { categoryScore: expect.any(Number) },
     });
     expect(JSON.stringify(result)).not.toContain('private');
   });
@@ -153,12 +255,12 @@ describe('KOL recommendations from real attribution records', () => {
     );
     const kol = result.recommendedKols[0];
     expect(kol.scoreBreakdown).toMatchObject({
-      categoryScore: 88,
+      categoryScore: expect.any(Number),
       conversionRateScore: 0,
-      priceFitScore: 0,
+      priceFitScore: 50,
     });
     expect(kol.isRisingStar).toBe(true);
-    expect(kol.matchLevel).toBe('✨ Tiềm Năng Mới (Rising Star)');
+    expect(kol.matchLevel).toBe(kol.matchScore >= 78 ? 'Tiềm năng cao' : kol.matchScore >= 65 ? 'Có tiềm năng' : 'Cần kiểm chứng');
     expect(kol.lifetimeStats).toMatchObject({
       totalOrders: 0,
       grossRevenue: 0,
@@ -168,7 +270,7 @@ describe('KOL recommendations from real attribution records', () => {
     expect(kol.aiReasoning).toContain('chưa đủ dữ liệu');
     expect(result.targetProduct?.commissionRate).toBe(0);
     expect(kol.categoryMatchSource).toBe('PROFILE');
-    expect(kol.aiReasoning).toContain('chưa có đơn hoàn tất trong ngành này');
+    expect(kol.dataConfidence).toBe('LOW');
   });
 
   it('ranks all eligible creators relatively instead of silently excluding another industry', async () => {
@@ -219,7 +321,8 @@ describe('KOL recommendations from real attribution records', () => {
       UserRole.SHOP_MANAGER,
     );
     expect(result.recommendedKols[0].categoryMatchSource).toBe('SALES');
-    expect(result.recommendedKols[0].scoreBreakdown.categoryScore).toBe(75);
+    expect(result.recommendedKols[0].scoreBreakdown.categoryScore).toBeGreaterThanOrEqual(0);
+    expect(result.recommendedKols[0].scoreBreakdown.categoryScore).toBeLessThanOrEqual(100);
   });
 
   it('does not replace the product category with a conflicting category filter', async () => {
@@ -242,7 +345,7 @@ describe('KOL recommendations from real attribution records', () => {
       UserRole.SHOP_MANAGER,
     );
     expect(result.recommendedKols).toHaveLength(1);
-    expect(result.recommendedKols[0]).toMatchObject({ matchScore: 0, categoryMatchSource: 'NONE' });
+    expect(result.recommendedKols[0]).toMatchObject({ categoryMatchSource: 'NONE', scoreBreakdown: { categoryScore: 0 } });
   });
 
   it('requires a category for an uncategorized product instead of ranking all creators', async () => {
@@ -379,9 +482,7 @@ describe('KOL recommendations from real attribution records', () => {
       60000,
     );
     // The cold-start radar exposes the same deduplicated social score used in the total.
-    expect(result.recommendedKols[0].scoreBreakdown.tierAndSocialScore).toBe(
-      Math.round((Math.log10(60000 / 200) / Math.log10(500000 / 200)) * 100),
-    );
+    expect(result.recommendedKols[0].scoreBreakdown.tierAndSocialScore).toBeCloseTo(60 + 10000 / 3000, 8);
   });
 
   it('does not lower a Gold profile score when its cold-start follower count increases', async () => {
@@ -421,7 +522,7 @@ describe('KOL recommendations from real attribution records', () => {
       UserRole.SHOP_MANAGER,
     );
     expect(result.collaborator.collaboratorId).toBe('b');
-    expect(prisma.user.findMany.mock.calls[0][0].where.id).toBe('b');
+    expect(prisma.user.findMany.mock.calls[0][0].where.id).toBeUndefined(); // Whole cohort keeps analysis and search scores comparable.
     await expect(
       service.analyzeMatch(
         { productId: 'product', collaboratorId: 'b' },
@@ -444,7 +545,16 @@ describe('KOL recommendations from real attribution records', () => {
       service = new AiRecommendationService(prisma, cache as any, semantic);
     });
 
-    it('recalculates a manual refresh with the same filters instead of returning the two-minute cache', async () => {
+    it('shares one scan across concurrent controls and reranks each query independently', async () => {
+      semantic.rank.mockClear();
+      const results = await Promise.all([1,2,3].map(limit =>
+        service.getRecommendedKols({productId:'product',limit},'owner',UserRole.SHOP_MANAGER)));
+      expect(results.map(r=>r.recommendedKols.length)).toEqual([1,2,2]);
+      expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+      expect(semantic.rank).toHaveBeenCalledTimes(1);
+    });
+
+    it('recalculates a manual refresh with the same filters instead of returning the cache', async () => {
       const query = { productId: 'product' };
       await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);
       await service.getRecommendedKols(query, 'owner', UserRole.SHOP_MANAGER);

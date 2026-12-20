@@ -110,17 +110,35 @@ export class ProductReportsService {
     }
   }
 
-  async list(rawStatus: string | undefined, page: number, reportId?: string, productId?: string, keyword?: string) {
+  async list(rawStatus: string | undefined, page: number, reportId?: string, productId?: string, keyword?: string, industry?: string, storeId?: string,from?:string,to?:string) {
     if (rawStatus && rawStatus !== 'ALL' && rawStatus !== 'RESOLVED' && !Object.values(ProductReportStatus).includes(rawStatus as ProductReportStatus)) {
       throw new BadRequestException('Trạng thái báo cáo không hợp lệ.');
     }
     if (keyword != null && (typeof keyword !== 'string' || keyword.length > 200)) {
       throw new BadRequestException('Từ khóa tìm kiếm tối đa 200 ký tự.');
     }
+    if (industry != null && (typeof industry !== 'string' || industry.length > 100)) {
+      throw new BadRequestException('Ngành hàng không hợp lệ.');
+    }
     const term = keyword?.trim();
-    const where: Prisma.ProductReportWhereInput = reportId ? { id: reportId } : {
+    for(const day of [from,to]){
+      if(day!==undefined && (typeof day!=='string'|| !/^\d{4}-\d{2}-\d{2}$/.test(day)|| !Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day))
+        throw new BadRequestException('Ngày không hợp lệ.');
+    }
+    if(from&&to&&from>to)throw new BadRequestException('Khoảng ngày không hợp lệ.');
+    const filters: Prisma.ProductReportWhereInput = reportId ? { id: reportId } : {
       productId,
-      status: !rawStatus ? { in: openStatuses } : rawStatus === 'ALL' ? undefined : rawStatus === 'RESOLVED' ? { in: ['DISMISSED', 'CORRECTION_REQUESTED', 'HIDDEN'] } : rawStatus as ProductReportStatus,
+      ...(from||to?{createdAt:{
+        gte:from?new Date(from+'T00:00:00+07:00'):undefined,
+        lt:to?new Date(Date.parse(to+'T00:00:00+07:00')+86400000):undefined
+      }}:{}),
+      product: {
+        storeId,
+        OR: industry ? [
+          { store: { categoryName: industry } },
+          { store: { OR: [{ categoryName: null }, { categoryName: '' }] }, categoryName: industry },
+        ] : undefined,
+      },
       ...(term ? { OR: [
         { product: { title: { contains: term, mode: 'insensitive' } } },
         { product: { sku: { contains: term, mode: 'insensitive' } } },
@@ -130,19 +148,39 @@ export class ProductReportsService {
         { details: { contains: term, mode: 'insensitive' } },
       ] } : {}),
     };
+    const statuses = reportId || rawStatus === 'ALL' ? undefined : !rawStatus ? openStatuses
+      : rawStatus === 'RESOLVED' ? (['DISMISSED', 'CORRECTION_REQUESTED', 'HIDDEN'] as ProductReportStatus[])
+      : [rawStatus as ProductReportStatus];
+    const where = { ...filters, status: statuses ? { in: statuses } : undefined };
     const safePage = Math.min(10_000, Math.max(1, page));
-    const [total, items] = await this.prisma.$transaction([
-      this.prisma.productReport.count({ where }),
+    const countByStatus = this.prisma.productReport.groupBy({ by: ['status'], where: filters, _count: { _all: true } });
+    const [groups, products, items] = await this.prisma.$transaction([
+      countByStatus,
+      this.prisma.product.findMany({
+        where: { reports: { some: {} } },
+        distinct: ['storeId', 'categoryName'],
+        select: { storeId: true, categoryName: true, store: { select: { name: true, categoryName: true } } },
+      }),
       this.prisma.productReport.findMany({
         where, skip: (safePage - 1) * pageSize, take: pageSize, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true, reason: true, details: true, status: true, evidenceMime: true, evidenceVideoMime: true, variantName: true,
           variantSku: true, createdAt: true, decisionNote: true, reviewedAt: true,
-          product: { select: { id: true, sku: true, title: true, imageUrl: true, isActive: true, store: { select: { name: true } } } },
+          product: { select: { id: true, sku: true, title: true, categoryName: true, imageUrl: true, isActive: true, store: { select: { name: true, categoryName: true } } } },
         },
       }),
     ]);
-    return { total, items, page: safePage, pageSize };
+    const counts = { ALL: 0, PENDING: 0, ESCALATED: 0, RESOLVED: 0 };
+    let total = 0;
+    for (const { status, _count } of groups) {
+      counts.ALL += _count._all;
+      counts[status === 'PENDING' || status === 'ESCALATED' ? status : 'RESOLVED'] += _count._all;
+      if (!statuses || statuses.includes(status)) total += _count._all;
+    }
+    const stores = products.map(({ storeId, categoryName, store }) => ({
+      id: storeId, name: store.name, industry: store.categoryName || categoryName || '',
+    }));
+    return { total, items, page: safePage, pageSize, counts, stores };
   }
 
   async evidence(id: string) {

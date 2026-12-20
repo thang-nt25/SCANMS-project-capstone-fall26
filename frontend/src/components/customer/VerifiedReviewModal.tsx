@@ -99,6 +99,7 @@ export function VerifiedReviewModal({ order, onClose, onSubmitted }: Props) {
           <label className="block text-xs font-bold">Nhận xét
             <textarea disabled={submitting} required minLength={10} maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Chia sẻ trải nghiệm thực tế về sản phẩm (ít nhất 10 ký tự)..." className="mt-1.5 w-full rounded-xl border border-[#EAE4D7] bg-white p-3 outline-none focus:border-[#C59B58]" />
           </label>
+          <p className="text-xs font-normal text-[#7D715E]">Từ ngữ thô tục sẽ được che bằng dấu * khi đăng đánh giá.</p>
           <div><div className="flex items-center justify-between text-xs"><span className="font-semibold">Ảnh trải nghiệm</span><span className="text-[#7D715E]">{images.length}/5 ảnh · Tối đa 5 MB/ảnh</span></div>
             <div className="mt-2 flex flex-wrap gap-2">{previews.map((url, index) => <div key={url} className="relative h-20 w-20">
               <img src={url} alt={`Ảnh đánh giá ${index + 1}`} className="h-full w-full rounded-xl border border-[#EAE4D7] object-cover" />

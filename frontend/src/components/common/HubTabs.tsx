@@ -5,6 +5,7 @@ export interface HubTabItem {
   id: string;
   label: string;
   icon: LucideIcon;
+  onIntent?: () => void;
   badge?: string | number;
   badgeVariant?: 'amber' | 'neutral' | 'success' | 'danger';
 }
@@ -82,6 +83,8 @@ export function HubTabs({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
+                  onPointerEnter={tab.onIntent}
+                  onFocus={tab.onIntent}
                   onClick={() => onChange(tab.id)}
                   className={`group flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all duration-200 cursor-pointer shrink-0 select-none whitespace-nowrap ${
                     isActive
@@ -143,6 +146,8 @@ export function HubTabs({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
+                  onPointerEnter={tab.onIntent}
+                  onFocus={tab.onIntent}
                   onClick={() => onChange(tab.id)}
                   className={`group relative flex items-center ${stretchTabs ? 'w-full justify-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-3' : ''} ${compact ? 'gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-[13px]' : 'gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm'} font-bold transition-all duration-200 cursor-pointer shrink-0 select-none ${
                     isActive

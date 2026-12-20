@@ -1,3 +1,8 @@
+import { SecurityActions, type SecurityPeriod } from './SecurityActions';
+import './fraud-detail.css';
+import { OversightPager } from './OversightLayout';
+import { StatCard } from '@/components/ui/StatCard';
+import { FilterMenu } from '@/components/common/FilterMenu';
 import { useState, useEffect, useCallback } from "react";
 import {
   ShieldCheck,
@@ -6,16 +11,15 @@ import {
   Search,
   RefreshCw,
   Lock,
-  Eye,
+  ArrowRight,
   Activity,
   Info,
   Shield,
-  Layers,
+
   X,
-  Calendar,
+
   Copy,
-  ChevronLeft,
-  ChevronRight,
+
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -28,14 +32,14 @@ import {
 } from "../../services/ai-fraud.service";
 import { Select } from "../../components/ui/Select";
 import { useRef } from "react";
-import { workspaceButton } from "@/components/ui/FeatureWorkspace";
 import { handleAvatarImageError } from "@/utils/image-fallback.utils";
 import {
   getSafeProductImageUrl,
   handleProductImageError,
 } from "@/utils/marketplace.utils";
 
-export default function AiFraudSentinelPage() {
+export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement | null}) {
+  const [timeframe, setTimeframe] = useState<SecurityPeriod>('24h');
   const [summary, setSummary] = useState<FraudScanSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -45,14 +49,12 @@ export default function AiFraudSentinelPage() {
   const [handlingStatus, setHandlingStatus] = useState('');
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [showEvidenceInfo, setShowEvidenceInfo] = useState(false);
   const [activeIncident, setActiveIncident] = useState<FraudIncident | null>(
     null,
   );
   const [actionLoading, setActionLoading] = useState(false);
   const [actionNote, setActionNote] = useState("");
-  const [timeframe, setTimeframe] = useState<"24h" | "7d" | "30d" | "all">(
-    "30d",
-  );
   useEffect(() => {
     setPage(1);
   }, [searchQuery, selectedTab, timeframe, handlingStatus]);
@@ -74,6 +76,7 @@ export default function AiFraudSentinelPage() {
     setActionNote("");
     setActionChoice("");
     setPendingDecision(null);
+    setShowEvidenceInfo(false);
     if (!activeIncident?.id) return;
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
@@ -260,6 +263,12 @@ export default function AiFraudSentinelPage() {
     };
   };
 
+  const isNormalTraffic =
+    activeIncident?.anomalyTypes.length === 0 &&
+    activeIncident.evidences.length === 1 &&
+    activeIncident.evidences[0].metric === "Traffic Organic" &&
+    activeIncident.evidences[0].value === "Bình thường";
+
   const filteredIncidents = (summary?.incidents || []).filter((inc) => {
     const matchesSearch =
       inc.collaboratorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -280,223 +289,44 @@ export default function AiFraudSentinelPage() {
     if (selectedTab === "LOW") return inc.riskLevel === "LOW_RISK";
     if (selectedTab === "CLEAN") return inc.riskLevel === "CLEAN";
     return true;
-  });
-  const isInitialLoading = loading && summary === null;
-
+  }).sort((a,b)=>b.riskScore-a.riskScore);
+  const currentPage = Math.min(page,Math.max(1,Math.ceil(filteredIncidents.length/10)));
+  const metrics = loading || loadError ? null : summary;
+  const lowRiskLinks = metrics ? metrics.cleanCount + metrics.lowRiskCount : 0;
   return (
-    <div id="fraud-oversight-page" className="w-full min-w-0 space-y-4 pb-8">
-      {/* KPI Metric Cards - Nhỏ gọn, cân xứng, chuẩn 4 cột trên desktop */}
-      <div className="admin-stat-grid grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        {/* Total Clicks Scanned */}
-        <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5 transition hover:border-[#C59B58]/50">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7D715E] truncate">
-              Tổng lượt click đã quét
-            </span>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]">
-              <Activity className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <div className="text-xl font-semibold tracking-tight text-[#1A1612]">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-7 w-20 animate-pulse rounded bg-[#F3EFE6] align-middle"
-                />
-              ) : !summary && loadError ? (
-                "—"
-              ) : (
-                <>
-                  {(summary?.totalScannedClicks ?? 0).toLocaleString("vi-VN")}{" "}
-                  <span className="text-xs font-semibold text-[#7D715E]">
-                    lượt click
-                  </span>
-                </>
-              )}
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[#7D715E] truncate">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3.5 w-32 animate-pulse rounded bg-[#F3EFE6]"
-                />
-              ) : !summary && loadError ? (
-                "Chưa tải được số liệu"
-              ) : (
-                <>
-                  <Layers className="h-3.5 w-3.5 text-[#B88E4F] shrink-0" />
-                  <span>
-                    Từ{" "}
-                    <strong className="font-bold text-[#1A1612]">
-                      {summary?.totalScannedLinks ?? 0}
-                    </strong>{" "}
-                    link tiếp thị của KOL
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Critical Alerts */}
-        <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5 transition hover:border-[#EEDFC6]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C] truncate">
-              Cảnh báo đáng ngờ
-            </span>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]">
-              <Flame className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <div className="text-xl font-semibold tracking-tight text-[#B91C1C]">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-7 w-12 animate-pulse rounded bg-[#F3EFE6] align-middle"
-                />
-              ) : !summary && loadError ? (
-                "—"
-              ) : (
-                <>
-                  {summary?.criticalCount ?? 0}{" "}
-                  <span className="text-xs font-semibold text-[#B91C1C]">
-                    sự vụ khẩn cấp
-                  </span>
-                </>
-              )}
-            </div>
-            <div className="mt-0.5 text-[11.5px] text-[#7D715E] truncate">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3.5 w-36 animate-pulse rounded bg-[#F3EFE6]"
-                />
-              ) : !summary && loadError ? (
-                "Chưa tải được số liệu"
-              ) : (
-                <>
-                  <span className="font-bold text-[#8A642C]">
-                    {summary?.suspiciousCount ?? 0}
-                  </span>{" "}
-                  sự vụ cần xem xét
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Potential Saved Budget */}
-        <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5 transition hover:border-[#C59B58]/50">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7D715E] truncate">
-              Hoa hồng giữ an toàn
-            </span>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]">
-              <Shield className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <div className="text-xl font-semibold tracking-tight text-[#8A642C]">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-7 w-16 animate-pulse rounded bg-[#F3EFE6] align-middle"
-                />
-              ) : !summary && loadError ? (
-                "—"
-              ) : (
-                <>
-                  {(summary?.potentialSavedAmount ?? 0).toLocaleString("vi-VN")}{" "}
-                  ₫
-                </>
-              )}
-            </div>
-            <div className="mt-0.5 text-[11.5px] text-[#7D715E] truncate">
-              {isInitialLoading
-                ? "Đang tổng hợp dữ liệu…"
-                : !summary && loadError
-                  ? "Chưa tải được số liệu"
-                  : "Hoa hồng tạm khóa chờ xác minh"}
-            </div>
-          </div>
-        </div>
-
-        {/* Healthy Traffic Ratio */}
-        <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-3 sm:p-3.5 transition hover:border-[#C59B58]/50">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7D715E] truncate">
-              Link rủi ro thấp
-            </span>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#059669]">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <div className="text-xl font-semibold tracking-tight text-[#1A1612]">
-              {isInitialLoading ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-7 w-16 animate-pulse rounded bg-[#F3EFE6] align-middle"
-                />
-              ) : !summary && loadError ? (
-                "—"
-              ) : summary && summary.totalScannedLinks > 0 ? (
-                `${Math.round(((summary.cleanCount + summary.lowRiskCount) / summary.totalScannedLinks) * 100)}%`
-              ) : (
-                "—"
-              )}
-            </div>
-            <div className="mt-0.5 text-[11.5px] text-[#7D715E] truncate">
-              {isInitialLoading
-                ? "Đang phân tích dữ liệu…"
-                : !summary && loadError
-                  ? "Chưa tải được số liệu"
-                  : "Link chưa có cảnh báo cao hoặc đáng ngờ"}
-            </div>
-          </div>
-        </div>
+    <div id="fraud-oversight-page" className="w-full min-w-0 grid gap-3 pb-8">
+      <SecurityActions target={actions} period={timeframe} onPeriod={setTimeframe} label="Thời gian quét"
+        icon={RefreshCw} busy={loading || actionLoading} action={loading ? 'Đang quét…' : 'Quét lại'} onAction={loadData}/>
+      <div className="audit-summary-grid grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3" aria-busy={loading}>
+        <StatCard
+          title="Lượt nhấp đã quét"
+          value={metrics?.totalScannedClicks?.toLocaleString('vi-VN') ?? '—'}
+          trendText={metrics ? `Từ ${metrics.totalScannedLinks.toLocaleString('vi-VN')} liên kết tiếp thị` : undefined}
+          icon={<Activity className="w-4 h-4" />}
+        />
+        <StatCard
+          title="Cảnh báo đáng ngờ"
+          value={metrics ? (metrics.criticalCount + metrics.suspiciousCount).toLocaleString('vi-VN') : '—'}
+          note={metrics && `${metrics.criticalCount} nguy cơ cao · ${metrics.suspiciousCount} cần lưu ý`}
+          icon={<Flame className="w-4 h-4" />}
+        />
+        <StatCard
+          title="Thù lao cần rà soát"
+          value={metrics ? metrics.potentialSavedAmount.toLocaleString('vi-VN') + ' ₫' : '—'}
+          note="KOL có điểm rủi ro từ 70 trở lên"
+          icon={<Shield className="w-4 h-4" />}
+        />
+        <StatCard
+          title="Liên kết rủi ro thấp"
+          value={metrics?.totalScannedLinks ? Math.round(lowRiskLinks / metrics.totalScannedLinks * 100) + '%' : '—'}
+          note={metrics && `${lowRiskLinks.toLocaleString('vi-VN')} trên ${metrics.totalScannedLinks.toLocaleString('vi-VN')} liên kết đã quét`}
+          icon={<ShieldCheck className="w-4 h-4" />}
+        />
       </div>
-
-      {/* Main Table & Filter Container */}
-      <div className="min-w-0 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white shadow-xs">
-        <div className="fraud-filter-scroll">
-          <div className="fraud-filter-toolbar" aria-label="Incident filters">
-            <div className="fraud-risk-filter">
-              <Select aria-label="Mức rủi ro" value={selectedTab} onChange={event => setSelectedTab(event.target.value as typeof selectedTab)} portal className="w-full h-11 text-xs">
-                <option value="ALL">Tất cả mức rủi ro</option>
-                <option value="CRITICAL">Nguy cơ cao</option>
-                <option value="SUSPICIOUS">Cần lưu ý</option>
-                <option value="LOW">Theo dõi</option>
-                <option value="CLEAN">Thấp</option>
-              </Select>
-            </div>
-            <div className="fraud-status-filter">
-              <Select aria-label="Trạng thái xử lý" value={handlingStatus} onChange={event => setHandlingStatus(event.target.value)} portal className="w-full h-11 text-xs">
-                <option value="">Tất cả trạng thái</option>
-                <option value="ACTIVE">Đang theo dõi</option>
-                <option value="FROZEN">Đang giữ / Tạm ngưng</option>
-                <option value="RESOLVED">Đã xử lý</option>
-                <option value="DISMISSED">Đã bỏ qua</option>
-              </Select>
-            </div>
-            <div className="fraud-time-filter relative min-w-0">
-              <Calendar className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-[#8A642C]" />
-              <Select
-                id="timeframe-select"
-                value={timeframe}
-                onChange={(e) => setTimeframe(e.target.value as any)}
-                aria-label="Chọn khoảng thời gian quét"
-                className="h-9 w-full pl-9 pr-1 text-xs"
-              >
-                <option value="24h">24 giờ qua</option>
-                <option value="7d">7 ngày gần nhất</option>
-                <option value="30d">30 ngày qua</option>
-                <option value="all">Toàn thời gian</option>
-              </Select>
-            </div>
-            <div className="fraud-search-field relative min-w-0">
+      <div className="ops-panel security-list">
+          <div className="ops-tools">
+            <h2>Giám sát rủi ro</h2>
+            <div className="relative min-w-0">
               <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7D715E]" />
               <input
                 id="search-incident-input"
@@ -507,40 +337,34 @@ export default function AiFraudSentinelPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-9 w-full rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-3 text-xs text-[#1A1612] outline-none transition placeholder:text-[#7D715E] focus:border-[#C59B58]"
               />
-            </div>{" "}
+            </div>
+            <FilterMenu label="Mức rủi ro" value={selectedTab} onChange={v=>setSelectedTab(v as typeof selectedTab)}
+              options={[[ 'ALL','Mức rủi ro'],['CRITICAL','Nguy cơ cao'],['SUSPICIOUS','Cần lưu ý'],['LOW','Theo dõi'],['CLEAN','Thấp']]}/>
+            <FilterMenu label="Trạng thái xử lý" value={handlingStatus} onChange={setHandlingStatus}
+              options={[[ '','Tất cả trạng thái'],['ACTIVE','Đang theo dõi'],['FROZEN','Đang giữ / Tạm ngưng'],['RESOLVED','Đã xử lý'],['DISMISSED','Đã bỏ qua']]}/>
           </div>
-        </div>
-
-        {/* Table Content */}
         <div className="fraud-table-region">
           <table className="w-full min-w-[1120px] table-fixed border-collapse text-left">
             <colgroup>
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "10%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "10%" }} />
-              <col style={{ width: "10%" }} />
-              <col style={{ width: "10%" }} />
+              <col style={{width:'24%'}}/><col style={{width:'16%'}}/><col style={{width:'14%'}}/>
+              <col style={{width:'9%'}}/><col style={{width:'15%'}}/><col style={{width:'11%'}}/><col style={{width:'11%'}}/>
             </colgroup>
             <thead>
-              <tr className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[10px] font-semibold tracking-normal text-[#7D715E]">
-                <th className="px-4 py-4">Mã & Ngày phát hiện</th>
-                <th className="px-4 py-4">Đối tác KOL</th>
-                <th className="px-4 py-4">Sản phẩm & Link</th>
-                <th className="px-3 py-4 text-center">Nhấp / Đơn</th>
-                <th className="px-4 py-4">Dấu hiệu bất thường</th>
-                <th className="px-3 py-4 text-center">Mức độ rủi ro</th>
-                <th className="px-3 py-4 text-center">Trạng thái</th>
-                <th className="px-4 py-4 text-right">Thao tác</th>
+              <tr>
+                <th>Sản phẩm &amp; Link</th>
+                <th>Đối tác KOL</th>
+                <th>Mã vụ việc</th>
+                <th className="text-center">Nhấp / Đơn</th>
+                <th className="text-center">Rủi ro / Dấu hiệu</th>
+                <th className="text-center">Trạng thái</th>
+                <th className="text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EAE4D7]/70 text-xs font-medium text-[#1A1612]">
               {loading && (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="py-14 text-center font-semibold text-[#7D715E]"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -553,7 +377,7 @@ export default function AiFraudSentinelPage() {
 
               {!loading && !summary && loadError && (
                 <tr>
-                  <td colSpan={8} className="py-14 text-center">
+                  <td colSpan={7} className="py-14 text-center">
                     <div
                       role="alert"
                       className="flex flex-col items-center gap-2 text-[#7D715E]"
@@ -579,7 +403,7 @@ export default function AiFraudSentinelPage() {
               {!loading && summary && filteredIncidents.length === 0 && (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={7}
                     className="py-14 text-center font-semibold text-[#7D715E]"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -597,18 +421,7 @@ export default function AiFraudSentinelPage() {
 
               {!loading &&
                 filteredIncidents
-                  .slice(
-                    (Math.min(
-                      page,
-                      Math.max(1, Math.ceil(filteredIncidents.length / 10)),
-                    ) -
-                      1) *
-                      10,
-                    Math.min(
-                      page,
-                      Math.max(1, Math.ceil(filteredIncidents.length / 10)),
-                    ) * 10,
-                  )
+                  .slice((currentPage-1)*10,currentPage*10)
                   .map((inc) => (
                     <tr
                       key={inc.id}
@@ -616,12 +429,40 @@ export default function AiFraudSentinelPage() {
                       className="group cursor-pointer transition-colors hover:bg-[#FBF5EB]/55"
                       onClick={() => setActiveIncident(inc)}
                     >
-                      <td data-label="Mã sự vụ" className="px-3 py-3">
-                        <div className="break-words font-mono text-[11px] font-bold text-[#1A1612]">
-                          {inc.incidentCode}
-                        </div>
-                        <div className="mt-1 text-[10px] font-normal text-[#7D715E]">
-                          {new Date(inc.detectedAt).toLocaleDateString("vi-VN")}
+                      <td data-label="Sản phẩm & Link" className="px-3 py-3">
+                        <div className="flex min-w-0 items-center gap-2 [&>img]:h-9 [&>img]:w-9 [&>img]:shrink-0 [&>img]:rounded-lg [&>img]:object-contain [&>div]:min-w-0">
+                          <img
+                            src={getSafeProductImageUrl(inc.productImageUrl)}
+                            onError={handleProductImageError}
+                            alt={inc.productName || "Sản phẩm"}
+                          />
+                          <div>
+                            <div className="line-clamp-2 font-semibold leading-[17px] text-[#1A1612]">
+                              {inc.productName}
+                            </div>
+                            <div className="flex items-center gap-1 text-[12px] text-[#7D715E]">
+                              <span className="truncate" title={inc.referralLinkCode}>{inc.referralLinkCode || "Chưa có mã link"}</span>
+                              {inc.referralLinkCode && (
+                                <button
+                                  type="button"
+                                  className="shrink-0 p-1 hover:text-[#805b27]" aria-label="Sao chép mã link"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void navigator.clipboard
+                                      .writeText(inc.referralLinkCode!)
+                                      .then(() =>
+                                        toast.success("Đã sao chép mã link"),
+                                      )
+                                      .catch(() =>
+                                        toast.error("Không sao chép được mã"),
+                                      );
+                                  }}
+                                >
+                                  <Copy size={12} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
 
@@ -643,47 +484,19 @@ export default function AiFraudSentinelPage() {
                             <div className="truncate font-semibold text-[#1A1612]">
                               {inc.collaboratorName}
                             </div>
-                            <div className="text-[10px] font-medium text-[#8A642C]">
+                            <div className="mt-1 text-[12px] text-[#7D715E]">
                               Hạng {inc.collaboratorTier}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      <td data-label="Sản phẩm & Link" className="px-3 py-3">
-                        <div className="flex min-w-0 items-center gap-2 [&>img]:h-9 [&>img]:w-9 [&>img]:shrink-0 [&>img]:rounded-lg [&>img]:object-contain [&>div]:min-w-0">
-                          <img
-                            src={getSafeProductImageUrl(inc.productImageUrl)}
-                            onError={handleProductImageError}
-                            alt={inc.productName || "Sản phẩm"}
-                          />
-                          <div>
-                            <div className="line-clamp-2 font-medium leading-5 text-[#1A1612]">
-                              {inc.productName}
-                            </div>
-                            <div className="truncate text-[10px] font-mono text-[#7D715E]">
-                              Mã link: {inc.referralLinkCode}
-                              {inc.referralLinkCode && (
-                                <button
-                                  type="button"
-                                  aria-label="Sao chép mã link"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    void navigator.clipboard
-                                      .writeText(inc.referralLinkCode!)
-                                      .then(() =>
-                                        toast.success("Đã sao chép mã link"),
-                                      )
-                                      .catch(() =>
-                                        toast.error("Không sao chép được mã"),
-                                      );
-                                  }}
-                                >
-                                  <Copy size={12} />
-                                </button>
-                              )}
-                            </div>
-                          </div>
+                      <td data-label="Mã vụ việc" className="px-3 py-3">
+                        <div title={inc.incidentCode} className="truncate text-xs font-semibold text-[#1A1612]">
+                          {inc.incidentCode}
+                        </div>
+                        <div className="mt-1 text-xs font-normal text-[#7D715E]">
+                          {new Date(inc.detectedAt).toLocaleDateString("vi-VN")}
                         </div>
                       </td>
 
@@ -691,72 +504,21 @@ export default function AiFraudSentinelPage() {
                         data-label="Nhấp / Đơn"
                         className="px-2 py-3 text-center tabular-nums"
                       >
-                        <div className="fraud-traffic-metrics">
-                          <div className="fraud-traffic-counts">
-                            <div>
-                              <strong>{inc.totalClicks.toLocaleString("vi-VN")}</strong>
-                              <span>Nhấp</span>
-                            </div>
-                            <div>
-                              <strong>{inc.totalOrders.toLocaleString("vi-VN")}</strong>
-                              <span>Đơn</span>
-                            </div>
-                          </div>
-                          <div className="fraud-traffic-rate">
-                            <span>Chuyển đổi</span>
-                            <strong>{formatRate(inc.conversionRate)}%</strong>
-                          </div>
-                        </div>
+                        <strong title={'Chuyển đổi '+formatRate(inc.conversionRate)+'%'}>{inc.totalClicks.toLocaleString('vi-VN')} / {inc.totalOrders.toLocaleString('vi-VN')}</strong>
                       </td>
 
-                      <td
-                        data-label="Dấu hiệu bất thường"
-                        className="px-3 py-3"
-                      >
-                        <div className="flex flex-col gap-1">
-                          {inc.anomalyTypes.length === 0 ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-2 py-1 text-[10px] font-medium text-[#5F5547]">
-                              <ShieldCheck className="h-3 w-3 text-[#059669]" />
-                              Chưa ghi nhận dấu hiệu
-                            </span>
-                          ) : (
-                            inc.anomalyTypes.map((type, idx) => {
-                              const badge = getAnomalyLabel(type);
-                              return (
-                                <span
-                                  key={idx}
-                                  className="text-xs font-medium leading-5 text-[#655A49]"
-                                >
-                                  {badge.label}
-                                </span>
-                              );
-                            })
-                          )}
-                        </div>
-                        {!!inc.anomalyTypes.length && (
-                          <p className="mt-1 text-[11px] text-[#7D715E]">
-                            {inc.anomalyTypes.some(
-                              (type) => type !== "ZOMBIE_TRAFFIC",
-                            )
-                              ? "Cần đối chiếu"
-                              : "Tiếp tục theo dõi"}
-                          </p>
-                        )}
-                      </td>
-
-                      <td
-                        data-label="Mức độ rủi ro"
-                        className="px-2 py-3 text-center"
-                      >
+                      <td data-label="Rủi ro / Dấu hiệu" className="text-center">
                         {getRiskBadge(inc.riskLevel, inc.riskScore)}
+                        <div className="mt-1 text-[11px] leading-4 text-[#7D715E]">
+                          {inc.anomalyTypes.length ? inc.anomalyTypes.map(type => getAnomalyLabel(type).label).join(' · ') : 'Chưa ghi nhận dấu hiệu'}
+                        </div>
                       </td>
-
                       <td
-                        data-label="Trạng thái"
+                        data-label="Trạng thái" data-state={inc.status}
                         className="px-2 py-3 text-center"
                       >
                         {inc.status === "FROZEN" && (
-                          <span className="inline-flex items-center justify-center gap-1 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1 text-[10px] font-semibold text-[#8A642C]">
+                          <span className="fraud-state">
                             <Lock className="h-3 w-3" />{" "}
                             {inc.actionHistory?.[0]?.action ===
                             "FREEZE_COMMISSION"
@@ -765,18 +527,18 @@ export default function AiFraudSentinelPage() {
                           </span>
                         )}
                         {inc.status === "DISMISSED" && (
-                          <span className="inline-flex items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-[#F3EFE6] px-2.5 py-1 text-[10px] font-semibold text-[#5F5547]">
+                          <span className="fraud-state">
                             <Info className="h-3 w-3" /> Đã bỏ qua
                           </span>
                         )}
                         {inc.status === "RESOLVED" && (
-                          <span className="inline-flex items-center justify-center gap-1 rounded-full border border-[#EAE4D7] bg-[#F3EFE6] px-2.5 py-1 text-[10px] font-semibold text-[#5F5547]">
+                          <span className="fraud-state">
                             <ShieldCheck className="h-3 w-3 text-[#059669]" />{" "}
                             Đã xử lý
                           </span>
                         )}
                         {inc.status === "ACTIVE" && (
-                          <span className="inline-flex items-center justify-center gap-1 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1 text-[10px] font-semibold text-[#8A642C]">
+                          <span className="fraud-state">
                             <Activity className="h-3 w-3" /> Đang theo dõi
                           </span>
                         )}
@@ -784,7 +546,7 @@ export default function AiFraudSentinelPage() {
 
                       <td
                         data-label="Thao tác"
-                        className="px-2 py-3 text-right whitespace-nowrap"
+                        className="px-2 py-3 text-center"
                       >
                         <button
                           type="button"
@@ -792,10 +554,9 @@ export default function AiFraudSentinelPage() {
                             e.stopPropagation();
                             setActiveIncident(inc);
                           }}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1.5 text-[11px] font-semibold text-[#8A642C] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]"
+                          className="fraud-view"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Xem hồ sơ</span>
+                          Xem hồ sơ <ArrowRight size={15} aria-hidden="true"/>
                         </button>
                       </td>
                     </tr>
@@ -803,34 +564,12 @@ export default function AiFraudSentinelPage() {
             </tbody>
           </table>
         </div>
-        <footer className="fraud-pagination">
-          <div>
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft size={14} />
-              Trước
-            </button>
-            <span>
-              {page} / {Math.max(1, Math.ceil(filteredIncidents.length / 10))}
-            </span>
-            <button
-              type="button"
-              disabled={page * 10 >= filteredIncidents.length}
-              onClick={() => setPage(page + 1)}
-            >
-              Sau
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </footer>
+        {!loading && <OversightPager showRange={false} page={currentPage} total={filteredIncidents.length} onChange={setPage}/>}
       </div>
 
       {activeIncident && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/45 p-3 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/45 p-3 sm:p-4 backdrop-blur-sm"
           onClick={() => {
             if (!mutationLock.current) setActiveIncident(null);
           }}
@@ -842,11 +581,12 @@ export default function AiFraudSentinelPage() {
             aria-modal="true"
             aria-label="Chi tiết cảnh báo"
             onClick={(event) => event.stopPropagation()}
-            className="fraud-detail-dialog flex h-[min(820px,94dvh)] w-full max-w-[1120px] flex-col overflow-hidden rounded-[20px] border border-[#EAE4D7] bg-white shadow-xl outline-none"
+            className="fraud-detail-dialog flex max-h-[90dvh] w-full max-w-[900px] flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-white shadow-xl outline-none"
           >
-            <header className="flex shrink-0 items-center justify-between border-b border-[#EAE4D7] px-6 py-5">
-              <div>
-                <h2 className="text-xl font-semibold text-[#1A1612]">
+            <header className="flex shrink-0 items-center justify-between border-b border-[#EAE4D7] px-4 py-3">
+              <div className="flex items-center gap-3">
+                <Shield className="rounded-lg bg-[#FBF5EB] p-2 text-[#B88E4F]" size={36} aria-hidden="true"/>
+                <div><h2 className="text-lg font-semibold text-[#1A1612]">
                   Chi tiết cảnh báo
                 </h2>
                 <p className="mt-1 text-xs text-[#7D715E]">
@@ -858,23 +598,23 @@ export default function AiFraudSentinelPage() {
                       : timeframe === "7d"
                         ? "7 ngày"
                         : "30 ngày"}
-                </p>
+                </p></div>
               </div>
               <button
                 type="button"
                 disabled={actionLoading}
                 aria-label="Đóng chi tiết sự vụ"
                 onClick={() => setActiveIncident(null)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EAE4D7] text-[#7D715E] hover:bg-[#FAF8F5]"
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-[#EAE4D7] text-[#7D715E] hover:bg-[#FAF8F5]"
               >
                 <X size={18} />
               </button>
             </header>
-            <div className="fraud-detail-body min-h-0 flex-1 overflow-y-auto bg-[#FAF8F5] p-5 text-sm text-[#1A1612]">
-              <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-                <div className="min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-5">
-                  <section className="flex items-start gap-3 border-b border-[#EAE4D7] pb-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FBF5EB] text-[#8A642C]">
+            <div className="fraud-detail-body min-h-0 overflow-y-auto bg-white p-4 text-[13px] text-[#1A1612]">
+              <div className="grid gap-3 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <div className="min-w-0 rounded-lg border border-[#EAE4D7] bg-white p-3.5">
+                  <section className="flex items-start gap-3 border-b border-[#EAE4D7] pb-2.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FBF5EB] text-[#8A642C]">
                       {activeIncident.collaboratorAvatar ? (
                         <img
                           src={activeIncident.collaboratorAvatar}
@@ -899,14 +639,14 @@ export default function AiFraudSentinelPage() {
                       </p>
                     </div>
                   </section>
-                  <section className="flex items-start gap-3 py-4">
+                  <section className="flex items-start gap-3 py-2.5">
                     <img
                       src={getSafeProductImageUrl(
                         activeIncident.productImageUrl,
                       )}
                       onError={handleProductImageError}
                       alt=""
-                      className="h-14 w-14 shrink-0 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-1 object-contain"
+                      className="h-11 w-11 shrink-0 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-1 object-contain"
                     />
                     <div className="min-w-0">
                       <strong className="text-[13px] font-semibold leading-5">
@@ -938,9 +678,9 @@ export default function AiFraudSentinelPage() {
                       </div>
                     </div>
                   </section>
-                  <section className="grid grid-cols-3 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] py-4 text-center tabular-nums">
+                  <section className="grid grid-cols-3 divide-x divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] py-2.5 text-center tabular-nums">
                     <div>
-                      <strong className="text-xl font-semibold">
+                      <strong className="text-lg font-semibold">
                         {activeIncident.totalClicks.toLocaleString("vi-VN")}
                       </strong>
                       <p className="mt-1 text-[11px] text-[#7D715E]">
@@ -948,7 +688,7 @@ export default function AiFraudSentinelPage() {
                       </p>
                     </div>
                     <div>
-                      <strong className="text-xl font-semibold">
+                      <strong className="text-lg font-semibold">
                         {activeIncident.totalOrders.toLocaleString("vi-VN")}
                       </strong>
                       <p className="mt-1 text-[11px] text-[#7D715E]">
@@ -956,7 +696,7 @@ export default function AiFraudSentinelPage() {
                       </p>
                     </div>
                     <div>
-                      <strong className="text-xl font-semibold">
+                      <strong className="text-lg font-semibold">
                         {formatRate(activeIncident.conversionRate)}%
                       </strong>
                       <p className="mt-1 text-[11px] text-[#7D715E]">
@@ -964,45 +704,47 @@ export default function AiFraudSentinelPage() {
                       </p>
                     </div>
                   </section>
-                  <section className="border-b border-[#EAE4D7] py-4">
-                    <h3 className="mb-3 text-xs font-semibold text-[#7D715E]">
-                      Dấu hiệu cần xác minh · {activeIncident.evidences.length}
-                    </h3>
-                    <div className="divide-y divide-[#EAE4D7]">
-                      {activeIncident.evidences
-                        .map(evidenceForReview)
-                        .map((ev, index) => (
-                          <div
-                            key={index}
-                            className="py-3 first:pt-0 last:pb-0"
-                          >
-                            <strong className="block text-[13px] leading-5">
-                              {ev.metric}
-                            </strong>
-                            <span className="mt-1 block text-xs font-semibold tabular-nums text-[#8A642C]">
-                              {ev.value}
-                            </span>
-                            <p className="mt-2 text-xs leading-5 text-[#7D715E]">
+                  <section className="border-b border-[#EAE4D7] py-2.5">
+                    <div className="fraud-evidence-heading">
+                      <h3>Dấu hiệu cần xác minh · {activeIncident.evidences.length}</h3>
+                      <button type="button" aria-label="Giải thích dấu hiệu và căn cứ đánh giá"
+                        aria-expanded={showEvidenceInfo} aria-controls="fraud-evidence-info"
+                        onClick={() => setShowEvidenceInfo(open => !open)}>
+                        <Info size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {activeIncident.evidences.map(evidenceForReview).map((ev, index) => (
+                      <div className="fraud-evidence-result" key={index}>
+                        <strong>{ev.metric}</strong>
+                        <span>{ev.value}</span>
+                      </div>
+                    ))}
+                    <div id="fraud-evidence-info" hidden={!showEvidenceInfo}>
+                      {isNormalTraffic ? (
+                        <p>Chưa thấy dấu hiệu bất thường. Hệ thống chỉ kiểm tra IP và bot trên tối đa 100 lượt nhấp gần nhất.</p>
+                      ) : (
+                        <>
+                          {activeIncident.evidences.map(evidenceForReview).map((ev, index) => ev.description && (
+                            <p key={index}>
+                              {activeIncident.evidences.length > 1 && <strong>{ev.metric} · </strong>}
                               {ev.description}
                             </p>
-                          </div>
-                        ))}
-                    </div>
-                    {activeIncident.aiReasoning &&
-                      !activeIncident.anomalyTypes.includes(
-                        "SELF_REFERRAL",
-                      ) && (
-                        <section className="mt-4 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-4 text-xs text-[#7D715E]">
-                          <h4 className="font-semibold text-[#1A1612]">
-                            Căn cứ đánh giá
-                          </h4>
-                          <p className="mt-2 leading-5">
-                            {activeIncident.aiReasoning}
-                          </p>
-                        </section>
+                          ))}
+                          {activeIncident.aiReasoning && !activeIncident.anomalyTypes.includes("SELF_REFERRAL") && (
+                            <>
+                              <h4>Căn cứ đánh giá</h4>
+                              <p>{activeIncident.aiReasoning}</p>
+                            </>
+                          )}
+                          <p>Chưa phải kết luận vi phạm.</p>
+                        </>
                       )}
+                    </div>
                   </section>
-                  <section className="space-y-3 pt-4">
+
+                </div>
+                <div className="min-w-0 rounded-lg border border-[#EAE4D7] bg-white p-3.5">
+                  <section className="mb-3 space-y-2 rounded-lg bg-[#FAF8F5] px-3 py-2.5">
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-xs text-[#7D715E]">
                         Điểm rủi ro
@@ -1024,9 +766,7 @@ export default function AiFraudSentinelPage() {
                       </strong>
                     </div>
                   </section>
-                </div>
-                <div className="min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-5">
-                  <section className="space-y-4">
+                  <section className="space-y-3">
                     <h3 className="text-sm font-semibold">Xử lý cảnh báo</h3>
                     <label className="block text-xs font-semibold">
                       Hành động xử lý
@@ -1045,7 +785,7 @@ export default function AiFraudSentinelPage() {
                           );
                           setPendingDecision(null);
                         }}
-                        className="mt-2 h-[50px] w-full rounded-lg border border-[#EAE4D7] bg-white px-3 text-sm font-normal outline-none focus:border-[#C59B58]"
+                        className="mt-2 h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white px-3 text-sm font-normal outline-none focus:border-[#C59B58]"
                       >
                         <option value="">Chọn hành động</option>
                         {Object.entries(actionLabels).map(([value, label]) => (
@@ -1103,7 +843,7 @@ export default function AiFraudSentinelPage() {
                           setPendingDecision(null);
                         }}
                         placeholder="Ghi căn cứ và phạm vi xử lý…"
-                        className="h-40 w-full resize-y rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-sm outline-none focus:border-[#C59B58]"
+                        className="h-28 w-full resize-none rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-sm outline-none focus:border-[#C59B58]"
                       />
                     </div>
                     {pendingDecision && (
@@ -1145,25 +885,17 @@ export default function AiFraudSentinelPage() {
                 </div>
               </div>
             </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] bg-white px-5 py-3">
-              <p className="flex items-center gap-1.5 text-xs text-[#7D715E]">
-                <Info size={14} />
-                Chưa phải kết luận vi phạm.
-              </p>
-              <div className="ml-auto flex gap-2">
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  className={`${workspaceButton} !h-10 !min-h-10 !rounded-lg`}
-                  style={{borderRadius: 8}}
-                  onClick={() =>
-                    pendingDecision
-                      ? setPendingDecision(null)
-                      : setActiveIncident(null)
-                  }
-                >
-                  {pendingDecision ? "Quay lại" : "Đóng"}
-                </button>
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] bg-white px-4 py-2.5">
+              <div className="fraud-actions">
+                {pendingDecision && (
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => setPendingDecision(null)}
+                  >
+                    Quay lại
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={
@@ -1171,8 +903,6 @@ export default function AiFraudSentinelPage() {
                     !actionChoice ||
                     actionNote.trim().length < 10
                   }
-                  className={`${workspaceButton} !h-10 !min-h-10 !rounded-lg !bg-[#C59B58] !text-[#231D15] disabled:opacity-50`}
-                  style={{borderRadius: 8}}
                   onClick={() => {
                     if (actionChoice)
                       pendingDecision

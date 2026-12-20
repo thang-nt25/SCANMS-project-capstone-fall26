@@ -1,3 +1,4 @@
+import { useStoreEntryPolicy } from '../../services/product-entry-policy.service';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -39,14 +40,14 @@ const defaultExpiryInput = (days = 14) => toVietnamDateTime(new Date(Date.now() 
 const issueFieldClass = 'mt-1.5 flex h-[42px] items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#B88E4F] focus-within:ring-2 focus-within:ring-[#C59B58]/20 [&>input]:min-w-0 [&>input]:flex-1 [&>input]:bg-transparent [&>input]:text-xs [&>input]:font-semibold [&>input]:outline-none';
 
 const suggestCodeForKol = (fullName: string, pct: number) => {
-  const clean = (fullName || 'KOC')
+  const clean = (fullName || 'KOL')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/gi, 'd')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toUpperCase()
     .slice(0, 10);
-  return `${clean || 'KOC'}${pct}`;
+  return `${clean || 'KOL'}${pct}`;
 };
 
 export function QuickKolCouponModal({
@@ -57,6 +58,8 @@ export function QuickKolCouponModal({
   onUpdated,
 }: QuickKolCouponModalProps) {
   const navigate = useNavigate();
+  const {data:industryPolicy}=useStoreEntryPolicy(storeId,isOpen);
+  const voucherMax=industryPolicy?.pricing.voucherPercent??0;
   const calendarPortalRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -82,6 +85,7 @@ export function QuickKolCouponModal({
   const [newMinimum, setNewMinimum] = useState(0);
   const [newExpiresAt, setNewExpiresAt] = useState(() => defaultExpiryInput(14));
   const [issuing, setIssuing] = useState(false);
+  useEffect(()=>{if(industryPolicy){setNewDiscount(value=>Math.min(voucherMax,value));setApproveDiscount(value=>Math.min(voucherMax,value));}},[industryPolicy?.version,voucherMax]);
 
   const loadState = async () => {
     if (!storeId || !kol?.id) return;
@@ -101,11 +105,11 @@ export function QuickKolCouponModal({
       const pending = list.find((c) => c.status === 'PENDING_APPROVAL');
       if (pending) {
         const val = Number(pending.discountValue || 10);
-        setApproveDiscount(val >= 3 && val <= 20 ? val : 10);
+        setApproveDiscount(val >= 3 && val <= voucherMax ? val : 10);
       }
       setNewCode(suggestCodeForKol(kol.fullName, 10));
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không tải được dữ liệu mã ưu đãi của KOC.');
+      setError(err?.response?.data?.message || err?.message || 'Không tải được dữ liệu mã ưu đãi của KOL.');
     } finally {
       setLoading(false);
     }
@@ -218,6 +222,8 @@ export function QuickKolCouponModal({
 
   const handleIssueOrReplace = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(!industryPolicy){toast.error('Chờ tải chính sách ngành trước khi phát hành voucher.');return;}
+    if(newDiscount<3||newDiscount>voucherMax){toast.error(`Voucher cần từ 3% đến ${voucherMax}% theo ngành.`);return;}
     const clean = newCode.trim().toUpperCase();
     if (!clean || clean.length < 4) {
       toast.error('Mã ưu đãi phải từ 4–20 ký tự chữ/số và có ít nhất 1 chữ cái.');
@@ -279,7 +285,7 @@ export function QuickKolCouponModal({
             </div>
             <div className="min-w-0">
               <h3 id="quick-kol-coupon-title" className="m-0 text-base font-bold leading-tight text-[#1A1612]">
-                {showIssueForm ? 'Đề xuất mã ưu đãi KOL' : 'Mã ưu đãi KOC'}
+                {showIssueForm ? 'Đề xuất mã ưu đãi KOL' : 'Mã ưu đãi KOL'}
               </h3>
               <p className="m-0 mt-0.5 text-xs text-[#7D715E] wrap-anywhere">{kol.fullName}</p>
             </div>
@@ -312,7 +318,7 @@ export function QuickKolCouponModal({
               {!isApprovedCoop ? (
                 <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-4">
                   <h4 className="m-0 text-sm font-semibold text-[#1A1612]">Chưa xác nhận hợp tác</h4>
-                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã KOC.</p>
+                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã KOL.</p>
                 </div>
               ) : (
                 <div className={`coupon-cooperation-summary flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3 ${showIssueForm ? 'hidden' : ''}`}>
@@ -362,11 +368,11 @@ export function QuickKolCouponModal({
                   </p>}
                   <div className="coupon-proposal-review__fields">
                     <label>
-                      <span>Mức giảm <small>3–20%</small></span>
+                      <span>Mức giảm <small>3–{voucherMax}% theo ngành</small></span>
                       <div className="coupon-proposal-review__input">
-                        <input aria-label="Mức giảm" type="number" min={3} max={20} value={approveDiscount}
+                        <input aria-label="Mức giảm" type="number" min={3} max={voucherMax} value={approveDiscount}
                           disabled={Boolean(approvingId)}
-                          onChange={event => setApproveDiscount(Math.min(20, Math.max(3, Number(event.target.value) || 3)))} />
+                          onChange={event => setApproveDiscount(Math.min(voucherMax, Math.max(3, Number(event.target.value) || 3)))} />
                         <span>%</span>
                       </div>
                     </label>
@@ -527,15 +533,15 @@ export function QuickKolCouponModal({
                       </span>
                     </label>
                     <label className="min-w-0 text-xs font-bold text-[#1A1612]">
-                      <span className="flex items-baseline justify-between gap-2">Mức giảm <small className="text-[11px] font-normal text-[#7D715E]">3%–20%</small></span>
+                      <span className="flex items-baseline justify-between gap-2">Mức giảm <small className="text-[11px] font-normal text-[#7D715E]">3%–{voucherMax}% theo ngành</small></span>
                       <span className={issueFieldClass}>
                         <input
                           type="number"
                           min={3}
-                          max={20}
+                          max={voucherMax}
                           required
                           value={newDiscount}
-                          onChange={(e) => setNewDiscount(Math.min(20, Math.max(3, Number(e.target.value) || 3)))}
+                          onChange={(e) => setNewDiscount(Math.min(voucherMax, Math.max(3, Number(e.target.value) || 3)))}
                           className="tabular-nums"
                         />
                         <span aria-hidden="true" className="text-[#7D715E]">%</span>
@@ -553,12 +559,12 @@ export function QuickKolCouponModal({
                         <span aria-hidden="true" className="text-[#7D715E]">₫</span>
                       </span>
                     </label>
-                    <label className="text-xs">Đơn tối thiểu (₫)<input type="number" min={0} value={newMinimum} onChange={event => setNewMinimum(Number(event.target.value))} className="block h-9 w-full rounded-lg border border-[#EAE4D7] px-2" /></label>
+                    <label className="text-xs">Đơn tối thiểu (₫)<VndAmountInput value={String(newMinimum)} onAmountChange={digits => setNewMinimum(Number(digits))} className="block h-9 w-full rounded-lg border border-[#EAE4D7] px-2" /></label>
                     <DateTimePicker {...expiryPickerProps} label="Hết hạn" value={newExpiresAt} onChange={setNewExpiresAt} disabled={issuing} />
                   </div>
                   <p className="m-0 text-xs text-[#7D715E]">Mã có hiệu lực sau khi System Manager duyệt.</p>
                   <div className="coupon-issue-inline-actions flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#EAE4D7] pt-3">
-                    <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOC / cửa hàng</p>
+                    <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOL / cửa hàng</p>
                     <button
                       type="submit"
                       disabled={issuing || !canIssue}

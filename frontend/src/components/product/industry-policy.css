@@ -1,0 +1,216 @@
+@reference "tailwindcss";
+
+#admin-product-pricing-hub .commission-workspace:not(.is-history-open) {
+  @apply [border:0];
+  @apply [background:transparent];
+}
+.commission-workspace .category-entry-settings:not(.is-history-open) {
+  @apply p-[0];
+  @apply [background:transparent];
+  @apply grid;
+  @apply gap-[12px];
+  @apply grid-cols-[minmax(0,1fr)];
+}
+.category-entry-settings .pm-industries {@apply m-[0]}
+.category-entry-settings .industry-policy-heading {@apply order-0;@apply m-[0];@apply [background:white]}
+.category-entry-settings .pm-industries {@apply order-[-1]}
+.industry-schedule,.industry-rates {
+  @apply [background:white];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply min-w-[0];
+}
+.industry-schedule {
+  @apply grid;
+  @apply grid-cols-[1fr_auto];
+  @apply items-center;
+  @apply gap-[7px];
+  @apply p-[8px_16px];
+}
+.industry-title,.industry-title span,.industry-rates h3,.industry-info strong {
+  @apply flex;@apply items-center;@apply gap-[8px];
+}
+.industry-title {@apply flex-wrap}
+.industry-title h3,.industry-rates h3 {@apply text-[16px];@apply [font-weight:700];@apply m-[0];@apply text-[#1a1612]}
+.industry-title span {@apply [background:#fbf5eb];@apply text-[#80561d];@apply rounded-[5px];@apply p-[3px_8px];@apply text-[12px]}
+.industry-schedule .pending-period {
+  @apply col-[1/-1];@apply grid-cols-[repeat(4,minmax(0,1fr))];
+  @apply gap-y-[8px];@apply [background:white];@apply [border:0];@apply p-[0];
+}
+.industry-schedule .pending-period span {@apply mb-[1px];@apply [line-height:16px]}
+.industry-schedule .pending-period strong {@apply block;@apply text-[13px];@apply [line-height:18px]}
+.industry-schedule .pending-period>div:first-child {@apply pl-[0]}
+@container (min-width: 1020px) {
+  .industry-schedule .pending-period {
+    @apply grid-cols-[minmax(0,1fr)_repeat(3,minmax(max-content,1fr))];
+  }
+  .industry-schedule .pending-period>div:not([role]) {
+    @apply flex;
+    @apply [align-items:baseline];
+    @apply gap-[8px];
+    @apply whitespace-nowrap;
+    @apply px-[clamp(10px,1.6cqi,24px)];
+  }
+  .industry-schedule .pending-period>div:first-child {@apply pl-[0]}
+  .industry-schedule .pending-period>div:nth-child(4) {@apply pr-[0]}
+  .industry-schedule .pending-period span {@apply m-[0]}
+  .industry-schedule .pending-period>div:first-child strong {@apply overflow-hidden;@apply text-ellipsis}
+}
+.industry-schedule .pending-period [role] {@apply h-[3px];@apply rounded-[4px]}
+.industry-rates {@apply flex;@apply flex-col;@apply overflow-hidden}
+.industry-rates h3 {@apply p-[12px_14px]}
+.industry-rates h3 svg {@apply text-[#b88e4f]}
+.pending-columns .industry-rates .notice-rates {@apply flex-1;@apply [border:0];@apply rounded-[0]}
+.pending-columns .industry-rates .notice-rates>div {@apply grid-cols-[2fr_1fr_1fr_minmax(94px,1.2fr)];@apply px-[14px]}
+.policy-pending .pending-decision {@apply p-[0_14px_14px];@apply rounded-[8px];@apply gap-[12px]}
+.industry-switch {@apply grid;@apply grid-cols-[repeat(3,1fr)];@apply [border-bottom:1px_solid_#eae4d7]}
+.pending-decision .industry-switch button {
+  @apply flex;@apply items-center;@apply justify-center;@apply gap-[4px];
+  @apply min-w-[0];@apply min-h-[47px];@apply p-[4px_0];@apply [border:0];@apply rounded-[0];
+  @apply [border-bottom:2px_solid_transparent];@apply [background:white];@apply text-[#655744];@apply cursor-pointer;@apply text-[12px];
+}
+.industry-switch button small {@apply [background:#fbf5eb];@apply p-[1px_5px];@apply rounded-[4px]}
+.pending-decision .industry-switch button[aria-pressed=true] {@apply text-[#1a1612];@apply [font-weight:700];@apply [border-bottom-color:#b88e4f]}
+.industry-info {@apply grid;@apply gap-[10px]}
+.industry-info p {@apply [line-height:1.65]}
+.industry-info .pending-rights {@apply [border-top:1px_solid_#eae4d7];@apply [border-bottom:none];@apply p-[16px_0_0];@apply mt-[8px]}
+/* Keep the comparison table independent of the selected detail tab. */
+.policy-pending .pending-columns .pending-decision {
+  @apply [contain:size];
+  @apply min-h-[360px];
+  @apply overflow-auto;
+}
+.pending-decision .industry-switch,.pending-decision .pending-revoke {@apply flex-none}
+.industry-panel-content {
+  @apply flex-[1_1_0];
+  @apply min-h-[80px];
+  @apply overflow-auto;
+  @apply [overscroll-behavior:contain];
+  @apply [scrollbar-gutter:stable];
+  @apply [overflow-wrap:anywhere];
+}
+.industry-log article {@apply [border-bottom:1px_solid_#eae4d7];@apply p-[8px_0]}
+.industry-log small {@apply block;@apply text-[#7d715e];@apply m-[4px_0]}
+.industry-log button {@apply p-[10px_0];@apply text-[#80561d];@apply cursor-pointer}
+.pending-decision .pending-revoke-form[aria-hidden=true] {@apply hidden}
+.pending-decision .policy-schedule button.industry-withdraw {
+  @apply flex;@apply items-center;@apply justify-center;@apply gap-[8px];@apply w-full;@apply min-h-[38px];
+  @apply [background:white];@apply text-[#dc2626];@apply [border:1px_solid_#dc2626];@apply rounded-[6px];@apply cursor-pointer;
+}
+.pending-decision .industry-withdraw svg {@apply text-inherit}
+.pending-decision .policy-schedule button.industry-withdraw:hover {@apply [background:#fff5f5]}
+@container (max-width:720px) {
+  .industry-schedule {@apply p-[8px_10px];@apply gap-[8px]}
+  .industry-schedule .pending-period {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+  .industry-schedule .pending-period>div:nth-child(3) {@apply pl-[0];@apply [border:0]}
+  .pending-columns .industry-rates .notice-rates>div {@apply grid-cols-[1.65fr_1fr_1fr_minmax(76px,1.2fr)];@apply px-[6px];@apply text-[12px]}
+}
+
+.industry-loading {@apply grid;@apply place-items-center;@apply min-h-[119px];@apply [background:white];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply text-[#7d715e]}
+
+/* Show the comparison immediately when returning to a cached policy. */
+.industry-rates .notice-rates>div+div {@apply [animation:none]}
+.industry-schedule .pending-period [role]>div {@apply [animation:none]}
+
+/* Category selector and publication timeline */
+.category-entry-settings {@apply [container-type:inline-size]}
+.policy-categories {@apply grid;@apply grid-cols-[repeat(4,minmax(0,1fr))];@apply gap-[12px]}
+#admin-product-pricing-hub .policy-categories button {
+  @apply min-h-[119px];@apply gap-[4px];@apply p-[10px_12px];@apply min-w-[0];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];
+  @apply [background:#fff];@apply text-left;@apply text-[#1a1612];@apply cursor-pointer;
+}
+#admin-product-pricing-hub .policy-categories button:hover {@apply border-[#c59b58]}
+#admin-product-pricing-hub .policy-categories button[aria-pressed=true] {
+  @apply [background:#fbf5eb];@apply border-[#c59b58];@apply [box-shadow:inset_0_2px_#b88e4f];
+}
+#admin-product-pricing-hub .policy-categories button span {@apply p-[0];@apply text-[13px];@apply [text-wrap:balance]}
+.policy-categories :is(.category-heading,small,strong),.schedule-heading {@apply flex;@apply items-center;@apply gap-[8px]}
+.policy-categories .category-heading {@apply [letter-spacing:-.025em];@apply [font-weight:650];@apply min-h-[32px]}
+.policy-categories .category-heading svg,.schedule-heading svg {@apply [box-sizing:content-box];@apply flex-none;@apply p-[7px];@apply [background:#fbf5eb];@apply rounded-[5px];@apply text-[#966123]}
+.policy-categories [aria-pressed=true] .category-heading svg {@apply [background:#f5e6ca]}
+.policy-categories strong {@apply text-[25px];@apply [line-height:32px];@apply text-[#806641];@apply [font-variant-numeric:tabular-nums]}
+.policy-categories strong em {@apply text-[#955b0f]}
+.policy-categories .category-empty {@apply text-[#7d715e];@apply [line-height:32px]}
+.policy-categories small {@apply text-[13px];@apply [font-weight:600];@apply text-[#895514]}
+.policy-categories strong+small {@apply [font-weight:500];@apply text-[#705637]}
+.category-entry-settings .industry-schedule {@apply p-[14px_18px];@apply gap-[16px]}
+.industry-schedule .schedule-heading {@apply text-[17px];@apply [font-weight:700];@apply text-[#1a1612]}
+.category-entry-settings .industry-schedule {@apply gap-[12px];@apply py-[12px]}
+.category-entry-settings .industry-schedule .pending-period {@apply gap-y-[14px]}
+.category-entry-settings .industry-schedule .pending-period>div:not([role]) {
+ @apply grid;@apply grid-cols-[auto_minmax(0,1fr)];@apply gap-[3px_11px];@apply whitespace-normal;@apply min-w-[0];@apply items-center
+}
+.industry-schedule .pending-period>div>svg {@apply row-[1/3];@apply text-[#a06a21]}
+.industry-schedule .pending-period>div:not([role]) span {@apply text-[#7d715e];@apply text-[13px]}
+.industry-schedule .pending-period>div:not([role]) strong {@apply text-[#1a1612];@apply text-[15px];@apply [line-height:20px];@apply [overflow-wrap:anywhere]}
+.industry-schedule .pending-period>div:nth-child(4) strong {
+ @apply text-[#915907];@apply [background:#fbf5eb];@apply [justify-self:start];@apply p-[2px_8px];@apply m-[-2px_-8px];@apply rounded-[4px]
+}
+.industry-schedule .pending-period [role=progressbar] {
+ @apply relative;@apply h-[5px];@apply [background:#eae4d7];@apply overflow-visible;@apply m-[9px_6px]
+}
+.industry-schedule .pending-period [role=progressbar]>div {@apply [background:#c59b58];@apply rounded-[3px]}
+.industry-schedule [role=progressbar]::before,.industry-schedule [role=progressbar]::after {
+ @apply [content:""];@apply absolute;@apply top-[50%];@apply w-[12px];@apply h-[12px];@apply rounded-[50%];@apply [transform:translateY(-50%)]
+}
+.industry-schedule [role=progressbar]::before {@apply left-[-6px];@apply [background:#c59b58]}
+.industry-schedule [role=progressbar]::after {@apply right-[-6px];@apply [background:white];@apply [border:2px_solid_#c59b58]}
+.industry-schedule [role=progressbar][aria-valuenow="100"]::after {@apply [background:#c59b58]}
+.industry-schedule [role=progressbar] b {
+ @apply absolute;@apply top-[50%];@apply [transform:translate(-50%,-50%)];@apply text-center;@apply w-[46px];
+ @apply [background:#c59b58];@apply text-[#1a1612];@apply rounded-[4px];@apply text-[13px];@apply [line-height:22px]
+}
+@container (max-width:970px) {
+ .category-entry-settings .industry-schedule .pending-period>div:not([role]) {@apply gap-x-[7px];@apply px-[8px]}
+ .industry-schedule .pending-period>div>svg {@apply w-[18px]}
+}
+@container (max-width:970px) {
+ .policy-categories {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+}
+@container (max-width:730px) {
+ .category-entry-settings .industry-schedule .pending-period {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+ .industry-schedule .pending-period>div:nth-child(3) {@apply pl-[0];@apply [border:0]}
+}
+@container (max-width:470px) {
+ .policy-categories {@apply gap-[8px]}
+ #admin-product-pricing-hub .policy-categories button {@apply p-[10px];@apply gap-[7px]}
+ .policy-categories .category-heading {@apply flex-col;@apply items-start;@apply min-h-[76px]}
+ .policy-categories strong {@apply text-[19px];@apply gap-[3px]}
+ .policy-categories small {@apply text-[12px];@apply gap-[4px]}
+ .policy-categories small svg {@apply flex-none}
+ .category-entry-settings .industry-schedule {@apply p-[12px];@apply grid-cols-[1fr]}
+ .industry-schedule .pending-period>div:not([role]) strong {@apply text-[13px]}
+}
+
+
+
+/* Keep comparison values clear of the highlighted rate column. */
+@container (min-width: 721px) {
+  .policy-pending .pending-columns {@apply gap-[16px]}
+  .pending-columns .industry-rates h3 {@apply p-[15px_18px]}
+  .pending-columns .industry-rates .notice-rates > div {
+    @apply min-h-[42px];
+    @apply px-[clamp(12px,1.6cqi,20px)];
+    @apply gap-x-[12px];
+    @apply grid-cols-[minmax(0,2.3fr)_1fr_1fr_minmax(94px,1.15fr)];
+  }
+  .pending-columns .industry-rates .notice-rates > div:first-child {@apply min-h-[38px]}
+  .pending-columns .industry-rates .notice-rates > div > :is(:nth-child(2),:nth-child(3)) {
+    @apply text-center;@apply justify-center;@apply justify-self-stretch
+  }
+  .pending-columns .industry-rates .notice-rates > div > span:first-child {@apply gap-[10px]}
+  .policy-pending .pending-columns .pending-decision {@apply p-[0_18px_18px];@apply gap-[18px]}
+  .pending-decision .industry-switch button {@apply min-h-[54px]}
+  .industry-panel-content .industry-info {@apply gap-[12px]}
+  .industry-panel-content .industry-info p {@apply m-[0];@apply [line-height:1.75]}
+  .industry-panel-content .industry-info .pending-rights {@apply mt-[10px];@apply pt-[22px]}
+}
+
+.industry-schedule .schedule-status {
+ @apply inline-flex;@apply items-center;@apply [justify-self:end];@apply gap-[6px];
+ @apply p-[6px_10px];@apply rounded-[5px];@apply [background:#fbf5eb];@apply text-[#80561d];
+ @apply text-[13px];@apply [font-weight:600];@apply whitespace-nowrap;
+}
+@container (max-width:470px) {
+ .industry-schedule .schedule-status {@apply [justify-self:start]}
+}

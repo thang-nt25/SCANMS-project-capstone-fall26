@@ -35,7 +35,7 @@ describe('Store media library scope', () => {
 
   it('counts only approved images and videos in the visual library without weakening an explicit type filter', async () => {
     await service.findAll({ scope: 'visual-library', storeId: 'shop-a', assetType: 'COPYWRITE_TEXT' }, { id: 'kol', role: UserRole.COLLABORATOR });
-    expect(count.mock.calls[0][0].where).toMatchObject({ status: 'APPROVED', storeId: { in: ['shop-a'] }, assetType: 'COPYWRITE_TEXT', AND: [{ assetType: { in: ['VIDEO', 'IMAGE'] } }] });
+    expect(count.mock.calls[0][0].where).toMatchObject({ status: 'APPROVED', storeId: { in: ['shop-a'] }, assetType: 'COPYWRITE_TEXT', AND: expect.arrayContaining([{ assetType: { in: ['VIDEO', 'IMAGE'] } }, {OR:[{caption:null},{caption:{not:{startsWith:'SCANMS_PRODUCT_EVIDENCE:'}}}]}]) });
   });
 
   it('rejects unsupported scopes', async () => {

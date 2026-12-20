@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { PolicyNoticeModal } from "../../features/account/PolicyNoticeModal";
 import { StoreScope } from "../../features/auth/StoreScope";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { RoutePayloadProvider } from "../../navigation/router";
@@ -17,6 +18,7 @@ export default function PrivateLayout() {
     <StoreScope key={`${session.user.id}:${role}`}>
       <RoutePayloadProvider>
         <ChatProvider>
+          {(reviewer || partner) && <PolicyNoticeModal />}
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.white },

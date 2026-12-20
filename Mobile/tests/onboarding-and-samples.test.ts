@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ApplicationInput,
+  applicationSchema,
   applicationDraft,
   parseContentStyles,
   canEditApplication,
@@ -404,4 +405,16 @@ test("chat deal cards parse known payloads and reject malicious/malformed IDs", 
     }),
   ])
     assert.equal(parseDealCard(text), null);
+});
+
+test("KOL application follows the published channel, proof and bank policy", () => {
+  const policy = { age:18, channels:1, followers:0, platforms:["TIKTOK"], bank:false, phone:false, proof:false };
+  const data = {
+    ...dossier, birthDate:"2000-02-10", bankName:"", bankAccountNumber:"", bankAccountName:"",
+    channels:[{...dossier.channels[0],channelProofUrl:""}],
+  };
+  assert.equal(applicationSchema(policy).parse(data).birthDate, data.birthDate);
+  for (const change of [{bank:true},{proof:true},{platforms:["ZALO"]},{channels:2},{followers:2147483647}]) {
+    assert.equal(applicationSchema({...policy,...change}).safeParse(data).success,false);
+  }
 });

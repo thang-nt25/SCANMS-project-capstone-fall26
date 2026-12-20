@@ -10,6 +10,7 @@ import { KolCouponWorkspace } from './KolCouponWorkspace';
 import { CouponProposalDialog } from './CouponProposalDialog';
 import { buildCouponProposal, couponProposalCodeError } from '../../components/coupons/coupon-proposal';
 import { Modal } from '../../components/ui/Modal';
+import { useVisibleRefresh } from '@/hooks/useVisibleRefresh';
 
 interface EligibleStore {
   id?: string;
@@ -145,9 +146,9 @@ export const KolCouponsPage: React.FC = () => {
     };
   }, []);
 
-  const fetchCoupons = async (retryCount = 0) => {
+  const fetchCoupons = async (retryCount = 0, silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await couponService.getKolCoupons({ page: 1, limit: 100 });
       const list = Array.isArray(res?.data)
         ? res.data
@@ -166,20 +167,21 @@ export const KolCouponsPage: React.FC = () => {
       if (sum) {
         setSummary(sum);
       }
-      if (list.length === 0 && retryCount < 2) {
+      if (!silent && list.length === 0 && retryCount < 2) {
         setTimeout(() => fetchCoupons(retryCount + 1), 400);
       }
     } catch (err) {
       console.error('Lỗi khi tải danh sách coupon của KOL:', err);
       setLoadError('Không tải được danh sách mã giảm giá. Vui lòng thử lại.');
-      if (retryCount < 2) {
+      if (!silent && retryCount < 2) {
         setTimeout(() => fetchCoupons(retryCount + 1), 400);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
   fetchCouponsRef.current = fetchCoupons;
+  useVisibleRefresh(() => fetchCoupons(0, true), !modalLoading && !deleteLoading);
 
   const fetchApprovedStores = async (fresh = false) => {
     try {

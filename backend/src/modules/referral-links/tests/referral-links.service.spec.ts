@@ -40,6 +40,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
       findUnique: jest.fn(),
     },
     store: {
+      findUnique:jest.fn(async()=>({id:'store-1',categoryName:null})),
       findFirst: jest.fn(),
     },
     storeCollaborator: {
@@ -76,6 +77,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
       findFirst: jest.fn(),
     },
     auditLog: {
+      findMany:jest.fn(async()=>[]),
       create: jest.fn(),
     },
     order: {
@@ -168,7 +170,7 @@ describe('ReferralLinksService (FR-10 Unit Tests)', () => {
           title: 'Serum',
           price: 100000,
           customCommissionRate: 15,
-          store: { defaultCommissionRate: 10 },
+          store: { id:'store-1', defaultCommissionRate: 10 },
         },
       ]);
 

@@ -31,6 +31,19 @@ describe('Customer withdrawal list totals', () => {
       skip: 10, take: 10, where: expect.objectContaining({ status: 'APPROVED', OR: expect.arrayContaining([{ id: { in: ['request'] } }]) }),
     }));
   });
+  it('keeps decisions on older requests in the processing period for both cards and rows', async () => {
+    const { prisma, service } = setup();
+    await service.list({ id: 'operator', email: 'operator@test.dev', role: UserRole.SYSTEM_MANAGER },
+      { page: 1, limit: 10, from: '2026-11-17', to: '2026-12-16', status: 'REJECTED' }, true);
+    const window = { gte: new Date('2026-11-16T17:00:00Z'), lt: new Date('2026-12-16T17:00:00Z') };
+    const period = { AND: [{ OR: [
+      { status: { in: ['PENDING', 'PROCESSING'] }, createdAt: { lt: window.lt } },
+      { status: { in: ['APPROVED', 'REJECTED'] }, processedAt: window },
+      { status: { in: ['APPROVED', 'REJECTED'] }, processedAt: null, createdAt: window },
+    ] }] };
+    expect(prisma.customerWithdrawal.groupBy.mock.calls[0][0].where).toEqual(period);
+    expect(prisma.customerWithdrawal.findMany.mock.calls[0][0].where).toEqual({ ...period, status: 'REJECTED' });
+  });
   it('scopes customer totals to their own wallet', async () => {
     const { prisma, service } = setup();
     await service.list({ id: 'customer', email: 'customer@test.dev', role: UserRole.CUSTOMER }, { page: 1, limit: 10 });

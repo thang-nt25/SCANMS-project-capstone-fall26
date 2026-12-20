@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsNumber, IsEnum, IsInt, IsNotEmpty, Min, Max, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsUUID } from 'class-validator';
+import { IsBoolean, MaxLength, IsOptional, IsString, IsNumber, IsEnum, IsInt, IsNotEmpty, Min, Max, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested, IsUUID } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export enum GhnRequiredNote {
@@ -14,6 +14,25 @@ export enum GhnEnvironment {
 }
 
 export class CreateSampleGhnOrderDto {
+  @IsOptional()
+  @IsBoolean()
+  allowSimulation?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  testAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  testWard?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  testProvince?: string;
+
   @ApiPropertyOptional({ enum: GhnEnvironment, default: GhnEnvironment.LIVE })
   @IsOptional()
   @IsEnum(GhnEnvironment)

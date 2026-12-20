@@ -1,0 +1,357 @@
+@reference "tailwindcss";
+
+.merchant-orders-page.order-desk {@apply [container:desk_/_inline-size]}
+.order-desk .merchant-orders-toolbar {@apply grid; @apply grid-cols-[1fr_auto]; @apply gap-[0]; @apply p-[0]; @apply rounded-[8px]; @apply items-center}
+.order-desk h1,.order-desk :is(.merchant-orders-search-layout,.sample-queue-toolbar) h2 {@apply text-[19px];@apply [line-height:26px];@apply [font-weight:700];@apply text-[#1a1612];@apply m-[0]}
+.order-desk h1 {@apply flex;@apply items-center;@apply gap-[10px];@apply p-[16px_18px]}
+.order-desk h1 svg {@apply text-[#b88e4f]}
+.order-desk .merchant-orders-toolbar .merchant-orders-view-tabs {@apply col-[1/-1];@apply row-2;@apply p-[6px];@apply [border-top:1px_solid_#eae4d7]}
+.order-desk .merchant-orders-toolbar .merchant-orders-view-tabs button {@apply text-[14px];@apply [font-weight:600]}
+.order-desk .merchant-orders-toolbar .merchant-orders-toolbar-actions {@apply p-[12px_16px];@apply flex;@apply gap-[10px]}
+.order-desk .merchant-orders-toolbar :is(button,a,summary),.order-desk :is(.merchant-orders-data,.sample-queue-table) button {@apply rounded-[5px]!}
+.order-desk .merchant-orders-toolbar-actions :is(button,a,summary) {@apply min-w-[120px];@apply [border:1px_solid_#eedfc6];@apply cursor-pointer;@apply flex;@apply justify-center;@apply items-center;@apply gap-[7px];@apply h-[42px];@apply text-[13px];@apply p-[0_10px]}
+.order-desk .merchant-orders-toolbar .merchant-orders-toolbar-actions :is(button[title="Tạo đơn thủ công"],.desk-primary) {@apply [background:#c59b58]!;@apply text-[#231d15];@apply border-[#c59b58];@apply [font-weight:600]}
+.order-desk .merchant-orders-toolbar-actions button[title] svg {@apply text-inherit}
+.order-desk .merchant-orders-metrics {@apply grid-cols-[repeat(4,minmax(0,1fr))];@apply gap-[12px]}
+.order-desk .merchant-orders-metrics>div, .order-desk .sample-metrics > button > div {@apply min-h-[118px];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px]!;@apply [box-shadow:none];@apply p-[16px]}
+.order-desk .merchant-orders-metrics :is(div,button>div).flex-col > div:first-child > div {@apply w-[30px];@apply h-[30px];@apply rounded-[7px]!}
+.order-desk .merchant-orders-metrics strong + div:empty {@apply hidden}
+.order-desk .merchant-orders-metrics>div:first-child, .order-desk .sample-metrics > button[aria-pressed=true] > div {@apply [background:#fbf5eb];@apply border-[#c59b58]}
+.order-desk .merchant-orders-metrics span {@apply text-[14px];@apply text-[#1a1612];@apply [font-weight:600]}
+.order-desk .merchant-orders-metrics strong {@apply text-[28px];@apply [line-height:1];@apply [font-weight:600];@apply [letter-spacing:normal]}
+.order-desk .merchant-orders-filters {@apply p-[0];@apply [border:0];@apply [background:none]}
+.order-desk .merchant-orders-filters .merchant-orders-search-layout,.order-desk .sample-queue-content .sample-queue-toolbar {
+ @apply grid; @apply grid-cols-[minmax(185px,1fr)_minmax(220px,1.6fr)_repeat(2,minmax(172px,.8fr))];@apply gap-[12px];@apply items-center;
+ @apply [background:white];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px_8px_0_0];@apply p-[14px_16px]
+}
+.order-desk .merchant-orders-search-layout>[role=search] {@apply col-2;@apply row-1}
+.order-desk .merchant-orders-search-layout .merchant-orders-status-select-wrap {@apply col-4;@apply row-1}
+.order-desk :is(.merchant-orders-search-layout,.sample-queue-toolbar) .period-button {@apply w-full;@apply h-[44px]}
+.order-desk .merchant-orders-filters:has(+.merchant-orders-table) {@apply mb-[0]}
+.order-desk .merchant-orders-filters+.merchant-orders-table {@apply mt-[0];@apply [border-top:0];@apply rounded-[0_0_8px_8px]}
+.order-desk .sample-queue-toolbar+.sample-queue-list {@apply mt-[-16px];@apply [border-top:0]}
+.order-desk :is(.merchant-orders-data,.sample-queue-table) thead tr {@apply [background:#f3efe6];@apply text-[#1a1612]}
+.order-desk :is(.merchant-orders-data,.sample-queue-table) thead th {@apply text-[13px];@apply [font-weight:600];@apply p-[10px_8px];@apply h-[44px];@apply text-left}
+.order-desk :is(.merchant-orders-data,.sample-queue-table) td time {@apply block;@apply text-[#7d715e];@apply text-[12px];@apply mt-[4px]}
+.order-desk :is(.merchant-orders-data,.sample-queue-table) td {@apply [overflow-wrap:anywhere]}
+.order-desk .merchant-orders-data .merchant-row-actions>button {@apply inline-flex;@apply justify-center;@apply items-center;@apply gap-[5px];@apply w-auto;@apply min-w-[88px];@apply p-[0_8px];@apply text-[#805b27]}
+.order-desk .merchant-orders-data .merchant-row-actions {@apply flex;@apply [flex-wrap:nowrap];@apply justify-center;@apply gap-[6px]}
+.order-desk .merchant-row-actions>div:first-child:not(:empty) {@apply flex-1;@apply justify-center}
+.order-desk .sample-queue-table .sample-shipping-cell {@apply m-[0];@apply gap-[2px]}
+.order-desk .sample-queue-table .sample-shipping-facts {@apply flex;@apply flex-wrap;@apply [align-items:baseline];@apply gap-[2px_10px]}
+@container order-list (min-width:700px){
+ .order-desk table.merchant-orders-data :is(th,td){@apply p-[10px_8px];@apply h-auto}
+ .order-desk table.merchant-orders-data tbody td{@apply h-[88px]}
+ .order-desk table.merchant-orders-data .merchant-order-select-column{@apply w-[36px]}
+ .order-desk .order-number-col{@apply w-[13%]}
+ .order-desk table.merchant-orders-data .merchant-order-total-column{@apply w-[13%]}
+ .order-desk .order-shipping-col{@apply w-[16%]}
+ .order-desk table.merchant-orders-data .merchant-order-state-column{@apply w-[15%]}
+ .order-desk table.merchant-orders-data .merchant-order-actions-column{@apply w-[176px]}
+ .order-desk table.merchant-orders-data thead th:nth-child(3){@apply text-left}
+ .order-desk table.merchant-orders-data thead th:nth-child(n+4){@apply text-center}
+ .order-desk .sample-queue-table td{@apply p-[10px_8px]}
+}
+@container desk (max-width:900px){
+ .order-desk .merchant-orders-filters .merchant-orders-search-layout,.order-desk .sample-queue-content .sample-queue-toolbar {@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[8px]}
+ .order-desk :is(.merchant-orders-search-layout,.sample-queue-toolbar)>:is(h2,[role=search],.sample-queue-search){@apply col-[1/-1];@apply row-auto}
+ .order-desk .merchant-orders-search-layout .merchant-orders-status-select-wrap {@apply col-2;@apply row-3}
+ .order-desk .merchant-orders-metrics {@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+}
+@container desk (max-width:700px){
+ .order-desk .merchant-orders-toolbar {@apply flex;@apply flex-col;@apply items-stretch}
+ .order-desk .merchant-orders-toolbar .merchant-orders-view-tabs {@apply order-3}
+ .order-desk .merchant-orders-toolbar .merchant-orders-toolbar-actions {@apply p-[0_8px_10px];@apply gap-[5px];@apply justify-center}
+ .order-desk .merchant-orders-toolbar-actions :is(button,a,summary) {@apply min-w-[0];@apply text-[12px];@apply p-[0_6px]}
+ .order-desk .merchant-orders-metrics>div, .order-desk .sample-metrics > button > div {@apply p-[10px]}
+ .order-desk .merchant-orders-data td[data-label="Mã đơn"],.order-desk .merchant-orders-data td[data-label="Vận chuyển"] {@apply col-[1/-1]}
+}
+
+.order-desk .desk-pager,.order-desk .sample-table-footer .desk-pager {@apply flex;@apply flex-wrap;@apply items-center;@apply justify-between;@apply gap-[10px];@apply p-[12px_16px];@apply text-[13px];@apply [border-top:1px_solid_#eae4d7]}
+.order-desk .desk-pager div,.order-desk .desk-pager div>span {@apply flex;@apply items-center;@apply gap-[5px]}
+.order-desk .desk-pager div button {@apply grid;@apply place-items-center;@apply min-w-[32px];@apply h-[32px];@apply rounded-[5px]!;@apply [border:1px_solid_#eae4d7];@apply text-[#805b27];@apply p-[0_5px];@apply cursor-pointer}
+.order-desk .desk-pager div button:is(:hover,[aria-current]) {@apply [background:#fbf5eb];@apply border-[#c59b58]}
+.order-desk .desk-pager div button:disabled {@apply opacity-[.5];@apply [cursor:default]}
+.order-desk .sample-table-footer .desk-pager {@apply [border:0];@apply p-[0]}
+.sample-decisions:not(:empty){@apply flex;@apply gap-[8px];@apply items-center;@apply mt-[12px]}
+.order-desk .sample-queue-table td:nth-child(3) span[title] {@apply whitespace-normal;@apply [overflow-wrap:anywhere]}
+.order-desk .sample-queue-table td:nth-child(6) span {@apply rounded-[4px]}
+.order-desk .merchant-orders-table .merchant-order-status {@apply rounded-[4px]}
+.order-desk .merchant-orders-data td[data-label="Vận chuyển"]:has(.merchant-order-state:empty)::before {@apply [content:"Chưa_có_mã"];@apply text-[#7d715e]}
+@container desk (max-width:900px){
+ .order-desk .merchant-orders-search-layout>[role=search]{@apply row-2}
+ .order-desk .merchant-orders-metrics {@apply [grid-auto-rows:1fr]}
+ .order-desk .sample-table-footer {@apply flex-wrap}
+}
+
+.order-desk .merchant-row-actions>div:first-child:empty { @apply hidden }
+@container order-list (width < 700px) {
+ .order-desk .merchant-orders-data td[data-label="Mã đơn"] { @apply row-2;@apply flex;@apply justify-between }
+ .order-desk .merchant-orders-data td[data-label="Vận chuyển"] {@apply row-3}
+ .order-desk .merchant-orders-data td:is([data-label="Trạng thái"],[data-label="Tổng tiền"]) {@apply row-4}
+ .order-desk .merchant-orders-data tbody td[data-label="Thao tác"] {@apply row-5}
+}
+
+.order-desk .order-item-count .order-more-products {
+  @apply inline-flex;@apply items-center;@apply gap-[2px];@apply min-h-[22px];
+  @apply text-[#805b27];@apply [font-weight:600];@apply cursor-pointer;
+}
+.order-desk .order-more-products:hover {@apply [text-decoration:underline]}
+.order-desk .merchant-orders-data .merchant-row-actions:has(>div:first-child:not(:empty))>button {
+  @apply w-[32px];@apply min-w-[32px];@apply p-[0];
+}
+.order-desk .merchant-row-actions>div:first-child:not(:empty)+button span {@apply hidden}
+.order-desk .merchant-orders-data .merchant-row-actions>div:first-child>button {
+  @apply w-full;@apply min-w-[0];@apply min-h-[32px];@apply p-[3px];@apply whitespace-normal;@apply [line-height:1.15];
+}
+@container order-list (min-width:700px) {
+  .order-desk table.merchant-orders-data tbody td {@apply py-[7px]}
+  .order-desk .merchant-orders-data .merchant-row-actions>button {@apply flex-1}
+  .order-desk .merchant-orders-data .merchant-row-actions:has(>div:first-child:not(:empty))>button {@apply flex-none}
+  .order-desk .merchant-orders-data .merchant-row-actions>div:first-child>button {@apply text-[11px]}
+  .order-desk .merchant-orders-data .merchant-order-state {@apply items-center}
+  .order-desk .merchant-orders-data .merchant-order-status {
+    @apply w-[130px];@apply justify-center;@apply min-h-[29px];@apply p-[4px_6px];
+  }
+  .order-desk .merchant-orders-data td:nth-child(3) .line-clamp-2 {@apply text-[13px];@apply [line-height:18px]}
+}
+
+.order-desk .desk-pager > .sr-only + div { @apply ml-auto; }
+.order-actions-menu > button.order-menu-return {
+  @apply flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[7px];
+  @apply w-[calc(100%_-_16px)];
+  @apply min-h-[38px];
+  @apply m-[0_8px_8px];
+  @apply [border:1px_solid_#b88e4f];
+  @apply rounded-[6px];
+  @apply [background:#eedfc6];
+  @apply text-[#231d15];
+  @apply text-[12px];
+  @apply [font-weight:600];
+  @apply cursor-pointer;
+}
+.order-actions-menu > button.order-menu-return:hover { @apply [background:#c59b58]; }
+
+.order-desk .order-return-dot {
+  @apply absolute;
+  @apply top-[-4px];
+  @apply right-[-4px];
+  @apply w-[11px];
+  @apply h-[11px];
+  @apply [border:2px_solid_#fff];
+  @apply rounded-[50%];
+  @apply [background:#dc2626];
+  @apply pointer-events-none;
+}
+
+@media(min-width:768px){.order-desk .merchant-orders-toolbar-actions > button {@apply w-[158px]}}
+
+@media (min-width: 1024px) {
+  dialog[data-order-action=manual] .manual-order-footer {
+    @apply grid;
+    @apply grid-cols-[minmax(0,_3fr)_minmax(0,_1fr)_auto];
+    @apply gap-[0];
+    @apply py-[9px];
+    @apply items-stretch;
+    @apply text-center;
+  }
+  .manual-order-footer > div:first-child dl { @apply h-full; }
+  .manual-order-footer > div:first-child dl > div,
+  .manual-order-footer > div:nth-child(2) {
+    @apply p-[2px_4px];
+    @apply [border:0];
+    @apply [border-left:1px_solid_#eae4d7];
+    @apply [overflow-wrap:anywhere];
+  }
+  .manual-order-footer > div:first-child dl > div:first-child { @apply [border-left:0]; }
+  dialog[data-order-action=manual] .manual-order-footer dl dt {
+    @apply text-[11px];
+    @apply [line-height:15px];
+  }
+  dialog[data-order-action=manual] .manual-order-footer > div:nth-child(-n+2) dd {
+    @apply m-[2px_0_0];
+    @apply text-[13px];
+    @apply [line-height:17px];
+  }
+  dialog[data-order-action=manual] .manual-order-footer > div:nth-child(2) dd {
+    @apply text-[#805b27];
+    @apply text-[15px];
+  }
+  .manual-order-footer > div:last-child { @apply self-center; @apply ml-[16px]; }
+  dialog[data-order-action=manual] .manual-order-footer [data-manual-shipping-fee] button {
+    @apply w-auto;
+    @apply m-[0];
+  }
+}
+
+.order-desk .sample-tools > button { @apply px-[3px]; @apply gap-[4px]; @apply whitespace-nowrap; @apply text-[12px]; }
+.order-desk :is(.merchant-orders-search-layout,.sample-queue-toolbar) .payout-period-control { @apply w-full; @apply max-w-none; @apply min-w-[0]; }
+
+.sample-action-picker { @apply flex; @apply justify-center; @apply gap-[6px]; }
+.sample-action-picker > .sample-details-button { @apply flex-1; @apply min-w-[0]; }
+.sample-action-picker > .sample-more-button { @apply relative; @apply flex-[0_0_32px]; @apply w-[32px]; @apply [background:#faf8f5]; }
+.sample-action-picker > button {
+  @apply flex; @apply items-center; @apply justify-center; @apply gap-[9px];
+  @apply w-[110px]; @apply max-w-full; @apply h-[32px]; @apply [border:1px_solid_#eedfc6];
+  @apply [background:white]; @apply text-[#79592c]; @apply text-[12px]; @apply [font-weight:600]; @apply cursor-pointer;
+}
+.sample-action-picker > button:hover,
+.sample-action-picker:has(:popover-open) > .sample-more-button { @apply border-[#c59b58]; @apply [background:#fbf5eb]; }
+.sample-action-panel {
+  @apply fixed; @apply inset-auto; @apply m-[0]; @apply w-[min(192px,_95vw)];
+  @apply [background:white]; @apply [border:1px_solid_#eae4d7]; @apply p-[5px];
+  @apply rounded-[6px]; @apply [box-shadow:0_6px_22px_#231d151c];
+}
+.sample-action-panel button {
+  @apply flex; @apply w-full; @apply items-center; @apply gap-[9px];
+  @apply p-[9px_10px]; @apply text-[12px]; @apply text-[#231d15]; @apply cursor-pointer;
+}
+.sample-action-panel button svg { @apply text-[#b88e4f]; @apply w-[15px]; @apply h-[15px]; }
+.sample-action-panel button:hover { @apply [background:#fbf5eb]; }
+.sample-action-panel button:disabled { @apply [cursor:default]; @apply opacity-[.6]; }
+.order-desk .sample-queue-table .sample-shipping-facts > div { @apply gap-[4px]; }
+.order-desk .sample-shipping-facts dd span[title] { @apply text-[#7d715e]; @apply [cursor:help]; }
+.order-desk .sample-queue-table [data-sample-tracking] { @apply [flex-wrap:nowrap]; @apply items-center; @apply justify-center; }
+.order-desk .sample-queue-table [data-sample-tracking] code { @apply flex-[0_1_auto]; @apply min-w-[0]; }
+@container shop-samples (min-width: 740px) {
+  .order-desk .sample-queue-table [data-sample-row] > td { @apply h-[90px]; @apply p-[9px_8px]; @apply align-middle; }
+  .order-desk .sample-queue-table :is(th,td):nth-child(n+5) { @apply text-center; }
+  .order-desk .sample-queue-table :is([data-sample-tracking],.sample-shipping-facts,[data-video-deadline]) { @apply justify-center; }
+  .order-desk .sample-queue-table td:nth-child(6) > div > span {
+    @apply w-[min(100%,_144px)]; @apply min-h-[29px]; @apply justify-center; @apply p-[4px];
+  }
+  .order-desk .sample-queue-table td:nth-child(4) img { @apply rounded-[6px]; }
+  .order-desk .sample-queue-table td:nth-child(4) p { @apply [line-height:1.45]; }
+  .order-desk .sample-queue-table col:last-child { @apply w-[176px]!; }
+}
+@container shop-samples (740px <= width < 1040px) {
+  .order-desk .sample-queue-table col:last-child { @apply w-[144px]!; }
+
+  .order-desk .sample-queue-table [data-sample-tracking] > span:first-child { @apply w-auto; }
+  .order-desk .sample-queue-table [data-sample-tracking] > span:nth-child(2) { @apply hidden; }
+}
+
+
+.order-actions-menu .order-menu-summary {
+  @apply m-[0_6px_9px];
+  @apply p-[6px_0_8px];
+  @apply gap-[8px];
+}
+.order-actions-menu .order-menu-shipping { @apply pt-[8px]; }
+.order-actions-menu .order-menu-shipping .merchant-waybills { @apply gap-[4px]; }
+.order-actions-menu .merchant-waybill {
+  @apply p-[5px_8px];
+  @apply min-h-[40px];
+  @apply gap-[2px_6px];
+  @apply rounded-[5px];
+}
+.order-actions-menu .merchant-waybill:not(:has(.merchant-waybill-label)) {
+  @apply grid-cols-[auto_minmax(0,1fr)_28px];
+}
+.order-actions-menu .merchant-waybill:not(:has(.merchant-waybill-label)) .merchant-waybill-carrier {
+  @apply col-1;
+  @apply [justify-self:start];
+}
+.order-actions-menu .merchant-waybill:not(:has(.merchant-waybill-label)) .merchant-waybill-code {
+  @apply [grid-area:1_/_2];
+  @apply p-[0];
+}
+.order-actions-menu .merchant-waybill:not(:has(.merchant-waybill-label)) .merchant-waybill-copy { @apply [grid-area:1_/_3]; }
+.order-actions-menu > button:is(.order-menu-print,.order-menu-return) {
+  @apply w-[calc(100%_-_12px)];
+  @apply m-[0_6px_6px];
+  @apply min-h-[34px];
+  @apply p-[6px_8px];
+  @apply rounded-[5px];
+}
+
+/* Square panels and controls in the two order detail dialogs. */
+:is(dialog.merchant-order-detail, .sample-detail-dialog),
+:is(dialog.merchant-order-detail, .sample-detail-dialog) :is(section, article, div, img, span, button, a, dl, details, summary, video, figure, header, footer) {
+  @apply rounded-[0]!;
+}
+
+.merchant-order-detail > footer a.order-return-link {
+  @apply [background:#c59b58];
+  @apply border-[#b88e4f];
+  @apply text-[#1a1612];
+}
+.merchant-order-detail > footer a.order-return-link:focus-visible {
+  @apply [outline:2px_solid_#79592c];
+  @apply [outline-offset:2px];
+}
+
+.order-desk .merchant-orders-data .merchant-order-status[data-tone] {
+  @apply [background:var(--status-bg,_#faf8f5)];
+  @apply text-[var(--status-ink,_#554a39)];
+  @apply border-[var(--status-line,_#eae4d7)];
+  @apply [font-weight:600];
+}
+.order-desk .merchant-orders-data .merchant-order-status[data-tone] > span:first-child { @apply [background:currentColor]; }
+.order-desk .merchant-order-status[data-tone="COMPLETED"] {
+  --status-bg: #f8e7c6; --status-ink: #704709; --status-line: #dbb878;
+}
+.order-desk .merchant-order-status:is([data-tone="REFUNDED"],[data-tone="RETURNED"]) {
+  --status-bg: #f3edff; --status-ink: #6537a0; --status-line: #d5c2f3;
+}
+.order-desk .merchant-order-status[data-tone="DELIVERED"] {
+  --status-bg: #edf1f6; --status-ink: #3c526b; --status-line: #c7d4e2;
+}
+.order-desk .merchant-order-status[data-tone="SHIPPING"] {
+  --status-bg: #eaf4ff; --status-ink: #135c9c; --status-line: #b6daf9;
+}
+.order-desk .merchant-order-status:is([data-tone="PENDING"],[data-tone="RETURN_REQUESTED"]) {
+  --status-bg: #fff0df; --status-ink: #98420b; --status-line: #f5c397;
+}
+.order-desk .merchant-order-status:is([data-tone="CANCELLED"],[data-tone="DISPUTED"]) {
+  --status-bg: #fff0ef; --status-ink: #ab2626; --status-line: #f4baba;
+}
+
+.order-desk .sample-queue-table div[data-sample-stage] > span {
+  @apply [background:#f3efe6];
+  @apply text-[#564933];
+  @apply border-[#e0d6c5];
+}
+.order-desk .sample-queue-table div[data-sample-stage] > span svg { @apply text-inherit; }
+.order-desk .sample-queue-table div[data-sample-stage="APPROVED"] > span {
+  @apply [background:#fff0df]; @apply text-[#98420b]; @apply border-[#f5c397];
+}
+.order-desk .sample-queue-table div[data-sample-stage="SHIPPED"] > span {
+  @apply [background:#eaf4ff]; @apply text-[#135c9c]; @apply border-[#b6daf9];
+}
+.order-desk .sample-queue-table div[data-sample-stage="RECEIVED"] > span {
+  @apply [background:#edf1f6]; @apply text-[#3c526b]; @apply border-[#c7d4e2];
+}
+.order-desk .sample-queue-table div[data-sample-stage="VIDEO_SUBMITTED"] > span,
+.order-desk .sample-queue-table div > span:has([data-sample-stage="VIDEO_SUBMITTED"]) {
+  @apply [background:#f3edff]; @apply text-[#6537a0]; @apply border-[#d5c2f3];
+}
+.order-desk .sample-queue-table div[data-sample-stage="COMPLETED"] > span,
+.order-desk .sample-queue-table div > span:has([data-sample-stage="COMPLETED"]) {
+  @apply [background:#fbf5eb]; @apply text-[#654619]; @apply border-[#e5cda4];
+}
+.order-desk .sample-queue-table div:is([data-sample-stage="DELIVERY_ISSUE"],[data-sample-stage="APPEALED"],[data-sample-stage="REJECTED"],[data-sample-stage="REVISION_REQUIRED"]) > span,
+.order-desk .sample-queue-table div > span:has([data-sample-stage="OVERDUE"],[data-sample-stage="REVISION_REQUIRED"]),
+.order-desk .sample-queue-table div[data-sample-stage] > span[data-overdue] {
+  @apply [background:#fff0ef]; @apply text-[#ab2626]; @apply border-[#f4baba];
+}
+
+dialog.sample-waybill-create,
+dialog.sample-waybill-create :is(header, footer, button, div, section, img, span, dl, label, small),
+.sample-detail-dialog .sample-detail-shipping :is(button,summary) { @apply rounded-[0]!; }
+dialog.sample-waybill-create :is(header,footer,.sample-waybill-create-body) { @apply px-[20px]; }
+@media (min-width: 640px) {
+  .sample-detail-dialog, dialog.sample-waybill-create { @apply h-[min(700px,_calc(100dvh_-_32px))]; }
+  dialog.sample-waybill-create form { @apply h-full; }
+  dialog.sample-waybill-create .sample-waybill-create-body { @apply flex-1; @apply [align-content:space-evenly]; }
+}
+
+.order-desk .sample-metrics > button { @apply min-w-[0]; @apply cursor-pointer; @apply rounded-[8px]!; }
+.order-desk .sample-metrics > button > div { @apply h-full; }
+.order-desk .sample-metrics > button:hover > div { @apply border-[#c59b58]; }
+
+.order-desk .merchant-orders-toolbar .merchant-orders-view-tabs {@apply rounded-[0_0_8px_8px]}
+.order-desk .merchant-orders-toolbar .merchant-orders-view-tabs button[aria-pressed=true] {@apply border-[#c59b58];@apply [background:#fbf5eb]}

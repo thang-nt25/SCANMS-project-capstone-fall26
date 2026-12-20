@@ -10,9 +10,20 @@ is required; unboxing video is required for damaged goods and optional for
 other reasons. The paid order total is allocated to selected lines in proportion
 to original line value, including the paid delivery amount and discounts.
 An order can have separate return cases for remaining lines or quantities within
-the 14-day delivery window. Only one case may be active at a time, so settlement
-and order status cannot race. Quantities already refunded or exchanged cannot be
-reused; an expired or denied case does not consume the quantity.
+the original 14-day delivery window, including while other cases are active.
+Creation locks the order row and rechecks quantities inside the transaction:
+active cases reserve only their selected units, while completed/refunded cases
+consume those units. Closed or expired cases release reservations; a rejected
+case remains reserved while its decision can still be disputed. Legacy cases
+without item snapshots reserve the entire order.
+
+Order status is aggregated across cases under an order lock. An outstanding
+dispute takes precedence over an open return; completing, closing or expiring one
+case cannot finish another. An order becomes `RETURNED` only after completed
+refund cases cover every purchased unit, otherwise completed processing leaves
+it `COMPLETED`. Reopening an expired case cannot reserve units already assigned
+to another case. Web and Mobile expose the remaining quantities and retain links
+to every case. No schema migration is required for concurrent item-level cases.
 
 ## Reverse pickup (new customer flow)
 

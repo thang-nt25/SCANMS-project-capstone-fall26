@@ -1,0 +1,21 @@
+@reference "tailwindcss";
+.sg-help { @apply absolute; @apply right-[68px]; @apply top-[16px]; @apply z-3; }
+.sg-help button {
+  @apply grid; @apply place-items-center; @apply w-[36px]; @apply h-[36px];
+  @apply cursor-pointer; @apply text-[var(--accent)]; @apply rounded-[7px];
+}
+.sg-help > button { @apply [border:var(--rule)]; }
+.sg-help button:hover, .sg-help button[aria-expanded=true] { @apply [background:#fbf5eb]; @apply border-[#c59b58]; }
+.sg-help aside {
+  @apply absolute; @apply right-[calc(100%_+_9px)]; @apply top-[-4px];
+  @apply w-[min(338px,_100vw_-_165px)]; @apply [background:white];
+  @apply [border:1px_solid_#eedfc6]; @apply rounded-[10px];
+  @apply [box-shadow:0_8px_32px_#231d1526]; @apply overflow-hidden;
+}
+.sg-help-title { @apply justify-between; @apply [background:#fbf5eb]; @apply [font-weight:700]; @apply p-[4px_6px_4px_15px]; }
+.sg-notes { @apply max-h-[min(335px,_100dvh_-_130px)]; @apply p-[14px_16px]; @apply overflow-y-auto; @apply [overscroll-behavior:contain]; @apply text-[13px]; @apply [line-height:1.55]; }
+.sg-notes p { @apply text-[#594e40]; @apply m-[4px_0_10px]; }
+@media (max-width: 520px) {
+  .sg-help { @apply right-[55px]; }
+  .sg-help aside { @apply top-[42px]; @apply right-[-44px]; @apply w-[min(338px,_100vw_-_56px)]; }
+}
