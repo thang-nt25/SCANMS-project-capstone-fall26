@@ -1,3 +1,11 @@
+import { assertLabelSubmission, reviewProductLabel } from './product-label-verification';
+import { assertCategory, checkCategory, previewCategory, type CategoryCheckDto } from './product-category-check';
+import { readStoreCommissionPolicy } from '../commissions/store-commission-policy';
+import { appliedProductPolicy, productPolicyAttributes } from './applied-product-commission';
+import { ProductEntryPolicyService } from './product-entry-policy.service';
+import { cleanProductEntryAttributes, isProductEntryMetadata, publicVariantAttributes } from './product-entry-attributes';
+import { readCommissionSettings } from '../commissions/commission-settings';
+import { assertConfiguredRetainedFloors } from '../pricing/retained-floor.policy';
 import { assertCataloguePriceEdit, assertFloor, lockPricingProducts } from '../pricing/pricing-policy';
 import { calculateMinSafePrice } from '../pricing/pricing-math';
 import {
@@ -39,6 +47,7 @@ import { catalogRankingQuery, type CatalogRankingRow } from './utils/catalog-ran
 import { catalogCountQuery, catalogSuggestionsQuery, type CatalogSuggestionRow } from './utils/catalog-query';
 import { ReviewReplyDto, ReviewReportDto, ResolveReviewReportDto } from './dto/review-actions.dto';
 import { reviewContentIssue } from './review-content-policy';
+import { maskReviewProfanity } from '../../common/utils/review-profanity';
 import { assertProductIdentity } from './product-identity.policy';
 import { ProductSemanticMatcher } from './product-semantic-matcher.service';
 import { QueryProductIdentityDto } from './dto/query-product-identity.dto';
@@ -77,6 +86,7 @@ export class ProductsService {
     private readonly configService: ConfigService,
     private readonly cacheService: CacheService = NOOP_CACHE_SERVICE,
     @Optional() private readonly semanticMatcher?: ProductSemanticMatcher,
+    @Optional() private readonly entryPolicy?: ProductEntryPolicyService,
   ) {}
 
   public async invalidateMarketplaceCache(): Promise<void> {
@@ -126,6 +136,16 @@ export class ProductsService {
     if (storeOwnerId && storeOwnerId === userId) return true;
     const userStoreId = await this.getUserStoreId(userId);
     return userStoreId === storeId;
+  }
+
+  private async assertPrivateEvidenceStore(input: {originProofImages?:string[];labelProofImages?:string[]}, storeId:string, db?:Prisma.TransactionClient) {
+    const ids = [...(input.originProofImages || []), ...(input.labelProofImages || [])]
+      .map(url => /^\/api\/products\/evidence\/images\/([0-9a-f-]{36})$/i.exec(url)?.[1]).filter((id):id is string => Boolean(id));
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return;
+    const files = await (db || this.prisma).mediaAsset.findMany({where:{id:{in:uniqueIds},storeId,isDeleted:false,
+      caption:{startsWith:'SCANMS_PRODUCT_EVIDENCE:UPLOAD:'}},select:{id:true}});
+    if (files.length !== uniqueIds.length) throw new ForbiddenException('Ảnh minh chứng không thuộc cửa hàng này.');
   }
 
   private buildProductEvidenceRows(
@@ -206,6 +226,7 @@ export class ProductsService {
   }
 
   private assertProductSubmissionComplete(dto: CreateProductDto): void {
+    assertLabelSubmission(dto,dto.variants||[]);
     assertProductGalleryLimit(dto.subImages);
     validateProductPackage(dto);
     const issues: string[] = [];
@@ -221,7 +242,7 @@ export class ProductsService {
     for (const [value, label] of requiredText) {
       if (typeof value !== 'string' || !value.trim()) issues.push(label);
     }
-    if (['Mỹ phẩm & Chăm sóc da', 'Trang điểm & Làm đẹp', 'Chăm sóc cơ thể & Tóc', 'Thực phẩm chức năng & Sức khỏe'].includes(dto.categoryName?.trim()) && !dto.ingredients?.trim()) {
+    if (/mỹ phẩm|chăm sóc|trang điểm|sức khỏe/i.test(dto.categoryName || '') && !dto.ingredients?.trim()) {
       issues.push('Thành phần sản phẩm');
     }
 
@@ -250,6 +271,11 @@ export class ProductsService {
       issues.push('Minh chứng sản phẩm: thêm ít nhất một link hoặc ảnh (hóa đơn VAT, giấy công bố hoặc nhãn mác)');
 
     const variants = dto.variants || [];
+    for (const variant of variants) {
+      const source = variant.attributes?.labelReadImage;
+      if (source && !(dto.labelProofImages || []).includes(source))
+        issues.push('Ảnh nguồn đọc nhãn phải có trong minh chứng nhãn sản phẩm.');
+    }
 
     const expectedFields = productVariantFields(dto.categoryName);
     for (const [index, variant] of variants.entries()) {
@@ -340,7 +366,8 @@ export class ProductsService {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
     const skip = (page - 1) * limit;
 
-    const isTopProductsQuery = !query.search?.trim() && !query.category && page === 1 && limit <= 10;
+    const managingShop = viewer?.role === UserRole.SHOP_MANAGER && query.scope !== 'chat-share';
+    const isTopProductsQuery = !managingShop && !query.scope && !query.search?.trim() && !query.category && page === 1 && limit <= 10;
     const prodCacheKey = `products:shop:top:${viewer?.id || ''}:${query.storeId || ''}:${limit}`;
     if (isTopProductsQuery && this.cacheService?.get) {
       const cached = await this.cacheService.get(prodCacheKey);
@@ -377,9 +404,10 @@ export class ProductsService {
       if (viewer?.role !== UserRole.SHOP_MANAGER) {
         where.isActive = true;
       }
+      // Shop owners manage drafts even before the storefront opens for sales.
       where.store = {
         isDeleted: false,
-        isActive: true,
+        ...(!managingShop && { isActive: true }),
         ...(shopManagerStoreClause || {}),
         ...(viewer?.role === UserRole.COLLABORATOR
           ? { isVerified: true, onboardingStatus: 'VERIFIED' }
@@ -389,7 +417,11 @@ export class ProductsService {
         where.moderationStatus = ProductModerationStatus.APPROVED;
       }
     } else if (viewer?.role === UserRole.SHOP_MANAGER) {
-      where.store = { ...(shopManagerStoreClause || { ownerId: viewer.id }), isDeleted: false };
+      where.store = {
+        ...(shopManagerStoreClause || { ownerId: viewer.id }),
+        isDeleted: false,
+        ...(!managingShop && { isActive: true }),
+      };
     } else if (viewer?.role === UserRole.COLLABORATOR) {
       where.isActive = true;
       where.moderationStatus = ProductModerationStatus.APPROVED;
@@ -432,7 +464,7 @@ export class ProductsService {
               id: true,
               name: true,
               slug: true,
-              defaultCommissionRate: true,
+              defaultCommissionRate: true, categoryName:true,
             },
           },
           mediaAssets: {
@@ -475,6 +507,12 @@ export class ProductsService {
           Array<{ caption: string | null; urlOrContent: string }>
         >();
 
+    const industryPolicies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
+    await Promise.all(items.map(async product=>{
+      if(!industryPolicies.has(product.storeId))industryPolicies.set(product.storeId,readStoreCommissionPolicy(this.prisma,product.store));
+      const policy=await industryPolicies.get(product.storeId)!;
+      product.customCommissionRate=new Prisma.Decimal(policy.categoryPolicy?policy.baseRate:appliedProductPolicy(productPolicyAttributes(product))?.baseRate??policy.baseRate);
+    }));
     const finalProductsResult = {
       items: canViewEvidence
         ? items.map((product) =>
@@ -483,7 +521,7 @@ export class ProductsService {
               evidenceByProduct.get(product.id),
             ),
           )
-        : items,
+        : items.map(product => ({...product,variants:product.variants.map(variant => ({...variant,attributes:publicVariantAttributes(variant.attributes as Record<string,unknown>)}))})),
       pagination: {
         total,
         page,
@@ -510,7 +548,7 @@ export class ProductsService {
         id,
         isDeleted: false,
         ...(viewer?.role === UserRole.SHOP_MANAGER
-          ? { store: { ownerId: viewer.id, isDeleted: false } }
+          ? { store: managedStoreWhere(viewer.id) }
           : {}),
         ...(viewer?.role === UserRole.COLLABORATOR
           ? {
@@ -534,12 +572,12 @@ export class ProductsService {
             id: true,
             name: true,
             slug: true,
-            defaultCommissionRate: true,
+            defaultCommissionRate: true, categoryName:true,
             attributionWindowDays: true,
           },
         },
         mediaAssets: {
-          where: { isDeleted: false },
+          where: { isDeleted: false, OR: [{caption:null},{caption:{not:{startsWith:ProductsService.PRODUCT_EVIDENCE_MARKER}}}] },
         },
         productReviews: {
           where: { isApproved: true },
@@ -555,6 +593,7 @@ export class ProductsService {
                 sku: true,
                 attributes: true,
                 price: true,
+                floorPrice: true,
                 imageUrl: true,
                 stockQuantity: true,
               },
@@ -568,6 +607,9 @@ export class ProductsService {
       throw new NotFoundException('Sản phẩm không tồn tại');
     }
 
+    const policy=await readStoreCommissionPolicy(this.prisma,product.store);
+    product.customCommissionRate = new Prisma.Decimal(policy.categoryPolicy?policy.baseRate:appliedProductPolicy(productPolicyAttributes(product as any))?.baseRate??policy.baseRate);
+    product.productReviews = (product.productReviews || []).map(review => ({ ...review, comment: maskReviewProfanity(review.comment || '') }));
     if (!canViewEvidence) return product;
     const evidenceByProduct = await this.loadProductEvidence([product.id]);
     return this.attachProductEvidence(
@@ -832,27 +874,24 @@ export class ProductsService {
   /**
    * Danh sách đánh giá chờ kiểm duyệt (Dành cho Shop Manager hoặc Admin)
    */
-  async listReviewsForModeration(userId: string, role: UserRole) {
+  async listReviewsForModeration(userId: string, role: UserRole, page = 0) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new BadRequestException("Số trang không hợp lệ");
     if (![UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN].includes(role as any)) throw new ForbiddenException('Không có quyền xem quản lý đánh giá');
     const where: any = {};
     if (role === UserRole.SHOP_MANAGER) {
       where.product = { store: { ownerId: userId, isDeleted: false } };
     }
-    const include = { product: { select: { id: true, title: true, sku: true, storeId: true, imageUrl: true } }, order: { select: { id: true, status: true } } } as const;
+    const include = { product: { select: { id: true, title: true, sku: true, storeId: true, imageUrl: true } }, order: { select: { id: true, status: true, customer: { select: { avatarUrl: true } } } } } as const;
     const [recent, openReports] = await Promise.all([
     this.prisma.productReview.findMany({
       where,
-      include: {
-        product: {
-          select: { id: true, title: true, sku: true, storeId: true, imageUrl: true },
-        },
-        order: { select: { id: true, status: true } },
-      },
-      orderBy: [{ isApproved: 'asc' }, { createdAt: 'desc' }],
+      include,
+      orderBy: [{ isApproved: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      skip: page ? (page - 1) * 100 : 0,
       take: 100,
     }),
     // Keep old reported reviews reachable even when newer reviews fill the list.
-    this.prisma.$queryRaw<{ reviewId: string }[]>(Prisma.sql`
+    page ? [] : this.prisma.$queryRaw<{ reviewId: string }[]>(Prisma.sql`
       SELECT latest.review_id AS "reviewId" FROM (
         SELECT DISTINCT ON (a.details->>'reviewId') a.details->>'reviewId' AS review_id, a.action
         FROM audit_logs a JOIN product_reviews r ON r.id::text = a.details->>'reviewId'
@@ -874,7 +913,7 @@ export class ProductsService {
       const reports = related.filter(event => event.action === 'PRODUCT_REVIEW_REPORTED');
       const resolution = related.find(event => event.action === 'PRODUCT_REVIEW_REPORT_RESOLVED');
       const reply = related.find(event => event.action === 'PRODUCT_REVIEW_REPLY');
-      return { ...review, reply: reply ? { comment: (reply.details as any).comment, createdAt: reply.createdAt } : null,
+      return { ...review, comment: maskReviewProfanity(review.comment || ''), reply: reply ? { comment: maskReviewProfanity(String((reply.details as any).comment || '')), createdAt: reply.createdAt } : null,
         reports: reports.map(event => ({ id: event.id, createdAt: event.createdAt, ...(event.details as any),
           resolved: Boolean(resolution && resolution.createdAt >= event.createdAt) })),
         resolution: resolution ? resolution.details : null };
@@ -948,7 +987,7 @@ export class ProductsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize + 1,
-      select: { id: true, action: true, createdAt: true, details: true, user: { select: { fullName: true } } },
+      select: { id: true, action: true, createdAt: true, details: true, user: { select: { fullName: true, avatarUrl: true } } },
     });
     const events = logs.slice(0, pageSize).map(log => {
       const details = (log.details ?? {}) as Record<string, unknown>;
@@ -959,6 +998,7 @@ export class ProductsService {
         id: log.id,
         action: log.action,
         createdAt: log.createdAt,
+        actorAvatar: log.user?.avatarUrl,
         actorName: log.user?.fullName ?? null,
         productId,
         reviewId: typeof details.reviewId === 'string' ? details.reviewId : null,
@@ -976,7 +1016,7 @@ export class ProductsService {
     const reviewIds = [...new Set(events.flatMap(event => event.reviewId && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(event.reviewId) ? [event.reviewId] : []))];
     const reviews = reviewIds.length ? await this.prisma.productReview.findMany({
       where: { id: { in: reviewIds } },
-      select: { id: true, customerName: true, rating: true, comment: true },
+      select: { id: true, customerName: true, rating: true, comment: true, createdAt: true, order: { select: { customer: { select: { avatarUrl: true } } } } },
     }) : [];
     const reviewDetails = new Map(reviews.map(review => [review.id, review]));
     return {
@@ -1073,6 +1113,55 @@ export class ProductsService {
   /**
    * Tạo sản phẩm mới (Dành cho Chủ Shop hoặc Quản trị viên/Vận hành sàn)
    */
+  private productAlerts(product: {
+    moderationStatus:string; price:unknown; floorPrice:unknown;
+    variants:Array<{price:unknown;floorPrice:unknown;sku:string|null}>;
+  }, category:string, proof:boolean, approvedBefore:boolean) {
+    const reasons:string[]=[];
+    if(product.moderationStatus==='REJECTED')return reasons;
+    if(product.moderationStatus==='DRAFT' && approvedBefore)reasons.push('Chỉnh sửa sau duyệt · Cần duyệt lại');
+    if(Number(product.price)<Number(product.floorPrice))reasons.push('Giá bán dưới giá sàn');
+    for(const item of product.variants) {
+      if(Number(item.price??product.price)<Number(item.floorPrice??product.floorPrice))
+        reasons.push('Giá dưới sàn · '+(item.sku||'Phân loại'));
+    }
+    if(category==='BLOCK'||category==='REVIEW')reasons.push(category==='BLOCK'?'Sai ngành hàng':'Cần xác minh ngành hàng');
+    if(!proof)reasons.push('Thiếu minh chứng nguồn gốc hoặc nhãn sản phẩm');
+    return reasons;
+  }
+
+  async reviewAlert(userId:string,productId:string,action:string,rawNote:string,version:string){
+    const note=typeof rawNote==='string'?rawNote.trim():'';
+    if(!['CORRECT','HIDE','DONE'].includes(action)||note.length<3||note.length>500)
+      throw new BadRequestException('Chọn thao tác và nhập lý do từ 3 đến 500 ký tự.');
+    await this.prisma.$transaction(async tx=>{
+      await lockPricingProducts(tx,[productId]);
+      const p=await tx.product.findFirst({where:{id:productId,isDeleted:false},include:{
+        store:{select:{ownerId:true,categoryName:true}},variants:{where:{isActive:true}}
+      }});
+      if(!p)throw new NotFoundException('Không tìm thấy sản phẩm.');
+      const previous=await tx.auditLog.findFirst({
+        where:{action:'PRODUCT_ALERT_REVIEW',details:{path:['productId'],equals:productId}},
+        select:{id:true},orderBy:{createdAt:'desc'}
+      });
+      if(p.updatedAt.toISOString()+'|'+(previous?.id??'')!==version)throw new ConflictException('Sản phẩm đã thay đổi. Hãy tải lại.');
+      const prior=await tx.auditLog.findFirst({where:{action:'PRODUCT_MODERATION_APPROVED',details:{path:['productId'],equals:productId}}});
+      const evidence=await this.loadProductEvidence([productId],tx);
+      const reasons=this.productAlerts(p,checkCategory(p.store.categoryName??'',p).status,!!evidence.get(productId)?.some(e=>!!e.urlOrContent?.trim()),!!prior);
+      if(!reasons.length)throw new ConflictException('Không còn cảnh báo tự động.');
+      if(action==='HIDE'){
+        if(!p.isActive||p.moderationStatus!=='APPROVED')throw new ConflictException('Sản phẩm không đang hiển thị.');
+        await tx.product.update({where:{id:productId},data:{isActive:false}});
+      }
+      if(action!=='DONE')await tx.notification.create({data:{userId:p.store.ownerId,type:'PRODUCT_REPORT_SHOP_ACTION',
+        title:action==='HIDE'?'Sản phẩm tạm ngừng hiển thị':'Yêu cầu chỉnh sửa sản phẩm',
+        message:p.title+' · '+note,data:{productId,actionUrl:'/merchant/products'}}});
+      await tx.auditLog.create({data:{userId,action:'PRODUCT_ALERT_REVIEW',details:{productId,action,note,version:p.updatedAt.toISOString(),reasons}}});
+    });
+    if(action==='HIDE')await this.invalidateMarketplaceCache();
+    return {success:true};
+  }
+
   async listProductsForModeration(status = 'DRAFT') {
     const validStatuses = ['DRAFT', 'APPROVED', 'REJECTED', 'ALL'];
     const normalizedStatus = validStatuses.includes(status.toUpperCase())
@@ -1086,6 +1175,7 @@ export class ProductsService {
           : { moderationStatus: normalizedStatus as ProductModerationStatus }),
       },
       include: {
+        reports:{where:{status:{in:["PENDING","ESCALATED"]}},select:{id:true,reason:true}},
         store: {
           select: {
             id: true,
@@ -1093,6 +1183,7 @@ export class ProductsService {
             slug: true,
             logoUrl: true,
             ownerId: true,
+            categoryName: true,
             owner: { select: { id: true, fullName: true, email: true } },
           },
         },
@@ -1122,25 +1213,55 @@ export class ProductsService {
     const evidenceByProduct = await this.loadProductEvidence(
       items.map((product) => product.id),
     );
+    const approved = new Set((await this.prisma.$queryRaw<{id:string}[]>
+      `SELECT DISTINCT details->>'productId' AS id FROM audit_logs WHERE action='PRODUCT_MODERATION_APPROVED'`).map(row=>row.id));
+    const history=new Map<string,Array<{id:string;action:string;note:string;version:string;at:Date;by:string|null}>>();
+    const logs=await this.prisma.auditLog.findMany({where:{action:'PRODUCT_ALERT_REVIEW'},orderBy:{createdAt:'desc'},select:{id:true,details:true,createdAt:true,user:{select:{fullName:true}}}});
+    for(const log of logs){
+      const d=log.details as {productId:string;action:string;note:string;version:string};
+      if(!d?.productId)continue;
+      const list=history.get(d.productId)??[];
+      list.push({id:log.id,action:d.action,note:d.note,version:d.version,at:log.createdAt,by:log.user?.fullName??null});
+      history.set(d.productId,list);
+    }
+    const policies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
     return {
-      items: items.map((product) =>
-        this.attachProductEvidence(product, evidenceByProduct.get(product.id)),
-      ),
+      items: await Promise.all(items.map(async product=>{
+        const key=product.store.categoryName??'';
+        if(!policies.has(key)) policies.set(key,readStoreCommissionPolicy(this.prisma,product.store));
+        const {pricing}=await policies.get(key)!;
+        const categoryCheck=checkCategory(key,product);
+        const proof=evidenceByProduct.get(product.id);
+        const alertHistory=history.get(product.id)??[];
+        const reasons=this.productAlerts(product,categoryCheck.status,!!proof?.some(e=>!!e.urlOrContent?.trim()),approved.has(product.id));
+        const last=alertHistory[0];
+        const alerts=last?.action==='DONE'&&last.version===product.updatedAt.toISOString()?[]:reasons;
+        return {...this.attachProductEvidence(product,proof),pricing,categoryCheck,alerts,alertHistory,alertVersion:product.updatedAt.toISOString()+'|'+(last?.id??'')};
+      })),
       total: items.length,
     };
+  }
+
+  checkProductCategory(dto:CategoryCheckDto,role:UserRole) {
+    return previewCategory(dto,role===UserRole.SHOP_MANAGER?undefined:this.semanticMatcher);
+  }
+
+  async productVerificationHistory(productId:string) {
+    return this.prisma.auditLog.findMany({where:{action:{in:['PRODUCT_MODERATION_APPROVED','PRODUCT_MODERATION_REJECTED']},details:{path:['productId'],equals:productId}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,select:{createdAt:true,details:true,user:{select:{fullName:true}}}});
   }
 
   async moderateProduct(
     userId: string,
     productId: string,
-    dto: { status: 'APPROVED' | 'REJECTED'; reason?: string },
+    dto: { status: 'APPROVED' | 'REJECTED'; reason?: string; verification?:Array<{field:string;result:string;note:string}> },
   ) {
     const updated = await this.prisma.$transaction(async (tx) => {
       await lockPricingProducts(tx, [productId]);
       const product = await tx.product.findFirst({
         where: { id: productId, isDeleted: false },
         include: {
-          store: { select: { id: true, name: true, ownerId: true } },
+          variants:{where:{isActive:true}},
+          store: { select: { id: true, name: true, ownerId: true, categoryName:true } },
         },
       });
       if (!product) throw new NotFoundException('Không tìm thấy sản phẩm');
@@ -1161,7 +1282,11 @@ export class ProductsService {
         );
       }
 
-      if (dto.status === 'APPROVED') assertProductPackageComplete(product);
+      if (dto.status === 'APPROVED') {
+        assertCategory(product.store?.categoryName,product);
+        assertProductPackageComplete(product);
+      }
+      const verification=dto.status==='APPROVED'?reviewProductLabel(product,dto.verification||[]):dto.verification?.length?reviewProductLabel(product,dto.verification):null;
       const reviewedAt = new Date();
       const result = await tx.product.update({
         where: { id: productId },
@@ -1204,6 +1329,9 @@ export class ProductsService {
           details: {
             productId,
             storeId: product.store.id,
+            verification:verification as any,
+            reviewedAt:reviewedAt.toISOString(),
+            reviewerId:userId,
             previousStatus: product.moderationStatus,
             status: dto.status,
             reason,
@@ -1221,6 +1349,36 @@ export class ProductsService {
           : 'Đã từ chối sản phẩm và gửi lý do cho Shop.',
       product: updated,
     };
+  }
+
+  async internalCatalogue(userId: string, role: UserRole, query: {storeId?: string; search?: string; page?: number}) {
+    if (![UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN].includes(role as any))
+      throw new ForbiddenException('Không có quyền truy cập danh mục nội bộ.');
+    const targetId = query.storeId || (role === UserRole.SHOP_MANAGER ? await this.getUserStoreId(userId) : undefined);
+    if (!targetId) throw new BadRequestException('Cần chọn cửa hàng nhận sản phẩm.');
+    const store = await this.prisma.store.findFirst({
+      where: {id: targetId, ...(role === UserRole.SHOP_MANAGER ? managedStoreWhere(userId) : {isDeleted:false, deletedAt:null})},
+      select: {id:true, categoryName:true},
+    });
+    if (!store) throw new ForbiddenException('Bạn không quản lý cửa hàng này.');
+    if (!store.categoryName) throw new BadRequestException('Cửa hàng chưa được cấu hình ngành hàng.');
+    const search = query.search?.trim();
+    const page = Math.max(1, query.page || 1), limit = 12;
+    const where: Prisma.ProductWhereInput = {isDeleted:false, deletedAt:null, isActive:true,
+      moderationStatus:ProductModerationStatus.APPROVED, categoryName:store.categoryName,
+      store:{isDeleted:false, deletedAt:null, isActive:true, isVerified:true, onboardingStatus:'VERIFIED'},
+      ...(search ? {OR:[{title:{contains:search, mode:'insensitive'}},{sku:{contains:search, mode:'insensitive'}}]} : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.product.findMany({where, skip:(page-1)*limit, take:limit, orderBy:[{title:'asc'},{id:'asc'}],
+        select:{id:true, storeId:true, sku:true, title:true, categoryName:true, productGroup:true,
+          description:true, origin:true, ingredients:true, labelInfo:true, imageUrl:true,
+          store:{select:{id:true,name:true}},
+        }}),
+      this.prisma.product.count({where}),
+    ]);
+    // Reusable public specifications only: never expose another store's inventory, floors or private evidence.
+    return {items, total, page, totalPages:Math.max(1,Math.ceil(total/limit)), targetStoreId:store.id};
   }
 
   async findSimilarProducts(userId: string, role: UserRole, query: QueryProductIdentityDto) {
@@ -1313,6 +1471,7 @@ export class ProductsService {
       dto.categoryName = store.categoryName;
     }
 
+    assertCategory(store.categoryName,dto);
     this.assertProductSubmissionComplete(dto);
 
     if (
@@ -1365,28 +1524,15 @@ export class ProductsService {
           `SKU phân loại đã tồn tại: ${conflicts.map((item) => item.sku).join(', ')}`,
         );
     }
+    const entryPolicySnapshot = this.entryPolicy ? JSON.stringify(await this.entryPolicy.forStore(userId,userRole,store.id)) : undefined;
     const preparedVariants = variants.map((variant, index) => {
       const raw = variant.attributes || {};
-      if (
-        Object.keys(raw).length > 4 ||
-        Object.entries(raw).some(
-          ([key, value]) =>
-            !/^[\p{L}a-zA-Z][\p{L}a-zA-Z0-9_ /().-]{0,59}$/u.test(key) ||
-            typeof value !== 'string' ||
-            value.trim().length > 80,
-        )
-      ) {
-        throw new BadRequestException('Thuộc tính phân loại không hợp lệ.');
-      }
+      const attributes = cleanProductEntryAttributes(raw);
       return {
         sku: variantSkus[index],
         barcode: variant.barcode?.trim() || null,
         name: variant.name.trim(),
-        attributes: Object.fromEntries(
-          Object.entries(raw)
-            .map(([key, value]) => [key, value.trim()])
-            .filter(([, value]) => value),
-        ),
+        attributes: {...attributes,...(entryPolicySnapshot ? {entryPolicySnapshot} : {})},
         imageUrl: variant.imageUrl!.trim(),
         price: variant.price ?? dto.price,
         listPrice: variant.price ?? dto.price,
@@ -1415,6 +1561,9 @@ export class ProductsService {
     }
 
     const product = await this.prisma.$transaction(async (tx) => {
+      const submissionPolicy=this.entryPolicy?await this.entryPolicy.assertSubmission(userId,userRole,store.id,
+        preparedVariants.length?preparedVariants.map(v=>({floor:Number(v.floorPrice),price:Number(v.price),sku:v.sku})):[{floor:Number(dto.floorPrice),price:Number(dto.price),sku:dto.sku}],tx):null;
+      if(submissionPolicy)for(const variant of preparedVariants)variant.attributes.entryPolicySnapshot=JSON.stringify(submissionPolicy);
       await assertProductIdentity(tx, { storeId: store.id, sku: dto.sku, barcode: dto.barcode });
       const created = await tx.product.create({
         data: {
@@ -1431,7 +1580,7 @@ export class ProductsService {
           listPrice: dto.price,
           floorPrice: dto.floorPrice ?? (preparedVariants[0]?.floorPrice ?? null),
           originalPrice: null,
-          customCommissionRate: 10,
+          customCommissionRate: submissionPolicy?.actual.baseRate ?? (await readCommissionSettings(tx)).baseRate,
           stockQuantity: preparedVariants.length
             ? preparedVariants.reduce(
                 (sum, variant) => sum + variant.stockQuantity,
@@ -1457,6 +1606,7 @@ export class ProductsService {
         },
       });
 
+      await this.assertPrivateEvidenceStore(dto, store.id, tx);
       const evidenceRows = this.buildProductEvidenceRows(
         dto,
         store.id,
@@ -1485,6 +1635,7 @@ export class ProductsService {
           });
         }
       }
+      await assertConfiguredRetainedFloors(tx, store.id, { productIds: [created.id] });
       return created;
     });
 
@@ -1501,6 +1652,9 @@ export class ProductsService {
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await this.update(userId, userRole, id, dto, tx);
       const variants = await this.syncProductVariants(userId, userRole, id, { variants: dto.variants }, tx);
+      const verificationProduct=await tx.product.findUnique({where:{id},include:{variants:{where:{isActive:true}}}});
+      if(!verificationProduct)throw new NotFoundException('Không tìm thấy sản phẩm');
+      assertLabelSubmission(verificationProduct,verificationProduct.variants||[]);
       const requiresModeration = updated.requiresModeration || variants.requiresModeration;
       return { ...updated, requiresModeration,
         message: requiresModeration ? 'Đã lưu toàn bộ thay đổi và chuyển về hàng đợi kiểm duyệt.' : updated.message,
@@ -1573,6 +1727,13 @@ export class ProductsService {
       }
       dto.categoryName = product.store.categoryName;
     }
+    if(dto.title!==undefined || dto.categoryName!==undefined || dto.productGroup!==undefined || dto.description!==undefined){
+      assertCategory(product.store.categoryName,{
+        title:dto.title || product.title,
+        productGroup:dto.productGroup===undefined?product.productGroup:dto.productGroup,
+        description:dto.description===undefined?product.description:dto.description,
+      });
+    }
 
     if (
       userRole === UserRole.SHOP_MANAGER &&
@@ -1587,6 +1748,7 @@ export class ProductsService {
     const isResubmission =
       product.moderationStatus === ProductModerationStatus.REJECTED;
     validateProductPackage(dto);
+    if(!db)assertLabelSubmission({...product,...dto},(product as any).variants||[]);
     const evidenceByProduct = await this.loadProductEvidence([id], db);
     const existingEvidenceRows = evidenceByProduct.get(id) || [];
 
@@ -1667,6 +1829,7 @@ export class ProductsService {
       dto.labelProofLinks !== undefined ? 'LABEL_LINK' : null,
       dto.labelProofImages !== undefined ? 'LABEL_IMAGE' : null,
     ].filter((kind): kind is string => kind !== null);
+    await this.assertPrivateEvidenceStore(dto, product.storeId, db);
     const updatedEvidenceRows = this.buildProductEvidenceRows(
       dto,
       product.storeId,
@@ -1710,7 +1873,7 @@ export class ProductsService {
 
 
     // A parent-only zero-stock edit also clears every active SKU atomically.
-    const updateProduct = (client: any) => client.product.update({
+    const updateProduct = async (client: any) => client.product.update({
       where: { id },
       data: {
         ...((requiresModeration || product.moderationStatus === ProductModerationStatus.DRAFT) && { submittedById: userId }),
@@ -1745,7 +1908,7 @@ export class ProductsService {
         ...(dto.price !== undefined && { price: dto.price, ...(Number(dto.price) !== Number(product.price) ? { listPrice: dto.price } : {}) }),
         ...(dto.floorPrice !== undefined && { floorPrice: dto.floorPrice }),
         originalPrice: null,
-        customCommissionRate: 10,
+        customCommissionRate: product.customCommissionRate ?? (await readCommissionSettings(client)).baseRate,
         ...(dto.stockQuantity !== undefined && {
           stockQuantity: dto.stockQuantity,
         }),
@@ -1834,6 +1997,8 @@ export class ProductsService {
         }
       }
 
+      if (!db && (dto.price !== undefined || dto.floorPrice !== undefined))
+        await assertConfiguredRetainedFloors(tx, product.storeId, { productIds: [id] });
       return result;
     };
 
@@ -1985,6 +2150,7 @@ export class ProductsService {
     }
 
     const variants = dto.variants || [];
+    const entryPolicySnapshot = this.entryPolicy ? JSON.stringify(await this.entryPolicy.forStore(userId,userRole,product.storeId)) : undefined;
     const normalizedAttributes = variants.map((variant) => {
       const raw =
         variant.attributes ??
@@ -1992,33 +2158,9 @@ export class ProductsService {
           ? product.variants.find((item) => item.id === variant.id)?.attributes
           : {}) ??
         {};
-      if (
-        typeof raw !== 'object' ||
-        Array.isArray(raw) ||
-        !raw ||
-        Object.keys(raw).length > 4
-      ) {
-        throw new BadRequestException('Thuộc tính phân loại không hợp lệ.');
-      }
-      const cleaned = Object.fromEntries(
-        Object.entries(raw)
-          .map(([key, value]) => {
-            if (
-              // Existing catalog SKUs also have Vietnamese display keys such as
-              // "Dung tích / Khối lượng" and "Đóng gói". Keep those keys editable.
-              !/^[\p{L}][\p{L}\p{N}_ /().-]{0,59}$/u.test(key) ||
-              typeof value !== 'string' ||
-              value.trim().length > 80
-            ) {
-              throw new BadRequestException(
-                'Thuộc tính phân loại không hợp lệ.',
-              );
-            }
-            return [key, value.trim()];
-          })
-          .filter(([, value]) => value),
-      );
-      return cleaned;
+      const attributes = cleanProductEntryAttributes(raw);
+      delete attributes.entryPolicySnapshot;
+      return {...attributes,...(entryPolicySnapshot ? {entryPolicySnapshot} : {})};
     });
     this.assertDistinctVariantAttributes(normalizedAttributes);
     const normalizedSkus = variants.map((variant) =>
@@ -2089,6 +2231,11 @@ export class ProductsService {
     const persistVariants = async (tx: Prisma.TransactionClient) => {
       await lockPricingProducts(tx, [productId]);
       const currentPricing = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+      assertLabelSubmission(currentPricing,variants.map((variant,index)=>({...variant,attributes:normalizedAttributes[index]})));
+      const submissionPolicy=this.entryPolicy?await this.entryPolicy.assertSubmission(userId,userRole,product.storeId,
+        variants.map(v=>({floor:Number(v.floorPrice??product.floorPrice),price:Number(v.price??product.price),sku:v.sku})),tx):null;
+      if(submissionPolicy)for(const attributes of normalizedAttributes)attributes.entryPolicySnapshot=JSON.stringify(submissionPolicy);
+
       if (variantsChanged && await tx.productPricePromotion.count({ where: { productId, status: { in: ['APPROVED', 'ACTIVE'] } } })) throw new ConflictException('Hủy khuyến mãi đã duyệt trước khi thay đổi cấu trúc SKU.');
       const saved: any[] = [];
       if (requiresModeration) {
@@ -2150,6 +2297,7 @@ export class ProductsService {
           where: { id: productId },
           data: {
             ...(variantsChanged && { submittedById: userId }),
+            ...(submissionPolicy?{customCommissionRate:submissionPolicy.actual.baseRate}:{}),
             stockQuantity: saved.reduce(
               (sum, variant) => sum + variant.stockQuantity,
               0,
@@ -2157,6 +2305,7 @@ export class ProductsService {
           },
         });
       }
+      await assertConfiguredRetainedFloors(tx, product.storeId, { productIds: [productId] });
       return saved;
     };
     const savedVariants = db ? await persistVariants(db) : await this.prisma.$transaction(persistVariants);
@@ -2177,7 +2326,7 @@ export class ProductsService {
     const signatures = attributes
       .map((item) =>
         Object.entries(item)
-          .filter(([, value]) => value.trim())
+          .filter(([key, value]) => !isProductEntryMetadata(key) && value.trim())
           .sort(([first], [second]) => first.localeCompare(second))
           .map(
             ([key, value]) =>
@@ -2248,9 +2397,8 @@ export class ProductsService {
     productIds: string[],
     commissionRate: number,
   ) {
-    if (commissionRate !== 10) {
-      throw new BadRequestException('Thù lao gốc cố định 10% theo quy chuẩn hệ thống SCANMS.');
-    }
+    const policy = await readCommissionSettings(this.prisma);
+    if (commissionRate !== policy.baseRate) throw new BadRequestException('Thay đổi mức cơ sở tại Chính sách thù lao, không chỉnh riêng từng sản phẩm.');
     const isSystemAdminOrManager =
       userRole === UserRole.SYSTEM_ADMIN ||
       userRole === UserRole.SYSTEM_MANAGER;
@@ -2538,7 +2686,7 @@ export class ProductsService {
     }
 
     // 2. Phân giải Attribution Cookie một cách an toàn qua HMAC Token và DB Session (FR-13)
-    const cacheKey = `landing:v2:${product.id}:${visitorIdHash || 'anon'}:catalog-v1`;
+    const cacheKey = `landing:v2:${product.id}:${visitorIdHash || 'anon'}:catalog-v2-masked-reviews`;
     const cached =
       await this.cacheService.get<ProductLandingResponseDto>(cacheKey);
     if (cached) return cached;
@@ -2691,7 +2839,7 @@ export class ProductsService {
     const [reviewStats, replyEvents, photoReviewCount] = await Promise.all([
       this.prisma.productReview.groupBy({ by: ['rating'], where: visibleWhere, _count: { _all: true } }),
       reviews.length ? this.prisma.auditLog.findMany({ where: { action: 'PRODUCT_REVIEW_REPLY', details: { path: ['productId'], equals: product.id } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }) : Promise.resolve([]),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }) : Promise.resolve<import('@prisma/client').AuditLog[]>([]),
       this.prisma.productReview.count({ where: { ...visibleWhere, OR: [
         { images: { isEmpty: false } },
         { AND: [{ reviewImageUrl: { not: null } }, { reviewImageUrl: { not: '' } }] },
@@ -2721,12 +2869,12 @@ export class ProductsService {
         id: r.id,
         customerName: this.maskCustomerName(r.customerName),
         rating: star,
-        comment: r.comment || '',
+        comment: maskReviewProfanity(r.comment || ''),
         reviewImageUrl: this.isSafeUrl(r.reviewImageUrl)
           ? r.reviewImageUrl
           : null,
         images: reviewImages,
-        reply: reply ? { comment: String((reply.details as any).comment), createdAt: reply.createdAt.toISOString() } : null,
+        reply: reply ? { comment: maskReviewProfanity(String((reply.details as any).comment || '')), createdAt: reply.createdAt.toISOString() } : null,
         isVerifiedBuyer,
         createdAt: r.createdAt,
       };
@@ -2806,7 +2954,7 @@ export class ProductsService {
             id: v.id,
             sku: v.sku,
             name: v.name,
-            attributes: v.attributes || {},
+            attributes: publicVariantAttributes(v.attributes),
             imageUrl: this.resolveLandingImageUrl(v.imageUrl),
             price: Number(v.price ?? product.price),
             stockQuantity: v.stockQuantity,

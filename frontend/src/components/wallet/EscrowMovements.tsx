@@ -1,62 +1,72 @@
 import { useEffect, useState } from 'react';
 import { Copy, Clock3, LockKeyhole, Info } from 'lucide-react';
-import api from '../../services/api';
+import { cachedEscrowMovements, loadEscrowMovements, type EscrowMovementReport as Report, type Movement } from '../../services/escrow-movements.service';
 
-interface Movement {
-  id: string; createdAt: string; transactionType: string; balanceBucket: string;
-  amount: string; balanceBefore: string; balanceAfter: string;
-  referenceType?: string;
-}
-interface DealMovement { id: string; createdAt: string; kind: string; amount: string; balanceBefore: string; balanceAfter: string }
-interface Report { items: Movement[]; total: number; page: number; limit: number; dealHold?: { amount: string; status: string; isHeld: boolean }; dealMovements?: DealMovement[]; hasMoreDealMovements?: boolean }
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
+const dateTime = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const bucketName = (bucket: string) => ({ AVAILABLE: 'Khả dụng', PENDING: 'Chờ đối soát', SHOPPING: 'Ví mua sắm' })[bucket] || bucket;
+function WalletBalanceChange({ balance }: { balance?: { before: string; after: string } }) {
+  return <div aria-label="Tổng tiền ví KOL trước và sau bút toán" className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-[#EAE4D7] pt-2.5 text-[11px] text-[#7D715E]" title="Tổng tiền khả dụng, chờ đối soát và chờ KPI tại thời điểm này; không gồm ví mua sắm. Tổng này không phải số tiền được rút.">
+    <span>Ví KOL</span>
+    {balance ? <span className="tabular-nums">{money(balance.before)} <span className="px-1" aria-label="chuyển thành">→</span> <strong className="text-[#1A1612]">{money(balance.after)}</strong></span> : <span>Chưa đủ dữ liệu số dư.</span>}
+  </div>;
+}
 function label(row: Movement) {
   if (row.referenceType === 'VOUCHER_COMMISSION_FIX') return 'Bổ sung thù lao · Voucher do Shop tài trợ';
   if (row.transactionType === 'REVERSAL') return 'Thu hồi thù lao';
   if (row.transactionType === 'COMMISSION_APPROVED') return Number(row.amount) < 0 ? 'Chuyển khỏi ngăn chờ' : 'Giải tỏa vào khả dụng';
-  if (row.transactionType === 'COMMISSION_PENDING') return 'Ghi nhận thù lao chờ';
+  if (row.transactionType === 'COMMISSION_PENDING') return 'Ghi nhận thù lao';
   return 'Điều chỉnh thù lao';
 }
 
-export function EscrowMovements({ commissionId }: { commissionId: string }) {
+export function EscrowMovements({ commissionId, expectedDealAmount = 0 }: { commissionId: string; expectedDealAmount?: number }) {
   const [page, setPage] = useState(1);
-  const [report, setReport] = useState<Report | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState<Report | null>(() => cachedEscrowMovements(commissionId));
+  const [loading, setLoading] = useState(() => !cachedEscrowMovements(commissionId));
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [copied, setCopied] = useState('');
+  const [view, setView] = useState(0);
   useEffect(() => {
     let live = true;
-    setLoading(true); setError(''); setReport(null);
-    api.get(`/admin/payouts/escrow/${commissionId}/movements`, { params: { page }, headers: { 'x-skip-cache': 'true' } })
-      .then(response => { if (live) setReport(response.data?.data ?? response.data); })
-      .catch(() => { if (live) setError('Không tải được bút toán.'); })
+    const cached = reload ? null : cachedEscrowMovements(commissionId, page);
+    setLoading(!cached); setError(''); setReport(cached); setView(0);
+    loadEscrowMovements(commissionId, page, reload > 0)
+      .then(next => { if (live) setReport(next); })
+      .catch((error: { code?: string }) => { if (live) setError(error.code === 'ECONNABORTED' ? 'Máy chủ phản hồi chậm. Vui lòng thử lại.' : 'Không tải được bút toán. Vui lòng thử lại.'); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [commissionId, page, reload]);
-  return <section aria-label="Biến động tiền" className="flex min-h-0 flex-1 flex-col bg-white">
-    {report && (Number(report.dealHold?.amount) > 0 || Boolean(report.dealMovements?.length)) && <section aria-label="Biến động Deal đang giữ" className="mb-4 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white">
-      <div className="flex items-center justify-between gap-3 px-4 py-3.5"><div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]"><LockKeyhole size={17} /></span><div><h4 className="m-0 text-sm font-semibold text-[#1A1612]">Deal đang giữ · đơn này</h4><span className="text-xs text-[#7D715E]">{report.dealHold?.isHeld ? report.dealHold.status === 'QUALIFIED' ? 'Đã đủ KPI · Chờ đối soát' : 'Chờ KPI & đối soát 14 ngày' : 'Đã xử lý khoản giữ'}</span></div></div><strong className="shrink-0 tabular-nums text-lg text-[#795A2D]">{money(report.dealHold?.isHeld ? report.dealHold.amount : '0')}</strong></div>
-      <div className="px-4 pb-3">
-      {report.dealMovements?.length ? report.dealMovements.map(row => <article key={row.id} className="mt-3 border-t border-[#EEDFC6] pt-3 text-xs">
-        <div className="flex items-center justify-between gap-2"><strong>{row.kind === 'HELD' ? 'Ghi nhận chênh lệch Deal' : row.kind === 'RELEASED' ? 'Giải tỏa Deal sang khả dụng' : 'Thu hồi Deal đang giữ'}</strong><strong className={Number(row.amount) < 0 && row.kind !== 'RELEASED' ? 'text-[#DC2626]' : 'text-[#795A2D]'}>{Number(row.amount) > 0 ? '+' : ''}{money(row.amount)}</strong></div>
-        <p className="mb-0 mt-1.5 text-[#7D715E]">{new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>
-        <p className="mb-0 mt-1.5 tabular-nums text-[#7D715E]">Ngăn Deal đang giữ: {money(row.balanceBefore)} → <strong className="text-[#1A1612]">{money(row.balanceAfter)}</strong></p>
-      </article>) : page === 1 ? <p className="m-0 flex items-start gap-1.5 border-t border-[#EAE4D7] pt-2.5 text-xs text-[#7D715E]"><Info size={13} className="mt-0.5 shrink-0" />Khoản cũ chưa lưu số dư trước–sau của ngăn Deal.</p> : null}
-      {report.dealHold?.isHeld && <p className="mb-0 mt-2 text-xs text-[#7D715E]">Chưa khả dụng để rút.</p>}
-      </div>
-    </section>}
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 pb-3 text-xs text-[#7D715E]"><span>{report ? `${report.total} bút toán ví` : 'Bút toán liên quan'}</span><span>Số dư trước–sau thuộc từng ngăn tiền của KOL.</span></div>
+  const hasDeal = Boolean(expectedDealAmount > 0 || (report && (Number(report.dealHold?.amount) > 0 || report.dealMovements?.length)));
+  const views = Math.max(1, Math.max(report?.items.length ?? 0, report?.dealMovements?.length ?? 0));
+  const pagerButton = 'min-h-9 rounded-md border border-[#EAE4D7] bg-white px-3 text-xs text-[#795A2D] hover:bg-[#FBF5EB] disabled:opacity-40';
+  return <section aria-label="Biến động tiền" className="escrow-movements min-w-0 bg-white">
+    <div className={`escrow-money-panels grid items-stretch gap-3 ${hasDeal ? 'sm:grid-cols-2' : ''}`}>
+    <section aria-label="Bút toán ví" className="min-w-0 rounded-md border border-[#EAE4D7] bg-white">
+    <header className="flex min-h-11 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2"><h4 className="m-0 flex items-center gap-2 text-[13px] font-semibold"><Clock3 size={15} className="shrink-0 text-[#B88E4F]" />Thù lao tiêu chuẩn</h4><span className="shrink-0 text-[11px] text-[#7D715E]">{report ? `${report.total} bút toán` : ''}</span></header>
     {loading && <p role="status" className="p-4 text-sm text-[#7D715E]">Đang tải bút toán…</p>}
     {error && <div role="alert" className="p-4 text-sm text-[#DC2626]">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="underline">Thử lại</button></div>}
     {report?.items.length === 0 && <p className="p-4 text-sm text-[#7D715E]">Chưa có bút toán liên kết với khoản thù lao này.</p>}
-    <div className="min-h-0 max-h-[360px] overflow-y-auto overscroll-contain divide-y divide-[#EAE4D7] border-y border-[#EAE4D7]">
-      {report?.items.map(row => <article key={row.id} className="py-3.5 pr-2 text-sm">
-        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h4 className="m-0 flex items-center gap-2 font-medium"><Clock3 size={15} className="shrink-0 text-[#B88E4F]" />{label(row)}</h4><p className="mb-0 mt-1.5 text-xs text-[#7D715E]">{new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · {bucketName(row.balanceBucket)}</p></div><strong className={`shrink-0 tabular-nums ${Number(row.amount) < 0 ? 'text-[#DC2626]' : 'text-[#1A1612]'}`}>{Number(row.amount) > 0 ? '+' : ''}{money(row.amount)}</strong></div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="m-0 text-xs tabular-nums text-[#7D715E]">Ngăn {bucketName(row.balanceBucket).toLocaleLowerCase('vi')}: {money(row.balanceBefore)} → <strong className="text-[#1A1612]">{money(row.balanceAfter)}</strong></p><button type="button" title={row.id} aria-label="Sao chép mã bút toán" onClick={() => void navigator.clipboard.writeText(row.id).then(() => setCopied(row.id)).catch(() => setCopied(''))} className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-[#EAE4D7] px-2 py-1 text-xs text-[#7D715E]"><Copy size={12} />{copied === row.id ? 'Đã sao chép' : 'Mã bút toán'}</button></div>
+    <div className="divide-y divide-[#EAE4D7] px-3">
+      {report?.items.slice(view, view + 1).map(row => <article key={row.id} className="py-3 text-xs">
+        <div className="flex items-start justify-between gap-2"><div className="min-w-0"><span className="text-xs text-[#7D715E]" title={label(row)}>{row.transactionType === 'COMMISSION_PENDING' ? bucketName(row.balanceBucket) : label(row)}</span><p className="mb-0 mt-1 text-[11px] text-[#7D715E]">{dateTime(row.createdAt)}</p></div><div className="flex shrink-0 items-center gap-1.5"><strong className={`text-base tabular-nums ${Number(row.amount) < 0 ? 'text-[#DC2626]' : 'text-[#1A1612]'}`}>{Number(row.amount) > 0 ? '+' : ''}{money(row.amount)}</strong><button type="button" title={copied === row.id ? 'Đã sao chép' : `Sao chép mã bút toán: ${row.id}`} aria-label="Sao chép mã bút toán" onClick={() => void navigator.clipboard.writeText(row.id).then(() => setCopied(row.id)).catch(() => setCopied(''))} className="inline-flex size-7 items-center justify-center rounded border border-[#EAE4D7] text-[#7D715E] hover:bg-[#FBF5EB]">{copied === row.id ? '✓' : <Copy size={12} />}</button></div></div>
+        <WalletBalanceChange balance={report?.walletBalances?.[row.id]} />
       </article>)}
     </div>
-    {report && (report.total > report.limit || report.hasMoreDealMovements || page > 1) && <div className="flex items-center justify-between border-t border-[#EAE4D7] p-3 text-xs"><button type="button" disabled={page === 1 || loading} onClick={() => setPage(value => value - 1)} className="rounded-lg border border-[#EAE4D7] px-3 py-2 disabled:opacity-40">Trước</button><span>Trang {page}/{Math.max(page + (report.hasMoreDealMovements ? 1 : 0), Math.ceil(report.total / report.limit))}</span><button type="button" disabled={(page * report.limit >= report.total && !report.hasMoreDealMovements) || loading} onClick={() => setPage(value => value + 1)} className="rounded-lg border border-[#EAE4D7] px-3 py-2 disabled:opacity-40">Sau</button></div>}
+    </section>
+    {hasDeal && <section aria-label="Biến động Deal đang giữ" className="min-w-0 rounded-md border border-[#EAE4D7] bg-white">
+      <header className="flex min-h-11 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2"><h4 className="m-0 flex items-center gap-2 text-[13px] font-semibold text-[#1A1612]"><LockKeyhole size={15} className="shrink-0 text-[#B88E4F]" />Chênh lệch Deal</h4><span className="shrink-0 text-[11px] text-[#7D715E]" title="Trạng thái hiện tại của khoản Deal thuộc đơn này">{!report?'Đang tải':report.dealHold?.isHeld ? report.dealHold.status === 'QUALIFIED' ? 'Chờ đối soát' : 'Chờ KPI' : 'Đã xử lý'}</span></header>
+      {loading&&<p role="status" className="p-4 text-sm text-[#7D715E]">Đang tải biến động Deal…</p>}
+      <div className="px-3 pb-1">
+      {report?.dealMovements?.length ? report.dealMovements.slice(view, view + 1).map(row => <article key={row.id} className="py-3 text-xs">
+        <div className="flex items-start justify-between gap-2"><div><span className="text-xs text-[#7D715E]">{row.kind === 'HELD' ? 'Ghi nhận' : row.kind === 'RELEASED' ? 'Giải tỏa sang khả dụng' : 'Thu hồi'}</span><p className="mb-0 mt-1 text-[11px] text-[#7D715E]">{dateTime(row.createdAt)}</p></div><strong className={`shrink-0 text-base tabular-nums ${Number(row.amount) < 0 && row.kind !== 'RELEASED' ? 'text-[#DC2626]' : 'text-[#795A2D]'}`}>{Number(row.amount) > 0 ? '+' : ''}{money(row.amount)}</strong></div>
+        <WalletBalanceChange balance={report.walletBalances?.[row.id]} />
+      </article>) : report&&page === 1 ? <p className="m-0 flex items-start gap-1.5 pt-3 pb-3 text-xs text-[#7D715E]"><Info size={13} className="mt-0.5 shrink-0" />Khoản cũ chưa lưu số dư trước–sau của ngăn Deal.</p> : null}
+      {Boolean(report?.dealMovements?.length) && view >= report!.dealMovements!.length && <p className="text-xs text-[#7D715E]">Không có biến động Deal ở trang này.</p>}
+      </div>
+    </section>}
+    </div>
+    {report && <p className="mb-0 mt-2 text-[11px] leading-5 text-[#7D715E]">Ví KOL gồm tiền khả dụng, chờ đối soát và chờ KPI.</p>}
+    {report && (views > 1 || report.total > report.limit || report.hasMoreDealMovements || page > 1) && <nav aria-label="Phân trang biến động tiền" className="mt-3 flex items-center justify-between gap-2 text-xs text-[#7D715E]"><button type="button" disabled={(page === 1 && view === 0) || loading} onClick={() => view > 0 ? setView(value => value - 1) : setPage(value => value - 1)} className={pagerButton}>Trước</button><span>Trang {page}{views > 1 ? ` · Mục ${view + 1}/${views}` : ''}</span><button type="button" disabled={loading || (view + 1 >= views && page * report.limit >= report.total && !report.hasMoreDealMovements)} onClick={() => view + 1 < views ? setView(value => value + 1) : setPage(value => value + 1)} className={pagerButton}>Sau</button></nav>}
   </section>;
 }

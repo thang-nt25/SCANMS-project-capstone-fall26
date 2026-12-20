@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import VndAmountInput from '../wallet/TopUpAmountInput';
 import type { FormEvent } from 'react';
 import { Check, Loader2, Search, Tag, ShieldCheck } from 'lucide-react';
 import { DateTimePicker } from '../common/DateTimePicker';
@@ -61,7 +62,7 @@ export function IssueKolCouponModal(props: Props) {
       <section className="issue-kol-section"><div className="issue-kol-section-title"><span>02</span><h4>Điều kiện ưu đãi</h4></div>
       <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-2 text-sm font-medium">Tên mã ưu đãi *<input required disabled={props.busy} value={props.code} onChange={event => props.onCode(event.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="Ví dụ: THAONHI10" className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white px-3 text-sm font-semibold outline-none focus:border-[#C59B58]"/></label><fieldset disabled={props.busy} className="m-0 min-w-0 border-0 p-0"><legend className="mb-2 text-sm font-medium">Mức giảm giá (3% – 20%) *</legend><div className="grid grid-cols-5 gap-1.5">{[5, 10, 15, 20].map(value => <button key={value} type="button" aria-pressed={props.discount === value} onClick={() => props.onDiscount(value)} className={`h-11 rounded-xl border text-xs font-medium ${props.discount === value ? 'border-[#D7BD94] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-white text-[#7D715E]'}`}>{value}%</button>)}<input type="number" min={3} max={20} required value={props.discount} onChange={event => props.onDiscount(Math.min(20, Math.max(3, Number(event.target.value) || 3)))} className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white px-2 text-center text-sm font-semibold outline-none focus:border-[#C59B58]" aria-label="Nhập phần trăm giảm"/></div></fieldset></div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="grid gap-2 text-sm font-medium">Giảm tối đa / đơn (₫) *<input required type="number" min={10000} step={10000} disabled={props.busy} value={props.maxDiscount} onChange={event => props.onMaxDiscount(Math.max(10000, Number(event.target.value) || 10000))} className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white px-3 text-sm font-semibold outline-none focus:border-[#C59B58]"/></label>
+        <label className="grid gap-2 text-sm font-medium">Giảm tối đa / đơn (₫) *<VndAmountInput required pattern="[1-9][0-9]*0000" title="Nhập bội số của 10.000 đồng, tối thiểu 10.000 đồng" disabled={props.busy} value={props.maxDiscount ? String(props.maxDiscount) : ''} onAmountChange={digits => props.onMaxDiscount(Number(digits))} className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white px-3 text-sm font-semibold outline-none focus:border-[#C59B58]"/></label>
         <div className="min-w-0">
           <DateTimePicker
             label="Hết hạn · Giờ Việt Nam *"
@@ -79,7 +80,7 @@ export function IssueKolCouponModal(props: Props) {
         </div>
       </div>
       <div ref={expiryCalendar} className="min-w-0 empty:hidden" />
-      {props.onMinimumOrder && <label className="grid gap-2 text-sm font-medium">Đơn tối thiểu (₫)<input type="number" min={0} value={props.minimumOrder ?? 0} disabled={props.busy} onChange={event => props.onMinimumOrder?.(Number(event.target.value))} className="h-11 rounded-xl border border-[#EAE4D7] px-3" /></label>}
+      {props.onMinimumOrder && <label className="grid gap-2 text-sm font-medium">Đơn tối thiểu (₫)<VndAmountInput value={String(props.minimumOrder ?? 0)} disabled={props.busy} onAmountChange={digits => props.onMinimumOrder?.(Number(digits))} className="h-11 rounded-xl border border-[#EAE4D7] px-3" /></label>}
       </section>
       <div className="issue-kol-notice"><ShieldCheck size={18}/><p>Mã có hiệu lực sau khi System Manager duyệt. Mã cũ tại shop phải hết hạn hoặc được duyệt ngừng trước khi cấp mã mới.</p></div>
     </form>

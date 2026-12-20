@@ -1,5 +1,8 @@
+import { AuditRecordDialog } from './AuditRecordDialog';
+import { auditActivity, getRoleLabel } from './auditBusiness';
+import { SecurityActions, type SecurityPeriod } from './SecurityActions';
 import { handleAvatarImageError } from "@/utils/image-fallback.utils";
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   ShieldCheck,
   Search,
@@ -11,15 +14,12 @@ import {
   Lock,
   Layers,
   FileText,
-  Copy,
-  Check,
   X,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
-  ChevronUp,
+
   Sparkles,
-  Eye,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "../../utils/toast";
 import {
@@ -29,10 +29,11 @@ import {
   type AuditCategory,
   type AuditSeverity,
 } from "../../services/audit.service";
-import { Select } from "../../components/ui/Select";
+import { FilterMenu } from "@/components/common/FilterMenu";
+import "./oversight-layout.css";
 import { StatCard } from "../../components/ui/StatCard";
 
-export const AuditLogsPage: React.FC = () => {
+export const AuditLogsPage = ({actions}: {actions: HTMLDivElement | null}) => {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -43,9 +44,7 @@ export const AuditLogsPage: React.FC = () => {
   // Filters
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [selectedSeverity, setSelectedSeverity] = useState<string>("ALL");
-  const [selectedTimeframe, setSelectedTimeframe] = useState<
-    "24h" | "7d" | "30d" | "all"
-  >("30d");
+  const [selectedTimeframe, setSelectedTimeframe] = useState<SecurityPeriod>('30d');
   const [searchKeyword, setSearchKeyword] = useState<string>("");
   const [debouncedKeyword, setDebouncedKeyword] = useState<string>("");
 
@@ -57,52 +56,9 @@ export const AuditLogsPage: React.FC = () => {
 
   // Selected Log for Modal
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [showRawJson, setShowRawJson] = useState<boolean>(false);
   const logSequence = useRef(0);
   const statsSequence = useRef(0);
   const exportLock = useRef(false);
-
-  useEffect(() => {
-    if (!selectedLog) {
-      setShowRawJson(false);
-      return;
-    }
-    setShowRawJson(false);
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    detailRef.current?.focus();
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedLog(null);
-      if (event.key === "Tab") {
-        const controls = detailRef.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), [tabindex="0"]',
-        );
-        if (!controls?.length) return;
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (
-          event.shiftKey &&
-          (document.activeElement === first ||
-            document.activeElement === detailRef.current)
-        ) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", dismiss);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", dismiss);
-      previousFocus?.focus();
-    };
-  }, [selectedLog]);
 
   // Debounce search keyword
   useEffect(() => {
@@ -142,9 +98,8 @@ export const AuditLogsPage: React.FC = () => {
         limit: pageSize,
       };
 
-      if (selectedCategory !== "ALL") {
-        params.category = selectedCategory as AuditCategory;
-      }
+      if (selectedCategory === "INTERACTIONS") params.action = "HTTP_POST_PublicProductsController_trackAnalytics";
+      else if (selectedCategory !== "ALL") params.category = selectedCategory as AuditCategory;
       if (selectedSeverity !== "ALL") {
         params.severity = selectedSeverity as AuditSeverity;
       }
@@ -213,7 +168,8 @@ export const AuditLogsPage: React.FC = () => {
     setExporting(true);
     try {
       const params: any = {};
-      if (selectedCategory !== "ALL") params.category = selectedCategory;
+      if (selectedCategory === "INTERACTIONS") params.action = "HTTP_POST_PublicProductsController_trackAnalytics";
+      else if (selectedCategory !== "ALL") params.category = selectedCategory;
       if (selectedSeverity !== "ALL") params.severity = selectedSeverity;
       const days = { "24h": 1, "7d": 7, "30d": 30, all: null }[
         selectedTimeframe
@@ -239,265 +195,6 @@ export const AuditLogsPage: React.FC = () => {
       exportLock.current = false;
       setExporting(false);
     }
-  };
-
-  const copyToClipboard = async (text: string, field: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedField(field);
-      setTimeout(() => setCopiedField(null), 2000);
-    } catch {
-      toast.error("Không thể sao chép. Vui lòng thử lại.");
-    }
-  };
-
-  const getRoleLabel = (role: string) => {
-    switch (role) {
-      case "SYSTEM_ADMIN":
-        return "Quản trị viên";
-      case "SYSTEM_MANAGER":
-        return "Vận hành / Kế toán";
-      case "SHOP_MANAGER":
-        return "Quản lý cửa hàng";
-      case "COLLABORATOR":
-        return "Nhà sáng tạo (KOL)";
-      case "CUSTOMER":
-        return "Khách hàng";
-      case "STAFF":
-        return "Nhân viên";
-      case "SYSTEM":
-        return "Tác vụ hệ thống";
-      default:
-        return role || "Người dùng";
-    }
-  };
-
-  const ACTION_NAME_VI_FALLBACK: Record<string, string> = {
-    HTTP_POST_AuthController_login: "Yêu cầu đăng nhập",
-    HTTP_POST_CollaboratorReferralLinksController_syncCooperationLinks: "Đồng bộ link tiếp thị cửa hàng",
-    HTTP_POST_ChatController_getOrCreate: "Mở cuộc trò chuyện",
-    HTTP_POST_StoreCollaboratorsController_request: "Gửi yêu cầu hợp tác cửa hàng",
-    HTTP_PATCH_AdminCouponsController_blockCoupon: "Gửi yêu cầu khóa mã ưu đãi",
-    HTTP_PATCH_AdminCouponsController_reviewBlockRequest: "Gửi xét duyệt ngừng mã ưu đãi",
-    ADMIN_COUPON_BLOCKED: "Admin khóa mã ưu đãi",
-    COUPON_BLOCKED: "Khóa mã ưu đãi",
-    COUPON_BLOCK_REQUESTED: "Yêu cầu ngừng mã ưu đãi",
-    COUPON_BLOCK_APPROVED: "Duyệt ngừng mã ưu đãi",
-    COUPON_BLOCK_REJECTED: "Từ chối ngừng mã ưu đãi",
-    AI_FRAUD_FLAG: "Ghi nhận dấu hiệu bất thường",
-    CUSTOMER_WITHDRAWAL_APPROVED: "Xác nhận rút tiền Customer",
-    ADMIN_APPROVE_PAYOUT: "Xác nhận chi trả KOL",
-    HTTP_POST_AdminCustomerWithdrawalsController_approve:
-      "Gửi xác nhận rút tiền Customer",
-    HTTP_PUT_CustomerController_syncCart: "Đồng bộ giỏ hàng",
-    ANALYTICS_PAGE_VIEW: "Xem trang phân tích & báo cáo",
-    ANALYTICS_CTA_CLICK: "Tương tác nút thao tác trên sàn",
-    CREATE_REFERRAL_LINK: "Tạo link tiếp thị liên kết",
-    ADMIN_VIEW_TRACKING_EVENTS: "Xem dữ liệu kỹ thuật chi tiết",
-    AI_FRAUD_FLAGGED: "Cảnh báo gian lận lưu lượng",
-    AI_FRAUD_ACTION_APPLIED: "Xử lý cảnh báo bất thường",
-    FRAUD_ALERT_DISMISSED: "Bác bỏ cảnh báo gian lận",
-    USER_REGISTER: "Đăng ký tài khoản",
-    USER_LOGIN: "Đăng nhập hệ thống",
-    USER_LOGOUT: "Đăng xuất hệ thống",
-    PASSWORD_CHANGED: "Đổi mật khẩu",
-    KYC_APPROVED: "Duyệt hồ sơ KYC",
-    KYC_REJECTED: "Từ chối hồ sơ KYC",
-    USER_STATUS_UPDATED: "Khóa / Mở tài khoản",
-    ACCOUNT_STATUS_CHANGED: "Khóa / Mở tài khoản KOL hoặc khách hàng",
-    PAYOUT_REQUESTED: "Yêu cầu rút tiền",
-    PAYOUT_APPROVED: "Duyệt lệnh rút tiền",
-    PAYOUT_REJECTED: "Từ chối rút tiền",
-    COMMISSION_RULE_CREATED: "Tạo chính sách thưởng",
-    COMMISSION_RULE_UPDATED: "Sửa chính sách thưởng",
-    COMMISSION_FROZEN: "Đóng băng hoa hồng",
-    PRODUCT_CREATED: "Đăng tải sản phẩm mới",
-    PRODUCT_UPDATED: "Cập nhật sản phẩm",
-    PRODUCT_DELETED: "Xóa sản phẩm khỏi sàn",
-    MEDIA_REVIEWED: "Kiểm duyệt video review",
-    SAMPLE_REQUEST_CREATED: "Gửi yêu cầu mẫu thử",
-    SAMPLE_REQUEST_APPROVED: "Duyệt gửi hàng mẫu",
-    SAMPLE_REQUEST_REJECTED: "Từ chối gửi mẫu thử",
-    CAMPAIGN_CREATED: "Tạo chiến dịch mới",
-    CAMPAIGN_INVITE_SENT: "Gửi thiệp mời chiến dịch",
-    CAMPAIGN_INVITE_ACCEPTED: "Chấp nhận lời mời chiến dịch",
-    CAMPAIGN_INVITE_REJECTED: "Từ chối lời mời chiến dịch",
-  };
-
-  const getActionNameVi = (action: string, actionNameVi?: string): string => {
-    if (ACTION_NAME_VI_FALLBACK[action]) return ACTION_NAME_VI_FALLBACK[action];
-    if (actionNameVi && actionNameVi.trim()) return actionNameVi;
-    return action
-      .toLowerCase()
-      .replace(/_/g, " ")
-      .replace(/^([a-z])/, (m) => m.toUpperCase());
-  };
-
-  const renderFriendlyDetails = (
-    details: Record<string, any> | null | undefined,
-  ) => {
-    if (!details || Object.keys(details).length === 0) {
-      return (
-        <p className="text-xs text-[#7D715E] italic py-1">
-          Không có dữ liệu chi tiết kèm theo.
-        </p>
-      );
-    }
-
-    const fieldLabels: Record<string, string> = {
-      input: "Thông tin gửi lên",
-      identifier: "Tài khoản đăng nhập",
-      route: "Đường dẫn API",
-      method: "Phương thức",
-      params: "Tham số đường dẫn",
-      outcome: "Kết quả xử lý",
-      durationMs: "Thời gian xử lý",
-      statusCode: "Mã phản hồi HTTP",
-      amount: "Số tiền giao dịch",
-      payoutAmount: "Số tiền chi trả",
-      finalAmount: "Tổng giá trị đơn hàng",
-      commissionAmount: "Tiền hoa hồng",
-      status: "Trạng thái",
-      previousStatus: "Trạng thái trước",
-      newStatus: "Trạng thái sau cập nhật",
-      reason: "Lý do thực hiện",
-      targetUserId: "Mã tài khoản được quản lý",
-      targetRole: "Vai trò tài khoản",
-      previousActive: "Hoạt động trước thay đổi",
-      isActive: "Hoạt động sau thay đổi",
-      rejectionReason: "Lý do từ chối",
-      note: "Ghi chú",
-      storeName: "Gian hàng",
-      productTitle: "Sản phẩm",
-      productName: "Tên sản phẩm",
-      collaboratorName: "Đối tác KOL",
-      orderId: "Mã đơn hàng",
-      incidentId: "Mã sự vụ AI",
-      role: "Vai trò tài khoản",
-      balance: "Số dư ví",
-      anomalies: "Dấu hiệu ghi nhận",
-      riskScore: "Điểm rủi ro",
-      timeframe: "Kỳ quan sát",
-      totalClicks: "Lượt nhấp",
-      totalOrders: "Đơn hàng",
-      action: "Hành động xử lý",
-      actorName: "Người xử lý",
-    };
-
-    const entries = Object.entries(details).filter(([key, value]) => {
-      if (value && typeof value === 'object' && Object.keys(value).length === 0) return false;
-      return ![
-        "userAgent",
-        "stack",
-        "headers",
-        "timestamp",
-        "token",
-        "linkId",
-        "storeId",
-        "collaboratorId",
-        "incidentId",
-        "ruleVersion",
-      ].includes(key);
-    });
-
-    if (entries.length === 0) {
-      return (
-        <p className="text-xs text-[#7D715E] italic py-1">
-          Không có dữ liệu chi tiết kèm theo.
-        </p>
-      );
-    }
-
-    const formatValue = (key: string, val: any): React.ReactNode => {
-      if (key === 'outcome') return val === 'SUCCESS' ? 'Thành công' : val === 'FAILED' ? 'Thất bại' : String(val);
-      if (key === 'durationMs' && typeof val === 'number') return `${val.toLocaleString('vi-VN')} ms`;
-      if (key === 'input' && val && typeof val === 'object' && typeof val.identifier === 'string') {
-        return <span className="break-all">{val.identifier}{val.password === '[REDACTED]' && <span className="ml-2 text-xs font-normal text-[#7D715E]">· Mật khẩu đã ẩn</span>}</span>;
-      }
-      if (val === null || val === undefined)
-        return <span className="text-[#7D715E]">—</span>;
-      if (key === "anomalies" && Array.isArray(val)) {
-        const labels: Record<string, string> = {
-          SELF_REFERRAL: "Trùng thông tin người mua / KOL",
-          ZOMBIE_TRAFFIC: "Chuyển đổi thấp",
-          CLICK_BURST_BOT: "Nhấp tăng đột biến",
-          IP_CLUSTER: "Trùng địa chỉ IP",
-          FLASH_CONVERSION: "Tạo đơn nhanh bất thường",
-          CONVERSION_SPIKE: "Đơn hàng tăng đột biến",
-        };
-        return (
-          val.map((item) => labels[String(item)] || String(item)).join(" · ") ||
-          "Chưa có dấu hiệu"
-        );
-      }
-      if (key === "timeframe")
-        return (
-          (
-            {
-              "30d": "30 ngày",
-              "7d": "7 ngày",
-              "24h": "24 giờ",
-              all: "Toàn thời gian",
-            } as Record<string, string>
-          )[String(val)] || String(val)
-        );
-      if (key === "riskScore") return `${val}/100`;
-      if (typeof val === "number") {
-        if (
-          key.toLowerCase().includes("amount") ||
-          key.toLowerCase().includes("price") ||
-          key.toLowerCase().includes("balance")
-        ) {
-          return (
-            <span className="font-bold text-[#8A642C]">
-              {val.toLocaleString("vi-VN")} ₫
-            </span>
-          );
-        }
-        return val.toLocaleString("vi-VN");
-      }
-      if (typeof val === "boolean") {
-        return val ? "Bật / Có" : "Tắt / Không";
-      }
-      if (typeof val === "object") {
-        if (key === "previousState" || key === "newState") {
-          return (
-            <div className="space-y-0.5 text-right">
-              {Object.entries(val).map(([k, v]) => (
-                <div key={k} className="text-[11px]">
-                  <span className="text-[#7D715E]">{fieldLabels[k] || k}:</span>{" "}
-                  <span className="font-semibold text-[#1A1612]">
-                    {String(v)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          );
-        }
-        return (
-          <span className="font-mono text-[11px]">{JSON.stringify(val)}</span>
-        );
-      }
-      return String(val);
-    };
-
-    return (
-      <div className="divide-y divide-[#EAE4D7] bg-white text-[13px]">
-        {entries.map(([key, val]) => (
-          <div
-            key={key}
-            className="flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2"
-          >
-            <span className="font-medium text-[#7D715E] min-w-[150px]">
-              {fieldLabels[key] || key}
-            </span>
-            <div className="font-semibold text-[#1A1612] text-left sm:text-right [overflow-wrap:anywhere]">
-              {formatValue(key, val)}
-            </div>
-          </div>
-        ))}
-      </div>
-    );
   };
 
   // Severity Badge Helper
@@ -563,7 +260,7 @@ export const AuditLogsPage: React.FC = () => {
         };
       default:
         return {
-          label: "Hệ thống",
+          label: cat === "STORE" ? "Cửa hàng" : cat === "OTHER" ? "Khác" : "Hệ thống",
           icon: ShieldCheck,
           color: "text-[#5F5547] bg-[#FAF8F5] border-[#EAE4D7]",
         };
@@ -575,6 +272,9 @@ export const AuditLogsPage: React.FC = () => {
       id="audit-logs-page"
       className="w-full min-w-0 text-[#1A1612] flex flex-col gap-3 pb-8"
     >
+      <SecurityActions target={actions} period={selectedTimeframe} label="Thời gian nhật ký"
+        onPeriod={value => { setSelectedTimeframe(value); setCurrentPage(1); }}
+        icon={Download} busy={exporting} action={exporting ? 'Đang xuất…' : 'Xuất CSV'} onAction={handleExportCsv}/>
       {statsError && (
         <p role="alert" className="m-0 text-xs text-[#DC2626]">
           {statsError}
@@ -620,8 +320,9 @@ export const AuditLogsPage: React.FC = () => {
         </div>
 
         {/* Filters & Search Toolbar */}
-        <div className="audit-filter-card">
-          <div className="audit-primary-filters">
+        <div className="ops-panel security-list">
+          <div className="ops-tools">
+            <h2>Nhật ký hoạt động</h2>
             {/* Search Input */}
             <div className="relative min-w-0">
               <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7D715E]" />
@@ -630,7 +331,7 @@ export const AuditLogsPage: React.FC = () => {
                 type="text"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="Tìm hoạt động, người thực hiện, email..."
+                placeholder="Tìm hoạt động, người thực hiện, email…"
                 className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] pl-10 pr-10 text-sm text-[#1A1612] outline-none transition focus:border-[#C59B58] focus:bg-white"
               />
               {searchKeyword && (
@@ -644,64 +345,15 @@ export const AuditLogsPage: React.FC = () => {
               )}
             </div>
 
-            <Select
-              aria-label="Nhóm hoạt động"
-              value={selectedCategory}
-              searchable={false}
-              onChange={(event) => {
-                setSelectedCategory(event.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-11 w-full text-sm font-medium"
-              options={[
-                { id: "ALL", label: "Tất cả" },
-                { id: "AUTH", label: "Tài khoản" },
-                { id: "FINANCIAL", label: "Tài chính" },
-                { id: "AI_SECURITY", label: "Bảo mật" },
-                { id: "PRODUCT", label: "Sản phẩm" },
-                { id: "SAMPLE_CAMPAIGN", label: "Hàng mẫu & Chiến dịch" },
-                { id: "SYSTEM", label: "Hệ thống" },
-              ].map((item) => ({
-                value: item.id,
-                label: item.id === "ALL" ? "Tất cả hoạt động" : item.label,
-              }))}
-            />
-              <Select
-                aria-label="Mức độ nhật ký"
-                value={selectedSeverity}
-                onChange={(e) => {
-                  setSelectedSeverity(e.target.value);
-                  setCurrentPage(1);
-                }}
-                searchable={false}
-                className="h-11 w-full text-sm font-medium"
-              >
-                <option value="ALL">Mức độ: Tất cả</option>
-                <option value="CRITICAL">Khẩn cấp</option>
-                <option value="WARN">Cần lưu ý</option>
-                <option value="INFO">Thông thường</option>
-              </Select>
-            <Select
-              aria-label="Khoảng thời gian"
-              value={selectedTimeframe}
-              searchable={false}
-              onChange={(event) => {
-                setSelectedTimeframe(event.target.value as typeof selectedTimeframe);
-                setCurrentPage(1);
-              }}
-              className="h-11 w-full text-sm font-medium"
-              options={[
-                { value: "24h", label: "24 giờ qua" },
-                { value: "7d", label: "7 ngày gần nhất" },
-                { value: "30d", label: "30 ngày qua" },
-                { value: "all", label: "Toàn thời gian" },
-              ]}
-            />
+            <FilterMenu label="Nhóm hoạt động" value={selectedCategory}
+              onChange={value => { setSelectedCategory(value); setCurrentPage(1); }}
+              options={[['ALL','Hoạt động nghiệp vụ'],['AUTH','Tài khoản'],['FINANCIAL','Tài chính'],
+                ['AI_SECURITY','Bảo mật'],['PRODUCT','Sản phẩm'],['SAMPLE_CAMPAIGN','Hàng mẫu & Chiến dịch'],
+                ['STORE','Cửa hàng'],['SYSTEM','Hệ thống'],['OTHER','Khác'],['INTERACTIONS','Tương tác sản phẩm']]}/>
+            <FilterMenu label="Mức độ nhật ký" value={selectedSeverity}
+              onChange={value => { setSelectedSeverity(value); setCurrentPage(1); }}
+              options={[['ALL','Tất cả mức độ'],['CRITICAL','Khẩn cấp'],['WARN','Cần lưu ý'],['INFO','Thông thường']]}/>
           </div>
-        </div>
-
-        {/* Audit Logs Table */}
-        <div className="audit-table-card">
           {error && (
             <div className="flex items-center gap-2 border-b border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#B91C1C]">
               <AlertTriangle className="w-4 h-4 flex-shrink-0" />
@@ -709,39 +361,18 @@ export const AuditLogsPage: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 border-b border-[#EAE4D7] px-4 py-3">
-            <h2 className="text-sm font-bold">Nhật ký hoạt động</h2>
-            <div className="audit-table-header-actions">
-              {" "}
-              <span className="text-xs text-[#7D715E]">
-                {totalCount.toLocaleString("vi-VN")} sự kiện
-              </span>{" "}
-              <div className="audit-export-action">
-                <button
-                  onClick={handleExportCsv}
-                  disabled={exporting}
-                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 border border-[#EEDFC6] rounded-xl bg-[#FBF5EB] text-[#1A1612] text-xs font-semibold hover:border-[#C59B58] transition-colors cursor-pointer"
-                >
-                  <Download
-                    className={`w-3.5 h-3.5 ${exporting ? "animate-bounce" : ""}`}
-                  />
-                  <span>{exporting ? "Đang xuất CSV..." : "Xuất CSV"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
           <div
             className="audit-table-region w-full overflow-x-auto"
             role="region"
-            aria-label="Audit log table"
+            aria-label="Nhật ký hoạt động"
           >
             <table className="audit-activity-table w-full table-fixed border-collapse text-left text-[13px]">
               <colgroup>
-                <col style={{ width: "16%" }} />
+                <col style={{ width: "14%" }} />
                 <col style={{ width: "28%" }} />
                 <col style={{ width: "30%" }} />
                 <col style={{ width: "14%" }} />
-                <col style={{ width: "12%" }} />
+                <col style={{ width: "14%" }} />
               </colgroup>
               <thead className="h-11 border-b border-[#EAE4D7] bg-[#FAF8F5] text-xs font-medium text-[#7D715E]">
                 <tr>
@@ -818,8 +449,8 @@ export const AuditLogsPage: React.FC = () => {
                         </div>
                       </td>
                       <td data-label="Hành động" className="px-4 py-3">
-                        <strong className="audit-action-name" title={log.action}>
-                          {getActionNameVi(log.action, log.actionNameVi)}
+                        <strong className="audit-action-name" title={auditActivity(log)}>
+                          {auditActivity(log)}
                         </strong>
                         <span className="mt-1 block text-[11px] text-[#7D715E]">
                           {getCategoryInfo(log.category).label}
@@ -838,8 +469,7 @@ export const AuditLogsPage: React.FC = () => {
                             setSelectedLog(log);
                           }}
                         >
-                          <Eye size={13} />
-                          Chi tiết
+                          Chi tiết <ArrowRight size={15} aria-hidden="true"/>
                         </button>
                       </td>
                     </tr>
@@ -851,6 +481,7 @@ export const AuditLogsPage: React.FC = () => {
 
           {/* Pagination Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 border-t border-[#EAE4D7] bg-white text-xs text-[#7D715E]">
+            <span>{totalCount.toLocaleString("vi-VN")} sự kiện</span>
             <div className="ml-auto flex items-center gap-2">
               <button
                 aria-label="Trang trước"
@@ -879,163 +510,9 @@ export const AuditLogsPage: React.FC = () => {
       </div>
 
       {selectedLog && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/45 p-3 backdrop-blur-sm"
-          onClick={() => setSelectedLog(null)}
-        >
-          <div
-            ref={detailRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="audit-detail-title"
-            tabIndex={-1}
-            onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[92dvh] w-full max-w-[800px] flex-col overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white shadow-xl outline-none"
-          >
-            <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[#EAE4D7] px-5 py-4">
-              <div className="min-w-0">
-                <h2
-                  id="audit-detail-title"
-                  className="text-lg font-semibold text-[#1A1612]"
-                >
-                  Chi tiết nhật ký
-                </h2>
-                <p className="mt-1 text-xs text-[#7D715E]">
-                  #{selectedLog.id.slice(-8).toUpperCase()} ·{" "}
-                  {getCategoryInfo(selectedLog.category).label}
-                </p>
-              </div>
-              <button
-                aria-label="Đóng chi tiết nhật ký"
-                onClick={() => setSelectedLog(null)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#7D715E] hover:bg-[#FAF8F5]"
-              >
-                <X size={18} />
-              </button>
-            </header>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 text-sm text-[#1A1612]">
-              <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] py-4">
-                <strong>
-                  {getActionNameVi(
-                    selectedLog.action,
-                    selectedLog.actionNameVi,
-                  )}
-                </strong>
-                {renderSeverityBadge(selectedLog.severity)}
-              </section>
-              <section className="grid gap-4 border-b border-[#EAE4D7] py-4 sm:grid-cols-2 sm:divide-x sm:divide-[#EAE4D7]">
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-xs text-[#7D715E]">
-                      Thời gian · Việt Nam
-                    </p>
-                    <strong className="mt-1 block text-[13px] font-medium tabular-nums">
-                      {new Date(selectedLog.createdAt).toLocaleString("vi-VN", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                      })}
-                    </strong>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[#7D715E]">
-                      Địa chỉ IP được ghi nhận
-                    </p>
-                    <span className="mt-1 block font-mono text-xs">
-                      {selectedLog.ipAddress || "Chưa ghi nhận"}
-                    </span>
-                  </div>
-                </div>
-                <div className="sm:pl-5">
-                  <p className="text-xs text-[#7D715E]">
-                    {selectedLog.action === "AI_FRAUD_FLAG"
-                      ? "Người yêu cầu quét"
-                      : "Người thực hiện"}
-                  </p>
-                  <strong className="mt-1 block text-[13px] font-semibold">
-                    {selectedLog.actor.name}
-                  </strong>
-                  <p className="mt-1 text-xs text-[#7D715E]">
-                    {getRoleLabel(selectedLog.actor.role)}
-                  </p>
-                  {selectedLog.actor.email && (
-                    <p className="mt-1 break-all text-xs text-[#7D715E]">
-                      {selectedLog.actor.email}
-                    </p>
-                  )}
-                  {selectedLog.action === "AI_FRAUD_FLAG" && (
-                    <p className="mt-3 text-xs text-[#7D715E]">
-                      Nguồn phát hiện: quy tắc tự động; chưa phải kết luận vi
-                      phạm.
-                    </p>
-                  )}
-                </div>
-              </section>
-              <section className="py-4">
-                <h3 className="mb-2 text-sm font-semibold">Dữ liệu sự kiện</h3>
-                {renderFriendlyDetails(selectedLog.details)}
-              </section>
-              <section className="border-t border-[#EAE4D7] py-4">
-                <button
-                  type="button"
-                  aria-expanded={showRawJson}
-                  onClick={() => setShowRawJson(!showRawJson)}
-                  className="inline-flex items-center gap-2 text-xs font-medium text-[#7D715E]"
-                >
-                  {showRawJson ? (
-                    <ChevronUp size={14} />
-                  ) : (
-                    <ChevronDown size={14} />
-                  )}
-                  Dữ liệu kỹ thuật
-                </button>
-                {showRawJson && (
-                  <div className="mt-3 space-y-3">
-                    <p className="break-all text-xs text-[#7D715E]">
-                      Mã hành động: <code>{selectedLog.action}</code>
-                    </p>
-                    <p className="break-all text-xs text-[#7D715E]">
-                      Mã bản ghi: {selectedLog.id}
-                      {selectedLog.eventId
-                        ? ` · Sự kiện: ${selectedLog.eventId}`
-                        : ""}
-                    </p>
-                    <p className="text-xs text-[#7D715E]">
-                      {selectedLog.description}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyToClipboard(
-                          JSON.stringify(selectedLog.details || {}, null, 2),
-                          "json",
-                        )
-                      }
-                      className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#EAE4D7] px-3 text-xs"
-                    >
-                      {copiedField === "json" ? (
-                        <Check size={13} />
-                      ) : (
-                        <Copy size={13} />
-                      )}{" "}
-                      {copiedField === "json" ? "Đã sao chép" : "Sao chép JSON"}
-                    </button>
-                    <pre className="max-h-64 overflow-auto rounded-lg bg-[#FAF8F5] p-3 font-mono text-xs leading-5">
-                      {JSON.stringify(selectedLog.details || {}, null, 2)}
-                    </pre>
-                  </div>
-                )}
-              </section>
-            </div>
-            <footer className="flex shrink-0 justify-end border-t border-[#EAE4D7] px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setSelectedLog(null)}
-                className="h-10 rounded-lg border border-[#EAE4D7] px-5 text-sm font-medium text-[#655A49] hover:bg-[#FBF5EB]"
-              >
-                Đóng
-              </button>
-            </footer>
-          </div>
-        </div>
+        <AuditRecordDialog key={selectedLog.id} log={selectedLog}
+          category={getCategoryInfo(selectedLog.category).label}
+          onClose={() => setSelectedLog(null)} />
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { readStoreCommissionPolicy, monthlyRewardLimit } from '../commissions/store-commission-policy';
 import {
   BadRequestException,
   ConflictException,
@@ -50,6 +51,30 @@ export class StoreMonthlyRewardsService {
     private readonly commissions: CommissionRulesService,
     private readonly wallets: WalletsService,
   ) {}
+  async recommendedBaseline(user: AuthenticatedUser, storeId: string) {
+    const store=await this.access(user,storeId);
+    const industry=await readStoreCommissionPolicy(this.db,store);
+    const start=new Date(`${rewardMonth(new Date(),-1)}-01T00:00:00+07:00`);
+    const end=new Date(`${rewardMonth()}-01T00:00:00+07:00`);
+    const orders=await this.db.order.findMany({where:{storeId,status:'COMPLETED',completedAt:{gte:start,lt:end}},include:{refunds:{where:{status:'COMPLETED'}},attributedCollaborator:{select:creatorSelect}}});
+    let total=0,count=0;const creators=new Map<string,number>();
+    for(const order of orders){
+      if(requiresReferralReview(order)||order.attributedCollaborator&&isSelfReferral(order,order.attributedCollaborator))continue;
+      const refunds=order.refunds.reduce((sum,r)=>sum.add(r.amount),new Prisma.Decimal(0));
+      const clean=cleanGoodsRevenue(order,Prisma.Decimal.min(order.finalAmount,refunds.gt(0)?refunds:order.refundedAmount)).toNumber();
+      if(clean<=0)continue;total+=clean;count++;
+      if(order.attributedCollaboratorId)creators.set(order.attributedCollaboratorId,(creators.get(order.attributedCollaboratorId)||0)+clean);
+    }
+    const revenues=[...creators.values()].sort((a,b)=>a-b);
+    const median=revenues.length?(revenues[Math.floor((revenues.length-1)/2)]+revenues[Math.ceil((revenues.length-1)/2)])/2:0;
+    const aov=count?total/count:null;
+    const round=(value:number)=>Math.max(1000000,Math.ceil(value/1000000)*1000000);
+    const targets=aov==null?[]:[round(aov*25),round(Math.max(aov*50,median*1.25))];
+    return {storeId,categoryCode:industry.categoryCode,policyVersion:industry.version,maxMonthlyBonusRate:industry.maxMonthlyBonusRate,
+      sampleMonth:rewardMonth(new Date(),-1),sampleOrders:count,averageOrderValue:aov,
+      suggestions:targets.map((targetRevenue,index)=>({name:index?'Tăng trưởng':'Khởi động',targetRevenue,maxReward:monthlyRewardLimit(industry,targetRevenue)?.toNumber()??null})),
+      note:count?'Gợi ý từ đơn hoàn tất tháng trước, đã trừ hoàn tiền và loại đơn tự mua/cần đối soát.':'Chưa có dữ liệu tháng trước; hãy nhập mục tiêu và tiền thưởng phù hợp ngân sách.'};
+  }
   async myPolicyOrders(user: AuthenticatedUser, policyId: string) {
     if (user.role !== UserRole.COLLABORATOR) throw new ForbiddenException('Chỉ KOL được xem đơn của chính mình tại đây.');
     const policy = await this.db.storeMonthlyRewardPolicy.findUnique({ where: { id: policyId } });
@@ -110,8 +135,8 @@ export class StoreMonthlyRewardsService {
     if (!kpi.isFinite() || !amount.isFinite() || kpi.lte(0) || amount.lte(0) || amount.gt(kpi))
       throw new BadRequestException('Tiền thưởng phải lớn hơn 0 và không được vượt KPI doanh số sạch.');
   }
-  private async notifyReviewers(tx: Prisma.TransactionClient, title: string, message: string, policyId: string, yearMonth: string) {
-    const reviewers = await tx.user.findMany({ where: { role: { in: [UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN] } }, select: { id: true } });
+  private async notifyReviewers(tx: Prisma.TransactionClient, title: string, message: string, policyId: string, yearMonth: string, adminOnly = false) {
+    const reviewers = await tx.user.findMany({ where: { role: { in: adminOnly ? [UserRole.SYSTEM_ADMIN] : [UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN] } }, select: { id: true } });
     if (reviewers.length) await tx.notification.createMany({ data: reviewers.map(reviewer => ({ userId: reviewer.id, type: 'SYSTEM', title, message,
       data: { actionUrl: `/admin/payouts?tab=monthly&yearMonth=${yearMonth}`, policyId, yearMonth } })) });
   }
@@ -153,6 +178,9 @@ export class StoreMonthlyRewardsService {
       );
     try {
       return await this.db.$transaction(async (tx) => {
+        const industry=await readStoreCommissionPolicy(tx, store, true);
+        const limit=monthlyRewardLimit(industry,dto.targetRevenue);
+        const requiresAdminOverride=limit!=null&&new Prisma.Decimal(dto.rewardAmount).gt(limit);
         const previous = await tx.storeMonthlyRewardPolicy.findUnique({
           where: { storeId_yearMonth: { storeId, yearMonth: dto.yearMonth } },
         });
@@ -173,9 +201,9 @@ export class StoreMonthlyRewardsService {
               status: previous.status, reviewNote: previous.reviewNote, reviewedBy: previous.reviewedBy, reviewedAt: previous.reviewedAt?.toISOString() ?? null },
             submitted: { name: dto.name.trim(), targetRevenue: dto.targetRevenue, rewardAmount: dto.rewardAmount },
           } } });
-          await this.notifyReviewers(tx, 'Chính sách thưởng tháng gửi lại', `${store.name} · ${dto.yearMonth} · Chờ kiểm duyệt chính sách đã chỉnh sửa.`, previous.id, dto.yearMonth);
+          await this.notifyReviewers(tx, 'Chính sách thưởng tháng gửi lại', `${store.name} · ${dto.yearMonth} · Chờ kiểm duyệt chính sách đã chỉnh sửa.`, previous.id, dto.yearMonth, requiresAdminOverride);
           await this.notifyShopSubmission(tx, user.id, previous.id, dto, true);
-          return { id: previous.id, status: 'PENDING', resubmitted: true };
+          return { id: previous.id, status: 'PENDING', resubmitted: true, requiresAdminOverride };
         }
         const policy = await tx.storeMonthlyRewardPolicy.create({
           data: {
@@ -195,12 +223,13 @@ export class StoreMonthlyRewardsService {
               policyId: policy.id,
               storeId,
               yearMonth: policy.yearMonth,
+              requiresAdminOverride, policyVersion:industry.version, maxMonthlyBonusRate:industry.maxMonthlyBonusRate,
             },
           },
         });
-        await this.notifyReviewers(tx, 'Chính sách thưởng tháng chờ duyệt', `${store.name} · ${dto.yearMonth} · KPI ${Number(dto.targetRevenue).toLocaleString('vi-VN')} đ · Thưởng ${Number(dto.rewardAmount).toLocaleString('vi-VN')} đ.`, policy.id, dto.yearMonth);
+        await this.notifyReviewers(tx, 'Chính sách thưởng tháng chờ duyệt', `${store.name} · ${dto.yearMonth} · KPI ${Number(dto.targetRevenue).toLocaleString('vi-VN')} đ · Thưởng ${Number(dto.rewardAmount).toLocaleString('vi-VN')} đ.`, policy.id, dto.yearMonth, requiresAdminOverride);
         await this.notifyShopSubmission(tx, user.id, policy.id, dto);
-        return policy;
+        return {...policy,requiresAdminOverride};
       });
     } catch (error) {
       if (
@@ -223,7 +252,15 @@ export class StoreMonthlyRewardsService {
     return this.db.$transaction(async (tx) => {
       const policy = await tx.storeMonthlyRewardPolicy.findUnique({ where: { id } });
       if (!policy) throw new NotFoundException('Không tìm thấy chính sách');
-      if (dto.decision === 'APPROVED') this.validateReward(policy.targetRevenue, policy.rewardAmount);
+      if (dto.decision === 'APPROVED') {
+        this.validateReward(policy.targetRevenue, policy.rewardAmount);
+        const industry=await readStoreCommissionPolicy(tx,policy.storeId,true);
+        const limit=monthlyRewardLimit(industry,policy.targetRevenue);
+        if(limit!=null&&policy.rewardAmount.gt(limit)) {
+          if(user.role!==UserRole.SYSTEM_ADMIN)throw new ForbiddenException(`Thưởng vượt ${industry.maxMonthlyBonusRate}% của ngành, chỉ Admin được duyệt.`);
+          if((dto.note?.trim().length??0)<10)throw new BadRequestException('Duyệt vượt ngân sách ngành cần ghi lý do ít nhất 10 ký tự.');
+        }
+      }
       const changed = await tx.storeMonthlyRewardPolicy.updateMany({
         where: { id, status: 'PENDING', createdBy: { not: user.id } },
         data: {
@@ -302,6 +339,9 @@ export class StoreMonthlyRewardsService {
     }) : [];
     const result = await Promise.all(
       policies.map(async (policy) => {
+        const industry=await readStoreCommissionPolicy(this.db,policy.storeId);
+        const limit=monthlyRewardLimit(industry,policy.targetRevenue);
+        const requiresAdminOverride=policy.status==='PENDING'&&limit!=null&&policy.rewardAmount.gt(limit);
         const memberships = await this.db.storeCollaborator.findMany({
           where: {
             storeId: policy.storeId,
@@ -310,7 +350,7 @@ export class StoreMonthlyRewardsService {
           },
           select: {
             collaboratorId: true,
-            collaborator: { select: { id: true, fullName: true, email: true, phoneNumber: true, role: true, isActive: true, isDeleted: true } },
+            collaborator: { select: { id: true, fullName: true, avatarUrl: true, collaboratorProfile: { select: { avatarUrl: true } }, email: true, phoneNumber: true, role: true, isActive: true, isDeleted: true } },
           },
         });
         const start = new Date(`${month}-01T00:00:00+07:00`);
@@ -336,6 +376,7 @@ export class StoreMonthlyRewardsService {
               return {
                 collaboratorId: member.collaboratorId,
                 name: member.collaborator.fullName,
+                avatarUrl: member.collaborator.avatarUrl || member.collaborator.collaboratorProfile?.avatarUrl || null,
                 validRevenue: total.toFixed(2),
                 validOrdersCount: count,
                 eligible,
@@ -352,6 +393,7 @@ export class StoreMonthlyRewardsService {
               return {
                 collaboratorId: member.collaboratorId,
                 name: member.collaborator.fullName,
+                avatarUrl: member.collaborator.avatarUrl || member.collaborator.collaboratorProfile?.avatarUrl || null,
                 validRevenue: null,
                 validOrdersCount: 0,
                 eligible: false,
@@ -367,12 +409,19 @@ export class StoreMonthlyRewardsService {
         const { grants, ...data } = policy;
         void grants;
         return {
-          ...data,
+          ...data, requiresAdminOverride, maxMonthlyBonusRate:industry.maxMonthlyBonusRate,
           reviewHistory: resubmissions.flatMap(event => {
             const details = event.details as Prisma.JsonObject | null;
             const previous = details?.previous;
             if (details?.policyId !== policy.id || !previous || typeof previous !== 'object' || Array.isArray(previous)) return [];
+            const submitted = details.submitted;
+            const next = submitted && typeof submitted === 'object' && !Array.isArray(submitted) ? submitted : null;
             return [{ id: event.id, resubmittedAt: event.createdAt,
+              submitted: next ? {
+                name: typeof next.name === 'string' ? next.name : null,
+                targetRevenue: typeof next.targetRevenue === 'string' ? next.targetRevenue : null,
+                rewardAmount: typeof next.rewardAmount === 'string' ? next.rewardAmount : null,
+              } : null,
               name: typeof previous.name === 'string' ? previous.name : null,
               targetRevenue: typeof previous.targetRevenue === 'string' ? previous.targetRevenue : null,
               rewardAmount: typeof previous.rewardAmount === 'string' ? previous.rewardAmount : null,

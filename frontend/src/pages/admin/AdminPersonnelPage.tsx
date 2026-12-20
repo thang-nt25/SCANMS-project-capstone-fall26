@@ -1,10 +1,11 @@
+import { DirectoryHeading, DirectoryMetrics, DirectoryAvatar, DirectoryState, DirectoryPager } from '@/components/admin/DirectoryControls';
 import { handleStoreImageError } from '@/utils/image-fallback.utils';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   UserPlus,
-  MoreHorizontal,
+  ChevronDown,
   Store,
   ShieldCheck,
   Search,
@@ -16,10 +17,15 @@ import {
   Edit2,
   Trash2,
   Power,
+  Info,
+  ArrowRight,
   Upload,
   RotateCcw,
   Archive,
   Loader2,
+  LockKeyhole,
+  History,
+  UsersRound,
 } from 'lucide-react';
 import {
   personnelService,
@@ -35,6 +41,11 @@ import {
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { toast } from '../../utils/toast';
 import { Modal } from '../../components/ui/Modal';
+import './store-confirmation.css';
+import { StaffManagementDialog, type StaffDialogMode } from '@/components/admin/StaffManagementDialog';
+import { useVisibleRefresh } from '@/hooks/useVisibleRefresh';
+import { StoreDirectoryTable } from '@/components/admin/StoreDirectoryTable';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { normalizeSearch } from '../../utils/marketplace.utils';
 
 const DEFAULT_CATEGORIES = [
@@ -43,6 +54,13 @@ const DEFAULT_CATEGORIES = [
   'Dinh dưỡng, Thảo mộc & Sức khỏe thiên nhiên',
   'Thiết bị gia dụng & Đồ bếp thông minh',
 ];
+
+// Keep the saved address visible while the external address catalog is loading.
+const addressOptionsWithSaved = (items: Array<{code: number; name: string}>, code: string, name: string) => {
+  const options = items.map(item => ({value: String(item.code), label: item.name}));
+  if (code && name && !options.some(option => option.value === String(code))) options.unshift({value: String(code), label: name});
+  return options;
+};
 
 let cachedStaffList: InternalStaffMember[] = [];
 let cachedStoresList: AdminStoreOption[] = [];
@@ -54,7 +72,7 @@ interface PersonnelPageProps {
   onStoresCreated?: () => void;
 }
 export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'staff', navigation, onStoresCreated }) => {
-  const [confirmation, setConfirmation] = useState<{ title: string; name: string; description: string; label: string; danger?: boolean } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ title: string; name: string; description: string; label: string; danger?: boolean; store?: AdminStoreOption } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmationResolver = useRef<((accepted: boolean) => void) | null>(null);
   const requestConfirmation = (details: NonNullable<typeof confirmation>) => {
@@ -80,25 +98,34 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'SHOP_MANAGER' | 'SYSTEM_MANAGER' | 'SYSTEM_ADMIN' | 'STORES'>(section === 'stores' ? 'STORES' : 'ALL');
   useEffect(() => { setRoleFilter(section === 'stores' ? 'STORES' : 'ALL'); setSearchQuery(''); }, [section]);
+  const [storePage, setStorePage] = useState(1);
   const [storeStatusFilter, setStoreStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'>('ALL');
+  const [staffStatusFilter, setStaffStatusFilter] = useState('ALL');
+  useEffect(() => { setStorePage(1); }, [searchQuery, storeStatusFilter]);
+  const [staffDialog, setStaffDialog] = useState<{ staff: InternalStaffMember; mode: StaffDialogMode } | null>(null);
 
   const [staffPage, setStaffPage] = useState(1);
   const [staffMenu, setStaffMenu] = useState<{ staff: InternalStaffMember; top: number; left: number } | null>(null);
   const staffMenuRef = useRef<HTMLDivElement>(null);
   const staffMenuTrigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setStaffPage(1); setStaffMenu(null); }, [searchQuery, roleFilter]);
+  useEffect(() => { setStaffPage(1); setStaffMenu(null); }, [searchQuery, roleFilter, staffStatusFilter]);
   useEffect(() => { setStaffMenu(null); }, [staffPage]);
   useEffect(() => {
     if (!staffMenu) return;
     const outside = (event: PointerEvent) => { if (!staffMenuRef.current?.contains(event.target as Node) && !staffMenuTrigger.current?.contains(event.target as Node)) setStaffMenu(null); };
     const keyboard = (event: KeyboardEvent) => { if (event.key === 'Escape') { setStaffMenu(null); staffMenuTrigger.current?.focus(); } };
-    const dismiss = () => setStaffMenu(null);
+    const anchor = staffMenuTrigger.current?.getBoundingClientRect();
+    const dismiss = () => {
+      const current = staffMenuTrigger.current?.getBoundingClientRect();
+      if (!anchor || !current || Math.abs(current.top - anchor.top) > 1 || Math.abs(current.left - anchor.left) > 1) setStaffMenu(null);
+    };
+    const resize = () => setStaffMenu(null);
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', keyboard);
     window.addEventListener('scroll', dismiss, true);
-    window.addEventListener('resize', dismiss);
-    staffMenuRef.current?.querySelector('button')?.focus();
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', keyboard); window.removeEventListener('scroll', dismiss, true); window.removeEventListener('resize', dismiss); };
+    window.addEventListener('resize', resize);
+    staffMenuRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', keyboard); window.removeEventListener('scroll', dismiss, true); window.removeEventListener('resize', resize); };
   }, [staffMenu]);
 
   // 4 Core Locked Categories (Enterprise In-House Governance)
@@ -221,6 +248,12 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
     loadData();
   }, []);
 
+  useVisibleRefresh(async () => {
+    const [staff, freshStores] = await Promise.all([personnelService.getStaffList(), personnelService.getAdminStores(true)]);
+    cachedStaffList = staff; cachedStoresList = freshStores;
+    setStaffList(staff); setStores(freshStores);
+  }, !staffDialog && !isStaffModalOpen && !isStoreModalOpen && !staffSubmitting && !storeSubmitting);
+
   // Helper to derive selected province & district for Create Modal
   const createSelectedProvince = shippingProvinces.find(
     (p) => String(p.code) === String(storeForm.provinceCode) || p.name === storeForm.provinceName,
@@ -277,24 +310,6 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
     }
   };
 
-  const handleToggleStatus = async (staff: InternalStaffMember) => {
-    const nextStatus = !staff.isActive;
-    const actionText = nextStatus ? 'kích hoạt' : 'vô hiệu hóa';
-    if (!await requestConfirmation({ title: nextStatus ? 'Kích hoạt tài khoản' : 'Vô hiệu hóa tài khoản', name: staff.fullName, description: nextStatus ? 'Nhân sự được truy cập lại theo quyền đã cấp.' : 'Nhân sự sẽ bị chặn truy cập tài khoản.', label: nextStatus ? 'Kích hoạt' : 'Vô hiệu hóa', danger: !nextStatus })) {
-      return;
-    }
-    try {
-      await personnelService.toggleStaffStatus(staff.id, nextStatus);
-      toast.success(`Đã ${actionText} nhân sự thành công`);
-      setStaffList((prev) =>
-        prev.map((s) => (s.id === staff.id ? { ...s, isActive: nextStatus } : s)),
-      );
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || `Lỗi khi ${actionText} nhân sự`);
-    } finally {
-      finishConfirmation();
-    }
-  };
 
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,6 +337,8 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
         storeId: staffForm.role === 'SHOP_MANAGER' ? staffForm.storeId : undefined,
       });
       toast.success(`Bổ nhiệm thành công nhân sự ${newStaff.fullName}!`);
+      if (newStaff.appointmentEmail?.status === 'SENT') toast.success('Email bổ nhiệm và liên kết thiết lập mật khẩu đã được gửi.');
+      else toast.error('Đã tạo nhân sự nhưng chưa gửi được email. Mở Hồ sơ nhân sự để gửi lại; không bổ nhiệm lần nữa.');
       setIsStaffModalOpen(false);
       setStaffForm({
         email: '',
@@ -472,13 +489,20 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
   // Toggle Store Active Status
   const handleToggleStoreStatus = async (store: AdminStoreOption) => {
     const nextStatus = !store.isActive;
-    const actionText = nextStatus ? 'kích hoạt hoạt động' : 'tạm ngưng hoạt động';
-    if (!await requestConfirmation({ title: nextStatus ? 'Kích hoạt nhãn hàng' : 'Tạm ngưng nhãn hàng', name: store.name, description: nextStatus ? 'Khôi phục trạng thái hoạt động của nhãn hàng.' : 'Chuyển nhãn hàng sang trạng thái tạm ngưng.', label: nextStatus ? 'Kích hoạt' : 'Tạm ngưng', danger: !nextStatus })) {
+    const actionText = nextStatus ? 'kích hoạt' : 'tạm ngưng';
+    if (!await requestConfirmation({
+      title: nextStatus ? 'Kích hoạt cửa hàng' : 'Tạm ngưng cửa hàng',
+      store, name: store.name,
+      description: nextStatus
+        ? 'Sản phẩm đã duyệt và đang bật bán có thể hiển thị lại trên Cổng Mua Sắm. Sản phẩm tạm ngưng vẫn được ẩn.'
+        : 'Cửa hàng và các sản phẩm của cửa hàng sẽ được ẩn trên Cổng Mua Sắm cho đến khi bạn kích hoạt lại.',
+      label: nextStatus ? 'Kích hoạt' : 'Tạm ngưng', danger: !nextStatus,
+    })) {
       return;
     }
     try {
       await personnelService.toggleStoreStatus(store.id, nextStatus);
-      toast.success(`Đã ${actionText} nhãn hàng "${store.name}"`);
+      toast.success(`Đã ${actionText} cửa hàng "${store.name}"`);
       setStores((prev) =>
         prev.map((st) => (st.id === store.id ? { ...st, isActive: nextStatus } : st)),
       );
@@ -584,7 +608,8 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
     const matchQuery =
       [s.fullName, s.email, s.phoneNumber].some(value => normalizeSearch(value ?? '').includes(staffSearch));
     const matchRole = roleFilter === 'ALL' || s.role === roleFilter;
-    return matchQuery && matchRole;
+    const matchStatus = staffStatusFilter === 'ALL' || s.isActive === (staffStatusFilter === 'ACTIVE');
+    return matchQuery && matchRole && matchStatus;
   });
 
   const staffTotalPages = Math.max(1, Math.ceil(filteredStaff.length / 10));
@@ -608,15 +633,47 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
     return matchQuery && matchStatus;
   });
 
+  const storePages = Math.max(1, Math.ceil(filteredStores.length / 10));
+  const currentStorePage = Math.min(storePage, storePages);
+  const visibleStores = filteredStores.slice((currentStorePage - 1) * 10, currentStorePage * 10);
   const activeStoresCount = stores.filter((s) => !s.isDeleted && s.isActive).length;
   const pausedStoresCount = stores.filter((s) => !s.isDeleted && !s.isActive).length;
   const archivedStoresCount = stores.filter((s) => s.isDeleted).length;
+  const closeStoreDetail = () => { if (!editStoreSubmitting && !uploadingEditLogo) setIsStoreDetailOpen(false); };
+  const { dialog: storeDetailRef, dialogId: storeDetailId } = useDialogFocus(isStoreDetailOpen, closeStoreDetail);
 
   return (
-    <div className="space-y-3">
+    <div className="directory-page space-y-3">
       <section className="directory-toolbar">
+        <DirectoryHeading section={section}>
+          {roleFilter === 'STORES' ? <button type="button" onClick={handleOpenCreateStoreModal} className="inline-flex h-[42px] items-center gap-2 rounded-[4px]! border border-[#EAE4D7] px-4 text-[13px] font-semibold hover:bg-[#FAF8F5]"><Store size={16} />Thêm cửa hàng</button> : <button type="button" onClick={() => setIsStaffModalOpen(true)} data-primary="true" className="inline-flex h-[42px] items-center gap-2 rounded-[4px]! bg-[#C59B58]! px-4 text-[13px] font-semibold text-[#231D15] hover:bg-[#B88E4F]"><UserPlus size={16} />Bổ nhiệm nhân sự</button>}
+        </DirectoryHeading>
         {navigation}
-        <div className="directory-filters flex flex-wrap items-center gap-3 p-3">
+      </section>
+      {roleFilter === 'STORES' ?
+        <DirectoryMetrics<typeof storeStatusFilter> active={storeStatusFilter} onSelect={key=>{
+          setSearchQuery(''); setStoreStatusFilter(key === storeStatusFilter ? 'ALL' : key); setStorePage(1);
+        }} items={[
+          ['ALL','Tổng cửa hàng',loading ? undefined : stores.length,Store],
+          ['ACTIVE','Hoạt động',loading ? undefined : activeStoresCount,ShieldCheck],
+          ['PAUSED','Tạm ngưng',loading ? undefined : pausedStoresCount,Power],
+          ['ARCHIVED','Đã lưu trữ',loading ? undefined : archivedStoresCount,Archive],
+        ]}/> :
+        <DirectoryMetrics<'ALL'|'SYSTEM_MANAGER'|'SHOP_MANAGER'|'INACTIVE'>
+          active={staffStatusFilter === 'ALL' ? roleFilter : staffStatusFilter}
+          onSelect={key=>{
+            setSearchQuery(''); setStaffPage(1);
+            setRoleFilter(key === 'INACTIVE' || key === roleFilter ? 'ALL' : key);
+            setStaffStatusFilter(key === 'INACTIVE' && staffStatusFilter !== key ? key : 'ALL');
+          }} items={[
+            ['ALL','Tổng nhân sự',loading ? undefined : staffList.length,UsersRound],
+            ['SYSTEM_MANAGER','Vận hành',loading ? undefined : staffList.filter(s=>s.role==='SYSTEM_MANAGER').length,ShieldCheck],
+            ['SHOP_MANAGER','Quản lý cửa hàng',loading ? undefined : staffList.filter(s=>s.role==='SHOP_MANAGER').length,Store],
+            ['INACTIVE','Ngừng hoạt động',loading ? undefined : staffList.filter(s=>!s.isActive).length,LockKeyhole],
+          ]}/>}
+      <div className="dir-list">
+        <div className="dir-filters">
+          <h2>{roleFilter === 'STORES' ? 'Danh sách cửa hàng' : 'Danh sách nhân sự'}</h2>
           <div className="relative min-w-0 basis-full sm:basis-auto sm:min-w-[180px] flex-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
             <input aria-label="Tìm nhân sự hoặc cửa hàng" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={roleFilter === 'STORES' ? 'Tìm cửa hàng, ngành hàng…' : 'Tìm tên, email, điện thoại…'} className="h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#C59B58]" />
@@ -624,12 +681,10 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
           {roleFilter !== 'STORES' && <div className="w-full sm:w-48"><label htmlFor="staff-role-filter" className="sr-only">Vai trò nhân sự</label><CustomSelect id="staff-role-filter" value={roleFilter} onChange={value => setRoleFilter(value as typeof roleFilter)} compact options={[
             { value: 'ALL', label: 'Tất cả vai trò' }, { value: 'SHOP_MANAGER', label: 'Quản lý cửa hàng' }, { value: 'SYSTEM_MANAGER', label: 'Vận hành' }, { value: 'SYSTEM_ADMIN', label: 'Quản trị hệ thống' },
           ]} /></div>}
-          <button type="button" onClick={handleOpenCreateStoreModal} className="inline-flex h-[42px] items-center gap-2 rounded-lg border border-[#EAE4D7] px-4 text-[13px] font-semibold hover:bg-[#FAF8F5]"><Store size={16} />Thêm cửa hàng</button>
-          <button type="button" onClick={() => setIsStaffModalOpen(true)} data-primary="true" className="inline-flex h-[42px] items-center gap-2 rounded-lg bg-[#C59B58] px-4 text-[13px] font-semibold text-[#231D15] hover:bg-[#B88E4F]"><UserPlus size={16} />Bổ nhiệm nhân sự</button>
-        </div>
-      </section>
+          {roleFilter !== 'STORES' && <div className="w-full sm:w-44"><CustomSelect id="staff-status-filter" value={staffStatusFilter} onChange={setStaffStatusFilter} compact options={[{value:'ALL',label:'Tất cả trạng thái'},{value:'ACTIVE',label:'Hoạt động'},{value:'INACTIVE',label:'Ngừng hoạt động'}]} /></div>}
 
-      {/* 3. Vùng Nội Dung */}
+        </div>
+
       {loading ? (
         <div className="flex flex-col items-center justify-center p-12 bg-white rounded-2xl border border-[#EAE4D7] text-[#7D715E]">
           <RefreshCw className="w-6 h-6 animate-spin text-[#B88E4F] mb-2" />
@@ -637,111 +692,62 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
         </div>
       ) : roleFilter === 'STORES' ? (
         /* ================= TAB GIAN HÀNG & KHO GHN (BRAND GRID) ================= */
-        <div className="space-y-4">
-          <div className="store-status-tabs rounded-xl border border-[#EAE4D7] bg-white" role="group" aria-label="Trạng thái cửa hàng">
-            <div className="grid grid-cols-2 gap-y-2 sm:grid-cols-4">
-              {([
-                ['ALL', 'Tất cả', stores.length],
-                ['ACTIVE', 'Hoạt động', activeStoresCount],
-                ['PAUSED', 'Tạm ngưng', pausedStoresCount],
-                ['ARCHIVED', 'Đã lưu trữ', archivedStoresCount],
-              ] as const).map(([value, label, count], index) => (
-                <div key={value} className="relative min-w-0 px-1.5">
-                  {index > 0 && <span aria-hidden="true" className={`pointer-events-none absolute left-0 top-1/2 h-5 w-px -translate-y-1/2 bg-[#EAE4D7] ${index === 2 ? 'hidden sm:block' : ''}`} />}
-                  <button type="button" aria-pressed={storeStatusFilter === value} onClick={() => setStoreStatusFilter(value)}
-                    className={`flex h-[42px] w-full items-center justify-center gap-2 rounded-lg border px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#C59B58] ${storeStatusFilter === value ? 'border-[#EEDFC6] bg-[#FBF5EB] font-semibold text-[#231D15]' : 'border-transparent bg-white text-[#655A49] hover:bg-[#FAF8F5]'}`}>
-                    <span>{label}</span><span className="store-status-count tabular-nums">{count}</span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {filteredStores.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-2xl border border-[#EAE4D7] text-[#7D715E] text-xs">
-              Không tìm thấy gian hàng nào phù hợp với bộ lọc.
-            </div>
-          ) : (
-            <section aria-label="Danh sách cửa hàng" className="rounded-xl border border-[#EAE4D7] bg-white p-3 sm:p-4">
-              <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {filteredStores.map((st) => {
-                  const wh = st.returnWarehouse;
-                  const isArchived = !!st.isDeleted;
-                  const warehouseReady = !!(wh?.contactName?.trim() && wh.contactPhone?.trim() && wh.detailAddress?.trim() && Number(wh.ghnDistrictId) > 0 && wh.ghnWardCode?.trim());
-                  return (
-                    <article key={st.id} className="flex min-w-0 flex-col rounded-xl border border-[#EAE4D7] bg-white p-4 transition-colors hover:border-[#C59B58]">
-                      <header className="flex min-h-[60px] items-start gap-3">
-                        {st.logoUrl ? <img src={st.logoUrl} onError={handleStoreImageError} alt={st.name} className="h-10 w-10 shrink-0 rounded-lg border border-[#EAE4D7] object-contain" /> : <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-semibold text-[#8F682E]">{st.name.slice(0, 2).toUpperCase()}</div>}
-                        <div className="min-w-0 flex-1">
-                          <h3 title={st.name} className="m-0 line-clamp-2 text-sm font-semibold leading-5 text-[#1A1612]">{st.name}</h3>
-                          <p title={st.categoryName || ''} className="m-0 mt-1 line-clamp-2 text-xs leading-4 text-[#7D715E]">{st.categoryName || 'Chưa cập nhật ngành hàng'}</p>
-                        </div>
-                        <span className={`shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium ${isArchived ? 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E]'}`}>
-                          {isArchived ? 'Đã lưu trữ' : st.isActive ? 'Hoạt động' : 'Tạm ngưng'}
-                        </span>
-                      </header>
-                      <dl className="my-3 flex-1 space-y-2.5 border-t border-[#EAE4D7] pt-3 text-[13px]">
-                        <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-[#7D715E]">Quản lý</dt><dd className="m-0 break-words text-right font-medium text-[#1A1612]">{st.owner?.role === 'SHOP_MANAGER' ? st.owner.fullName : 'Chưa phân công'}</dd></div>
-                        <div className="flex items-center justify-between gap-3"><dt className="text-[#7D715E]">Sản phẩm</dt><dd className="m-0 font-medium tabular-nums text-[#1A1612]">{st._count?.products ?? '—'}</dd></div>
-                        <div className="flex items-center justify-between gap-3"><dt className="text-[#7D715E]">Kho xuất hàng</dt><dd className={`m-0 text-right font-medium ${warehouseReady ? 'text-[#8F682E]' : 'text-[#7D715E]'}`}>{warehouseReady ? 'Đã cấu hình' : 'Chưa đủ thông tin'}</dd></div>
-                      </dl>
-                      <footer className="grid grid-cols-2 gap-2 border-t border-[#EAE4D7] pt-3">
-                        <button type="button" onClick={() => handleOpenStoreDetail(st)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-xs font-semibold text-[#231D15] transition-colors hover:bg-[#F3EFE6]"><Eye size={14} />Xem chi tiết</button>
-                        {isArchived ? <button type="button" onClick={() => handleRestoreStore(st)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-2 text-xs font-medium text-[#8F682E] transition-colors hover:bg-[#FAF8F5]"><RotateCcw size={14} />Khôi phục</button> : <button type="button" onClick={() => handleToggleStoreStatus(st)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-2 text-xs font-medium text-[#655A49] transition-colors hover:bg-[#FAF8F5]"><Power size={14} />{st.isActive ? 'Tạm ngưng' : 'Kích hoạt'}</button>}
-                      </footer>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+        <div>
+          <StoreDirectoryTable stores={visibleStores} onDetail={handleOpenStoreDetail} onToggle={handleToggleStoreStatus} onRestore={handleRestoreStore} />
+          <DirectoryPager page={currentStorePage} pages={storePages} onChange={setStorePage}/>
         </div>
       ) : (
         /* ================= TAB NHÂN SỰ NỘI BỘ ================= */
-        <section aria-label="Danh sách nhân sự" className="overflow-hidden rounded-xl border border-[#EAE4D7] bg-white">
+        <section aria-label="Danh sách nhân sự" className="overflow-hidden rounded-[6px]! border border-[#EAE4D7] bg-white">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] table-fixed border-collapse text-left text-[13px]">
-              <colgroup><col style={{width:'30%'}} /><col style={{width:'18%'}} /><col style={{width:'22%'}} /><col style={{width:'12%'}} /><col style={{width:'12%'}} /><col style={{width:'6%'}} /></colgroup>
+              <colgroup><col style={{width:"25%"}}/><col style={{width:"18%"}}/><col style={{width:"18%"}}/><col style={{width:"13%"}}/><col style={{width:"13%"}}/><col style={{width:"13%"}}/></colgroup>
               <thead className="bg-[#FAF8F5] text-xs font-medium text-[#7D715E]"><tr className="border-b border-[#EAE4D7]">
-                {['Nhân sự', 'Vai trò', 'Phụ trách', 'Điện thoại', 'Trạng thái', 'Thao tác'].map((label, index) => <th key={label} scope="col" className={`h-11 px-4 font-medium ${index === 5 ? 'text-right' : ''}`}>{label}</th>)}
+                {['Nhân sự', 'Vai trò', 'Phạm vi quản lý', 'Điện thoại', 'Trạng thái', 'Thao tác'].map((label, index) => <th key={label} scope="col" className={`h-12 whitespace-nowrap px-4 font-semibold ${index === 5 ? 'text-right' : ''}`}>{label}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-[#EAE4D7]">
                 {pagedStaff.length === 0 ? <tr><td colSpan={6} className="py-8 text-center text-[#7D715E]">Không tìm thấy nhân sự phù hợp.</td></tr> : pagedStaff.map((staff) => {
                   const assignedStore = staff.stores?.[0];
                   return <tr key={staff.id} className="h-[72px] transition-colors hover:bg-[#FAF8F5]">
-                    <td className="px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#EEDFC6] bg-[#F3EFE6] text-xs font-semibold text-[#8F682E]">{staff.fullName?.charAt(0).toUpperCase() || '—'}</span><div className="min-w-0"><p title={staff.fullName} className="m-0 truncate text-[13px] font-semibold leading-5 text-[#1A1612]">{staff.fullName}</p><p title={staff.email} className="m-0 truncate text-xs leading-5 text-[#7D715E]">{staff.email}</p></div></div></td>
-                    <td className="px-4 py-3"><span className={`inline-flex h-6 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium ${staff.role === 'SYSTEM_ADMIN' ? 'border-[#231D15] bg-[#231D15] text-white' : staff.role === 'SYSTEM_MANAGER' ? 'border-[#EAE4D7] bg-white text-[#655A49]' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E]'}`}>{staff.role === 'SHOP_MANAGER' ? <Store size={13} className="shrink-0" /> : <ShieldCheck size={13} className="shrink-0" />}{staff.role === 'SYSTEM_ADMIN' ? 'Quản trị hệ thống' : staff.role === 'SYSTEM_MANAGER' ? 'Vận hành' : 'Quản lý cửa hàng'}</span></td>
+                    <td className="px-4 py-3"><div className="flex min-w-0 items-center gap-2.5"><DirectoryAvatar name={staff.fullName} url={staff.avatarUrl} /><div className="min-w-0"><p title={staff.fullName} className="m-0 truncate text-[13px] font-semibold leading-5 text-[#1A1612]">{staff.fullName}</p><p title={staff.email} className="m-0 truncate text-xs leading-5 text-[#7D715E]">{staff.email}</p></div></div></td>
+                    <td className="px-4 py-3"><span className="dir-role">{staff.role === 'SHOP_MANAGER' ? <Store size={13} className="shrink-0" /> : <ShieldCheck size={13} className="shrink-0" />}{staff.role === 'SYSTEM_ADMIN' ? 'Quản trị hệ thống' : staff.role === 'SYSTEM_MANAGER' ? 'Vận hành' : 'Quản lý cửa hàng'}</span></td>
                     <td className="px-4 py-3"><span title={assignedStore?.name || ''} className={`block truncate ${assignedStore ? 'font-medium text-[#1A1612]' : 'text-[#7D715E]'}`}>{assignedStore?.name || (staff.role === 'SHOP_MANAGER' ? 'Chưa phân công' : 'Toàn hệ thống')}</span>{staff.stores && staff.stores.length > 1 && <span title={staff.stores.slice(1).map(store => store.name).join(', ')} className="text-xs text-[#7D715E]">+{staff.stores.length - 1} cửa hàng</span>}</td>
                     <td className="px-4 py-3 text-xs tabular-nums text-[#655A49]">{staff.phoneNumber || <span className="text-[#7D715E]">Chưa cập nhật</span>}</td>
-                    <td className="px-4 py-3"><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#655A49]"><span aria-hidden="true" className={`size-1.5 rounded-full ${staff.isActive ? 'bg-[#059669]' : 'bg-[#DC2626]'}`} />{staff.isActive ? 'Hoạt động' : 'Vô hiệu hóa'}</span></td>
-                    <td className="px-4 py-3 text-right">{staff.role === 'SYSTEM_ADMIN' ? <span aria-label="Không có thao tác khả dụng" className="text-[#7D715E]">—</span> : <button type="button" aria-label={`Thao tác nhân sự ${staff.fullName}`} aria-haspopup="dialog" aria-expanded={staffMenu?.staff.id === staff.id} onClick={(event) => {
+                    <td className="px-4 py-3"><DirectoryState active={staff.isActive} inactive="Ngừng hoạt động" /></td>
+                    <td className="px-4 py-3 text-right">{staff.role === 'SYSTEM_ADMIN' ? <button title="Tài khoản được bảo vệ" aria-label={`Xem hồ sơ quản trị ${staff.fullName}`} onClick={() => setStaffDialog({staff,mode:'profile'})} className="inline-flex size-9 items-center justify-center rounded-[4px]! border border-[#EAE4D7] text-[#7D715E]"><LockKeyhole size={16}/></button> : <button type="button" aria-label={`Thao tác nhân sự ${staff.fullName}`} aria-haspopup="dialog" aria-expanded={staffMenu?.staff.id === staff.id} onClick={(event) => {
                       if (staffMenu?.staff.id === staff.id) { setStaffMenu(null); return; }
                       staffMenuTrigger.current = event.currentTarget;
                       const rect = event.currentTarget.getBoundingClientRect();
-                      setStaffMenu({ staff, left: Math.max(8, Math.min(rect.right - 224, window.innerWidth - 232)), top: rect.bottom + 58 < window.innerHeight ? rect.bottom + 6 : rect.top - 58 });
-                    }} className="inline-flex size-[34px] items-center justify-center rounded-lg border border-[#EAE4D7] bg-white text-[#655A49] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#C59B58]"><MoreHorizontal size={17} /></button>}</td>
+                      setStaffMenu({ staff, left: Math.max(8, Math.min(rect.right - 224, window.innerWidth - 232)), top: rect.bottom + 228 < window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - 228) });
+                    }} className="dir-manage inline-flex items-center justify-center border border-[#EAE4D7] bg-white text-[#655A49] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#C59B58]">Quản lý <ChevronDown size={15} /></button>}</td>
                   </tr>;
                 })}
               </tbody>
             </table>
           </div>
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs text-[#7D715E]">
-            <span className="tabular-nums">{filteredStaff.length ? `${(currentStaffPage - 1) * 10 + 1}–${Math.min(currentStaffPage * 10, filteredStaff.length)}` : '0'} / {filteredStaff.length} nhân sự</span>
-            {staffTotalPages > 1 && <nav aria-label="Phân trang nhân sự" className="flex items-center gap-3"><button type="button" disabled={currentStaffPage === 1} onClick={() => setStaffPage(currentStaffPage - 1)} className="h-8 rounded-lg border border-[#EAE4D7] bg-white px-3 hover:bg-[#FBF5EB] disabled:opacity-40">Trước</button><span className="tabular-nums">{currentStaffPage}/{staffTotalPages}</span><button type="button" disabled={currentStaffPage === staffTotalPages} onClick={() => setStaffPage(currentStaffPage + 1)} className="h-8 rounded-lg border border-[#EAE4D7] bg-white px-3 hover:bg-[#FBF5EB] disabled:opacity-40">Sau</button></nav>}
-          </footer>
+          <DirectoryPager page={currentStaffPage} pages={staffTotalPages} onChange={setStaffPage}/>
         </section>
       )}
-      {staffMenu && createPortal(<div ref={staffMenuRef} role="dialog" aria-label="Thao tác nhân sự" style={{top: staffMenu.top, left: staffMenu.left}} className="fixed z-[60] w-56 rounded-lg border border-[#EAE4D7] bg-white p-1.5 shadow-lg"><button type="button" onClick={() => { const staff = staffMenu.staff; setStaffMenu(null); void handleToggleStatus(staff); }} className={`flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-[13px] hover:bg-[#FAF8F5] ${staffMenu.staff.isActive ? 'text-[#DC2626]' : 'text-[#8F682E]'}`}><Power size={15} />{staffMenu.staff.isActive ? 'Vô hiệu hóa tài khoản' : 'Kích hoạt tài khoản'}</button></div>, document.body)}
+      </div>
+      {staffMenu && createPortal(<div ref={staffMenuRef} role="dialog" aria-label="Thao tác nhân sự" style={{top: staffMenu.top, left: staffMenu.left}} className="fixed z-[60] w-56 rounded-[6px]! border border-[#EAE4D7] bg-white p-1.5 shadow-lg">
+        {([
+          ['profile','Xem hồ sơ',Eye], ['role','Điều chỉnh vai trò',UsersRound],
+          ...(staffMenu.staff.role === 'SHOP_MANAGER' ? [['assignment','Phân công cửa hàng',Store]] : []),
+          ['status',staffMenu.staff.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại',Power], ['history','Lịch sử thay đổi',History],
+        ] as Array<[StaffDialogMode, string, typeof Eye]>).map(([mode,label,Icon]) => <button key={mode as string} type="button" onClick={() => { setStaffDialog({staff:staffMenu.staff,mode:mode as StaffDialogMode});setStaffMenu(null); }} className={`flex min-h-10 w-full items-center gap-2 rounded-[4px]! px-3 text-left text-[13px] hover:bg-[#FAF8F5] ${mode === 'status' ? 'border-y border-[#EAE4D7] text-[#DC2626]' : 'text-[#1A1612]'}`}><Icon size={15}/>{label}</button>)}
+      </div>, document.body)}
+      {staffDialog && <StaffManagementDialog key={`${staffDialog.staff.id}-${staffDialog.mode}`} {...staffDialog} stores={stores} colleagues={staffList} onClose={() => setStaffDialog(null)} onSaved={loadData} />}
 
       {/* ================= MODAL 1: BỔ NHIỆM NHÂN SỰ NỘI BỘ ================= */}
       {isStaffModalOpen && (
-        <Modal isOpen onClose={() => { if (!staffSubmitting) setIsStaffModalOpen(false); }} title="Bổ nhiệm nhân sự" stickyHeader maxWidth="2xl" className="max-w-[600px]" bodyClassName="p-4 sm:p-5"
+        <Modal isOpen onClose={() => { if (!staffSubmitting) setIsStaffModalOpen(false); }} title="Bổ nhiệm nhân sự" stickyHeader maxWidth="2xl" className="directory-dialog staff-create-dialog max-w-[740px]!" bodyClassName="p-4! sm:p-5!"
           footer={<div className="flex justify-end gap-2">
             <button type="button" disabled={staffSubmitting} onClick={() => setIsStaffModalOpen(false)} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-5 text-sm disabled:opacity-50">Hủy</button>
             <button type="submit" form="create-staff-form" disabled={staffSubmitting} className="inline-flex h-[42px] items-center gap-2 rounded-lg bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50">{staffSubmitting && <Loader2 size={16} className="animate-spin" />}{staffSubmitting ? 'Đang lưu…' : 'Bổ nhiệm nhân sự'}</button>
           </div>}>
-<form id="create-staff-form" onSubmit={handleCreateStaff} className="space-y-4">
-              <div>
+<form id="create-staff-form" onSubmit={handleCreateStaff} className="staff-create-grid">
+              <p className="directory-note col-span-full">Sau khi bổ nhiệm, hệ thống gửi email thông báo và liên kết thiết lập mật khẩu đến email nhân sự bên dưới. Không gửi mật khẩu khởi tạo qua email.</p>
+              <div className="staff-create-role">
                 <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                   Vai trò quản trị <span className="text-[#DC2626]">*</span>
                 </label>
@@ -773,7 +779,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                 </div>
               </div>
 
-              <div className={staffForm.role === 'SHOP_MANAGER' ? '' : 'invisible'} aria-hidden={staffForm.role !== 'SHOP_MANAGER'} inert={staffForm.role !== 'SHOP_MANAGER'}>
+              <div className={staffForm.role === 'SHOP_MANAGER' ? 'staff-create-store' : 'staff-create-store invisible'} aria-hidden={staffForm.role !== 'SHOP_MANAGER'} inert={staffForm.role !== 'SHOP_MANAGER'}>
                   <label htmlFor="staff-store-select" className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                     Cửa hàng phụ trách <span className="text-[#DC2626]">*</span>
                   </label>
@@ -799,7 +805,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                   />
                 </div>
 
-              <div>
+              <div className="staff-create-name">
                 <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                   Họ và tên nhân sự <span className="text-[#DC2626]">*</span>
                 </label>
@@ -812,20 +818,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
-                    Email công ty <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="brand.sora@scanms.vn"
-                    value={staffForm.email}
-                    onChange={(e) => setStaffForm((prev) => ({ ...prev, email: e.target.value }))}
-                    className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
-                  />
-                </div>
-                <div>
+                <div className="staff-create-phone">
                   <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                     Số điện thoại
                   </label>
@@ -837,9 +830,19 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                     className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
                   />
                 </div>
-              </div>
-
-              <div>
+                <div className="staff-create-email">
+                  <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                    Email công ty <span className="text-[#DC2626]">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="brand.sora@scanms.vn"
+                    value={staffForm.email}
+                    onChange={(e) => setStaffForm((prev) => ({ ...prev, email: e.target.value }))}
+                    className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
+                  />
+                </div>
+              <div className="staff-create-password">
                 <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                   Mật khẩu khởi tạo <span className="text-[#DC2626]">*</span>
                 </label>
@@ -861,33 +864,35 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                 </div>
               </div>
 
+
+
 </form>
         </Modal>
       )}
 
       {/* ================= MODAL 2: KHỞI TẠO CỬA HÀNG (Widescreen 2 Cột, Logo Upload, Address Chuẩn Customer) ================= */}
       {isStoreModalOpen && (
-        <Modal isOpen onClose={() => { if (!storeSubmitting) setIsStoreModalOpen(false); }} title="Tạo cửa hàng" stickyHeader maxWidth="5xl" className="max-w-[960px]" bodyClassName="p-4 sm:p-5"
-          footer={<div className="flex justify-end gap-2">
-            <button type="button" disabled={storeSubmitting} onClick={() => setIsStoreModalOpen(false)} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-5 text-sm disabled:opacity-50">Hủy</button>
-            <button type="submit" form="create-store-form" disabled={storeSubmitting || uploadingLogo} className="inline-flex h-[42px] items-center gap-2 rounded-lg bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50">{storeSubmitting && <Loader2 size={16} className="animate-spin" />}{storeSubmitting ? 'Đang lưu…' : 'Tạo cửa hàng'}</button>
-          </div>}>
-<form id="create-store-form" onSubmit={handleCreateStore} className="store-setup-form space-y-4">
+        <Modal isOpen onClose={() => { if (!storeSubmitting) setIsStoreModalOpen(false); }} title="Tạo cửa hàng" subtitle="Thêm cửa hàng trực thuộc và thông tin kho xuất hàng" icon={<Store size={21} />} stickyHeader maxWidth="6xl" className="directory-dialog create-store-dialog max-w-[1100px]! rounded-[8px]! [&_.modal-header]:px-5! [&_.modal-header]:py-4! [&_.modal-header_h3]:text-xl!" bodyClassName="bg-[#FAF8F5]! p-4! sm:p-5!"
+          footer={<div className="flex flex-wrap items-center justify-between gap-3 py-1"><span className="text-xs text-[#7D715E]">* Thông tin bắt buộc</span><div className="ml-auto flex gap-2">
+            <button type="button" disabled={storeSubmitting} onClick={() => setIsStoreModalOpen(false)} className="h-[42px] rounded-[4px]! border border-[#EAE4D7] bg-white px-5 text-sm disabled:opacity-50">Hủy</button>
+            <button type="submit" form="create-store-form" disabled={storeSubmitting || uploadingLogo} className="inline-flex h-[42px] items-center gap-2 rounded-[4px]! bg-[#C59B58]! px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F]! disabled:opacity-50">{storeSubmitting && <Loader2 size={16} className="animate-spin" />}{storeSubmitting ? 'Đang lưu…' : 'Tạo cửa hàng'}</button>
+          </div></div>}>
+<form id="create-store-form" onSubmit={handleCreateStore} className="store-setup-form [&_.store-setup-grid]:gap-4! [&_.store-setup-grid]:bg-transparent! [&_.store-setup-card]:rounded-[6px]! [&_.store-setup-card]:border! [&_.store-setup-card]:border-[#EAE4D7]! [&_.store-setup-card]:p-4! lg:[&_.store-setup-card]:p-5! [&_.store-setup-heading]:mb-0! [&_.store-setup-heading]:min-h-0! [&_.store-setup-heading]:pb-3! [&_.store-setup-heading]:text-base! [&_.store-setup-heading-icon]:size-8! [&_.store-setup-heading-icon]:rounded-[4px]! [&_.store-setup-card_input:not([type=file])]:rounded-[4px]! [&_.store-setup-card_select]:rounded-[4px]! [&_.store-setup-card_textarea]:rounded-[4px]! [&_button[aria-haspopup=listbox]]:rounded-[4px]! [&_.store-setup-card_label]:text-[13px]! [&_.store-setup-card_input]:text-sm! [&_.store-setup-card_select]:text-sm! [&_button[aria-haspopup=listbox]]:text-sm!">
               <div className="store-setup-grid">
                 {/* Cột 1: Thông tin thương hiệu & Logo Upload */}
-                <div className="store-setup-card space-y-4">
+                <div className="store-setup-card grid content-start gap-4 space-y-0! lg:grid-rows-[auto_80px_64px_64px_minmax(132px,1fr)]">
                   <div className="store-setup-heading">
                     <span className="store-setup-heading-icon"><Store size={18} /></span>
                     <span>Thông tin cửa hàng</span>
                   </div>
 
                   {/* Logo Upload (Ảnh thật, không dùng URL text) */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
-                      Ảnh đại diện / Logo nhãn hàng
+                  <div className="min-w-0 lg:grid lg:grid-cols-[116px_minmax(0,1fr)] lg:items-start lg:gap-3">
+                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5 lg:mb-0 lg:pt-3">
+                      Logo cửa hàng
                     </label>
-                    <div className="flex items-center gap-3">
-                      <div className="relative w-14 h-14 rounded-xl border border-[#EEDFC6] bg-[#FAF8F5] overflow-hidden flex items-center justify-center shrink-0">
+                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                      <div className="relative w-14 h-14 rounded-[4px]! border border-[#EEDFC6] bg-[#FAF8F5] overflow-hidden flex items-center justify-center shrink-0">
                         {storeForm.logoUrl ? (
                           <img
                             src={storeForm.logoUrl}
@@ -905,9 +910,9 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                       </div>
 
                       <div className="flex flex-col gap-1 min-w-0">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] hover:border-[#C59B58] text-xs font-semibold text-[#1A1612] cursor-pointer transition shadow-2xs">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px]! border border-[#EAE4D7] bg-white hover:bg-[#FBF5EB] hover:border-[#C59B58] text-xs font-semibold text-[#1A1612] cursor-pointer transition shadow-2xs">
                           <Upload size={13} className="text-[#B88E4F]" />
-                          <span>{uploadingLogo ? 'Đang tải lên...' : storeForm.logoUrl ? 'Đổi ảnh logo' : 'Tải ảnh logo'}</span>
+                          <span>{uploadingLogo ? 'Đang tải lên...' : storeForm.logoUrl ? 'Đổi ảnh logo' : 'Tải logo'}</span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/jpg,image/webp"
@@ -916,7 +921,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                             onChange={(e) => handleLogoFileSelected(e, 'create')}
                           />
                         </label>
-                        <span className="text-[10px] text-[#7D715E]">PNG, JPG, WEBP (Tối đa 5MB)</span>
+                        <span className="text-[11px] text-[#7D715E]">PNG, JPG, WEBP · Tối đa 5 MB</span>
                       </div>
 
                       {storeForm.logoUrl && (
@@ -932,8 +937,8 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                   </div>
 
                   {/* Store Name */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                  <div className="min-w-0 lg:grid lg:grid-cols-[116px_minmax(0,1fr)] lg:items-start lg:gap-3">
+                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5 lg:mb-0 lg:pt-3">
                       Tên cửa hàng <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -946,49 +951,39 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                   </div>
 
                   {/* Category Selection (Locked to 4 In-House Core Categories) */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                  <div className="min-w-0 lg:grid lg:grid-cols-[116px_minmax(0,1fr)] lg:items-start lg:gap-3">
+                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5 lg:mb-0 lg:pt-3">
                       Ngành hàng <span className="text-[#DC2626]">*</span>
                     </label>
 
-                    <select
-                      value={storeForm.categoryName}
-                      onChange={(e) => setStoreForm((prev) => ({ ...prev, categoryName: e.target.value }))}
-                      className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
-                    >
-                      {categories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+                    <CustomSelect value={storeForm.categoryName} onChange={categoryName => setStoreForm(prev => ({...prev, categoryName}))} allowClear={false} options={categories.map(cat => ({value:cat,label:cat}))} />
                   </div>
 
                   {/* Description */}
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                  <div className="min-w-0 lg:grid lg:grid-cols-[116px_minmax(0,1fr)] lg:items-start lg:gap-3">
+                    <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5 lg:mb-0 lg:pt-3">
                       Giới thiệu cửa hàng
                     </label>
                     <textarea
                       rows={2}
-                      placeholder="Giới thiệu sứ mệnh và dòng sản phẩm..."
+                      placeholder="Giới thiệu ngắn về cửa hàng…"
                       value={storeForm.description || ''}
                       onChange={(e) => setStoreForm((prev) => ({ ...prev, description: e.target.value }))}
-                      className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58] resize-y min-h-[80px] py-2"
+                      className="w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58] resize-y min-h-[132px]! h-[144px]! lg:h-full! py-2"
                     />
                   </div>
                 </div>
 
                 {/* Cột 2: Cấu hình Kho xuất hàng GHN (Chuẩn Customer: Tỉnh/Thành -> Quận/Huyện -> Phường/Xã -> Số nhà) */}
-                <div className="store-setup-card space-y-4">
+                <div className="store-setup-card grid content-start gap-4 space-y-0! lg:grid-rows-[auto_80px_64px_64px_64px_64px]">
                   <div className="store-setup-heading">
                     <span className="store-setup-heading-icon"><MapPin size={18} /></span>
-                    <span>Kho xuất hàng GHN</span>
+                    <span>Kho xuất hàng</span>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="text-[13px] font-medium">Người liên hệ *
-                      <input required value={storeForm.contactName} onChange={(e) => setStoreForm((prev) => ({ ...prev, contactName: e.target.value }))} className="mt-1.5 h-[42px] w-full rounded-lg border border-[#EAE4D7] px-3 text-sm outline-none focus:border-[#C59B58]" />
+                    <label className="text-[13px] font-medium">Họ tên người liên hệ kho *
+                      <input required placeholder="Họ và tên, không nhập email" value={storeForm.contactName} onChange={(e) => setStoreForm((prev) => ({ ...prev, contactName: e.target.value }))} className="mt-1.5 h-[42px] w-full rounded-lg border border-[#EAE4D7] px-3 text-sm outline-none focus:border-[#C59B58]" />
                     </label>
                     <label className="text-[13px] font-medium">Điện thoại kho *
                       <input required type="tel" value={storeForm.contactPhone} onChange={(e) => setStoreForm((prev) => ({ ...prev, contactPhone: e.target.value }))} className="mt-1.5 h-[42px] w-full rounded-lg border border-[#EAE4D7] px-3 text-sm outline-none focus:border-[#C59B58]" />
@@ -1001,7 +996,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                     </label>
                     <input
                       type="text"
-                      placeholder="Ví dụ: Kho Mát Dược Mỹ Phẩm GMP Thủ Đức"
+                      placeholder="Ví dụ: Kho Sora Thủ Đức"
                       value={storeForm.warehouseName || ''}
                       onChange={(e) => setStoreForm((prev) => ({ ...prev, warehouseName: e.target.value }))}
                       className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
@@ -1031,7 +1026,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                         }));
                       }}
                       options={shippingProvinces.map((p) => ({ value: String(p.code), label: p.name }))}
-                      placeholder="-- Chọn Tỉnh / Thành phố --"
+                      placeholder="Chọn tỉnh / thành phố"
                       required
                     />
                   </div>
@@ -1064,7 +1059,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                           value: String(d.code),
                           label: d.name,
                         }))}
-                        placeholder="-- Chọn Quận / Huyện --"
+                        placeholder="Chọn quận / huyện"
                         required
                       />
                     </div>
@@ -1093,7 +1088,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                           value: String(w.code),
                           label: w.name,
                         }))}
-                        placeholder="-- Chọn Phường / Xã --"
+                        placeholder="Chọn phường / xã"
                         required
                       />
                     </div>
@@ -1102,11 +1097,11 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                   {/* Địa chỉ chi tiết */}
                   <div>
                     <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
-                      Địa chỉ chi tiết (Số nhà, tên đường, KCN) <span className="text-[#DC2626]">*</span>
+                      Địa chỉ chi tiết <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
                       type="text"
-                      placeholder="Ví dụ: Lô E2a-7, Đường D1, Khu Công nghệ cao"
+                      placeholder="Số nhà, tên đường…"
                       value={storeForm.detailAddress}
                       onChange={(e) => setStoreForm((prev) => ({ ...prev, detailAddress: e.target.value }))}
                       className="h-[42px] w-full px-3 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
@@ -1123,7 +1118,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
       {/* ================= MODAL 3: XEM CHI TIẾT & CHỈNH SỬA GIAN HÀNG ================= */}
       {isStoreDetailOpen && selectedStore && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className={`store-profile-dialog ${isEditStoreMode ? 'store-profile-edit' : 'store-profile-view'} bg-white rounded-2xl border border-[#EAE4D7] shadow-xl w-full max-w-[960px] overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col`}>
+          <div ref={storeDetailRef} role="dialog" aria-modal="true" aria-labelledby={`${storeDetailId}-title`} tabIndex={-1} className={`directory-dialog store-profile-dialog ${isEditStoreMode ? 'store-profile-edit' : 'store-profile-view'} bg-white rounded-2xl border border-[#EAE4D7] shadow-xl w-full max-w-[960px] overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col outline-none`}>
             {/* Header */}
             <div className="store-profile-header flex items-center justify-between px-6 py-4 border-b border-[#EAE4D7] bg-white shrink-0">
               <div className="flex items-center gap-3">
@@ -1140,7 +1135,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                 )}
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-[#1A1612] m-0">{isEditStoreMode ? 'Chỉnh sửa cửa hàng' : selectedStore.name}</h2>
+                    <h2 id={`${storeDetailId}-title`} className="text-lg font-bold text-[#1A1612] m-0">{isEditStoreMode ? 'Chỉnh sửa cửa hàng' : selectedStore.name}</h2>
                     {selectedStore.isDeleted ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
                         Đã lưu trữ
@@ -1163,7 +1158,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setIsStoreDetailOpen(false)}
+                  onClick={closeStoreDetail} aria-label="Đóng thông tin cửa hàng"
                   className="text-[#7D715E] hover:text-[#1A1612] p-1.5 rounded-md hover:bg-[#EAE4D7]/40 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1186,11 +1181,11 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
               {isEditStoreMode ? (
                 /* ================= EDIT MODE ================= */
                 <form id="edit-store-form" onSubmit={handleUpdateStore} className="space-y-5">
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#EAE4D7]">
+                  <div className="store-edit-columns grid grid-cols-1 gap-4 md:grid-cols-2">
                     {/* Cột 1: Thông tin thương hiệu */}
-                    <div className="grid content-start gap-4 md:grid-rows-[20px_76px_68px_68px_68px_106px] md:pr-6">
-                      <div className="text-sm font-semibold text-[#1A1612]">
-                        Thông tin cửa hàng
+                    <div className="store-edit-panel">
+                      <div className="store-edit-heading text-sm font-semibold text-[#1A1612]">
+                        <Store size={17} />Thông tin cửa hàng
                       </div>
 
                       {/* Logo Upload */}
@@ -1261,27 +1256,14 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                           Ngành hàng <span className="text-[#DC2626]">*</span>
                         </label>
 
-                        <div title="Ngành hàng được khóa theo cửa hàng" className="flex h-[42px] items-center rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 text-sm text-[#655A49]">{editStoreForm.categoryName || 'Chưa cập nhật'}</div>
+                        <div title="Ngành hàng được khóa theo cửa hàng" className="store-edit-locked flex h-[42px] items-center rounded-[4px]! border border-[#EAE4D7] bg-[#FAF8F5] px-3 text-[13px] text-[#655A49]">{editStoreForm.categoryName || 'Chưa cập nhật'}</div>
                       </div>
 
                       <div>
-                        <label className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
+                        <label htmlFor="store-edit-owner" className="block text-[13px] font-medium text-[#1A1612] mb-1.5">
                           Quản lý phụ trách
                         </label>
-                        <div className="relative">                        <select
-                          value={editStoreForm.ownerId}
-                          onChange={(e) => setEditStoreForm((prev) => ({ ...prev, ownerId: e.target.value }))}
-                          aria-label="Quản lý phụ trách" className="appearance-none! leading-[40px] pr-9! h-[42px] w-full px-3 py-0 rounded-lg border border-[#EAE4D7] text-sm bg-white focus:outline-none focus:border-[#C59B58]"
-                        >
-                          <option value="">-- Chưa chỉ định --</option>
-                          {staffList
-                            .filter((s) => s.role === 'SHOP_MANAGER')
-                            .map((stf) => (
-                              <option key={stf.id} value={stf.id}>
-                                {stf.fullName} ({stf.email})
-                              </option>
-                            ))}
-                        </select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#7D715E]">▼</span></div>
+                        <CustomSelect id="store-edit-owner" value={editStoreForm.ownerId} onChange={ownerId => setEditStoreForm(prev => ({ ...prev, ownerId }))} searchable compact placeholder="Chưa chỉ định quản lý" options={staffList.filter(s => s.role === 'SHOP_MANAGER').map(stf => ({value:stf.id,label:`${stf.fullName} (${stf.email})`}))} />
                       </div>
 
                       <div>
@@ -1298,14 +1280,14 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                     </div>
 
                     {/* Cột 2: Cấu hình Kho xuất GHN (Chuẩn Customer) */}
-                    <div className="grid content-start gap-4 border-t border-[#EAE4D7] pt-5 md:grid-rows-[20px_76px_68px_68px_68px_106px] md:border-t-0 md:pl-6 md:pt-0">
-                      <div className="text-sm font-semibold text-[#1A1612]">
-                        Kho xuất hàng GHN
+                    <div className="store-edit-panel">
+                      <div className="store-edit-heading text-sm font-semibold text-[#1A1612]">
+                        <MapPin size={17} />Kho xuất hàng GHN
                       </div>
 
                       <div className="space-y-1.5">
                         <p className="m-0 text-[13px] font-medium">Người phụ trách kho</p>
-                        <div className="flex min-h-[48px] flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <div className="store-edit-contact flex min-h-[42px] flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                           <span className="font-semibold">{editStoreForm.contactName || 'Chưa cập nhật người liên hệ'}</span>
                           <span className="tabular-nums text-[#7D715E]">{editStoreForm.contactPhone || 'Chưa cập nhật điện thoại'}</span>
                         </div>
@@ -1342,7 +1324,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                               wardName: '',
                             }));
                           }}
-                          options={shippingProvinces.map((p) => ({ value: String(p.code), label: p.name }))}
+                          options={addressOptionsWithSaved(shippingProvinces, editStoreForm.provinceCode, editStoreForm.provinceName)}
                           placeholder="-- Chọn Tỉnh / Thành phố --"
                         />
                       </div>
@@ -1370,10 +1352,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                               }));
                             }}
                             disabled={!editSelectedProvince}
-                            options={(editSelectedProvince?.districts || []).map((d) => ({
-                              value: String(d.code),
-                              label: d.name,
-                            }))}
+                            options={addressOptionsWithSaved(editSelectedProvince?.districts || [], editStoreForm.districtCode, editStoreForm.districtName)}
                             placeholder="-- Chọn Quận / Huyện --"
                           />
                         </div>
@@ -1397,10 +1376,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                               }));
                             }}
                             disabled={!editSelectedDistrict}
-                            options={(editSelectedDistrict?.wards || []).map((w) => ({
-                              value: String(w.code),
-                              label: w.name,
-                            }))}
+                            options={addressOptionsWithSaved(editSelectedDistrict?.wards || [], editStoreForm.wardCode, editStoreForm.wardName)}
                             placeholder="-- Chọn Phường / Xã --"
                           />
                         </div>
@@ -1526,6 +1502,8 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
         </div>
       )}
       {confirmation && <Modal isOpen title={confirmation.title} maxWidth="lg" stickyHeader
+        className={confirmation.store ? (confirmation.danger ? 'store-confirmation store-confirmation-pause' : 'store-confirmation') : undefined}
+        icon={confirmation.store && <Power size={18} aria-hidden="true" />}
         onClose={closeConfirmation}
         footer={<div className="flex justify-end gap-2">
           <button type="button" disabled={confirming} onClick={closeConfirmation} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-5 text-sm font-medium text-[#231D15] hover:bg-[#FAF8F5] disabled:opacity-60">Hủy</button>
@@ -1535,14 +1513,35 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
             confirmationResolver.current?.(true);
           }} className={`inline-flex h-[42px] min-w-[140px] items-center justify-center gap-2 rounded-lg border px-5 text-sm font-semibold transition-colors disabled:opacity-60 ${confirmation.danger ? 'border-[#DC2626] bg-[#DC2626] text-white hover:bg-[#B91C1C]' : 'border-[#B88E4F] bg-[#C59B58] text-[#231D15] hover:bg-[#B88E4F]'}`}>
             {confirming && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+            {!confirming && confirmation.store && <Power size={16} aria-hidden="true" />}
             {confirming ? 'Đang xử lý…' : confirmation.label}
           </button>
         </div>}
       >
-        <div aria-busy={confirming} className="space-y-2 text-sm">
+        {confirmation.store ? <div aria-busy={confirming}>
+          <div className="store-confirmation-summary">
+            <div className="flex items-center gap-3">
+              <span className="store-confirmation-logo">
+                {confirmation.store.logoUrl
+                  ? <img src={confirmation.store.logoUrl} alt="" onError={handleStoreImageError} className="size-full object-contain" />
+                  : <Store size={22} aria-hidden="true" />}
+              </span>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <strong className="block text-base leading-snug">{confirmation.name}</strong>
+                {confirmation.store.categoryName && <span className="text-xs text-[#7D715E]">{confirmation.store.categoryName}</span>}
+              </div>
+            </div>
+            <div className="store-confirmation-change">
+              <span>{confirmation.store.isActive ? 'Đang hoạt động' : 'Tạm ngưng'}</span>
+              <ArrowRight size={16} aria-label="Chuyển sang" />
+              <strong>{confirmation.store.isActive ? 'Tạm ngưng' : 'Đang hoạt động'}</strong>
+            </div>
+          </div>
+          <p className="store-confirmation-note"><Info size={16} aria-hidden="true" />{confirmation.description}</p>
+        </div> : <div aria-busy={confirming} className="space-y-2 text-sm">
           <p className="m-0 font-semibold text-ink [overflow-wrap:anywhere]">{confirmation.name}</p>
           <p className="m-0 leading-6 text-muted">{confirmation.description}</p>
-        </div>
+        </div>}
       </Modal>}
     </div>
   );

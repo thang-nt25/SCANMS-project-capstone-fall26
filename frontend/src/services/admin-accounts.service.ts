@@ -2,6 +2,7 @@ import api from './api';
 
 export type AccountRole = 'CUSTOMER' | 'COLLABORATOR';
 export interface ManagedAccount {
+  avatarUrl?: string | null;
   id: string;
   email: string;
   fullName: string;

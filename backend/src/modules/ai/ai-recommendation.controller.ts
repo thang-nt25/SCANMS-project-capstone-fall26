@@ -10,6 +10,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   Headers,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -19,6 +20,7 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { AiRecommendationService } from './ai-recommendation.service';
+import { MatchingConfigService, defaults } from './matching-config.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -37,7 +39,49 @@ import {
 export class AiRecommendationController {
   constructor(
     private readonly aiRecommendationService: AiRecommendationService,
+    private readonly config: MatchingConfigService,
   ) {}
+
+  @Get('matching-config')
+  @Roles(UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER, UserRole.SHOP_MANAGER)
+  async getConfig() {
+    return { ...await this.config.current(), defaults };
+  }
+
+  @Get('matching-config/history')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  history() { return this.config.history(); }
+
+  @Post('matching-config')
+  @Roles(UserRole.SYSTEM_ADMIN)
+  @HttpCode(200)
+  saveConfig(@Body() input: Parameters<MatchingConfigService['save']>[0], @CurrentUser() user: {id:string}) {
+    return this.config.save(input, user.id);
+  }
+
+  @Post('matching-config/store-preset')
+  @Roles(UserRole.SHOP_MANAGER, UserRole.SYSTEM_ADMIN)
+  @HttpCode(200)
+  saveStorePreset(
+    @Body()
+    body: {
+      storeId: string;
+      mode: 'PERFORMANCE' | 'COLD_START';
+      goal: 'BALANCED' | 'CONVERSION' | 'AWARENESS' | 'COLD_START';
+      weights: { semantic: number; conversion: number; priceFit: number; social: number; trust: number };
+    },
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    if (!body?.storeId) {
+      throw new BadRequestException('Thiếu mã cửa hàng.');
+    }
+    return this.config.saveStorePreset(
+      body.storeId,
+      { mode: body.mode, goal: body.goal, weights: body.weights },
+      user.id,
+      user.role,
+    );
+  }
 
   // ─── 1. Gợi ý Top KOLs theo sản phẩm cụ thể ───────────────────────────
   @Get('recommend-kols/:productId')
@@ -51,7 +95,7 @@ export class AiRecommendationController {
   @ApiOperation({
     summary: 'AI Gợi ý Top KOLs phù hợp nhất cho 1 sản phẩm cụ thể',
     description:
-      'Thuật toán AI phân tích độ trùng khớp ngành hàng, tỷ lệ chuyển đổi CR%, cấp bậc và phân khúc giá để chấm điểm Match Score (0 - 100%).',
+      'Đối sánh năm tiêu chí bằng embedding, Bayes/Wilson, Gaussian và TOPSIS; điểm 0–100 không phải xác suất bán hàng.',
   })
   @ApiParam({
     name: 'productId',
@@ -123,7 +167,7 @@ export class AiRecommendationController {
     summary:
       'Phân tích chi tiết mức độ tương thích giữa 1 Sản phẩm và 1 KOL cụ thể',
     description:
-      'Trả về biểu đồ radar 4 chiều và khuyến nghị hành động hợp tác cho Shop.',
+      'Trả về năm tiêu chí, độ tin cậy dữ liệu và căn cứ xếp hạng cho cửa hàng.',
   })
   analyzeMatch(@Body() dto: MatchAnalysisRequestDto, @CurrentUser() user: any) {
     return this.aiRecommendationService.analyzeMatch(dto, user.id, user.role);

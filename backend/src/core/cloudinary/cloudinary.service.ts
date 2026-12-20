@@ -48,6 +48,7 @@ export class CloudinaryService implements OnModuleInit {
   async uploadImage(
     file: Express.Multer.File,
     folder: string = 'influxnet/images',
+    access: 'upload' | 'authenticated' = 'upload',
   ): Promise<CloudinaryUploadResult> {
     if (!file) {
       throw new BadRequestException('Không tìm thấy file ảnh để tải lên');
@@ -65,6 +66,7 @@ export class CloudinaryService implements OnModuleInit {
         {
           folder,
           resource_type: 'image',
+          type: access,
         },
         (
           error: UploadApiErrorResponse | undefined,
@@ -191,6 +193,10 @@ export class CloudinaryService implements OnModuleInit {
   /**
    * Xóa file khỏi Cloudinary theo publicId
    */
+  authenticatedImageUrl(publicId: string, format: string): string {
+    return cloudinary.url(publicId, { resource_type: 'image', type: 'authenticated', sign_url: true, secure: true, format });
+  }
+
   async deleteFile(
     publicId: string,
     resourceType: 'image' | 'video' = 'image',

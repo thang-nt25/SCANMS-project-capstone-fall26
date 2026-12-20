@@ -62,6 +62,12 @@ export class AdminCustomerWithdrawalsController {
   ) {
     return this.service.list(user, query, true);
   }
+  @Post(':id/claim') claim(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.claim(user, id);
+  }
   @Post(':id/approve') @UseInterceptors(FileInterceptor('proof')) approve(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

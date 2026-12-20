@@ -1,3 +1,4 @@
+import type { CreateSampleGhnOrderDto } from './dto/shipping.dto';
 import {
   Injectable,
   Logger,
@@ -94,9 +95,15 @@ export class GhnService {
   /**
    * Lấy cấu hình GHN từ .env
    */
+  private quoteEnvironment(): GhnEnvironment {
+    const requested = this.configService.get?.<string>('GHN_QUOTE_ENVIRONMENT');
+    return requested === GhnEnvironment.TEST && process.env.NODE_ENV !== 'production'
+      ? GhnEnvironment.TEST : GhnEnvironment.LIVE;
+  }
+
   private getConfig(environment: GhnEnvironment = GhnEnvironment.LIVE) {
     const read = (key: string) =>
-      this.configService.get<string>(key) || process.env[key] || '';
+      this.configService.get?.<string>(key) || process.env[key] || '';
 
     if (environment === GhnEnvironment.TEST) {
       return {
@@ -122,11 +129,13 @@ export class GhnService {
       method?: 'GET' | 'POST';
       body?: any;
       includeShopId?: boolean;
+      sandboxShopId?: string;
       environment?: GhnEnvironment;
     } = {},
   ): Promise<T> {
     const environment = options.environment || GhnEnvironment.LIVE;
-    const { apiUrl, apiToken, shopId } = this.getConfig(environment);
+    const { apiUrl, apiToken, shopId: configuredShop } = this.getConfig(environment);
+    const shopId = environment === GhnEnvironment.TEST && options.sandboxShopId || configuredShop;
     if (!apiToken || (options.includeShopId !== false && !shopId)) {
       throw new BadRequestException(
         environment === GhnEnvironment.TEST
@@ -157,9 +166,23 @@ export class GhnService {
     }
 
     try {
-      const res = await fetch(url, fetchOptions);
-      const data = await res.json();
-      return data as T;
+      const retryable = endpoint === '/v2/shipping-order/fee' ||
+        (environment === GhnEnvironment.TEST && endpoint === '/v2/shipping-order/create' &&
+          Boolean(options.body?.client_order_code));
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch(url, fetchOptions);
+        const data = await res.json();
+        if (endpoint === '/v2/shipping-order/create' && data?.code_message === 'RECEIVE_WARD_IS_INVALID') {
+          this.logger.warn(`GHN ${environment} RECEIVE_WARD_IS_INVALID request-id=${res.headers?.get('x-request-id') ?? '-'}`);
+        }
+        const conversionFailure = data?.code === 400 && !data?.data?.order_code &&
+          /address convert decode fail|corev2_tenant_order_calculate_fee.*invalid character/i.test(data.message ?? '');
+        if (!conversionFailure || !retryable) return data as T;
+        this.logger.warn(`GHN ${environment} ${endpoint} conversion failed, request-id=${res.headers?.get('x-request-id') ?? '-'}`);
+        // Keep the original timeout and identical serialized body across both calls.
+        if (attempt > 0 || fetchOptions.signal?.aborted) return data as T;
+        await new Promise(resolve => setTimeout(resolve, 750));
+      }
     } catch (error: any) {
       this.logger.error(
         `Lỗi gọi API GHN [${method} ${endpoint}]: ${error?.message}`,
@@ -171,7 +194,7 @@ export class GhnService {
   /**
    * Lấy danh mục Tỉnh/Thành phố từ GHN
    */
-  async getProvinces(environment: GhnEnvironment = GhnEnvironment.LIVE): Promise<GhnProvince[]> {
+  async getProvinces(environment: GhnEnvironment = this.quoteEnvironment()): Promise<GhnProvince[]> {
     const cached = this.cachedProvinces.get(environment);
     if (cached?.length) return cached;
 
@@ -193,7 +216,7 @@ export class GhnService {
   /**
    * Lấy danh mục Quận/Huyện theo Tỉnh từ GHN
    */
-  async getDistricts(provinceId: number, environment: GhnEnvironment = GhnEnvironment.LIVE): Promise<GhnDistrict[]> {
+  async getDistricts(provinceId: number, environment: GhnEnvironment = this.quoteEnvironment()): Promise<GhnDistrict[]> {
     let cache = this.cachedDistricts.get(environment);
     if (!cache) {
       cache = new Map<number, GhnDistrict[]>();
@@ -224,7 +247,7 @@ export class GhnService {
   /**
    * Lấy danh mục Phường/Xã theo Quận/Huyện từ GHN
    */
-  async getWards(districtId: number, environment: GhnEnvironment = GhnEnvironment.LIVE): Promise<GhnWard[]> {
+  async getWards(districtId: number, environment: GhnEnvironment = this.quoteEnvironment()): Promise<GhnWard[]> {
     let cache = this.cachedWards.get(environment);
     if (!cache) {
       cache = new Map<number, GhnWard[]>();
@@ -252,7 +275,7 @@ export class GhnService {
    */
   private async resolveGhnLocation(
     address: string,
-    environment: GhnEnvironment = GhnEnvironment.LIVE,
+    environment: GhnEnvironment = this.quoteEnvironment(),
   ): Promise<{
     districtId: number;
     wardCode: string;
@@ -289,7 +312,7 @@ export class GhnService {
   /**
    * Tính phí giao hàng trực tiếp qua GHN API
    */
-  async calculateShippingFee(dto: CalculateShippingFeeDto) {
+  async calculateShippingFee(dto: CalculateShippingFeeDto, sandboxShopId?: string) {
     // service_type_id=2: GHN requires a separate per-parcel service for loads >=20kg.
     const weight = dto.weight || 500;
     const length = dto.length ?? 15;
@@ -298,7 +321,9 @@ export class GhnService {
     const insuranceValue = dto.insuranceValue || 0;
     assertShippingPackage({ weight, length, width, height });
 
-    const feeCacheKey = `ghn:fee:${dto.fromDistrictId || 0}:${dto.fromWardCode || ''}:${dto.toDistrictId}:${dto.toWardCode}:${weight}:${length}x${width}x${height}:${insuranceValue}`;
+    const environment = this.quoteEnvironment();
+    const shopId = environment === GhnEnvironment.TEST && sandboxShopId || this.getConfig(environment).shopId;
+    const feeCacheKey = `ghn:fee:${environment}:${shopId}:${dto.fromDistrictId || 0}:${dto.fromWardCode || ''}:${dto.toDistrictId}:${dto.toWardCode}:${weight}:${length}x${width}x${height}:${insuranceValue}`;
     const cachedFee = await this.cacheService?.get<any>(feeCacheKey);
     if (cachedFee) return cachedFee;
 
@@ -312,6 +337,8 @@ export class GhnService {
           insurance_fee: number;
         };
       }>('/v2/shipping-order/fee', {
+        environment,
+        sandboxShopId,
         method: 'POST',
         body: {
           service_type_id: 2, // Chuẩn thương mại điện tử
@@ -332,7 +359,8 @@ export class GhnService {
           totalFee: requireShippingFee(res.data.total),
           serviceFee: res.data.service_fee,
           insuranceFee: res.data.insurance_fee,
-          isRealGhn: true,
+          isRealGhn: environment === GhnEnvironment.LIVE,
+          environment,
         };
         await this.cacheService?.set(feeCacheKey, result, 600);
         return result;
@@ -344,6 +372,23 @@ export class GhnService {
     }
 
     throw new BadRequestException('GHN chưa trả được cước vận chuyển. Vui lòng thử lại sau.');
+  }
+
+  private async pickupShop(environment: GhnEnvironment, address: string, location: {districtId:number; wardCode:string}) {
+    if (environment !== GhnEnvironment.TEST || this.quoteEnvironment() !== GhnEnvironment.TEST) return;
+    type Warehouse = { _id:number; address:string; district_id:number; ward_code:string; status:number };
+    const normalize = (value: string) => value.trim().normalize('NFC').toLowerCase().replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ');
+    try {
+      const result = await this.ghnFetch<{code:number; data?: {shops:Warehouse[]}}>(
+        '/v2/shop/all?offset=0&limit=100', { environment, includeShopId:false });
+      if (result.code !== 200 || !Array.isArray(result.data?.shops)) return;
+      const matches = result.data.shops.filter(shop => shop.status === 1 && shop.address &&
+        shop.district_id === location.districtId && shop.ward_code === location.wardCode &&
+        normalize(shop.address) === normalize(address) && Number.isSafeInteger(shop._id) && shop._id > 0);
+      if (matches.length === 1) return String(matches[0]._id);
+    } catch {
+      this.logger.warn('Không tải được kho GHN Sandbox. Giữ cấu hình hiện tại.');
+    }
   }
 
   async quoteAddress(address: string, weight = 500, insuranceValue = 0, storeId?: string, parcel?: ShippingPackage) {
@@ -359,6 +404,7 @@ export class GhnService {
       this.resolveGhnLocation(warehouseAddress),
       this.resolveGhnLocation(address),
     ]);
+    const sandboxShopId = await this.pickupShop(this.quoteEnvironment(), warehouseAddress, from);
     const fee = await this.calculateShippingFee({
       fromDistrictId: from.districtId,
       fromWardCode: from.wardCode,
@@ -367,7 +413,7 @@ export class GhnService {
       weight,
       insuranceValue,
       ...(parcel ? { length: parcel.length, width: parcel.width, height: parcel.height } : {}),
-    });
+    }, sandboxShopId);
     return { ...fee, districtId, wardCode };
   }
 
@@ -670,13 +716,37 @@ export class GhnService {
     };
   }
 
-  async createSampleShippingOrder(requestId: string, shopOwnerId: string, environment: GhnEnvironment = GhnEnvironment.LIVE) {
+  async sampleLocations(provinceId?: number) {
+    if (provinceId !== undefined && (!Number.isSafeInteger(provinceId) || provinceId < 1)) {
+      throw new BadRequestException('Mã tỉnh/thành không hợp lệ.');
+    }
+    const path = provinceId ? 'ward/all-by-province-id?province_id=' + provinceId + '&' : 'province/all?';
+    const rows: {id:number; name:string}[] = [];
+    for (let offset = 0; offset < 2000; offset += 200) {
+      const result = await this.ghnFetch<{code:number; data?: {_id:number; name:string; status:number; parent_id:number}[]}>(
+        '/v3/master-data/' + path + 'offset=' + offset + '&limit=200',
+        {environment: GhnEnvironment.TEST},
+      );
+      if (result?.code !== 200 || !Array.isArray(result.data)) throw new BadRequestException('Không tải được danh mục địa chỉ GHN.');
+      for (const item of result.data) {
+        if (item.status === 1 && (!provinceId || item.parent_id === provinceId)) rows.push({id:item._id, name:item.name});
+      }
+      if (result.data.length < 200) break;
+    }
+    return rows.sort((a,b) => a.name.localeCompare(b.name, 'vi'));
+  }
+
+  async createSampleShippingOrder(requestId: string, shopOwnerId: string, environment: GhnEnvironment = GhnEnvironment.LIVE, local = false, address?: CreateSampleGhnOrderDto) {
+    if (local) {
+      this.requireSimulationEnabled();
+      if (environment !== GhnEnvironment.TEST) throw new BadRequestException('Chỉ mô phỏng trong môi trường thử nghiệm.');
+    }
     if (!Object.values(GhnEnvironment).includes(environment)) throw new BadRequestException('Môi trường GHN không hợp lệ.');
     if (environment === GhnEnvironment.TEST) {
       // Serialize requests for this sample across processes, including the carrier call.
       return this.prisma.$transaction(async tx => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(1731033, hashtext(${requestId}))`;
-        return this.createSampleShippingOrderInternal(requestId, shopOwnerId, environment, tx);
+        return this.createSampleShippingOrderInternal(requestId, shopOwnerId, environment, tx, local, address);
       }, { timeout: 60000 });
     }
     return this.createSampleShippingOrderInternal(requestId, shopOwnerId, environment, this.prisma);
@@ -685,7 +755,7 @@ export class GhnService {
   async sandboxSampleState(code: string, userId: string, action?: 'start' | 'receive' | 'video' | 'expire' | 'pay-shipping' | 'review-video', videoUrl?: string, videoDetails?: { title?: string; caption?: string; review?: ReviewSandboxSampleVideoDto }) {
     this.requireSimulationEnabled();
     const charge = await this.prisma.sampleShippingCharge.findFirst({
-      where: { trackingNumber: code, environment: 'TEST', carrier: 'GHN' },
+      where: { trackingNumber: code, environment: 'TEST', carrier: code.startsWith('SIM-') ? 'SCANMS' : 'GHN' },
       include: {
         sampleRequest: {
           include: {
@@ -724,10 +794,13 @@ export class GhnService {
         orderBy: { createdAt: 'desc' },
       });
       const previous = (latest?.details || {}) as Record<string, any>;
+      // Local demo tariff only. Never write it as a GHN-reported charge.
+      const simulatedFee = charge.carrier === 'SCANMS' && code.startsWith('SIM-')
+        ? previous.shippingPayment?.amount ?? previous.simulatedFee ?? 38_500 : undefined;
       let shippingPayment = previous.shippingPayment || null;
       const newShippingPayment = action === 'pay-shipping' && !shippingPayment;
       if (newShippingPayment) {
-        const amount = charge.amount === null || charge.amount === undefined ? null : Number(charge.amount);
+        const amount = simulatedFee ?? (charge.amount == null ? null : Number(charge.amount));
         if (!isValidShippingFee(amount)) throw new BadRequestException('Chưa có cước GHN hợp lệ để thanh toán thử.');
         shippingPayment = {
           status: 'PAID_SIMULATED', amount, paidAt: new Date().toISOString(), paidBy: userId,
@@ -807,7 +880,7 @@ export class GhnService {
       }
       const state = { orderCode: code, simulated: true, simulationStartedAt, deliveryStatus: nextDeliveryStatus,
         receivedAt, deadlineAt, simulatedNow, videoUrl: videoUrlSaved, title: titleSaved, caption: captionSaved,
-        videoRevision, videoReview, videoSubmittedAt, shippingPayment };
+        videoRevision, videoReview, videoSubmittedAt, shippingPayment, ...(simulatedFee !== undefined ? { simulatedFee } : {}) };
       if ((action && !['pay-shipping', 'review-video', 'video'].includes(action) && (action !== 'receive' || !previous.receivedAt)) || videoChanged || reviewChanged || newShippingPayment || statusChanged) {
         await tx.sampleRequestEvent.create({ data: { sampleRequestId: charge.sampleRequestId, actorId: userId, action: 'SANDBOX_SAMPLE_STATE', details: state } });
       }
@@ -816,7 +889,7 @@ export class GhnService {
     });
   }
 
-  private async createSampleShippingOrderInternal(requestId: string, shopOwnerId: string, environment: GhnEnvironment, db: Prisma.TransactionClient | PrismaService) {
+  private async createSampleShippingOrderInternal(requestId: string, shopOwnerId: string, environment: GhnEnvironment, db: Prisma.TransactionClient | PrismaService, local = false, address?: CreateSampleGhnOrderDto) {
     const sample = await db.sampleProductRequest.findUnique({
       where: { id: requestId },
       include: { product: { include: { store: { include: { owner: true } } } } },
@@ -836,11 +909,30 @@ export class GhnService {
         !(sandbox && sample.status === SampleRequestStatus.SHIPPED)) {
       throw new BadRequestException('Chỉ tạo vận đơn cho mẫu đã duyệt hoặc cần gửi lại.');
     }
+    let clientOrderCode = 'SCANMS-SAMPLE-' + requestId;
     if (sandbox) {
       const existing = await db.sampleShippingCharge.findFirst({
-        where: { sampleRequestId: requestId, environment: 'TEST', carrier: 'GHN' },
+        where: { sampleRequestId: requestId, environment: 'TEST', carrier: { in: ['SCANMS', 'GHN'] } },
         orderBy: { recordedAt: 'desc' },
       });
+      if (local || existing?.carrier === 'SCANMS') {
+        this.requireSimulationEnabled();
+        if (sample.status !== SampleRequestStatus.APPROVED || sample.trackingNumber) {
+          throw new BadRequestException('Chỉ mô phỏng mẫu chờ gửi.');
+        }
+        if (existing && existing.carrier !== 'SCANMS') throw new ConflictException('Mẫu đã có vận đơn GHN thử nghiệm.');
+        const trackingNumber = existing?.trackingNumber ?? 'SIM-' + requestId.replace(/-/g, '').toUpperCase();
+        if (!existing) {
+          await db.sampleShippingCharge.create({ data: {
+            sampleRequestId: requestId, storeId: sample.product.store.id, carrier: 'SCANMS', environment: 'TEST',
+            trackingNumber, amount: null, payer: 'SHOP', codAmount: 0, status: 'PENDING_CONFIRMATION',
+          } });
+          await db.sampleRequestEvent.create({ data: {
+            sampleRequestId: requestId, actorId: shopOwnerId, action: 'LOCAL_SAMPLE_CREATED', details: { trackingNumber, testOnly: true },
+          } });
+        }
+        return { success: true, requestId, trackingNumber, carrier: 'SCANMS', environment, testOnly: true, reused: !!existing, totalFee: null, shippingPayer: 'SHOP', codAmount: 0 };
+      }
       if (existing) {
         const detail = await this.ghnFetch<{ code: number; data?: { status?: string } }>('/v2/shipping-order/detail', {
           method: 'POST', environment, body: { order_code: existing.trackingNumber },
@@ -852,6 +944,8 @@ export class GhnService {
           return { success: true, requestId, trackingNumber: existing.trackingNumber, carrier: 'GHN',
             environment, testOnly: true, reused: true, totalFee: existing.amount === null ? null : Number(existing.amount), shippingPayer: 'SHOP', codAmount: 0 };
         }
+        // A replacement must not resolve to the cancelled waybill on GHN.
+        clientOrderCode = 'SCANMS-RETRY-' + existing.id;
       }
     }
     if (!sample.recipientName || !sample.recipientPhone || !sample.shippingAddress) {
@@ -869,40 +963,97 @@ export class GhnService {
       throw new BadRequestException('Shop cần cập nhật địa chỉ kho và số điện thoại liên hệ.');
     }
     const from = await this.resolveGhnLocation(fromAddress, environment);
-    const to = !sandbox && sample.ghnDistrictId && sample.ghnWardCode
+    const street = sandbox ? address?.testAddress?.trim() : undefined;
+    const ward = address?.testWard?.trim();
+    const province = address?.testProvince?.trim();
+    if (street !== undefined && (!street || !ward || !province || /[,\r\n]/.test(ward + province))) {
+      throw new BadRequestException('Nhập đủ địa chỉ, phường/xã và tỉnh/thành.');
+    }
+    let selectedWardId: number | undefined;
+    if (street) {
+      const region = (await this.sampleLocations()).find(item => item.name === province);
+      selectedWardId = region && (await this.sampleLocations(region.id)).find(item => item.name === ward)?.id;
+      if (!selectedWardId) {
+        throw new BadRequestException('Bấm Sửa địa chỉ và chọn lại tỉnh/thành, phường/xã trong danh sách GHN.');
+      }
+    }
+    const to = street ? null : !sandbox && sample.ghnDistrictId && sample.ghnWardCode
       ? { districtId: sample.ghnDistrictId, wardCode: sample.ghnWardCode }
       : await this.resolveGhnLocation(sample.shippingAddress, environment);
     const samplePackage = buildShippingPackage([{ product: sample.product, quantity: 1 }]);
+    const body = {
+      ...(sandbox ? { client_order_code: clientOrderCode } : {}),
+      payment_type_id: 1,
+      required_note: GhnRequiredNote.CHOXEMHANGKHONGTHU,
+      from_name: fromName,
+      from_phone: fromPhone,
+      from_address: fromAddress,
+      from_district_id: from.districtId,
+      from_ward_code: from.wardCode,
+      to_name: sample.recipientName,
+      to_phone: sample.recipientPhone,
+      ...(to ? { to_address: sample.shippingAddress, to_district_id: to.districtId, to_ward_code: to.wardCode }
+        : { is_new_to_address: true, to_address: [street, ward, province].join(', '), to_ward_name: ward, to_province_name: province }),
+      cod_amount: 0,
+      content: `Hàng mẫu SCANMS - ${sample.product.title}`,
+      weight: samplePackage.weight,
+      length: samplePackage.length, width: samplePackage.width, height: samplePackage.height,
+      service_type_id: 2,
+      items: [{ name: sample.product.title, quantity: 1, price: Math.round(Number(sample.product.price)) }],
+    };
+    // Only a definite rejection can fall back. A timeout may hide a successful creation.
+    const canSimulate = sandbox && address?.allowSimulation === true && this.simulationEnabled() &&
+      sample.status === SampleRequestStatus.APPROVED && !sample.trackingNumber &&
+      clientOrderCode === 'SCANMS-SAMPLE-' + requestId;
+    const rejectedAddress = (result?: { code?:number; message?:string; code_message?:string }) =>
+      result?.code === 400 && (/address convert decode fail/i.test(result.message ?? '') ||
+        ['RECEIVE_WARD_IS_INVALID', 'SEND_WARD_IS_INVALID', 'WARD_IS_INVALID'].includes(result.code_message ?? ''));
+    const sandboxShopId = await this.pickupShop(environment, fromAddress, from);
+    const options = { method: 'POST' as const, environment, body, sandboxShopId };
+    // GHN preview rejects even valid two-level wards. Validate those against v3 above.
+    if (sandbox && address && !street) {
+      const preview = await this.ghnFetch<{ code: number; message?: string; code_message?: string }>('/v2/shipping-order/preview', options);
+      if (canSimulate && rejectedAddress(preview)) {
+        return this.createSampleShippingOrderInternal(requestId, shopOwnerId, environment, db, true);
+      }
+      if (preview?.code !== 200) {
+        if (/address convert|ward|district|province|phường|địa chỉ/i.test([preview?.message, preview?.code_message].join(' '))) {
+          throw new BadRequestException('GHN thử nghiệm chưa xác nhận được địa chỉ. Kiểm tra phường/xã và tỉnh/thành hoặc thử lại sau.');
+        }
+        throw new BadRequestException(preview?.message || 'GHN chưa xác nhận được thông tin giao hàng.');
+      }
+    }
     const response = await this.ghnFetch<{ code: number; message?: string; code_message_value?: string; code_message?: string; data?: { order_code: string; total_fee: number } }>(
-      '/v2/shipping-order/create', {
-        method: 'POST',
-        environment,
-        body: {
-          payment_type_id: 1,
-          required_note: GhnRequiredNote.CHOXEMHANGKHONGTHU,
-          from_name: fromName,
-          from_phone: fromPhone,
-          from_address: fromAddress,
-          from_district_id: from.districtId,
-          from_ward_code: from.wardCode,
-          to_name: sample.recipientName,
-          to_phone: sample.recipientPhone,
-          to_address: sample.shippingAddress,
-          to_district_id: to.districtId,
-          to_ward_code: to.wardCode,
-          cod_amount: 0,
-          content: `Hàng mẫu SCANMS - ${sample.product.title}`,
-          weight: samplePackage.weight,
-          length: samplePackage.length, width: samplePackage.width, height: samplePackage.height,
-          service_type_id: 2,
-          items: [{ name: sample.product.title, quantity: 1, price: Math.round(Number(sample.product.price)) }],
-        },
-      },
+      '/v2/shipping-order/create', options,
     );
     const trackingNumber = response?.data?.order_code || '';
     if (response?.code !== 200 || !trackingNumber) {
+      if (canSimulate && !trackingNumber && rejectedAddress(response)) {
+        return this.createSampleShippingOrderInternal(requestId, shopOwnerId, environment, db, true);
+      }
+      if (sandbox && selectedWardId && response?.code_message === 'RECEIVE_WARD_IS_INVALID') {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'GHN_SAMPLE_WARD_REJECTED',
+          message: `GHN Sandbox có ${ward} (mã ${selectedWardId}) trong danh mục nhưng từ chối tạo vận đơn. Địa chỉ đã lưu được giữ nguyên.`,
+        });
+      }
       const reason = [response?.message, response?.code_message_value, response?.code_message]
         .find(value => typeof value === 'string' && value.trim())?.trim().slice(0, 280) || '';
+      if (/address convert decode fail/i.test(reason)) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'GHN_SAMPLE_ADDRESS_CONVERSION_FAILED',
+          message: `GHN ${sandbox ? 'thử nghiệm' : 'thật'} gặp lỗi khi chuyển đổi địa chỉ. Chưa tạo vận đơn. Bạn có thể giữ nguyên địa chỉ và thử lại sau.`,
+        });
+      }
+      if (/không lấy được thông tin kho|address convert from fail|chuyển đổi địa chỉ gửi không thành công|warehouse.*(?:not found|unavailable)/i.test(reason)) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'GHN_SAMPLE_WAREHOUSE_UNAVAILABLE',
+          message: `GHN ${sandbox ? 'thử nghiệm' : 'thật'} chưa xác định được kho lấy hàng. Cần kiểm tra mã kho và địa chỉ lấy hàng trên tài khoản GHN đúng môi trường. Không đổi địa chỉ KOL để xử lý lỗi kho gửi. Yêu cầu mẫu vẫn chờ gửi; chưa có vận đơn và chưa bắt đầu hạn nộp video.`,
+        });
+      }
       if (/exceed|limit|quota|vượt quá|giới hạn|số lượng cho phép/i.test(reason)) {
         throw new BadRequestException({
           statusCode: 400, code: 'GHN_ORDER_LIMIT_REACHED',

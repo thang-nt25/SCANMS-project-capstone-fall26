@@ -4,6 +4,53 @@ import { GhnService } from './ghn.service';
 import { GhnEnvironment } from './dto/shipping.dto';
 
 describe('GHN customer order notifications', () => {
+  it.each([
+    ['fee', {}, 'corev2_tenant_order_calculate_fee - invalid character', 2],
+    ['create', { client_order_code: 'test-1' }, 'Address convert decode fail', 2],
+    ['create', {}, 'Address convert decode fail', 1],
+    ['create', { client_order_code: 'test-1' }, 'Invalid ward', 1],
+  ] as const)('bounds retries for %s with %j and %s', async (path, body, message, count) => {
+    const service = new GhnService({} as any, { get: () => 'test' } as any);
+    const send = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: async () => ({ code: 400, message }),
+    } as Response);
+    try {
+      const result = await (service as any).ghnFetch('/v2/shipping-order/' + path, {
+        method: 'POST', body, environment: GhnEnvironment.TEST,
+      });
+      expect(result.code).toBe(400);
+      expect(send).toHaveBeenCalledTimes(count);
+      for (const [, options] of send.mock.calls) expect(options?.body).toBe(JSON.stringify(body));
+    } finally { send.mockRestore(); }
+  });
+  it('uses a unique active warehouse with matching pickup address in TEST only', async () => {
+    const service = new GhnService({} as any, { get: () => 'TEST' } as any);
+    const shop = { _id:123, address:'12 Test, Ward', district_id:1455, ward_code:'21402', status:1 };
+    const shops = [shop];
+    const fetch = jest.spyOn(service as any,'ghnFetch').mockResolvedValue({code:200,data:{shops}});
+    const lookup = (env:string) => (service as any).pickupShop(env,'12 TEST,Ward',{districtId:1455,wardCode:'21402'});
+    expect(await lookup('LIVE')).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await lookup('TEST')).toBe('123');
+    shops.push({...shop,_id:456});
+    expect(await lookup('TEST')).toBeUndefined();
+    shop.status=0;
+    expect(await lookup('TEST')).toBe('456');
+    shops[1].address='14 Test, Ward';
+    expect(await lookup('TEST')).toBeUndefined();
+  });
+
+  it('uses sandbox credentials for local quotes and isolates the fee cache', async () => {
+    const config = {get: (key: string) => ({GHN_QUOTE_ENVIRONMENT: 'TEST', GHN_TEST_SHOP_ID: 'sample-shop'} as Record<string,string>)[key]};
+    const cache = {get: jest.fn(), set: jest.fn()};
+    const service = new GhnService({} as any, config as any, cache as any);
+    const send = jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({code:200,data:{total:24000}});
+    await expect(service.calculateShippingFee({toDistrictId: 1, toWardCode: '001'}))
+      .resolves.toMatchObject({environment:'TEST', isRealGhn:false, totalFee:24000});
+    expect(send).toHaveBeenCalledWith('/v2/shipping-order/fee', expect.objectContaining({environment:'TEST'}));
+    expect(cache.get).toHaveBeenCalledWith(expect.stringContaining('ghn:fee:TEST:sample-shop:'));
+  });
+
   it('keeps staging API credentials and host separate from production', async () => {
     const values: Record<string, string> = {
       GHN_TEST_API_URL: 'https://dev-online-gateway.ghn.vn/shiip/public-api',
@@ -69,6 +116,75 @@ describe('GHN customer order notifications', () => {
     expect(await service.trackOrder('GHN-73154257')).toEqual(expect.objectContaining({ status: 'unavailable', trackingError: null }));
   });
 
+  it('isolates local samples from GHN and reuses the simulation', async () => {
+    const { service, tx } = sampleShippingFixture();
+    jest.spyOn(service as any, 'simulationEnabled').mockReturnValue(true);
+    const fetch = jest.spyOn(service as any, 'ghnFetch');
+    const create = () => service.createSampleShippingOrder('sample-1', 'shop-1', GhnEnvironment.TEST, true);
+    const result = await create();
+    expect(result).toMatchObject({ carrier: 'SCANMS', testOnly: true, totalFee: null });
+    tx.sampleShippingCharge.findFirst.mockResolvedValue(result);
+    await expect(create()).resolves.toMatchObject({ reused: true });
+    expect(tx.sampleShippingCharge.create).toHaveBeenCalledTimes(1);
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(service.createSampleShippingOrder('sample-1', 'shop-1', GhnEnvironment.LIVE, true)).rejects.toThrow();
+  });
+
+  it('checks two-level sandbox addresses against GHN before creating without legacy preview', async () => {
+    const { service, tx } = sampleShippingFixture();
+    jest.spyOn(service, 'sampleLocations').mockImplementation(async id => id === 1000001
+      ? [{id:1003517,name:'Phường Trung Mỹ Tây'}] : [{id:1000001,name:'Hồ Chí Minh'}]);
+    const fetch = jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({code:200,data:{order_code:'TEST-1',total_fee:10000}});
+    const submit = (testWard: string) => service.createSampleShippingOrder('sample-1','shop-1',GhnEnvironment.TEST,false,
+      {testAddress:'123 Test',testWard,testProvince:'Hồ Chí Minh'});
+    await expect(submit('trung mỹ tây 6')).rejects.toThrow('Sửa địa chỉ');
+    expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    await submit('Phường Trung Mỹ Tây');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('/v2/shipping-order/create',expect.objectContaining({
+      body:expect.objectContaining({client_order_code:'SCANMS-SAMPLE-sample-1',is_new_to_address:true,to_ward_name:'Phường Trung Mỹ Tây'})}));
+  });
+
+  it('distinguishes a listed ward rejected by sandbox from a missing selection', async () => {
+    const {service, tx} = sampleShippingFixture();
+    jest.spyOn(service, 'sampleLocations').mockImplementation(async id => id
+      ? [{id:1003517,name:'Phường Trung Mỹ Tây'}] : [{id:1000001,name:'Hồ Chí Minh'}]);
+    jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({code:400,code_message:'RECEIVE_WARD_IS_INVALID'});
+    await expect(service.createSampleShippingOrder('sample-1','shop-1',GhnEnvironment.TEST,false,
+      {testAddress:'123 Test',testWard:'Phường Trung Mỹ Tây',testProvince:'Hồ Chí Minh'}))
+      .rejects.toThrow('Phường Trung Mỹ Tây (mã 1003517)');
+    expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('uses a single local code after rejected sandbox address (edited=%s)', async edited => {
+    const {service,tx} = sampleShippingFixture();
+    jest.spyOn(service as any, 'simulationEnabled').mockReturnValue(true);
+    jest.spyOn(service, 'sampleLocations').mockResolvedValue([{id:1,name:'Test'}]);
+    const send = jest.spyOn(service as any,'ghnFetch').mockResolvedValue(edited
+      ? {code:400,code_message:'RECEIVE_WARD_IS_INVALID'} : {code:400,message:'Address convert decode fail'});
+    const submit = () => service.createSampleShippingOrder('sample-1','shop-1',GhnEnvironment.TEST,false,
+      {allowSimulation:true,...(edited ? {testAddress:'123 Test',testWard:'Test',testProvince:'Test'} : {})});
+    const result = await submit();
+    expect(result).toMatchObject({carrier:'SCANMS',trackingNumber:'SIM-SAMPLE1',testOnly:true,totalFee:null});
+    tx.sampleShippingCharge.findFirst.mockResolvedValue(result);
+    await expect(submit()).resolves.toMatchObject({reused:true});
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(tx.sampleShippingCharge.create).toHaveBeenCalledTimes(1);
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not simulate if sandbox creation times out', async () => {
+    const {service,tx} = sampleShippingFixture();
+    jest.spyOn(service as any,'simulationEnabled').mockReturnValue(true);
+    jest.spyOn(service as any,'ghnFetch').mockResolvedValueOnce({code:200}).mockRejectedValueOnce(new Error('timeout'));
+    await expect(service.createSampleShippingOrder('sample-1','shop-1',GhnEnvironment.TEST,false,
+      {allowSimulation:true})).rejects.toThrow('timeout');
+    expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
+  });
+
   function sampleShippingFixture() {
     const sample = {
       id: 'sample-1', status: 'APPROVED', collaboratorId: 'kol-1',
@@ -112,6 +228,40 @@ describe('GHN customer order notifications', () => {
     expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
     expect(tx.notification.create).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledWith('/v2/shipping-order/create', expect.objectContaining({ environment: GhnEnvironment.LIVE }));
+  });
+
+  it.each([
+    'Lỗi hệ thống - không lấy được thông tin kho',
+    'Address convert from fail:',
+  ])('explains a GHN pickup warehouse failure without shipping the sample: %s', async message => {
+    const { service, tx, sample } = sampleShippingFixture();
+    jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({ code: 400, message });
+    let response: any;
+    try { await service.createSampleShippingOrder('sample-1', 'shop-1', GhnEnvironment.TEST); }
+    catch (error: any) { response = error.getResponse(); }
+    expect(response).toMatchObject({ code: 'GHN_SAMPLE_WAREHOUSE_UNAVAILABLE' });
+    expect(response.message).toContain('GHN thử nghiệm');
+    expect(response.message).toContain('chưa bắt đầu hạn nộp video');
+    expect(sample.status).toBe('APPROVED');
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
+    expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sample pending shipment on a GHN address decoder failure', async () => {
+    const { service, tx, sample } = sampleShippingFixture();
+    const fetch = jest.spyOn(service as any, 'ghnFetch').mockResolvedValue({
+      code: 400, message: "Address convert decode fail: invalid character 'o' in literal null (expecting 'u')",
+    });
+    await expect(service.createSampleShippingOrder('sample-1', 'shop-1', GhnEnvironment.TEST))
+      .rejects.toMatchObject({ response: {
+        code: 'GHN_SAMPLE_ADDRESS_CONVERSION_FAILED',
+        message: expect.stringContaining('GHN thử nghiệm gặp lỗi khi chuyển đổi địa chỉ'),
+      } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sample.status).toBe('APPROVED');
+    expect(tx.sampleProductRequest.updateMany).not.toHaveBeenCalled();
+    expect(tx.sampleShippingCharge.create).not.toHaveBeenCalled();
   });
 
   it('creates sandbox sample waybills with TEST credentials and remapped locations without touching the real sample', async () => {
@@ -313,7 +463,7 @@ describe('GHN customer order notifications', () => {
       .resolves.toEqual({ totalFee: 25000, serviceFee: 20000, insuranceFee: 5000, isRealGhn: true, districtId: 1, wardCode: '001' });
     expect(prisma.store.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ returnWarehouse: true }) }));
     expect(resolve).toHaveBeenNthCalledWith(1, store.returnWarehouse.address);
-    expect(calculate).toHaveBeenCalledWith({ fromDistrictId: 1, fromWardCode: '001', toDistrictId: 1, toWardCode: '001', weight: 500, insuranceValue: 200000 });
+    expect(calculate).toHaveBeenCalledWith({ fromDistrictId: 1, fromWardCode: '001', toDistrictId: 1, toWardCode: '001', weight: 500, insuranceValue: 200000 }, undefined);
   });
 
   it('starts the sample deadline only after GHN confirms delivery, even if the webhook was missed', async () => {

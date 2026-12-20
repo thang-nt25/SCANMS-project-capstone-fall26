@@ -1,12 +1,13 @@
+import { DEFAULT_COMMISSION_SETTINGS, type CommissionSettings } from './commission-settings';
 export const BASE_COMMISSION_RATE = 10;
 export const MAX_COMMISSION_RATE = 25;
 
-export function tierBonusByName(name = ''): number {
+export function tierBonusByName(name = '', policy: CommissionSettings = DEFAULT_COMMISSION_SETTINGS): number {
   const key = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/diamond|kim cuong/.test(key)) return 3;
-  if (/gold|vang/.test(key)) return 2;
-  if (/silver|bac/.test(key)) return 1;
-  return 0;
+  if (/diamond|kim cuong/.test(key)) return policy.tierBonuses.diamond;
+  if (/gold|vang/.test(key)) return policy.tierBonuses.gold;
+  if (/silver|bac/.test(key)) return policy.tierBonuses.silver;
+  return policy.tierBonuses.bronze;
 }
 
 export function campaignBonusRate(campaign: {
@@ -31,10 +32,11 @@ export function precedenceCommissionRate(
   dealRate: number = 0,
   campaignRate: number = 0,
   baseRate: number = BASE_COMMISSION_RATE,
+  maxRate: number = MAX_COMMISSION_RATE,
 ): number {
   const effectiveTierRate = baseRate + tierBonus;
   const bestRate = Math.max(dealRate, campaignRate, effectiveTierRate, baseRate);
-  return Math.min(MAX_COMMISSION_RATE, bestRate);
+  return Math.min(Math.max(maxRate, dealRate), bestRate);
 }
 
 export function splitCommissionFunding(tierBonus: number, dealRate: number, campaignRate: number): {

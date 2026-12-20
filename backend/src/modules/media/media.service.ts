@@ -58,6 +58,7 @@ export class MediaService {
 
     const where: any = {
       isDeleted: false,
+      AND: [{OR:[{caption:null},{caption:{not:{startsWith:'SCANMS_PRODUCT_EVIDENCE:'}}}]}],
     };
 
     if (viewer.role === UserRole.SHOP_MANAGER) {
@@ -101,7 +102,7 @@ export class MediaService {
       where.status = 'APPROVED';
     }
     if (query.scope === 'visual-library') {
-      where.AND = [{ assetType: { in: ['VIDEO', 'IMAGE'] } }];
+      where.AND.push({ assetType: { in: ['VIDEO', 'IMAGE'] } });
     }
 
     if (query.productId) {
@@ -245,7 +246,7 @@ export class MediaService {
       include: { store: true },
     });
 
-    if (!asset || asset.isDeleted) {
+    if (!asset || asset.isDeleted || asset.caption?.startsWith('SCANMS_PRODUCT_EVIDENCE:')) {
       throw new NotFoundException('Tài nguyên không tồn tại');
     }
 
@@ -433,7 +434,7 @@ export class MediaService {
       include: { store: true },
     });
 
-    if (!asset || asset.isDeleted) {
+    if (!asset || asset.isDeleted || asset.caption?.startsWith('SCANMS_PRODUCT_EVIDENCE:')) {
       throw new NotFoundException(
         'Tài nguyên media không tồn tại hoặc đã bị xóa',
       );

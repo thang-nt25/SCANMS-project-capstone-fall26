@@ -21,6 +21,8 @@ import {
   estimateMaxLossPerUnit,
 } from '../../utils/pricing-math';
 
+import { useStoreEntryPolicy } from '../../services/product-entry-policy.service';
+
 interface ProposePromotionModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -164,11 +166,15 @@ export function ProposePromotionModal({
     }
   }, [isManualPriceOverride, customProposedPrice, discountType, discountPercent, fixedDiscountAmount, listPrice]);
 
-  const minSafePrice = floorPrice != null ? calculateMinSafePrice(floorPrice) : null;
+  const storeId=activeProduct?.storeId??activeProduct?.store?.id;
+  const {data:entry}=useStoreEntryPolicy(storeId,isOpen);
+  const rates=entry?.pricing;
+  const reserve:[number,number]|null=rates?[rates.voucherPercent/100,(rates.commissionPercent+rates.monthlyBonusPercent)/100]:null;
+  const minSafePrice = floorPrice != null && reserve ? calculateMinSafePrice(floorPrice,...reserve) : null;
   const singleBelowFloor = minSafePrice != null && computedProposedPrice < minSafePrice;
   const singleMaxLoss =
-    floorPrice != null && singleBelowFloor
-      ? estimateMaxLossPerUnit(computedProposedPrice, floorPrice)
+    floorPrice != null && reserve && singleBelowFloor
+      ? estimateMaxLossPerUnit(computedProposedPrice, floorPrice,...reserve)
       : 0;
   const singleAboveOrEqualList = affectedVariants.some((item: any) => {
     const price = Number(item?.listPrice ?? item?.price ?? listPrice);
@@ -268,7 +274,7 @@ export function ProposePromotionModal({
           return;
         }
         if (floorPrice == null) {
-          setErrorMessage('Sản phẩm chưa có giá sàn MAP. Vui lòng cấu hình MAP trước khi gửi ưu đãi.');
+          setErrorMessage('Sản phẩm chưa có giá sàn. Vui lòng thiết lập giá sàn trước khi gửi ưu đãi.');
           setSubmitting(false);
           return;
         }
@@ -296,7 +302,7 @@ export function ProposePromotionModal({
           return;
         }
         if (anyBatchViolating) {
-          setErrorMessage('Có sản phẩm sau khi giảm bị vi phạm Giá sàn bảo vệ (MAP). Vui lòng điều chỉnh lại mức chiết khấu.');
+          setErrorMessage('Có sản phẩm sau khi giảm bị thấp hơn giá sàn tối thiểu. Vui lòng điều chỉnh lại mức chiết khấu.');
           setSubmitting(false);
           return;
         }
@@ -395,7 +401,7 @@ export function ProposePromotionModal({
                     {!selectedVariantId && variants.length > 1 && <dd className="text-[11px] text-[#7D715E]">Áp dụng chung {variants.length} biến thể</dd>}
                   </div>
                   <div className="flex items-start justify-between gap-3"><dt className="text-[#7D715E]">Giá niêm yết</dt><dd className="text-right font-medium tabular-nums">{range(previewPrices)}</dd></div>
-                  <div className="flex items-start justify-between gap-3"><dt className="inline-flex items-center gap-1 text-[#7D715E]">Giá sàn <span title={`Ngưỡng bảo toàn thu: ${money(minSafePrice)}. Công thức: giá sàn / (90% × 75%), giả định voucher 10% và thù lao 25%; không phải giá sàn gốc.`} className="cursor-help"><HelpCircle size={13}/></span></dt><dd className="text-right font-medium tabular-nums">{range(previewFloors)}</dd></div>
+                  <div className="flex items-start justify-between gap-3"><dt className="inline-flex items-center gap-1 text-[#7D715E]">Giá sàn <span title={minSafePrice==null?'Chưa có dự toán theo ngành':`Giá gợi ý theo ngành: ${money(minSafePrice)}. Đã tính voucher, hoa hồng và thưởng tháng.`} className="cursor-help"><HelpCircle size={13}/></span></dt><dd className="text-right font-medium tabular-nums">{range(previewFloors)}</dd></div>
                   <div className="flex items-start justify-between gap-3"><dt className="text-[#7D715E]">Khách tiết kiệm</dt><dd className="text-right tabular-nums">{range(previewPrices.map(value => Math.max(0, value - computedProposedPrice)))}{previewPrices.every(value => value === listPrice) ? ` (${singleEffectivePercent}%)` : ''}</dd></div>
                 </dl>
                 {belowFloorVariants.length > 0 && <p className="promotion-floor-variants">Dưới giá sàn · {belowFloorVariants.join(', ')}</p>}

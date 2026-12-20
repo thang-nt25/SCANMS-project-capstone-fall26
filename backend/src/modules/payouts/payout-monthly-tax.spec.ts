@@ -25,9 +25,9 @@ describe('monthly payout data and allocation', () => {
     expect(period.end.toISOString()).toBe('2027-01-31T17:00:00.000Z');
     expect(payoutTaxMonth(new Date('2026-12-31T16:59:59Z')).month).toBe('2026-12');
   });
-  it('withholds fixed 10% without querying monthly withdrawal totals', async () => {
+  it('defaults to 10% when no fee has been configured without querying monthly withdrawal totals', async () => {
     const aggregate = jest.fn().mockResolvedValue({ _sum: { amount: new Prisma.Decimal(110000000) } });
-    const result = await monthlyPayoutTax({ payoutRequest: { aggregate } } as unknown as Prisma.TransactionClient, 'kol-a', new Prisma.Decimal(400000), new Date('2026-11-13T00:00:00Z'));
+    const result = await monthlyPayoutTax({ auditLog: { findFirst: jest.fn().mockResolvedValue(null) }, payoutRequest: { aggregate } } as unknown as Prisma.TransactionClient, 'kol-a', new Prisma.Decimal(400000), new Date('2026-11-13T00:00:00Z'));
     expect(aggregate).not.toHaveBeenCalled();
     expect(result.taxAmount.toFixed(2)).toBe('40000.00');
     expect(result.taxContext).toMatchObject({ policy: 'SYSTEM_OPERATING_FEE_10_PERCENT_V1', rate: '0.10' });

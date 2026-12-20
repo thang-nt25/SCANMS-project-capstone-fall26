@@ -1,0 +1,76 @@
+@reference "tailwindcss";
+#admin-finance-payouts-page .cost-list {
+  @apply text-[#1a1612];
+  @apply text-[13px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply min-w-[0];
+
+  nav button {
+    @apply [border:1px_solid_#eae4d7];
+    @apply rounded-[6px];
+    @apply [font:inherit];
+    @apply bg-[white];
+    @apply min-w-[0];
+    @apply text-inherit;
+  }
+  button:focus-visible { @apply [outline:2px_solid_#b88e4f]; @apply [outline-offset:1px]; }
+  .cost-scroll { @apply overflow-x-auto; }
+  table { @apply w-full; @apply min-w-[820px]; @apply [border-collapse:collapse]; @apply text-left; }
+  :is(td,th) { @apply p-[7px_10px]; @apply [border-bottom:1px_solid_#eae4d7]; @apply h-[var(--payout-row)]; @apply align-middle; @apply [line-height:1.5]; @apply whitespace-nowrap; }
+  thead tr th { @apply text-[#1a1612]; @apply [background:#f3efe6]; @apply [font-weight:600]; @apply h-[var(--payout-head)]; @apply text-[13px]; }
+  td:first-child { @apply [font-weight:700]; }
+  :is(td,th):first-child { @apply w-[19%]; }
+  :is(td,th):nth-child(2) { @apply w-[25%]; }
+  td:nth-child(2) { @apply [font-weight:600]; @apply whitespace-normal; @apply [overflow-wrap:anywhere]; }
+  td:nth-child(4) { @apply text-[15px]; @apply [font-weight:600]; }
+  :is(td,th):nth-child(4) { @apply text-right; @apply pr-[clamp(16px,_4cqi,_60px)]; }
+  :is(td,th):nth-child(5) { @apply text-left; @apply w-[13%]; }
+  :is(td,th):last-child { @apply text-center; @apply w-[15%]; }
+  :is(button,nav,nav span) { @apply flex; @apply items-center; @apply justify-center; @apply gap-[7px]; }
+  nav button { @apply h-[32px]; @apply w-[32px]; @apply p-[0]; @apply cursor-pointer; }
+  td button { @apply m-auto; @apply p-[0]; }
+  nav button:hover:not(:disabled), nav button[aria-current] { @apply [background:#fbf5eb]; @apply border-[#c59b58]; }
+  button:disabled { @apply opacity-[.4]; @apply [cursor:default]; }
+  & > footer { @apply flex; @apply p-[12px_16px]; @apply justify-end; }
+  nav { @apply flex-wrap; }
+  p { @apply text-center; @apply p-[38px_12px]; }
+}
+#admin-finance-payouts-page .fee-report:has(.cost-toolbar) { @apply [container-type:inline-size]; }
+#admin-finance-payouts-page .cost-toolbar {
+  .ledger-heading { @apply flex-[1_0_auto]; }
+  .cost-filters {
+    @apply grid;
+    @apply flex-[1_1_62%];
+    @apply grid-cols-[minmax(0,1.52fr)_minmax(0,1.1fr)_minmax(0,1fr)];
+    @apply gap-[10px];
+    @apply max-w-[810px];
+  }
+  .cost-filters label { @apply relative; @apply min-w-[0]; @apply flex; @apply items-center; }
+  .cost-filters svg { @apply absolute; @apply right-[10px]; @apply text-[#7d715e]; @apply pointer-events-none; }
+  .cost-filters label svg:first-child { @apply left-[13px]; @apply right-auto; }
+  .cost-filters :is(input,select) {
+    @apply w-full; @apply min-w-[0]; @apply h-[38px]; @apply p-[0_32px_0_38px];
+    @apply [appearance:none]; @apply [border:1px_solid_#eae4d7]; @apply rounded-[6px];
+    @apply [background:white]; @apply text-[#1a1612]; @apply text-[13px]; @apply text-ellipsis;
+  }
+  .cost-filters select { @apply cursor-pointer; @apply [font-weight:600]; @apply flex; @apply items-center; }
+  .cost-filters select::picker-icon { @apply hidden; }
+  .cost-filters input { @apply p-[0_12px_0_38px]; }
+  input::placeholder { @apply text-[#7d715e]; }
+  :is(input,select):focus-visible { @apply [outline:2px_solid_#b88e4f]; @apply [outline-offset:1px]; }
+  @container (min-width: 890px) {
+    @apply [flex-wrap:nowrap];
+    .cost-filters { @apply min-w-[0]; }
+  }
+  @container (max-width: 1030px) {
+    .cost-filters label:not(:first-child) svg:first-child { @apply hidden; }
+    .cost-filters select { @apply pl-[10px]; }
+  }
+  @container (max-width: 889px) {
+    .cost-filters { @apply order-3; @apply basis-full; @apply max-w-none; }
+  }
+  @container (max-width: 560px) {
+    .cost-filters { @apply grid-cols-[repeat(2,minmax(0,1fr))]; }
+    .cost-filters label:first-child { @apply col-[1/-1]; }
+  }
+}

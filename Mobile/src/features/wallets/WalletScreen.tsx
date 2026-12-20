@@ -266,7 +266,7 @@ export function WalletScreen({ initialTab = "summary" }: { initialTab?: "summary
                         throw new Error(
                           "Số tiền ngoài hạn mức hoặc vượt số dư khả dụng của Shop.",
                         );
-                      return input;
+                      return { ...input, expectedFeeRate: String(wallet.data!.withdrawalTaxPolicy.rate) };
                     },
                     () => {
                       setWithdraw(false);

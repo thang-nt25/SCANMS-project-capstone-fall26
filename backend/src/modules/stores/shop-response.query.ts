@@ -8,7 +8,7 @@ export interface ShopResponseRow {
 
 /** First customer contact per conversation in the past 30 days. An unanswered
  * contact gets its full 24-hour response window before it affects the rate.
- * KOC negotiations and automatic/system replies do not count as customer care. */
+ * KOL negotiations and automatic/system replies do not count as customer care. */
 export function shopResponseQuery(storeId: string, now = new Date()) {
   const since = new Date(now.getTime() - 30 * 86400000);
   const cutoff = new Date(now.getTime() - 86400000);

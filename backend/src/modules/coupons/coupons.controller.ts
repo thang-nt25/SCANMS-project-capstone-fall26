@@ -53,6 +53,17 @@ import { QueryCouponsDto } from './dto/query-coupons.dto';
 export class PublicCouponsController {
   constructor(private readonly service: CouponsService) {}
 
+  @Get(':id/chat-status')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  getChatStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') role: UserRole,
+  ) {
+    return this.service.getCouponChatStatus(id, userId, role);
+  }
+
   @Get('stores/:storeId/product-eligible')
   @Header('Cache-Control', 'private, no-store')
   getEligibleProductCoupons(
@@ -308,7 +319,7 @@ export class CollaboratorCouponsController {
   }
 
   @Patch(':id/request-cancellation')
-  @ApiOperation({ summary: 'KOC gửi yêu cầu hủy mã cho chủ shop và System Manager' })
+  @ApiOperation({ summary: 'KOL gửi yêu cầu hủy mã cho chủ shop và System Manager' })
   requestCancellation(
     @CurrentUser('id') collaboratorId: string,
     @Param('id', ParseUUIDPipe) id: string,
@@ -643,7 +654,7 @@ export class AdminCouponsController {
 
   @Patch(':id/approve-exception')
   @Roles(UserRole.SYSTEM_MANAGER)
-  @ApiOperation({ summary: 'System Manager phê duyệt hoặc từ chối mã KOC' })
+  @ApiOperation({ summary: 'System Manager phê duyệt hoặc từ chối mã KOL' })
   approveExceptionCoupon(
     @Param('id') id: string,
     @CurrentUser('id') adminId: string,
@@ -661,7 +672,7 @@ export class AdminCouponsController {
   @Patch(':id/review-block')
   @Roles(UserRole.SYSTEM_MANAGER)
   @ApiOperation({
-    summary: 'System Manager xét duyệt yêu cầu ngừng mã KOC từ Shop',
+    summary: 'System Manager xét duyệt yêu cầu ngừng mã KOL từ Shop',
   })
   async reviewBlockRequest(
     @Param('id') id: string,

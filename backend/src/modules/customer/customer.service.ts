@@ -1,3 +1,4 @@
+import { snapshotOrderCost } from '../orders/order-cost';
 import {
   Injectable,
   NotFoundException,
@@ -6,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { OrderStatus, ReturnRequestStatus, ReviewStatus } from '@prisma/client';
+import { maskReviewProfanity } from '../../common/utils/review-profanity';
 import { PrismaService } from '../../core/database/prisma.service';
 import { MailService } from '../auth/mail.service';
 import { AuthService } from '../auth/auth.service';
@@ -29,6 +31,7 @@ import { notifyCustomerOrderEvent } from '../orders/customer-order-notifications
 import { syncCustomerGhnSimulations } from '../shipping/sync-customer-ghn-simulation';
 import { CacheService } from '../../core/cache/cache.service';
 import { OrdersService } from '../orders/orders.service';
+import { reservesReturnQuantity } from '../returns/return-order-state';
 
 const RETURN_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -456,6 +459,7 @@ export class CustomerService {
       total: orders.length,
       orders: orders.map((order) => ({
         ...order,
+        productReviews: (order.productReviews || []).map(review => ({ ...review, comment: maskReviewProfanity(review.comment || '') })),
         returnRequest: order.returnRequests?.[0] ?? null,
       })),
     };
@@ -503,7 +507,7 @@ export class CustomerService {
       throw new ForbiddenException('Bạn không có quyền truy cập đơn hàng này');
     }
 
-    return { ...order, returnRequest: order.returnRequests?.[0] ?? null };
+    return { ...order, productReviews: (order.productReviews || []).map(review => ({ ...review, comment: maskReviewProfanity(review.comment || '') })), returnRequest: order.returnRequests?.[0] ?? null };
   }
 
   /**
@@ -585,6 +589,7 @@ export class CustomerService {
       const completed = await tx.order.findUniqueOrThrow({
         where: { id: orderId },
       });
+      await snapshotOrderCost(tx, orderId, completed.storeId);
       await notifyCustomerOrderEvent(
         tx,
         {
@@ -620,24 +625,14 @@ export class CustomerService {
     if (
       order.status !== OrderStatus.DELIVERED &&
       order.status !== OrderStatus.COMPLETED &&
-      order.status !== OrderStatus.RETURNED
+      order.status !== OrderStatus.RETURNED &&
+      order.status !== OrderStatus.RETURN_REQUESTED &&
+      order.status !== OrderStatus.DISPUTED
     ) {
       throw new BadRequestException(
         'Chỉ đơn đã giao mới được yêu cầu đổi trả/hoàn tiền',
       );
     }
-    if (
-      order.returnRequests.some(
-        (request) =>
-          !['COMPLETED', 'CLOSED', 'EXPIRED', 'REFUNDED'].includes(
-            request.status,
-          ),
-      )
-    )
-      throw new BadRequestException(
-        'Đơn đang có hồ sơ đổi trả chưa kết thúc; vui lòng hoàn tất hồ sơ đó trước',
-      );
-
     const deliveredAt = order.deliveredAt;
     if (!deliveredAt || !Number.isFinite(deliveredAt.getTime()) || deliveredAt.getTime() > Date.now()) {
       throw new BadRequestException(
@@ -651,8 +646,8 @@ export class CustomerService {
 
     const alreadyFulfilled = new Map<string, number>();
     for (const request of order.returnRequests) {
-      if (!['COMPLETED', 'REFUNDED'].includes(request.status)) continue;
-      for (const item of request.items)
+      if (!reservesReturnQuantity(request.status)) continue;
+      for (const item of request.items.length ? request.items : order.orderItems.map(item => ({ orderItemId: item.id, quantity: item.quantity })))
         alreadyFulfilled.set(
           item.orderItemId,
           (alreadyFulfilled.get(item.orderItemId) ?? 0) + item.quantity,
@@ -694,9 +689,10 @@ export class CustomerService {
       const changed = await tx.order.updateMany({
         where: {
           id: orderId,
-          status: order.status,
+          status: { in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED, OrderStatus.RETURNED, OrderStatus.RETURN_REQUESTED, OrderStatus.DISPUTED] },
         },
-        data: { status: OrderStatus.RETURN_REQUESTED },
+        // Also takes the order row lock: simultaneous requests must re-read reservations below.
+        data: { status: order.status === OrderStatus.DISPUTED ? OrderStatus.DISPUTED : OrderStatus.RETURN_REQUESTED },
       });
       if (changed.count !== 1)
         throw new BadRequestException(
@@ -706,21 +702,10 @@ export class CustomerService {
         where: { orderId },
         include: { items: true },
       });
-      if (
-        previous.some(
-          (request) =>
-            !['COMPLETED', 'CLOSED', 'EXPIRED', 'REFUNDED'].includes(
-              request.status,
-            ),
-        )
-      )
-        throw new BadRequestException(
-          'Đơn đang có hồ sơ đổi trả chưa kết thúc',
-        );
       const used = new Map<string, number>();
       for (const request of previous) {
-        if (!['COMPLETED', 'REFUNDED'].includes(request.status)) continue;
-        for (const item of request.items)
+        if (!reservesReturnQuantity(request.status)) continue;
+        for (const item of request.items.length ? request.items : order.orderItems.map(item => ({ orderItemId: item.id, quantity: item.quantity })))
           used.set(
             item.orderItemId,
             (used.get(item.orderItemId) ?? 0) + item.quantity,
@@ -734,6 +719,10 @@ export class CustomerService {
           throw new BadRequestException(
             'Số lượng đổi trả vượt số lượng còn lại của sản phẩm trong đơn',
           );
+      }
+      // Another case may have become disputed since the initial page read.
+      if (previous.some(request => request.status === 'DISPUTED')) {
+        await tx.order.updateMany({ where: { id: orderId }, data: { status: OrderStatus.DISPUTED } });
       }
       const request = await tx.returnRequest.create({
         data: {
@@ -754,7 +743,9 @@ export class CustomerService {
             })),
           },
           deadlineAt,
-          originalOrderStatus: order.status,
+          originalOrderStatus: [OrderStatus.RETURN_REQUESTED, OrderStatus.DISPUTED].includes(order.status as 'RETURN_REQUESTED' | 'DISPUTED')
+            ? previous.find(request => [OrderStatus.DELIVERED, OrderStatus.COMPLETED].includes(request.originalOrderStatus as 'DELIVERED' | 'COMPLETED'))?.originalOrderStatus || OrderStatus.DELIVERED
+            : order.status,
         },
       });
       await tx.notification.create({
@@ -811,7 +802,7 @@ export class CustomerService {
         productId: dto.productId,
         customerName: order.customerName || 'Khách mua hàng',
         rating: dto.rating,
-        comment: dto.comment.trim(),
+        comment: maskReviewProfanity(dto.comment.trim()),
         images: dto.images || [],
         reviewImageUrl: dto.images?.[0] || null,
         status: ReviewStatus.APPROVED,

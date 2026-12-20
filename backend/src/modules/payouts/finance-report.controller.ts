@@ -45,15 +45,60 @@ export class FinanceReportController {
   storePnl(
     @Param('storeId', ParseUUIDPipe) storeId: string,
     @CurrentUser() user: AuthenticatedUser,
+    @Query('includeEntries') includeEntries?: string,
   ) {
-    return this.reports.storePnl(storeId, user.id, user.role);
+    return this.reports.storePnl(storeId, user.id, user.role, includeEntries === 'true');
   }
   @Get('analytics/executive-summary')
   @Roles(UserRole.SYSTEM_ADMIN)
   executive(@Query('yearMonth') month?: string) {
     return this.reports.executive(month);
   }
+  @Get('shop/products/:productId/unit-cost')
+  @Roles(UserRole.SHOP_MANAGER)
+  @Header('Cache-Control', 'private, no-store')
+  productCost(@Param('productId', ParseUUIDPipe) productId: string, @CurrentUser('id') userId: string) {
+    return this.reports.productCost(productId, userId);
+  }
+
+  @Post('shop/products/:productId/unit-cost')
+  @Roles(UserRole.SHOP_MANAGER)
+  saveProductCost(@Param('productId', ParseUUIDPipe) productId: string, @CurrentUser('id') userId: string, @Body() body: { amount: string }) {
+    if (typeof body?.amount !== 'string' || !/^\d{1,13}(\.\d{1,2})?$/.test(body.amount))
+      throw new BadRequestException('Giá vốn phải là số không âm, tối đa 2 chữ số thập phân.');
+    return this.reports.productCost(productId, userId, body.amount);
+  }
+
+  @Get('admin/payouts/finance-costs')
+  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  @Header('Cache-Control', 'private, no-store')
+  monthlyCosts(@Query('yearMonth') month: string) {
+    return this.reports.monthlyCosts(month);
+  }
+
+  @Get('stores/:storeId/finance-costs/:type/:id')
+  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  @Header('Cache-Control', 'private, no-store')
+  costDetails(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('type') type: string,
+    @Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.costDetails(storeId, type, id);
+  }
+
+  @Get('admin/payouts/finance-costs/:entryId/file')
+  @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
+  async downloadCostFile(@Param('entryId', ParseUUIDPipe) entryId: string, @Res() res: Response) {
+    const detail = await this.prisma.financeCostDetail.findUnique({
+      where: { entryId }, select: { fileData: true, fileType: true },
+    });
+    if (!detail?.fileData) throw new NotFoundException('Không có chứng từ.');
+    const extension = detail.fileType === 'image/jpeg' ? 'jpg' : detail.fileType === 'image/png' ? 'png' : 'pdf';
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.attachment('chung-tu-' + entryId + '.' + extension).send(Buffer.from(detail.fileData));
+  }
+
   @Post('stores/:storeId/finance-costs')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5242880, files: 1 } }))
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
   recordCost(
     @Param('storeId', ParseUUIDPipe) storeId: string,
@@ -64,9 +109,12 @@ export class FinanceReportController {
       subjectId: string;
       amount: string;
       evidence: string;
+      lines?: string;
+      version?: string;
     },
+    @UploadedFile() file?: Express.Multer.File,
   ) {
-    return this.reports.recordCost(storeId, user.id, body);
+    return this.reports.recordCost(storeId, user.id, body, file);
   }
   @Get(['admin/payouts/operating-fee-report', 'admin/payouts/tax-report'])
   @Roles(UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN)
@@ -196,8 +244,12 @@ export class FinanceReportController {
   @Get('admin/payouts/escrow')
   @Header('Cache-Control', 'private, no-store')
   @Roles(UserRole.SYSTEM_ADMIN, UserRole.SYSTEM_MANAGER)
-  escrow(@Query('page') page?: string, @Query('reviewOnly') reviewOnly?: string) {
-    return this.reports.escrow(page === undefined ? 1 : Number(page), reviewOnly === 'true');
+  escrow(@Query('page') page?: string, @Query('reviewOnly') reviewOnly?: string,
+    @Query('search') search?: string, @Query('storeId') storeId?: string,
+    @Query('yearMonth') yearMonth?: string, @Query('state') state?: string,
+    @Query('includeSummary') includeSummary?: string, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.reports.escrow(page === undefined ? 1 : Number(page), reviewOnly === 'true',
+      { search, storeId, yearMonth, state, from, to, includeSummary: includeSummary === 'true' });
   }
   @Get('admin/payouts/escrow/:id/movements')
   @Header('Cache-Control', 'private, no-store')

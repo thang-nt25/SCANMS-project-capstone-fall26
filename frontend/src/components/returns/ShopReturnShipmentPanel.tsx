@@ -33,7 +33,7 @@ export function ShopReturnShipmentPanel({ request }: { request: ReturnDetail }) 
   }
   return <ReturnPickupShipmentCard request={snapshot} shop footer={(maySimulate || mayInspect || mayReceive || maySync || error) ? <>
     <div className="pickup-shipment-action-row">
-      {(maySimulate || mayInspect || mayReceive || maySync) && <button type="button" className="pickup-primary" disabled={working} onClick={() => void act()}>{working ? 'Đang cập nhật…' : label}</button>}
+      {(maySimulate || mayInspect || mayReceive || maySync) && <button type="button" data-case-action={snapshot.status === 'PICKUP_BOOKED' ? 'pickup' : mayInspect || mayReceive || maySimulate ? 'primary' : 'sync'} className="pickup-primary" disabled={working} onClick={() => void act()}>{working ? 'Đang cập nhật…' : label}</button>}
     </div>
     {error && <p role="alert" className="pickup-action-error">{error instanceof Error ? error.message : 'Chưa cập nhật được vận chuyển. Vui lòng thử lại.'}</p>}
   </> : undefined} />;

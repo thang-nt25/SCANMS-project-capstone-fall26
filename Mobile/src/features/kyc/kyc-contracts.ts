@@ -25,21 +25,35 @@ export const ChannelInput = z.object({
   channelProofUrl: https,
   isPrimary: z.boolean(),
 });
-export const ApplicationInput = z
+export const PolicySchema=z.object({
+  age:z.number(),followers:z.number(),channels:z.number(),platforms:z.array(z.string()),
+  proof:z.boolean(),bank:z.boolean(),phone:z.boolean(),
+});
+export type ApplicationPolicy=z.infer<typeof PolicySchema>;
+export const applicationSchema = (policy?:ApplicationPolicy) => z
   .object({
+    birthDate:policy?.age?text.regex(/^\d{4}-\d{2}-\d{2}$/, "Nhập ngày sinh theo dạng YYYY-MM-DD."):text.optional(),
     idCardNumber: text.regex(/^\d{12}$/, "CCCD cần đủ 12 chữ số."),
     taxCode: text.min(1, "Nhập mã số thuế cá nhân.").max(30),
-    bankName: text.min(1, "Chọn ngân hàng nhận thù lao.").max(100),
-    bankAccountNumber: text.min(1, "Nhập số tài khoản ngân hàng.").max(50),
-    bankAccountName: text.min(1, "Nhập tên chủ tài khoản.").max(150),
+    bankName: policy?.age&&!policy.bank ? text.min(1, "Chọn ngân hàng nhận thù lao.").max(100).or(z.literal("")) : text.min(1, "Chọn ngân hàng nhận thù lao.").max(100),
+    bankAccountNumber: policy?.age&&!policy.bank ? text.min(1, "Nhập số tài khoản ngân hàng.").max(50).or(z.literal("")) : text.min(1, "Nhập số tài khoản ngân hàng.").max(50),
+    bankAccountName: policy?.age&&!policy.bank ? text.min(1, "Nhập tên chủ tài khoản.").max(150).or(z.literal("")) : text.min(1, "Nhập tên chủ tài khoản.").max(150),
     bio: text.max(1000),
     frontCardUrl: https,
     backCardUrl: https,
-    channels: z.array(ChannelInput).min(1).max(5),
+    channels: z.array(policy?.age?ChannelInput.extend({channelProofUrl:https.or(z.literal(""))}):ChannelInput).min(policy?.channels??1).max(5),
     specialtyCategories: z.array(text.min(1).max(100)).max(10).default([]),
     contentStyles: z.array(text.min(1).max(100)).max(10).default([]),
   })
   .superRefine((input, ctx) => {
+    if(policy?.age){
+      if(input.channels.some(c=>!policy.platforms.includes(c.platform))||input.channels.reduce((sum,c)=>sum+c.followerCount,0)<policy.followers)
+        ctx.addIssue({code:"custom",path:["channels"],message:"Kiểm tra nền tảng và tổng số người theo dõi."});
+      if(policy.proof&&!input.channels.find(c=>c.isPrimary)?.channelProofUrl)
+        ctx.addIssue({code:"custom",path:["channels"],message:"Cần ảnh quản trị kênh chính."});
+      const bank=[input.bankName,input.bankAccountNumber,input.bankAccountName];
+      if(bank.some(Boolean)&&!bank.every(Boolean))ctx.addIssue({code:"custom",path:["bankName"],message:"Nhập đủ thông tin ngân hàng."});
+    }
     if (input.channels.filter((ch) => ch.isPrimary).length !== 1)
       ctx.addIssue({
         code: "custom",
@@ -59,6 +73,7 @@ export const ApplicationInput = z
         message: "Các kênh không được trùng URL.",
       });
   });
+export const ApplicationInput=applicationSchema();
 export const ChannelRecord = z.object({
   platform: z.string().optional(),
   platformName: z.string().optional(),
@@ -69,6 +84,9 @@ export const ChannelRecord = z.object({
   isPrimary: z.boolean().optional(),
 });
 export const ProfileMeta = z.object({
+  birthDate:z.string().nullish(),
+  reviewedAt:z.string().nullish(),
+  reviewPolicy:PolicySchema.extend({retry:z.boolean(),retryDays:z.number(),supplement:z.boolean()}).nullish(),
   frontCardUrl: z.string().nullish(),
   backCardUrl: z.string().nullish(),
   channelProofUrl: z.string().nullish(),
@@ -120,7 +138,9 @@ export function reviewStatus(item?: KolApplication | null) {
     : "DRAFT";
 }
 export const canEditApplication = (item?: KolApplication | null) =>
-  ["DRAFT", "NEEDS_INFO"].includes(reviewStatus(item));
+  ["DRAFT", "NEEDS_INFO"].includes(reviewStatus(item)) ||
+  (reviewStatus(item)==="REJECTED" && !!item?.socialLinksJson?.reviewPolicy?.retry &&
+   Date.now()>=Date.parse(item.socialLinksJson.reviewedAt||"")+item.socialLinksJson.reviewPolicy.retryDays*86400000);
 export function applicationDraft(item?: KolApplication | null) {
   const meta = item?.socialLinksJson;
   const sourceChannels = meta?.channels?.length

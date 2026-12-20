@@ -4,6 +4,8 @@ import {
   NotFoundException,
   ConflictException,
   ForbiddenException,
+  BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
@@ -11,6 +13,8 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { JwtStrategy } from '../../common/strategies/jwt.strategy';
 import { AccountListQueryDto, ChangeAccountStatusDto } from './dto/account-management.dto';
+import { ManageStaffDto } from './dto/staff-management.dto';
+import { StaffInvitationService } from './staff-invitation.service';
 import {
   CreateInternalStaffDto,
   ToggleUserStatusDto,
@@ -18,9 +22,10 @@ import {
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, @Optional() private readonly invitations?: StaffInvitationService) {}
 
   private readonly accountSelect = {
+    avatarUrl: true,
     id: true, email: true, fullName: true, phoneNumber: true, role: true,
     isActive: true, createdAt: true, updatedAt: true,
     collaboratorProfile: { select: {
@@ -128,6 +133,7 @@ export class UsersService {
         id: true,
         email: true,
         fullName: true,
+        avatarUrl: true,
         role: true,
         phoneNumber: true,
         isActive: true,
@@ -162,6 +168,7 @@ export class UsersService {
         id: staff.id,
         email: staff.email,
         fullName: staff.fullName,
+        avatarUrl: staff.avatarUrl,
         role: staff.role,
         phoneNumber: staff.phoneNumber,
         isActive: staff.isActive,
@@ -169,6 +176,56 @@ export class UsersService {
         stores: assignedStore ? [assignedStore] : staff.stores,
       };
     });
+  }
+
+  async staffHistory(id: string) {
+    const staff = await this.prisma.user.findFirst({ where: { id, isDeleted: false,
+      role: { in: [UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN] } }, select: { id: true } });
+    if (!staff) throw new NotFoundException('Không tìm thấy nhân sự');
+    return this.prisma.auditLog.findMany({
+      where: { action: 'STAFF_MANAGEMENT_CHANGED', details: { path: ['targetUserId'], equals: id } },
+      orderBy: { createdAt: 'desc' }, take: 50,
+      select: { id: true, createdAt: true, details: true, user: { select: { fullName: true } } },
+    });
+  }
+
+  async manageStaff(id: string, dto: ManageStaffDto, actorId: string) {
+    if (!dto.reason?.trim() || dto.reason.trim().length < 10) throw new BadRequestException('Nhập lý do ít nhất 10 ký tự');
+    if (id === actorId) throw new ForbiddenException('Không được tự điều chỉnh quyền làm việc của mình');
+    const changed = await this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1731040, 1)`;
+      const existing = await tx.user.findUnique({ where: { id }, select: { id: true, role: true, storeId: true, isActive: true, isDeleted: true } });
+      if (!existing || existing.isDeleted) throw new NotFoundException('Không tìm thấy nhân sự');
+      if (existing.role === UserRole.SYSTEM_ADMIN) throw new ForbiddenException('Tài khoản quản trị hệ thống được bảo vệ, không được thay đổi vai trò hoặc trạng thái');
+      if (![UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER].includes(existing.role as any)) throw new ForbiddenException('Chỉ điều chỉnh nhân sự nội bộ tại đây');
+      if (existing.role !== dto.expectedRole) throw new ConflictException('Vai trò vừa thay đổi. Hãy mở lại hồ sơ');
+      const role = dto.role ?? existing.role;
+      if (![UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER].includes(role as any)) throw new BadRequestException('Chỉ được điều chuyển giữa các vai trò nội bộ');
+      const storeId = role === UserRole.SHOP_MANAGER ? dto.storeId ?? existing.storeId : null;
+      const isActive = dto.isActive ?? existing.isActive;
+      if (role === UserRole.SHOP_MANAGER && isActive && !storeId) throw new BadRequestException('Cần phân công cửa hàng trước khi kích hoạt quản lý');
+      if (storeId && !await tx.store.findFirst({ where: { id: storeId, isDeleted: false }, select: { id: true } })) throw new NotFoundException('Cửa hàng không tồn tại');
+      const outgoing = await tx.store.findMany({ where: { ownerId: id, isDeleted: false,
+        ...(!isActive || role !== UserRole.SHOP_MANAGER ? {} : { id: { not: storeId! } }) }, select: { id: true, name: true } });
+      if (outgoing.length) {
+        if (!dto.successorId || dto.successorId === id) throw new BadRequestException('Cần chọn quản lý tiếp nhận cửa hàng trước khi điều chuyển hoặc ngừng hoạt động');
+        const successor = await tx.user.findFirst({ where: { id: dto.successorId, role: UserRole.SHOP_MANAGER, isActive: true, isDeleted: false }, select: { id: true } });
+        if (!successor) throw new BadRequestException('Người tiếp nhận phải là quản lý cửa hàng đang hoạt động');
+        await tx.store.updateMany({ where: { id: { in: outgoing.map(s => s.id) }, ownerId: id }, data: { ownerId: successor.id } });
+      }
+      if (role === existing.role && storeId === existing.storeId && isActive === existing.isActive) throw new ConflictException('Chưa có thay đổi để lưu');
+      const result = await tx.user.updateMany({ where: { id, role: existing.role, isActive: existing.isActive, storeId: existing.storeId, isDeleted: false }, data: { role, storeId, isActive } });
+      if (result.count !== 1) throw new ConflictException('Hồ sơ vừa thay đổi. Vui lòng tải lại');
+      await tx.auditLog.create({ data: { userId: actorId, action: 'STAFF_MANAGEMENT_CHANGED', details: {
+        targetUserId: id, before: { role: existing.role, storeId: existing.storeId, isActive: existing.isActive },
+        after: { role, storeId, isActive }, reason: dto.reason.trim(),
+        transferredStoreIds: outgoing.map(s => s.id), successorId: outgoing.length ? dto.successorId : null,
+      } } });
+      return { id, role, storeId, isActive };
+    });
+    JwtStrategy.invalidateUser(id);
+    if (dto.successorId) JwtStrategy.invalidateUser(dto.successorId);
+    return changed;
   }
 
   async findOne(id: string) {
@@ -261,10 +318,17 @@ export class UsersService {
       }
       throw error;
     }
-    return this.findOneWithStore(userId);
+    const staff = await this.findOneWithStore(userId);
+    const appointmentEmail = this.invitations ? await this.invitations.send(userId).catch(() => ({status:'FAILED' as const})) : {status:'FAILED' as const};
+    return {...staff, appointmentEmail};
   }
 
-  async toggleUserStatus(id: string, dto?: ToggleUserStatusDto) {
+  async resendStaffInvitation(id: string) {
+    if (!this.invitations) return {status:'FAILED' as const};
+    return this.invitations.send(id);
+  }
+
+  async toggleUserStatus(id: string, dto?: ToggleUserStatusDto, actorId?: string) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing || existing.isDeleted) {
       throw new NotFoundException('Không tìm thấy người dùng');
@@ -278,6 +342,11 @@ export class UsersService {
 
     const nextActive =
       typeof dto?.isActive === 'boolean' ? dto.isActive : !existing.isActive;
+
+    if (actorId) return this.manageStaff(id, {
+      expectedRole: existing.role, isActive: nextActive,
+      reason: dto?.reason ?? '', successorId: dto?.successorId,
+    }, actorId);
 
     const updated = await this.prisma.user.update({
       where: { id },

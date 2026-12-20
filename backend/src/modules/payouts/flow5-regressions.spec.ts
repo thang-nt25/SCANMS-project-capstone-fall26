@@ -7,6 +7,27 @@ import { assertPayoutBeneficiary } from './payout-beneficiary';
 import { isSelfReferral } from '../commissions/self-referral';
 
 describe('Audited Flow 5 regressions', () => {
+  it('scopes costs to the Vietnam reporting month and keeps recorded zero distinct from missing', async () => {
+    const store = { id: 'shop', name: 'Store' };
+    const date = new Date('2026-11-30T17:00:00Z');
+    const order = { findMany: jest.fn().mockResolvedValue([{ id: 'order', store, completedAt: date, externalOrderSn: 'DH1' }]) };
+    const sampleProductRequest = { findMany: jest.fn().mockResolvedValue([{ id: 'sample', product: { store }, grantedAt: null, createdAt: date }]) };
+    const financeCostEntry = { findMany: async () => [
+      { storeId: store.id, subjectType: 'ORDER', subjectId: 'order', amount: new Prisma.Decimal(0), evidence: 'HD1' },
+      { storeId: 'other', subjectType: 'SAMPLE', subjectId: 'sample', amount: new Prisma.Decimal(55), evidence: 'HD2' },
+    ] };
+    const service = new FinanceReportService({ store: { findMany: async () => [store, { id: "other", name: "Another" }] }, order, sampleProductRequest, financeCostEntry } as any);
+    await expect(service.monthlyCosts('2026-13')).rejects.toThrow();
+    const { items, stores } = await service.monthlyCosts('2026-12');
+    expect(stores).toHaveLength(2);
+    const period = { gte: date, lt: new Date('2026-12-31T17:00:00Z') };
+    expect(order.findMany.mock.calls[0][0].where).toEqual({ status: 'COMPLETED', completedAt: period });
+    expect(sampleProductRequest.findMany.mock.calls[0][0].where).toEqual({
+      trackingNumber: { not: null }, OR: [{ grantedAt: period }, { grantedAt: null, createdAt: period }],
+    });
+    expect(items).toMatchObject([{ code: 'DH1', amount: '0.00', evidence: 'HD1' }, { code: 'SAMPLE', amount: null, evidence: '' }]);
+  });
+
   it('reports actual COGS and sample costs, and withholds profit when any source is missing', async () => {
     const costs = [ { subjectType: 'ORDER', subjectId: 'order', amount: new Prisma.Decimal(60000) }, { subjectType: 'SAMPLE', subjectId: 'sample', amount: new Prisma.Decimal(10000) } ];
     const prisma: any = {
@@ -21,6 +42,14 @@ describe('Audited Flow 5 regressions', () => {
     };
     const report = new FinanceReportService(prisma);
     const complete = await report.storePnl('store', 'admin', 'SYSTEM_ADMIN');
+    expect(complete).not.toHaveProperty('costEntries');
+    const editable = await report.storePnl('store', 'admin', 'SYSTEM_ADMIN', true);
+    expect(editable.costEntries).toMatchObject([
+      { subjectType: 'ORDER', code: 'ORDER', amount: '60000.00' },
+      { subjectType: 'SAMPLE', subjectId: 'sample', amount: '10000.00' },
+    ]);
+    prisma.user = { findUnique: async () => ({ storeId: 'store' }) };
+    expect(await report.storePnl('store', 'owner', 'SHOP_MANAGER', true)).not.toHaveProperty('costEntries');
     expect(complete.netRevenue).toBe('75000.00');
     expect(complete.cogs).toBe('45000.00');
     expect(complete.monthlyBonuses).toBe('500.00');

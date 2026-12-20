@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ImagePlus, Loader2, Upload, Video, X } from 'lucide-react';
+import { AlertTriangle, ImagePlus, Loader2, Package, RotateCcw, Upload, Video, X } from 'lucide-react';
 import { customerService, type CustomerOrder, type CustomerReturnRequest } from '../../services/customer.service';
 import { uploadService } from '../../services/upload.service';
 import { toast } from '../../utils/toast';
 import { Select } from '../ui/Select';
-import { getCustomerOrderActions } from '../../utils/customer-order-actions';
+import { getCustomerOrderActions, returnItemAvailability } from '../../utils/customer-order-actions';
 import { useReturnWindowClock } from '../../hooks/useReturnWindowClock';
 
 interface Props {
@@ -25,19 +25,12 @@ export function ReturnRequestModal({ order, onClose, onSubmitted }: Props) {
   const now = useReturnWindowClock([order]);
   const returnAllowed = getCustomerOrderActions(order, now).requestReturn;
   const dialogRef = useRef<HTMLFormElement>(null);
-  const alreadyRequested = useMemo(() => {
-    const quantities = new Map<string, number>();
-    for (const request of order.returnRequests || (order.returnRequest ? [order.returnRequest] : [])) {
-      if (!['COMPLETED', 'REFUNDED'].includes(request.status)) continue;
-      for (const item of request.items || []) quantities.set(item.orderItemId, (quantities.get(item.orderItemId) || 0) + item.quantity);
-    }
-    return quantities;
-  }, [order.returnRequests, order.returnRequest]);
-  const remainingQuantity = (orderItemId: string, purchased: number) => Math.max(0, purchased - (alreadyRequested.get(orderItemId) || 0));
+  const availableItems = useMemo(() => returnItemAvailability(order), [order]);
+  const remainingQuantity = (orderItemId: string, _purchased: number) => availableItems.get(orderItemId) || 0;
   const [reason, setReason] = useState<CustomerReturnRequest['reason']>('DAMAGED');
   const [preferredResolution, setPreferredResolution] = useState<'REFUND' | 'EXCHANGE'>('EXCHANGE');
   const [selectedItems, setSelectedItems] = useState<Record<string, number>>(
-    () => order.orderItems.length === 1 ? { [order.orderItems[0].id]: Math.max(0, order.orderItems[0].quantity - (alreadyRequested.get(order.orderItems[0].id) || 0)) } : {},
+    () => order.orderItems.length === 1 ? { [order.orderItems[0].id]: availableItems.get(order.orderItems[0].id) || 0 } : {},
   );
   const [details, setDetails] = useState('');
   const [images, setImages] = useState<File[]>([]);
@@ -108,34 +101,39 @@ export function ReturnRequestModal({ order, onClose, onSubmitted }: Props) {
           if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }}
-        className="w-full max-w-xl max-h-[min(92vh,900px)] overflow-y-auto overscroll-contain rounded-2xl bg-white border border-[#EAE4D7] shadow-2xl px-4 sm:px-6 text-left">
-        <div className="sticky top-0 z-10 -mx-4 flex items-start justify-between gap-4 border-b border-[#EAE4D7] bg-white px-4 py-4 sm:-mx-6 sm:px-6">
-          <div>
-            <h2 id="return-request-title" className="text-lg font-black text-[#1A1612]">Yêu cầu trả hàng / hoàn tiền</h2>
-            <p className="text-xs text-[#7D715E] mt-1">Đơn #{order.externalOrderSn} · {returnAllowed ? `còn khoảng ${daysLeft} ngày trong thời hạn 14 ngày` : 'Đã hết hạn hoặc không còn đủ điều kiện đổi trả'}</p>
+        className="flex w-full max-w-[900px] max-h-[calc(100dvh-24px)] flex-col overflow-hidden rounded-[10px] border border-[#EAE4D7] bg-white text-left shadow-2xl sm:max-h-[calc(100dvh-40px)]">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[#EAE4D7] bg-white px-5 py-5 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden size-11 shrink-0 place-items-center rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F] sm:grid"><RotateCcw size={22} aria-hidden="true" /></span>
+            <div className="min-w-0">
+            <h2 id="return-request-title" className="text-lg font-bold tracking-tight text-[#1A1612] sm:text-xl">Yêu cầu trả hàng / hoàn tiền</h2>
+            <p className="mt-1 break-words text-xs leading-relaxed text-[#7D715E]">Đơn #{order.externalOrderSn} · {returnAllowed ? `Còn ${daysLeft} ngày để gửi yêu cầu` : 'Đã hết hạn hoặc không còn đủ điều kiện đổi trả'}</p>
+            </div>
           </div>
-          <button type="button" onClick={onClose} disabled={submitting} className="p-2 rounded-full bg-[#F3EFE6] text-[#7D715E] disabled:opacity-50" aria-label="Đóng"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} disabled={submitting} className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-[6px] border border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FBF5EB] disabled:opacity-50" aria-label="Đóng"><X className="w-4 h-4" /></button>
         </div>
 
-        <div id="return-request-help" className="mt-4 rounded-2xl bg-[#FBF5EB] border border-[#EEDFC6] p-3 flex gap-2 text-xs leading-relaxed text-[#7D715E]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
+        <div id="return-request-help" className="flex gap-2.5 rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-xs leading-relaxed text-[#7D715E]">
           <AlertTriangle className="w-4 h-4 text-[#B88E4F] shrink-0" />
-          <span>Cần ảnh tình trạng sản phẩm. Nếu hàng hư hỏng, hãy kèm video mở hộp để xác định nguyên nhân; video là tùy chọn với lý do khác.</span>
+          <span>Đính kèm ảnh tình trạng sản phẩm. Video mở hộp bắt buộc khi hàng hư hỏng; tùy chọn với lý do khác.</span>
         </div>
 
-        <div className="mt-4 space-y-4">
-          <fieldset className="space-y-2">
-            <legend className="text-xs font-bold text-[#1A1612]">Sản phẩm và số lượng cần đổi trả</legend>
-            <p className="text-xs text-[#7D715E]">Bạn có thể tạo hồ sơ riêng cho sản phẩm còn lại trong 14 ngày, sau khi hồ sơ hiện tại kết thúc.</p>
-            {order.orderItems.map(item => <div key={item.id} className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 text-xs ${selectedItems[item.id] ? 'border-[#C59B58] bg-[#FBF5EB]' : 'border-[#EAE4D7] bg-white'}`}>
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-x-5">
+          <fieldset className="min-w-0 space-y-2.5 sm:col-span-2">
+            <legend className="mb-1 text-sm font-semibold text-[#1A1612]">Sản phẩm cần đổi trả <span className="ml-1.5 text-xs font-normal text-[#7D715E]">{order.orderItems.length} sản phẩm trong đơn</span></legend>
+            <p className="text-xs leading-relaxed text-[#7D715E]">Có thể gửi yêu cầu riêng cho các món còn lại trong 14 ngày, không cần chờ hồ sơ trước. Số lượng đang xử lý hoặc đã đổi trả sẽ được trừ khỏi phần có thể chọn.</p>
+            {order.orderItems.map(item => <div key={item.id} className={`flex flex-wrap items-center gap-3 rounded-[6px] border p-3 text-xs transition-colors ${selectedItems[item.id] ? 'border-[#C59B58] bg-[#FBF5EB]' : 'border-[#EAE4D7] bg-white'}`}>
               <input type="checkbox" checked={Boolean(selectedItems[item.id])} disabled={remainingQuantity(item.id, item.quantity) === 0} aria-label={`Chọn ${item.product?.title || 'sản phẩm'}`}
                 onChange={event => setSelectedItems(current => ({ ...current, [item.id]: event.target.checked ? remainingQuantity(item.id, item.quantity) : 0 }))} />
-              <span className="min-w-[120px] flex-1 break-words leading-relaxed text-[#1A1612]">{item.product?.title || 'Sản phẩm'}{item.variant?.name ? ` · ${item.variant.name}` : ''}</span>
+              <Package size={18} className="hidden shrink-0 text-[#B88E4F] sm:block" aria-hidden="true" />
+              <span className="min-w-[120px] flex-1 break-words font-medium leading-relaxed text-[#1A1612]">{item.product?.title || 'Sản phẩm'}{item.variant?.name && <span className="mt-0.5 block text-[11px] font-normal text-[#7D715E]">{item.variant.name}</span>}{remainingQuantity(item.id, item.quantity) === 0 && <span className="mt-1 block text-[11px] font-normal text-[#B88E4F]">Đã có hồ sơ xử lý cho toàn bộ số lượng</span>}</span>
               <input type="number" min={1} max={remainingQuantity(item.id, item.quantity)} disabled={!selectedItems[item.id]}
                 value={selectedItems[item.id] === 0 ? '' : (selectedItems[item.id] ?? '')} aria-label={`Số lượng trả ${item.product?.title || 'sản phẩm'}`}
                 onChange={event => setSelectedItems(current => ({ ...current, [item.id]: event.target.value === '' ? ('' as unknown as number) : Number(event.target.value) }))}
                 onBlur={() => setSelectedItems(current => ({ ...current, [item.id]: Math.max(1, Math.min(remainingQuantity(item.id, item.quantity), Number(current[item.id]) || 1)) }))}
-                className="w-14 rounded-lg border border-[#EAE4D7] p-2 text-center" />
-              <span className="text-[#7D715E]">/ {remainingQuantity(item.id, item.quantity)} còn lại</span>
+                placeholder="—" className="h-10 w-16 rounded-[4px] border border-[#EAE4D7] bg-white p-2 text-center font-semibold tabular-nums outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#EEDFC6] disabled:bg-[#F3EFE6] disabled:text-[#7D715E]" />
+              <span className="w-16 text-xs text-[#7D715E]">/ {remainingQuantity(item.id, item.quantity)} còn lại</span>
             </div>)}
           </fieldset>
           <label className="block text-xs font-bold text-[#1A1612]">Lý do
@@ -153,11 +151,11 @@ export function ReturnRequestModal({ order, onClose, onSubmitted }: Props) {
               </Select>
             </div>
           </label>
-          <label className="block text-xs font-bold text-[#1A1612]">Mô tả chi tiết
-            <textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={4} maxLength={2000} placeholder="Mô tả lỗi, tình trạng bao bì và mong muốn xử lý..." className="mt-1.5 w-full rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3 outline-none focus:border-[#C59B58]" />
+          <label className="block text-xs font-bold text-[#1A1612] sm:col-span-2">Mô tả chi tiết <span className="font-normal text-[#7D715E]">(không bắt buộc)</span>
+            <textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={3} maxLength={2000} placeholder="Mô tả lỗi, tình trạng bao bì và mong muốn xử lý..." className="mt-1.5 w-full resize-y rounded-[6px] border border-[#EAE4D7] bg-white p-3 font-normal outline-none focus:border-[#C59B58]" />
           </label>
 
-          <label className="block cursor-pointer rounded-2xl border border-dashed border-[#C59B58] bg-[#FBF5EB]/60 p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#B88E4F]">
+          <label className="block min-w-0 cursor-pointer rounded-[6px] border border-dashed border-[#C59B58] bg-[#FBF5EB]/60 p-4 transition-colors hover:bg-[#FBF5EB] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#B88E4F]">
             <span className="flex items-center gap-2 text-xs font-bold text-[#1A1612]"><ImagePlus className="w-4 h-4 text-[#B88E4F]" /> Ảnh bằng chứng (bắt buộc, tối đa 5)</span>
             <span className="block text-[11px] text-[#7D715E] mt-1">JPG, PNG hoặc WEBP · tối đa 5MB/ảnh</span>
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => {
@@ -166,10 +164,10 @@ export function ReturnRequestModal({ order, onClose, onSubmitted }: Props) {
               if (files.some(file => file.size > 5 * 1024 * 1024)) { toast.error('Mỗi ảnh phải nhỏ hơn 5MB'); e.target.value = ''; return; }
               setImages(files);
             }} />
-            {images.length > 0 && <span className="block mt-2 text-xs text-[#B88E4F] font-bold">Đã chọn {images.length} ảnh: {images.map(file => file.name).join(', ')}</span>}
+            {images.length > 0 && <span className="mt-2 block break-words text-xs font-semibold text-[#B88E4F]">Đã chọn {images.length} ảnh: {images.map(file => file.name).join(', ')}</span>}
           </label>
 
-          <label className="block cursor-pointer rounded-2xl border border-dashed border-[#C59B58] bg-[#FBF5EB]/60 p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#B88E4F]">
+          <label className="block min-w-0 cursor-pointer rounded-[6px] border border-dashed border-[#C59B58] bg-[#FBF5EB]/60 p-4 transition-colors hover:bg-[#FBF5EB] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#B88E4F]">
             <span className="flex items-center gap-2 text-xs font-bold text-[#1A1612]"><Video className="w-4 h-4 text-[#B88E4F]" /> Video mở hộp {reason === 'DAMAGED' ? '(bắt buộc)' : '(nếu có)'}</span>
             <span className="block text-[11px] text-[#7D715E] mt-1">MP4, MOV hoặc WEBM · tối đa 100MB</span>
             <input type="file" accept="video/mp4,video/quicktime,video/webm" className="sr-only" onChange={(e) => {
@@ -180,16 +178,17 @@ export function ReturnRequestModal({ order, onClose, onSubmitted }: Props) {
             {video && <span className="block mt-2 text-xs text-[#B88E4F] font-bold truncate">{video.name}</span>}
           </label>
         </div>
+        </div>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-col gap-2 border-t border-[#EAE4D7] bg-white px-4 py-3.5 shadow-[0_-8px_20px_rgba(35,29,21,.05)] sm:-mx-6 sm:px-6">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-[#EAE4D7] bg-[#FAF8F5] px-5 py-4 sm:px-7">
           {returnAllowed && (!Object.values(selectedItems).some(quantity => quantity > 0) || !images.length || (reason === 'DAMAGED' && !video)) && (
-            <p className="text-[11px] font-medium text-[#B45309] bg-[#FBF5EB] border border-[#EEDFC6] rounded-xl px-3 py-1.5 m-0">
-              Lưu ý: Vui lòng chọn sản phẩm cần đổi trả và tải lên ít nhất 1 ảnh bằng chứng{reason === 'DAMAGED' ? ' (kèm video mở hộp)' : ''} ở phía trên để gửi yêu cầu.
+            <p className="m-0 text-xs leading-relaxed text-[#7D715E]" role="status">
+              Để gửi: chọn sản phẩm, thêm ít nhất 1 ảnh{reason === 'DAMAGED' ? ' và video mở hộp' : ''}.
             </p>
           )}
-          <div className="flex gap-2">
-          <button type="button" onClick={onClose} disabled={submitting} className="flex-1 py-3 rounded-xl bg-[#F3EFE6] text-[#7D715E] text-xs font-bold">Đóng</button>
-          <button type="submit" disabled={!returnAllowed || submitting || !Object.values(selectedItems).some(quantity => quantity > 0) || !images.length || (reason === 'DAMAGED' && !video)} className="flex-[2] py-3 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] disabled:opacity-50 text-[#231D15] text-xs font-bold flex items-center justify-center gap-2">
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+          <button type="button" onClick={onClose} disabled={submitting} className="min-h-11 cursor-pointer rounded-[6px] border border-[#EAE4D7] bg-white px-6 text-sm font-semibold text-[#514738] hover:bg-[#F3EFE6] disabled:opacity-50 sm:min-w-28">Đóng</button>
+          <button type="submit" disabled={!returnAllowed || submitting || !Object.values(selectedItems).some(quantity => quantity > 0) || !images.length || (reason === 'DAMAGED' && !video)} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[6px] border border-[#C59B58] bg-[#C59B58] px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:border-[#EAE4D7] disabled:bg-[#F3EFE6] disabled:text-[#7D715E] sm:min-w-48">
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             {submitting ? 'Đang tải bằng chứng...' : 'Gửi yêu cầu'}
           </button>

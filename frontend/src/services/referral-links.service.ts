@@ -71,6 +71,7 @@ export interface ReferralLinkItem {
     slug: string;
   };
   collaborator?: {
+    avatarUrl?: string | null;
     id: string;
     fullName: string;
     email: string;
@@ -93,6 +94,7 @@ export interface CreateReferralLinkPayload {
 }
 
 export interface ExclusiveDealProposal {
+  approvalThreshold?:number;maxRate?:number;maxVoucherRate?:number;policyVersion?:string;
   scopeType?: 'SINGLE_PRODUCT' | 'SELECTED_PRODUCTS' | 'STORE_WIDE';
   targetRevenue?: number | string | null;
   targetOrders?: number | null;
@@ -132,7 +134,17 @@ export interface ExclusiveDealProposal {
   couponTerms?: Record<string, number | string | null> | null;
 }
 
+export type LinkReportRow = Pick<ReferralLinkItem,
+  'id' | 'shortCode' | 'shortUrl' | 'createdAt' | 'channel' | 'totalClicks' | 'totalOrders' | 'status'
+> & {
+  product?: { title: string } | null;
+  store?: { name: string } | null;
+  collaborator?: { fullName: string } | null;
+};
+
 export interface QueryReferralLinksParams {
+  from?: string;
+  to?: string;
   remuneration?: string;
   page?: number;
   limit?: number;
@@ -322,6 +334,15 @@ export const referralLinksService = {
       data: payload?.data || [],
       meta: payload?.meta || { total: 0, page: 1, limit: 20, totalPages: 1 },
     };
+  },
+
+  async getAdminLinkReport(params: QueryReferralLinksParams): Promise<LinkReportRow[]> {
+    const response: any = await api.get('/admin/referral-links/report', {
+      params, headers: { 'x-skip-cache': '1' },
+    });
+    const rows = response.data?.data ?? response.data;
+    if (!Array.isArray(rows)) throw new Error('Dữ liệu liên kết không hợp lệ');
+    return rows;
   },
 
   async blockLinkByAdmin(linkId: string, reason: string): Promise<any> {

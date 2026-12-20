@@ -1,6 +1,7 @@
 import api from './api';
 
 export interface InternalStaffMember {
+  avatarUrl?: string | null;
   id: string;
   email: string;
   fullName: string;
@@ -91,13 +92,25 @@ export interface CreateStorePayload {
 }
 
 export const personnelService = {
+  async manageStaff(id: string, payload: { expectedRole: string; role?: string; storeId?: string; successorId?: string; isActive?: boolean; reason: string }) {
+    const res = await api.patch(`/users/staff/${id}/management`, payload);
+    return res.data;
+  },
+  async staffHistory(id: string): Promise<Array<{ id: string; createdAt: string; user?: { fullName: string }; details: { reason?: string; before?: { role: string; isActive: boolean; storeId?: string }; after?: { role: string; isActive: boolean; storeId?: string } } }>> {
+    const res = await api.get(`/users/staff/${id}/history`, { headers: { 'x-skip-cache': 'true' } });
+    return res.data;
+  },
   async getStaffList(): Promise<InternalStaffMember[]> {
-    const res = await api.get('/users/staff');
+    const res = await api.get('/users/staff', { headers: { 'x-skip-cache': 'true' } });
     return res.data;
   },
 
-  async createStaff(payload: CreateStaffPayload): Promise<InternalStaffMember> {
+  async createStaff(payload: CreateStaffPayload): Promise<InternalStaffMember & {appointmentEmail?: {status: 'SENT' | 'FAILED'}}> {
     const res = await api.post('/users/internal-staff', payload);
+    return res.data;
+  },
+  async resendStaffInvitation(id: string): Promise<{status:'SENT'|'FAILED'}> {
+    const res = await api.post(`/users/staff/${id}/invitation`);
     return res.data;
   },
 

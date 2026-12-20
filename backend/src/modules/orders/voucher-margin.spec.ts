@@ -1,3 +1,7 @@
+import { readCommissionSettings } from '../commissions/commission-settings';
+import { CommissionCalculatorService } from '../commissions/commission-calculator.service';
+import { Prisma } from '@prisma/client';
+jest.mock('../commissions/commission-settings', () => { const actual = jest.requireActual('../commissions/commission-settings'); return { ...actual, readCommissionSettings: jest.fn(async () => ({ ...actual.DEFAULT_COMMISSION_SETTINGS, version: 'default', effectiveAt: null })) }; });
 // Pricing transactions have separate PostgreSQL integration coverage.
 jest.mock('../pricing/pricing-policy', () => ({ lockPricingProducts: jest.fn(), reservePromotionBudget: jest.fn(), releasePromotionBudget: jest.fn() }));
 import { OrdersService } from './orders.service';
@@ -52,6 +56,32 @@ describe('Word section 6 checkout margin protection', () => {
       expect.objectContaining({ productId: 'b', appliedCommissionRate: 10, calculatedCommissionAmount: 25000 }),
     ]));
     expect(Number(data.finalAmount)).toBe(475000);
+  });
+
+  it('freezes the configured base and tier at checkout and preserves pay after subsequent policy changes', async () => {
+    const settings = { baseRate: 12, approvalThreshold: 20, maxRate: 30, tierBonuses: { bronze: 0, silver: 2, gold: 4, diamond: 6 }, version: 'new-policy', effectiveAt: new Date().toISOString() };
+    (readCommissionSettings as jest.Mock).mockResolvedValueOnce(settings);
+    const { tx, run } = fixture();
+    tx.collaboratorProfile.findUnique.mockResolvedValue({ tier: { name: 'Silver' } });
+    tx.exclusiveDealProposal.findMany.mockResolvedValue([]);
+    await run();
+    const data = tx.order.create.mock.calls[0][0].data;
+    expect(data.rawPayload.commissionPolicy).toMatchObject({ ...settings, tierBonusRate: 2, standardRate: 14 });
+    expect(data.orderItems.create[0]).toMatchObject({ appliedCommissionRate: 14, calculatedCommissionAmount: 35000 });
+    const item = data.orderItems.create[0];
+    const result = new CommissionCalculatorService().calculateOrderCommission([{ ...item, id: 'item', unitPrice: new Prisma.Decimal(item.unitPrice), appliedCommissionRate: new Prisma.Decimal(item.appliedCommissionRate), calculatedCommissionAmount: new Prisma.Decimal(item.calculatedCommissionAmount) }], new Prisma.Decimal(18), new Prisma.Decimal(8), undefined, undefined, { baseRate: 18, maxRate: 40 });
+    expect(result.totalCommissionAmount.toNumber()).toBe(35000);
+  });
+
+  it('rejects a checkout whose actual voucher and KOL pay leave less than the floor', async () => {
+    const { params, tx, run } = fixture(); params.dbProducts[0].floorPrice = 200000;
+    await expect(run()).rejects.toThrow('32.500');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it('accepts the exact retained floor, rather than blocking on a hypothetical reserve', async () => {
+    const { params, run } = fixture(); params.dbProducts[0].floorPrice = 167500;
+    await expect(run()).resolves.toBeDefined();
   });
 
   it('keeps a creator code valid at checkout when the product also has a direct discount', async () => {

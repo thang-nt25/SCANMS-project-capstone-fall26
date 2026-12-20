@@ -1,37 +1,38 @@
-import { handleAvatarImageError } from '@/utils/image-fallback.utils';
+import { PartnerDossier } from '../../components/admin/PartnerDossier';
 import { useState, useEffect, useRef } from 'react';
 import { KycReviewHistoryDetail } from '../../components/admin/KycReviewHistoryDetail';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Download,
-  CreditCard,
   Search,
   CheckCircle2,
   Eye,
-  ExternalLink,
   ShieldCheck,
   Clock,
   AlertCircle,
-  X,
-  Sparkles,
   FileText,
-  Copy,
-  Check,
   ClipboardCheck,
   History,
 } from 'lucide-react';
 import { kycService, type KycReviewEvent } from '../../services/kyc.service';
-import { HubTabs } from '../../components/common/HubTabs';
+import { DirectoryPager, DirectoryAvatar } from '../../components/admin/DirectoryControls';
+import { ReviewPolicy } from '../../components/admin/ReviewPolicy';
+import { authService } from '../../services/auth.service';
+import { Settings, CalendarDays, ListFilter, Medal, CircleX, ArrowRight } from 'lucide-react';
+import './kyc-workspace.css';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
-import { Select } from '../../components/ui/Select';
+
 import { CustomSelect } from '../../components/ui/CustomSelect';
-import { Modal } from '../../components/ui/Modal';
-import { kycReviewItems } from '../../utils/kyc-review-items';
 import { useControlledTab } from '../../hooks/useControlledTab';
 
+const kycSections = {
+  review: {label:'Thẩm định hồ sơ', icon:ClipboardCheck},
+  verified: {label:'Đối tác đã xác minh', icon:ShieldCheck},
+  history: {label:'Lịch sử thẩm định', icon:History},
+};
 const kycTabs = ['review', 'verified', 'history'] as const;
 type KycTab = (typeof kycTabs)[number];
 type ReviewFilter = 'OPEN' | 'ALL' | 'PENDING_APPROVAL' | 'NEEDS_INFO' | 'REJECTED' | 'FOLLOW_UP';
@@ -53,7 +54,9 @@ function readKycMetadata(value: unknown): Record<string, any> {
 function formatKycDate(value?: string | Date | null): string {
   if (!value) return 'Chưa có thông tin';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Chưa có thông tin' : date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  return Number.isNaN(date.getTime())
+    ? 'Chưa có thông tin'
+    : date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 }
 
 function normalizeVietnameseName(str: string): string {
@@ -73,72 +76,219 @@ const reviewResultLabels = {
   REJECTED: 'Đã từ chối',
 };
 
-function KycReviewHistory() {
+function useReviewHistory(enabled: boolean) {
   const [search, setSearch] = useState('');
   const [resultFilter, setResultFilter] = useState('');
-  const [selectedEvent, setSelectedEvent] = useState<KycReviewEvent | null>(null);
-  const [page, setPage] = useState(1);
-  const { data = [], isPending, isError, refetch } = useQuery({
+  const {
+    data = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    enabled,
     queryKey: reviewHistoryKey,
     queryFn: kycService.getKolReviewHistory,
   });
   const searchTerm = normalizeVietnameseName(search);
-  const results = data.filter(event =>
-    (!resultFilter || event.status === resultFilter) &&
-    [event.applicantName, event.reviewerName ?? '', reviewResultLabels[event.status], event.note ?? '']
-      .some(value => normalizeVietnameseName(value).includes(searchTerm)),
-  ).sort((a, b) => Date.parse(b.reviewedAt) - Date.parse(a.reviewedAt));
-  const pageSize = 20;
+  const results = data
+    .filter(
+      (event) =>
+        (!resultFilter || event.status === resultFilter) &&
+        [
+          event.applicantName,
+          event.reviewerName ?? '',
+          reviewResultLabels[event.status],
+          event.note ?? '',
+        ].some((value) => normalizeVietnameseName(value).includes(searchTerm)),
+    )
+    .sort((a, b) => Date.parse(b.reviewedAt) - Date.parse(a.reviewedAt));
+  return { search, setSearch, resultFilter, setResultFilter, results, isPending, isError, refetch };
+}
+
+function KycReviewHistory({ search, setSearch, resultFilter, setResultFilter, results, isPending, isError, refetch }: ReturnType<typeof useReviewHistory>) {
+  const [selectedEvent, setSelectedEvent] = useState<KycReviewEvent | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(results.length / pageSize));
   const currentPage = Math.min(page, pageCount);
 
   return (
-    <Card className="kyc-history-panel overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
-      <div className="kyc-history-toolbar border-b border-[#EAE4D7]">
-        <Input aria-label="Tìm trong lịch sử thẩm định" placeholder="Tìm hồ sơ, người xử lý…" value={search}
-          onChange={event => { setSearch(event.target.value); setPage(1); }}
-          icon={<Search aria-hidden="true" className="size-4" />} className="w-full min-w-0" />
-        <div><label htmlFor="kyc-history-result-filter" className="sr-only">Kết quả thẩm định</label><CustomSelect id="kyc-history-result-filter" value={resultFilter} onChange={value => { setResultFilter(value); setPage(1); }} placeholder="Tất cả kết quả" compact options={Object.entries(reviewResultLabels).map(([value, label]) => ({ value, label }))}/></div>
-      </div>
-      {isPending || isError || !results.length ? (
-        <div className="flex flex-wrap items-center justify-center gap-2 px-4 py-10 text-center text-sm text-[#7D715E]" role={isError ? 'alert' : 'status'}>
-          {isPending ? 'Đang tải lịch sử…' : isError ? 'Chưa tải được lịch sử thẩm định.' : 'Không có lượt thẩm định phù hợp.'}
-          {isError && <Button variant="outline" size="sm" onClick={() => void refetch()}>Thử lại</Button>}
+    <>
+      <Card className="kyc-filter-toolbar kyc-history-toolbar grid grid-cols-1 items-center gap-3 rounded-xl border-[#EAE4D7] bg-white p-2.5 shadow-none sm:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="min-w-0">
+          <Input
+            aria-label="Tìm trong lịch sử thẩm định"
+            placeholder="Tìm hồ sơ, người xử lý…"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            clearable
+            onClear={() => {
+              setSearch('');
+              setPage(1);
+            }}
+            icon={<Search aria-hidden="true" className="size-4 text-[#7D715E]" />}
+            className="h-11 rounded-lg border-[#EAE4D7] bg-white focus-within:border-[#C59B58] focus-within:ring-[#C59B58]/15 [&>button]:size-10"
+          />
         </div>
-      ) : (
-        <div className="overflow-x-auto" role="region" aria-label="Lịch sử xử lý hồ sơ" tabIndex={0}>
-          <table className="kyc-history-table w-full min-w-[880px] border-collapse text-left text-xs">
-            <colgroup>{['22%', '16%', '18%', '17%', '19%', '8%'].map(width => <col key={width} style={{ width }}/>)}</colgroup>
-            <thead className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]">
-              <tr>
-                {['Hồ sơ đối tác', 'Kết quả', 'Người xử lý', 'Thời điểm', 'Lý do / ghi chú', 'Chi tiết'].map(label => (
-                  <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>
+        <div className="min-w-0">
+          <label htmlFor="kyc-history-result-filter" className="sr-only">
+            Kết quả thẩm định
+          </label>
+          <CustomSelect
+            id="kyc-history-result-filter"
+            value={resultFilter}
+            onChange={(value) => {
+              setResultFilter(value);
+              setPage(1);
+            }}
+            placeholder="Tất cả kết quả"
+            compact
+            placement="bottom"
+            options={Object.entries(reviewResultLabels).map(([value, label]) => ({ value, label }))}
+          />
+        </div>
+      </Card>
+
+      <Card className="kyc-history-panel overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
+        {isPending || isError || !results.length ? (
+          <div
+            className="flex flex-wrap items-center justify-center gap-2 px-4 py-10 text-center text-sm text-[#7D715E]"
+            role={isError ? 'alert' : 'status'}
+          >
+            {isPending
+              ? 'Đang tải lịch sử…'
+              : isError
+                ? 'Chưa tải được lịch sử thẩm định.'
+                : 'Không có lượt thẩm định phù hợp.'}
+            {isError && (
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Thử lại
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto" role="region" aria-label="Lịch sử xử lý hồ sơ" tabIndex={0}>
+            <table className="kyc-history-table w-full min-w-[880px] border-collapse text-left text-xs">
+              <colgroup>
+                {['22%', '16%', '18%', '17%', '19%', '8%'].map((width) => (
+                  <col key={width} style={{ width }} />
                 ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EAE4D7]">
-              {results.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(event => (
-                <tr key={event.id}>
-                  <td className="px-4 py-3"><div className="kyc-history-person"><span aria-hidden="true">{event.applicantName.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><strong>{event.applicantName}</strong></div></td>
-                  <td className="px-4 py-3"><span className="kyc-history-result" data-result={event.status}>{event.status === 'VERIFIED' ? <CheckCircle2 size={13}/> : <AlertCircle size={13}/>} {reviewResultLabels[event.status]}</span></td>
-                  <td className="px-4 py-3">{event.reviewerName ?? 'Chưa ghi nhận'}</td>
-                  <td className="px-4 py-3 tabular-nums"><time className="kyc-history-time" dateTime={event.reviewedAt}><span>{new Date(event.reviewedAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span><small>{new Date(event.reviewedAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small></time></td>
-                  <td className="px-4 py-3"><span className="kyc-history-note" title={event.note || undefined}>{event.note?.trim() || 'Không có ghi chú'}</span></td>
-                  <td className="px-4 py-3"><button type="button" className="kyc-history-open" aria-label={`Xem lượt thẩm định của ${event.applicantName}`} onClick={() => setSelectedEvent(event)}><Eye size={16}/></button></td>
+              </colgroup>
+              <thead className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]">
+                <tr>
+                  {[
+                    'Hồ sơ đối tác',
+                    'Kết quả',
+                    'Người xử lý',
+                    'Thời điểm',
+                    'Lý do / ghi chú',
+                    'Chi tiết',
+                  ].map((label) => (
+                    <th key={label} scope="col" className="px-4 py-3 font-semibold">
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {!isError && !isPending && <div className="kyc-history-pagination flex flex-wrap items-center justify-end gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs">
-        <span>{results.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, results.length)}` : '0'} / {results.length} lượt thẩm định</span>
-        <span>Trang {currentPage} / {pageCount}</span>
-        <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trang trước</Button>
-        <Button variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Trang sau</Button>
-      </div>}
-      {selectedEvent && <KycReviewHistoryDetail key={selectedEvent.id} event={selectedEvent} onClose={() => setSelectedEvent(null)}/>}
-    </Card>
+              </thead>
+              <tbody className="divide-y divide-[#EAE4D7]">
+                {results.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((event) => (
+                  <tr key={event.id}>
+                    <td className="px-4 py-3">
+                      <div className="kyc-history-person">
+                        <span aria-hidden="true">
+                          {event.applicantName
+                            .trim()
+                            .split(/\s+/)
+                            .slice(-2)
+                            .map((part) => part[0])
+                            .join('')}
+                        </span>
+                        <strong>{event.applicantName}</strong>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="kyc-history-result" data-result={event.status}>
+                        {event.status === 'VERIFIED' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}{' '}
+                        {reviewResultLabels[event.status]}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{event.reviewerName ?? 'Chưa ghi nhận'}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      <time className="kyc-history-time" dateTime={event.reviewedAt}>
+                        <span>
+                          {new Date(event.reviewedAt).toLocaleDateString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                          })}
+                        </span>
+                        <small>
+                          {new Date(event.reviewedAt).toLocaleTimeString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                          })}
+                        </small>
+                      </time>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="kyc-history-note" title={event.note || undefined}>
+                        {event.note?.trim() || 'Không có ghi chú'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        className="kyc-history-open"
+                        aria-label={`Xem lượt thẩm định của ${event.applicantName}`}
+                        onClick={() => setSelectedEvent(event)}
+                      >
+                        <Eye size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!isError && !isPending && (
+          <div className="kyc-history-pagination flex flex-wrap items-center justify-end gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs">
+            <span>
+              {results.length
+                ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, results.length)}`
+                : '0'}{' '}
+              / {results.length} lượt thẩm định
+            </span>
+            <span>
+              Trang {currentPage} / {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Trang trước
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage === pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Trang sau
+            </Button>
+          </div>
+        )}
+        {selectedEvent && (
+          <KycReviewHistoryDetail
+            key={selectedEvent.id}
+            event={selectedEvent}
+            onClose={() => setSelectedEvent(null)}
+          />
+        )}
+      </Card>
+    </>
   );
 }
 
@@ -146,13 +296,27 @@ export default function KycApprovalPage() {
   const [searchParams] = useSearchParams();
   const requestedUser = searchParams.get('userId');
   const requestedSection = searchParams.get('section');
-  const requestedFocus = searchParams.get('focus');
   const openedTarget = useRef('');
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const { activeTab, setActiveTab } = useControlledTab({ defaultTab: 'review' as KycTab, validTabs: kycTabs });
-  const [filterStatus, setFilterStatus] = useState<ReviewFilter>('OPEN');
-  const selectTab = (tab: KycTab, filter: ReviewFilter = 'OPEN') => {
+  const { activeTab, setActiveTab } = useControlledTab({
+    defaultTab: 'review' as KycTab,
+    validTabs: kycTabs,
+  });
+  const TitleIcon = kycSections[activeTab].icon;
+  const [filterStatus, setFilterStatus] = useState<ReviewFilter>('PENDING_APPROVAL');
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [month, setMonth] = useState('');
+  const [page, setPage] = useState(1);
+  const admin = authService.getCurrentUser()?.role === 'SYSTEM_ADMIN';
+  useEffect(() => setPage(1), [month, search, activeTab, filterStatus]);
+  const metrics = [
+    ['PENDING_APPROVAL', 'Chờ thẩm định', 'Hồ sơ cần duyệt', ClipboardCheck],
+    ['VERIFIED', 'Đã xác minh', 'Đối tác đã xác minh', ShieldCheck],
+    ['REJECTED', 'Đã từ chối', 'Hồ sơ bị từ chối', CircleX],
+    ['NEEDS_INFO', 'Cần bổ sung', 'Hồ sơ thiếu thông tin', FileText],
+  ] as const;
+  const selectTab = (tab: KycTab, filter: ReviewFilter = 'PENDING_APPROVAL') => {
     setActiveTab(tab);
     setFilterStatus(filter);
     setSearch('');
@@ -160,36 +324,25 @@ export default function KycApprovalPage() {
 
   // Inspect modal
   const [inspectProfile, setInspectProfile] = useState<any | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const [requestedItems, setRequestedItems] = useState<string[]>([]);
-  const [reviewActionMode, setReviewActionMode] = useState<'NEEDS_INFO' | 'REJECTED' | null>(null);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
-  const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // TanStack Query: Caching danh sách hồ sơ nâng cấp
   const {
     data: applicationsData,
+    isError,
+    refetch,
   } = useQuery({
     queryKey: ['upgrade-applications'],
     queryFn: async () => {
       const res = await kycService.getUpgradeApplications();
       return res || { kolApplications: [], shopApplications: [] };
     },
-    staleTime: 1000 * 60 * 3,
+    refetchInterval: 30000,
   });
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ text, type });
     setTimeout(() => setToastMsg(null), 3500);
-  };
-
-  const copyToClipboard = (text: string, label: string) => {
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-    setCopiedText(label);
-    showToast(`Đã sao chép ${label}`);
-    setTimeout(() => setCopiedText(null), 2000);
   };
 
   // Mutation: Duyệt/Bổ sung/Từ chối KOL
@@ -199,63 +352,37 @@ export default function KycApprovalPage() {
       status,
       reason,
       items,
+      channelRubric,
     }: {
       profileId: string;
       status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED';
       reason?: string;
       items?: string[];
+      channelRubric?: {
+        ownerAndFollowerMatched: boolean;
+        avgViews?: number;
+        engagementTier: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+        growthClean: boolean;
+      };
     }) => {
-      return kycService.reviewKolApplication(profileId, status, reason, items);
+      return kycService.reviewKolApplication(profileId, status, reason, items, channelRubric);
     },
     onSuccess: (_, { status }) => {
       queryClient.invalidateQueries({ queryKey: ['upgrade-applications'] });
       queryClient.invalidateQueries({ queryKey: reviewHistoryKey });
       showToast(
         status === 'VERIFIED'
-          ? 'Đã phê duyệt Đối tác, kích hoạt Hạng Đồng (10%) và cấp Tích Xanh kênh!'
+          ? 'Đã phê duyệt hồ sơ đối tác.'
           : status === 'NEEDS_INFO'
             ? 'Đã gửi yêu cầu bổ sung thông tin và mở khóa hồ sơ cho đối tác cập nhật.'
             : 'Đã từ chối hồ sơ đối tác.',
       );
       setInspectProfile(null);
-      setReviewActionMode(null);
-      setRejectReason('');
     },
     onError: (err: any) => {
       showToast(err.message || 'Thao tác phê duyệt thất bại', 'error');
     },
   });
-
-  const handleReviewKol = async (profileId: string, status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED') => {
-    if (status === 'VERIFIED') {
-      reviewKolMutation.mutate({ profileId, status });
-      return;
-    }
-
-    if (reviewActionMode !== status) {
-      setReviewActionMode(status);
-      setRejectReason('');
-      setRequestedItems(status === 'NEEDS_INFO' ? inspectProfile?.suggestedReviewItems ?? [] : []);
-      return;
-    }
-
-    if (!rejectReason.trim() && (status === 'REJECTED' || requestedItems.length === 0)) {
-      showToast(
-        status === 'NEEDS_INFO'
-          ? 'Vui lòng nêu rõ các mục cần đối tác bổ sung (tối thiểu 10 ký tự).'
-          : 'Vui lòng nhập lý do từ chối hồ sơ chi tiết (tối thiểu 10 ký tự).',
-        'error',
-      );
-      return;
-    }
-
-    reviewKolMutation.mutate({
-      profileId,
-      status,
-      reason: rejectReason.trim() || 'Vui lòng cập nhật các mục được đánh dấu rồi gửi lại hồ sơ.',
-      items: requestedItems,
-    });
-  };
 
   // Chuẩn hóa danh sách KOL
   const rawKols = applicationsData?.kolApplications || [];
@@ -285,22 +412,26 @@ export default function KycApprovalPage() {
     const accountHolder = (p.bankAccountName || '').trim();
     const profileName = normalizeVietnameseName(p.fullName?.trim() || p.user?.fullName || '');
     const holderName = normalizeVietnameseName(accountHolder);
-    const bankCheck = !bankName || !accountNumber || !holderName
-      ? 'missing'
-      : !profileName
-        ? 'unchecked'
-        : profileName === holderName ? 'matched' : 'mismatch';
+    const bankCheck =
+      !bankName || !accountNumber || !holderName
+        ? 'missing'
+        : !profileName
+          ? 'unchecked'
+          : profileName === holderName
+            ? 'matched'
+            : 'mismatch';
     const bankCheckLabel = {
       missing: 'Thiếu thông tin ngân hàng',
       unchecked: 'Chưa đối chiếu tên',
       matched: 'Khớp tên chủ tài khoản',
       mismatch: 'Tên chủ tài khoản lệch',
     }[bankCheck];
-    const bankCheckTone = bankCheck === 'mismatch'
-      ? 'border-rose-200 bg-rose-50 text-[#B91C1C]'
-      : bankCheck === 'matched'
-        ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#795A2D]'
-        : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]';
+    const bankCheckTone =
+      bankCheck === 'mismatch'
+        ? 'border-rose-200 bg-rose-50 text-[#B91C1C]'
+        : bankCheck === 'matched'
+          ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#795A2D]'
+          : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#655A49]';
 
     const missingRequiredFields = [
       !idCard && 'Số CCCD',
@@ -317,25 +448,52 @@ export default function KycApprovalPage() {
       !backCardUrl && 'Ảnh CCCD mặt sau',
       !channelName && 'Tên kênh chính',
       !channelUrl && 'Liên kết kênh chính',
-      (reportedFollowers == null || (p.user?.role === 'CUSTOMER' && Number(reportedFollowers) <= 0)) && 'Số người theo dõi',
-      !socialLinks.channelProofUrl && 'Ảnh quản trị kênh',
+      (reportedFollowers == null ||
+        (!socialLinks.reviewPolicy?.age && p.user?.role === 'CUSTOMER' && Number(reportedFollowers) <= 0)) &&
+        'Số người theo dõi',
+      (!socialLinks.reviewPolicy?.age || socialLinks.reviewPolicy.proof) &&
+        !socialLinks.channelProofUrl &&
+        'Ảnh quản trị kênh',
     ].filter(Boolean);
 
     return {
       id: p.id,
+      rules: socialLinks.reviewPolicy,
+      birthDate: socialLinks.birthDate,
+      submitted: socialLinks.submittedAt || p.createdAt,
+      deadline:
+        isVerified || isRejected
+          ? null
+          : isNeedsInfo
+            ? socialLinks.reviewPolicy?.supplementDays &&
+              Date.parse(socialLinks.reviewedAt) + socialLinks.reviewPolicy.supplementDays * 86400000
+            : socialLinks.reviewPolicy?.hours &&
+              Date.parse(socialLinks.submittedAt) + socialLinks.reviewPolicy.hours * 3600000,
       userId: p.userId,
       fullName,
       avatarUrl: p.user?.avatarUrl || p.avatarUrl || null,
-      email: p.user?.email || 'kol@scanms.vn',
-      phone: p.user?.phoneNumber || 'Chưa cung cấp',
+      email: p.user?.email || 'Chưa cung cấp',
+      phone: p.user?.phoneNumber?.trim() || '',
       role: p.user?.role || 'CUSTOMER',
       kycStatus: rawKyc,
-      reviewStatus: isVerified ? 'VERIFIED' : isRejected ? 'REJECTED' : isNeedsInfo ? 'NEEDS_INFO' : 'PENDING_APPROVAL',
+      reviewStatus: isVerified
+        ? 'VERIFIED'
+        : isRejected
+          ? 'REJECTED'
+          : isNeedsInfo
+            ? 'NEEDS_INFO'
+            : 'PENDING_APPROVAL',
       isNeedsInfo,
       rejectionReason: socialLinks.rejectionReason || null,
-      kycLabel: isVerified ? 'Đã xác minh' : isRejected ? 'Bị từ chối' : isNeedsInfo ? 'Chờ bổ sung' : 'Chờ thẩm định',
+      kycLabel: isVerified
+        ? 'Đã xác minh'
+        : isRejected
+          ? 'Đã từ chối'
+          : isNeedsInfo
+            ? 'Cần bổ sung'
+            : 'Chờ thẩm định',
       tierName: p.tier?.name || 'Hạng Đồng (Bronze)',
-      commissionRate: '10%',
+
       createdAt: formatKycDate(socialLinks.submittedAt || p.updatedAt || p.createdAt),
       status: isVerified ? 'active' : isRejected ? 'rejected' : isNeedsInfo ? 'needs_info' : 'pending',
       avatar: fullName[0]?.toUpperCase() || 'K',
@@ -350,7 +508,10 @@ export default function KycApprovalPage() {
       bankName: bankName || 'Chưa cung cấp',
       accountNumber: accountNumber || 'Chưa cung cấp',
       accountHolder: accountHolder || 'Chưa cung cấp',
+      bankCheck,
       bankCheckLabel,
+      reviewedAt: socialLinks.reviewedAt || socialLinks.verifiedAt,
+      tierBonus: p.tier?.extraBonusPercentage,
       bankCheckTone,
       bio: p.bio || '',
       frontCardUrl,
@@ -372,7 +533,7 @@ export default function KycApprovalPage() {
                 channelName: c.channelName,
                 channelUrl: c.channelUrl,
                 followerCount: c.followerCount,
-                channelProofUrl: socialLinks.channelProofUrl,
+                channelProofUrl: c === primaryChannel ? socialLinks.channelProofUrl : undefined,
                 isPrimary: c.isPrimary,
                 isVerified: c.isVerified,
               }))
@@ -395,17 +556,32 @@ export default function KycApprovalPage() {
   });
 
   const dossierSearch = normalizeVietnameseName(search);
-  const filteredKols = displayKols.filter((u: any) => {
-    const matchSearch =
-      [u.fullName, u.email, u.phone, u.idCardNumber, u.channelName]
-        .some(value => normalizeVietnameseName(value || '').includes(dossierSearch));
-    const matchStatus = activeTab === 'verified' ? u.reviewStatus === 'VERIFIED'
-      : filterStatus === 'OPEN' ? u.kycStatus === 'UNVERIFIED'
-      : filterStatus === 'FOLLOW_UP' ? u.isNeedsInfo || u.reviewStatus === 'REJECTED'
-      : filterStatus === 'ALL' || u.reviewStatus === filterStatus;
+  const monthKey = (u: any) =>
+    u.submitted
+      ? new Date(u.submitted).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).slice(0, 7)
+      : '';
+  const months = Array.from(new Set<string>(displayKols.map(monthKey)))
+    .filter(Boolean)
+    .sort()
+    .reverse();
+  const inPeriod = displayKols.filter((u: any) => !month || monthKey(u) === month);
+  const filteredKols = inPeriod.filter((u: any) => {
+    const matchSearch = [u.fullName, u.email, u.phone, u.idCardNumber, u.channelName].some((value) =>
+      normalizeVietnameseName(value || '').includes(dossierSearch),
+    );
+    const matchStatus =
+      activeTab === 'verified'
+        ? u.reviewStatus === 'VERIFIED'
+        : filterStatus === 'OPEN'
+          ? u.kycStatus === 'UNVERIFIED'
+          : filterStatus === 'FOLLOW_UP'
+            ? u.isNeedsInfo || u.reviewStatus === 'REJECTED'
+            : filterStatus === 'ALL' || u.reviewStatus === filterStatus;
     return matchSearch && matchStatus;
   });
 
+  const pages = Math.ceil(filteredKols.length / 10);
+  const current = Math.min(page, Math.max(1, pages));
   const pendingCount = displayKols.filter((u: any) => u.reviewStatus === 'PENDING_APPROVAL').length;
   const verifiedCount = displayKols.filter((u: any) => u.kycStatus === 'VERIFIED').length;
   useEffect(() => {
@@ -417,64 +593,34 @@ export default function KycApprovalPage() {
     setFilterStatus('ALL');
     setInspectProfile(target);
   }, [applicationsData, requestedUser, requestedSection]);
-  useEffect(() => {
-    if (!inspectProfile || !requestedSection) return;
-    const frame = requestAnimationFrame(() => document.getElementById(requestedFocus === 'tax' ? 'kyc-review-tax' : `kyc-review-${requestedSection}`)?.scrollIntoView({ block: 'center' }));
-    return () => cancelAnimationFrame(frame);
-  }, [inspectProfile, requestedSection, requestedFocus]);
+  const history = useReviewHistory(activeTab === 'history');
+  const [exporting, setExporting] = useState(false);
+  const isHistory = activeTab === 'history';
+  const canExport = isHistory
+    ? !history.isError && history.results.length > 0
+    : !isError && filteredKols.length > 0;
 
-  const handleExportCsv = () => {
-    if (filteredKols.length === 0) {
-      showToast('Không có dữ liệu đối tác để xuất báo cáo', 'error');
-      return;
+  const handleExport = async () => {
+    if (!canExport || exporting) return;
+    setExporting(true);
+    try {
+      const { exportKyc } = await import('./kyc-export');
+      if (isHistory) {
+        await exportKyc({ type: 'history', rows: history.results, labels: reviewResultLabels });
+      } else {
+        await exportKyc({ type: 'verified', rows: filteredKols });
+      }
+      showToast('Đã tạo báo cáo Excel.');
+    } catch {
+      showToast('Không thể xuất báo cáo. Vui lòng thử lại.', 'error');
+    } finally {
+      setExporting(false);
     }
-    const headers = [
-      'Mã hồ sơ',
-      'Họ và tên',
-      'Email',
-      'Số điện thoại',
-      'Số CCCD/Định danh',
-      'Ngân hàng',
-      'Số tài khoản',
-      'Chủ tài khoản',
-      'Kênh nội dung',
-      'Nền tảng',
-      'Lượt theo dõi',
-      'Trạng thái eKYC',
-      'Hạng bậc',
-      'Ngày nộp',
-    ];
-    const rows = filteredKols.map((k: any) => [
-      `"${k.id || ''}"`,
-      `"${(k.fullName || '').replace(/"/g, '""')}"`,
-      `"${(k.email || '').replace(/"/g, '""')}"`,
-      `"${k.phone || ''}"`,
-      `"\t${k.idCardNumber || ''}"`,
-      `"${(k.bankName || '').replace(/"/g, '""')}"`,
-      `"\t${k.accountNumber || ''}"`,
-      `"${(k.accountHolder || '').replace(/"/g, '""')}"`,
-      `"${(k.channelName || '').replace(/"/g, '""')}"`,
-      `"${k.channelPlatform || ''}"`,
-      k.followerCount || 0,
-      `"${k.kycLabel || ''}"`,
-      `"${k.tierName || ''}"`,
-      `"${k.createdAt || ''}"`,
-    ]);
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `bao_cao_tham_dinh_ekyc_kol_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`Đã xuất báo cáo ${filteredKols.length} hồ sơ đối tác thành công!`);
   };
 
+
   return (
-    <div className="w-full min-w-0 pb-8 flex flex-col gap-4 text-left">
+    <div className="w-full min-w-0 pb-8 flex flex-col gap-3 text-left">
       {/* Toast thông báo */}
       {toastMsg && (
         <div
@@ -493,713 +639,224 @@ export default function KycApprovalPage() {
         </div>
       )}
 
-      {/* Ảnh phóng to Modal */}
-      {previewImage && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/80 flex items-center justify-center p-4 backdrop-blur-xs"
-          onClick={() => setPreviewImage(null)}
-        >
-          <div className="relative max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl bg-white p-2 border border-[#EAE4D7] shadow-2xl">
-            <button
-              onClick={() => setPreviewImage(null)}
-              className="absolute top-4 right-4 p-2 bg-black/60 hover:bg-black text-white rounded-full transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
+      <section className="kr-panel">
+        <div className="kr-bar">
+          <h1>
+            <TitleIcon size={22} />
+            {kycSections[activeTab].label}
+          </h1>
+          <div className="kr-actions">
+            <button onClick={() => setPolicyOpen(true)}>
+              <Settings size={16} />
+              {admin ? 'Cấu hình xét duyệt' : 'Tiêu chí xét duyệt'}
             </button>
-            <img
-              src={previewImage}
-              alt="Chi tiết tài liệu"
-              className="max-h-[85vh] w-auto rounded-xl object-contain mx-auto"
-            />
+            {activeTab !== 'review' && (
+              <button className="kr-primary" disabled={!canExport || exporting} onClick={handleExport}>
+                <Download size={16} />
+                {exporting ? 'Đang xuất…' : 'Xuất báo cáo'}
+              </button>
+            )}
           </div>
         </div>
+        <div role="tablist" aria-label="Hồ sơ đối tác" className="kr-tabs">
+          {kycTabs.map((tab, i) => {
+            const Icon = kycSections[tab].icon;
+            return (
+              <button role="tab" key={tab} aria-selected={activeTab === tab} onClick={() => selectTab(tab)}>
+                <Icon size={17} />
+                {kycSections[tab].label}
+                {i < 2 && <small>{applicationsData ? [pendingCount, verifiedCount][i] : '—'}</small>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      {policyOpen && <ReviewPolicy admin={admin} close={() => setPolicyOpen(false)} />}
+      {activeTab === 'history' ? (
+        <KycReviewHistory {...history} />
+      ) : (
+        <>
+          <div className="kr-grid">
+            {metrics.map(([key, title, caption, Icon]) => (
+              <button
+                key={key}
+                aria-pressed={activeTab === 'verified' ? key === 'VERIFIED' : filterStatus === key}
+                onClick={() => (key === 'VERIFIED' ? selectTab('verified') : selectTab('review', key))}
+              >
+                <Icon size={20} />
+                {title}
+                <strong>
+                  {applicationsData ? inPeriod.filter((u: any) => u.reviewStatus === key).length : '—'}
+                </strong>
+                <small>{caption}</small>
+              </button>
+            ))}
+          </div>
+          <section className="kr-panel">
+            <div className="kr-bar kr-search">
+              <h2>Danh sách hồ sơ</h2>
+              <label>
+                <Search size={17} />
+                <input
+                  aria-label="Tìm hồ sơ"
+                  placeholder="Tìm tên, email, điện thoại…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <label>
+                <CalendarDays size={16} />
+                <select aria-label="Tháng nộp" value={month} onChange={(e) => setMonth(e.target.value)}>
+                  <option value="">Tất cả thời gian</option>
+                  {months.map((m) => (
+                    <option key={m} value={m}>
+                      Tháng {m.slice(5)}/{m.slice(0, 4)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <ListFilter size={16} />
+                <select
+                  aria-label="Trạng thái"
+                  value={activeTab === 'verified' ? 'VERIFIED' : filterStatus}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setActiveTab(value === 'VERIFIED' ? 'verified' : 'review');
+                    setFilterStatus(value === 'VERIFIED' ? 'ALL' : (value as ReviewFilter));
+                  }}
+                >
+                  <option value="ALL">Tất cả trạng thái</option>
+                  {metrics.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="kr-table">
+                <thead>
+                  <tr>
+                    {[
+                      'Đối tác',
+                      'Thông tin liên hệ',
+                      'Kênh truyền thông',
+                      'Hạng dự kiến',
+                      'Trạng thái',
+                      'Thao tác',
+                    ].map((label, i) => (
+                      <th key={label} style={{ width: [20, 23, 17, 13, 14, 13][i] + '%' }}>
+                        {i === 3 && activeTab === 'verified' ? 'Hạng hiện tại' : label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {!filteredKols.length && (
+                    <tr>
+                      <td colSpan={6}>
+                        {isError ? (
+                          <button onClick={() => refetch()}>Không tải được hồ sơ · Thử lại</button>
+                        ) : !applicationsData ? (
+                          'Đang tải…'
+                        ) : (
+                          'Không có hồ sơ phù hợp.'
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                  {filteredKols.slice((current - 1) * 10, current * 10).map((u: any) => {
+                    const Icon =
+                      u.status === 'active'
+                        ? CheckCircle2
+                        : u.status === 'rejected'
+                          ? CircleX
+                          : u.isNeedsInfo
+                            ? FileText
+                            : Clock;
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <div className="flex items-center gap-2.5">
+                            <DirectoryAvatar name={u.fullName} url={u.avatarUrl} />
+                            <div className="min-w-0">
+                              <b title={u.fullName}>{u.fullName}</b>
+                              <small>
+                                {u.submitted
+                                  ? new Date(u.submitted).toLocaleDateString('vi-VN', {
+                                      timeZone: 'Asia/Ho_Chi_Minh',
+                                    })
+                                  : '—'}
+                              </small>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <p title={u.email}>{u.email}</p>
+                          <small>{u.phone || 'Chưa có số điện thoại'}</small>
+                        </td>
+                        <td>
+                          <b>{u.channelUrl ? u.channelPlatform : 'Chưa có kênh'}</b>
+                          <small>{Number(u.followerCount).toLocaleString('vi-VN')} người theo dõi</small>
+                        </td>
+                        <td>
+                          <span>
+                            <Medal size={15} />
+                            {u.tierName.split(' (')[0].replace('Hạng ', '')}
+                          </span>
+                        </td>
+                        <td>
+                          <span data-state={u.status}>
+                            <Icon size={14} />
+                            {u.kycLabel}
+                          </span>
+                          {u.deadline && (
+                            <small className={u.deadline < Date.now() ? 'text-red-600!' : ''}>
+                              {u.deadline < Date.now() ? 'Quá hạn' : 'Hạn'} ·{' '}
+                              {new Date(u.deadline).toLocaleDateString('vi-VN', {
+                                timeZone: 'Asia/Ho_Chi_Minh',
+                              })}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            onClick={() => {
+                              setInspectProfile(u);
+                            }}
+                          >
+                            {u.status === 'pending'
+                              ? 'Thẩm định'
+                              : u.status === 'rejected'
+                                ? 'Xem lý do'
+                                : 'Xem hồ sơ'}
+                            <ArrowRight size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <DirectoryPager page={current} pages={pages} onChange={setPage} />
+          </section>
+        </>
       )}
 
-      <HubTabs
-        className="kyc-section-tabs -mb-1 max-sm:[&_[role=tab]]:flex-wrap max-sm:[&_[role=tab]]:gap-1 max-sm:[&_[role=tab]>span:nth-child(2)]:order-last max-sm:[&_[role=tab]>span:nth-child(2)]:basis-full"
-        variant="framed"
-        tone="white"
-        stretchTabs
-        stretchTabColumns={3}
-        tabs={[
-          { id: 'review', label: 'Thẩm định hồ sơ', icon: ClipboardCheck, badge: pendingCount || undefined },
-          { id: 'verified', label: 'Đối tác đã xác minh', icon: ShieldCheck, badge: verifiedCount || undefined },
-          { id: 'history', label: 'Lịch sử thẩm định', icon: History },
-        ]}
-        activeTab={activeTab}
-        onChange={(tab) => selectTab(tab as KycTab)}
-      />
-
-      {activeTab === 'history' ? <KycReviewHistory /> : <>
-      {/* Bộ Lọc Tìm Kiếm & Trạng Thái */}
-      <Card className={`kyc-filter-toolbar grid grid-cols-1 items-center gap-3 rounded-xl border-[#EAE4D7] bg-white p-3 shadow-none ${activeTab === 'verified' ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_auto]'}`}>
-        <div className={`min-w-0 ${activeTab === 'review' ? 'sm:col-span-2 xl:col-span-1' : ''}`}>
-        <Input
-          aria-label="Tìm hồ sơ đối tác"
-          placeholder="Tìm hồ sơ đối tác"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          clearable
-          onClear={() => setSearch('')}
-          icon={<Search className="h-4 w-4 text-[#7D715E]" />}
-          className="h-11 rounded-lg border-[#EAE4D7] bg-white focus-within:border-[#C59B58] focus-within:ring-[#C59B58]/15 [&>button]:size-10"
-        />
-        </div>
-
-        {activeTab === 'review' && <Select
-          aria-label="Lọc trạng thái thẩm định"
-          portal
-          className="h-11 w-full rounded-lg"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as ReviewFilter)}
-          options={[
-            { value: 'OPEN', label: 'Đang xử lý' },
-            { value: 'PENDING_APPROVAL', label: 'Chờ thẩm định' },
-            { value: 'NEEDS_INFO', label: 'Chờ bổ sung' },
-            { value: 'FOLLOW_UP', label: 'Cần bổ sung / Từ chối' },
-            { value: 'REJECTED', label: 'Đã từ chối' },
-            { value: 'ALL', label: 'Tất cả trạng thái' },
-          ]}
-        />}
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 text-xs font-semibold text-[#8F682E] transition hover:bg-[#F3EFE6]"
-        >
-          <Download className="h-4 w-4 shrink-0" />
-          <span>Xuất báo cáo</span>
-        </button>
-      </Card>
-
-      {/* Bảng Danh Sách Hồ Sơ Đối Tác */}
-      <Card className="overflow-hidden rounded-2xl border-[#EAE4D7] bg-white p-0 shadow-none">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-3 sm:px-5">
-          <h2 className="m-0 text-sm font-semibold text-[#1A1612]">{activeTab === 'verified' ? 'Đối tác đã xác minh' : 'Hồ sơ đối tác'}</h2>
-          <span className="whitespace-nowrap text-xs tabular-nums text-[#7D715E]" aria-live="polite">
-            {filteredKols.length.toLocaleString('vi-VN')} kết quả
-          </span>
-        </div>
-
-        <div className="max-w-full overflow-x-auto" role="region" aria-label="Danh sách hồ sơ đối tác" tabIndex={0}>
-          <table className="w-full min-w-[920px] table-fixed border-collapse text-left text-xs">
-            <colgroup>
-              <col className="w-[20%]" />
-              <col className="w-[22%]" />
-              <col className="w-[19%]" />
-              <col className="w-[11%]" />
-              <col className="w-[14%]" />
-              <col className="w-[14%]" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-[#EAE4D7] bg-[#FAF8F5]">
-                <th className="px-2.5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D715E]">
-                  Đối tác tiếp thị
-                </th>
-                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#7D715E]">
-                  Định danh & liên hệ
-                </th>
-                <th className="px-2.5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D715E]">
-                  Kênh truyền thông
-                </th>
-                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#7D715E]">
-                  Hạng khởi điểm
-                </th>
-                <th className="px-2.5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D715E]">
-                  Trạng thái
-                </th>
-                <th className="px-2.5 py-3 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D715E]">
-                  Thao tác
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1ECE3]">
-              {filteredKols.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-[#7D715E]">
-                    <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-[#FAF8F5] text-[#B88E4F]">
-                      <Search className="h-5 w-5" />
-                    </div>
-                    <div className="font-bold text-[#1A1612]">Không tìm thấy hồ sơ đối tác</div>
-                  </td>
-                </tr>
-              ) : (
-                filteredKols.map((u: any) => (
-                  <tr key={u.id} className="transition-colors hover:bg-[#FAF8F5]/80">
-                    {/* Cột 1: Đối tác */}
-                    <td className="px-4 py-3.5 align-middle">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`h-9 w-9 shrink-0 overflow-hidden rounded-xl flex items-center justify-center font-bold text-xs ${u.avatarBg}`}
-                        >
-                          {u.avatarUrl ? (
-                            <img src={u.avatarUrl} onError={handleAvatarImageError} alt={u.fullName} className="h-full w-full object-cover" />
-                          ) : (
-                            u.avatar
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1 overflow-hidden">
-                          <div className="flex items-center gap-1.5 text-xs font-bold leading-5 text-[#1A1612]">
-                            <span className="truncate" title={u.fullName}>
-                              {u.fullName}
-                            </span>
-                            {u.kycStatus === 'VERIFIED' && (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[10px] text-[#7D715E]">
-                            <span className="font-medium">{u.role}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums break-words">{u.createdAt}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Cột 2: Định danh & Liên hệ */}
-                    <td className="px-4 py-3.5 align-middle">
-                      <div className="font-mono text-xs font-bold text-[#1A1612] flex items-center gap-1">
-                        <span>CCCD: {u.idCardNumber}</span>
-                        
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] text-[#7D715E]" title={u.email}>
-                        {u.email}
-                      </div>
-                      <div className="text-[10px] text-[#7D715E]">{u.phone}</div>
-                    </td>
-
-                    {/* Cột 3: Kênh sáng tạo FR-07 */}
-                    <td className="px-4 py-3.5 align-middle">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-md bg-[#FAF8F5] border border-[#EAE4D7] px-1.5 py-0.5 text-[9px] font-bold text-[#7D715E] uppercase">
-                          {u.channelPlatform}
-                        </span>
-                        {u.channelUrl ? (
-                          <a
-                            href={u.channelUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex max-w-[120px] items-center gap-1 truncate text-xs font-semibold text-[#8F682E] hover:underline"
-                            title={u.channelUrl}
-                          >
-                            <span className="truncate">{u.channelName}</span>
-                            <ExternalLink className="h-3 w-3 shrink-0" />
-                          </a>
-                        ) : (
-                          <span className="text-xs text-[#7D715E]">{u.channelName}</span>
-                        )}
-                      </div>
-                      <div className="mt-1 text-[11px] tabular-nums text-[#7D715E]">
-                        <span className="font-semibold text-[#1A1612]">{Number(u.followerCount).toLocaleString('vi-VN')}</span> người theo dõi
-                      </div>
-                    </td>
-
-                    {/* Hạng khởi điểm */}
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 font-semibold text-[11px] text-[#8F682E]">
-                        Đồng · {u.commissionRate}
-                      </span>
-                    </td>
-
-                    {/* Trạng thái */}
-                    <td className="px-3 py-3.5 align-middle whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                          u.kycStatus === 'VERIFIED'
-                            ? 'bg-emerald-50 border-emerald-200 text-[#059669]'
-                            : u.kycStatus === 'REJECTED'
-                              ? 'bg-rose-50 border-rose-200 text-[#DC2626]'
-                              : u.isNeedsInfo
-                                ? 'bg-amber-50 border-amber-200 text-[#D97706]'
-                                : 'bg-[#FBF5EB] border-[#EEDFC6] text-[#B88E4F]'
-                        }`}
-                      >
-                        {u.kycStatus === 'VERIFIED' ? (
-                          <CheckCircle2 className="w-3 h-3 shrink-0 text-[#059669]" />
-                        ) : u.kycStatus === 'REJECTED' ? (
-                          <AlertCircle className="w-3 h-3 shrink-0 text-[#DC2626]" />
-                        ) : (
-                          <Clock className="w-3 h-3 shrink-0 text-[#D97706]" />
-                        )}
-                        {u.kycLabel}
-                      </span>
-                    </td>
-
-                    {/* Thao tác */}
-                    <td className="px-3 py-3.5 align-middle text-right whitespace-nowrap">
-                      <Button
-                        variant="gold"
-                        size="sm"
-                        className="px-3 text-xs whitespace-nowrap"
-                        icon={<Eye className="h-3.5 w-3.5 shrink-0" />}
-                        onClick={() => {
-                          setInspectProfile(u);
-                          setReviewActionMode(null);
-                          setRejectReason('');
-                        }}
-                      >
-                        {u.kycStatus === 'VERIFIED' ? 'Xem chi tiết' : 'Thẩm định'}
-                      </Button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      </>}
-
-      {/* MODAL THẨM ĐỊNH CHI TIẾT */}
       {inspectProfile && (
-        <Modal
-          isOpen={true}
+        <PartnerDossier
+          key={inspectProfile.id}
+          profile={displayKols.find((item: any) => item.id === inspectProfile.id) ?? inspectProfile}
+          initialSection={requestedUser === inspectProfile.userId ? requestedSection : null}
+          busy={reviewKolMutation.isPending}
           onClose={() => setInspectProfile(null)}
-          title={
-            <span className="text-base font-bold text-[#1A1612]">
-              {inspectProfile.kycStatus === 'VERIFIED' ? 'Chi tiết hồ sơ đối tác' : 'Thẩm định hồ sơ đối tác'}
-            </span>
+          onReview={(status, reason, items, channelRubric) =>
+            reviewKolMutation.mutate({ profileId: inspectProfile.id, status, reason, items, channelRubric })
           }
-          subtitle={
-            <span className="text-xs text-[#7D715E]">
-              {inspectProfile.fullName} · {inspectProfile.email} · Nộp {inspectProfile.createdAt}
-            </span>
-          }
-          icon={<ShieldCheck className="h-4 w-4 text-[#B88E4F]" />}
-          maxWidth="6xl"
-          className="max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-3xl border-[#EAE4D7] bg-[#FAF8F5] p-5 shadow-[0_24px_80px_rgba(35,29,21,0.18)]"
-        >
-          <div className="flex flex-col gap-3 text-left text-xs overflow-y-auto pr-1">
-            {/* Thanh thông tin đối tác & Kết quả đối soát gọn trên 1 hàng */}
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-4">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-sm font-bold text-[#8F682E]">
-                  {inspectProfile.avatarUrl ? (
-                    <img src={inspectProfile.avatarUrl} onError={handleAvatarImageError} alt={inspectProfile.fullName} className="h-full w-full object-cover" />
-                  ) : (
-                    inspectProfile.avatar
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <strong className="text-sm font-bold text-[#1A1612] truncate">{inspectProfile.fullName}</strong>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-                        inspectProfile.status === 'active'
-                          ? 'border-emerald-200 bg-emerald-50 text-[#059669]'
-                          : inspectProfile.status === 'rejected'
-                            ? 'border-rose-200 bg-rose-50 text-[#DC2626]'
-                            : inspectProfile.isNeedsInfo
-                              ? 'border-amber-200 bg-amber-50 text-[#D97706]'
-                              : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E]'
-                      }`}
-                    >
-                      {inspectProfile.kycLabel}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[#7D715E]">SĐT: {inspectProfile.phone}</p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 [&>span]:rounded-md [&>span]:border [&>span]:px-2 [&>span]:py-1 [&>span]:text-[11px] [&>span]:font-medium">
-                <span className={inspectProfile.bankCheckTone}>{inspectProfile.bankCheckLabel}</span>
-                {inspectProfile.idCardCheck !== 'valid' && (
-                  <span className="border-amber-200 bg-amber-50 text-[#92400E]">
-                    {inspectProfile.idCardCheck === 'missing' ? 'Thiếu số CCCD / CMND' : 'Số CCCD / CMND sai định dạng'}
-                  </span>
-                )}
-                {(!inspectProfile.frontCardUrl || !inspectProfile.backCardUrl) && (
-                  <span className="border-amber-200 bg-amber-50 text-[#92400E]">Thiếu ảnh giấy tờ</span>
-                )}
-              </div>
-            </div>
-
-            {/* 3 KHỐI THẨM ĐỊNH CÂN ĐỐI */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
-              {/* KHỐI 1: ĐỊNH DANH CÁ NHÂN */}
-              <div id="kyc-review-identity" className="flex flex-col gap-2.5 rounded-2xl border border-[#EAE4D7] bg-white p-4 shadow-2xs">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#FAF8F5]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]">
-                      <FileText className="w-3.5 h-3.5" />
-                    </span>
-                    <strong className="text-xs font-bold uppercase tracking-wider text-[#1A1612] whitespace-nowrap">
-                      Thông tin định danh
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70 flex items-center justify-between gap-1.5">
-                    <div className="min-w-0">
-                      <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Số CCCD</span>
-                      <strong className="font-mono text-xs font-bold text-[#1A1612] truncate block">
-                        {inspectProfile.idCardNumber}
-                      </strong>
-                    </div>
-                    {inspectProfile.idCardCheck !== 'missing' && <button
-                      type="button"
-                      onClick={() => copyToClipboard(inspectProfile.idCardNumber, 'Số CCCD')}
-                      className="p-1 rounded-md hover:bg-white text-[#7D715E] hover:text-[#1A1612] transition shrink-0 cursor-pointer"
-                      title="Sao chép số CCCD"
-                    >
-                      {copiedText === 'Số CCCD' ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5" />}
-                    </button>}
-                  </div>
-
-                  <div id="kyc-review-tax" className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70">
-                    <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Mã số thuế</span>
-                    <strong className={`font-mono text-xs block truncate ${inspectProfile.taxCode ? 'text-[#1A1612] font-bold' : 'text-[#7D715E] font-normal'}`}>
-                      {inspectProfile.taxCode || 'Chưa cập nhật'}
-                    </strong>
-                  </div>
-                </div>
-
-                {/* Ảnh CCCD 2 mặt */}
-                <div className="space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#7D715E]">
-                    Ảnh chụp CCCD
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { label: 'Mặt trước', url: inspectProfile.frontCardUrl },
-                      { label: 'Mặt sau', url: inspectProfile.backCardUrl },
-                    ].map((doc) => (
-                      <div key={doc.label} className="space-y-1">
-                        <span className="block text-[10px] text-[#7D715E] font-medium">{doc.label}</span>
-                        {doc.url ? (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImage(doc.url)}
-                            className="group relative h-28 w-full cursor-zoom-in overflow-hidden rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] transition hover:border-[#C59B58]"
-                          >
-                            <img
-                              src={doc.url}
-                              alt={doc.label}
-                              className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                            />
-                            <span className="absolute inset-x-0 bottom-0 bg-[#231D15]/70 py-1 text-center text-[9px] font-semibold text-white">
-                              Phóng to
-                            </span>
-                          </button>
-                        ) : (
-                          <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-[#EAE4D7] bg-[#FAF8F5] text-[10px] text-[#7D715E]">
-                            Chưa tải lên
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* KHỐI 2: KÊNH TRUYỀN THÔNG */}
-              <div className="flex flex-col gap-2.5 rounded-2xl border border-[#EAE4D7] bg-white p-4 shadow-2xs">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#FAF8F5]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]">
-                      <Sparkles className="w-3.5 h-3.5" />
-                    </span>
-                    <strong className="text-xs font-bold uppercase tracking-wider text-[#1A1612] whitespace-nowrap">
-                      Kênh truyền thông
-                    </strong>
-                  </div>
-                  <span className="shrink-0 rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-bold text-[#8F682E] uppercase whitespace-nowrap">
-                    {inspectProfile.channelPlatform}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70">
-                    <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Tên kênh</span>
-                    <strong className="mt-0.5 block truncate text-xs font-bold text-[#1A1612]">
-                      {inspectProfile.channelName}
-                    </strong>
-                  </div>
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70">
-                    <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Người theo dõi</span>
-                    <strong className="mt-0.5 block text-xs font-bold tabular-nums text-[#1A1612]">
-                      {Number(inspectProfile.followerCount).toLocaleString('vi-VN')}
-                    </strong>
-                  </div>
-                </div>
-
-                {inspectProfile.channelUrl ? (
-                  <a
-                    href={inspectProfile.channelUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-2.5 text-[11px] font-semibold text-[#8F682E] hover:bg-[#FBF5EB] hover:border-[#EEDFC6] transition"
-                  >
-                    <span className="truncate pr-2">{inspectProfile.channelUrl}</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  </a>
-                ) : (
-                  <div className="p-2.5 rounded-xl border border-dashed border-[#EAE4D7] text-[11px] text-[#7D715E]">
-                    Chưa có liên kết kênh
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#7D715E]">
-                    Minh chứng sở hữu kênh
-                  </span>
-                  {inspectProfile.channelProofUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => setPreviewImage(inspectProfile.channelProofUrl)}
-                      className="group relative h-24 w-full cursor-zoom-in overflow-hidden rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] transition hover:border-[#C59B58]"
-                    >
-                      <img
-                        src={inspectProfile.channelProofUrl}
-                        alt="Minh chứng sở hữu kênh"
-                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                      />
-                      <span className="absolute inset-x-0 bottom-0 bg-[#231D15]/70 py-1 text-center text-[9px] font-semibold text-white">
-                        Xem ảnh minh chứng
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-[#EAE4D7] bg-[#FAF8F5] text-[10px] text-[#7D715E]">
-                      Chưa nộp ảnh minh chứng
-                    </div>
-                  )}
-                </div>
-
-                {inspectProfile.bio && (
-                  <div className="rounded-xl bg-[#FAF8F5] px-2.5 py-2 text-[11px] text-[#7D715E] leading-snug line-clamp-2" title={inspectProfile.bio}>
-                    <span className="font-semibold text-[#1A1612]">Giới thiệu: </span>
-                    {inspectProfile.bio}
-                  </div>
-                )}
-              </div>
-
-              {/* KHỐI 3: TÀI KHOẢN NGÂN HÀNG */}
-              <div id="kyc-review-bank" className="flex flex-col gap-2.5 rounded-2xl border border-[#EAE4D7] bg-white p-4 shadow-2xs">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#FAF8F5]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]">
-                      <CreditCard className="w-3.5 h-3.5" />
-                    </span>
-                    <strong className="text-xs font-bold uppercase tracking-wider text-[#1A1612] whitespace-nowrap">
-                      Tài khoản ngân hàng
-                    </strong>
-                  </div>
-                  <span
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${inspectProfile.bankCheckTone}`}
-                  >
-                    {inspectProfile.bankCheckLabel}
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70">
-                    <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Ngân hàng thụ hưởng</span>
-                    <strong className={`mt-0.5 block text-xs ${inspectProfile.bankName && inspectProfile.bankName !== 'Chưa cung cấp' ? 'font-bold text-[#1A1612]' : 'font-normal text-[#7D715E]'}`}>
-                      {inspectProfile.bankName && inspectProfile.bankName !== 'Chưa cung cấp' ? inspectProfile.bankName : 'Chưa cập nhật'}
-                    </strong>
-                  </div>
-
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Số tài khoản</span>
-                      <strong className={`font-mono text-xs block truncate ${inspectProfile.accountNumber && inspectProfile.accountNumber !== 'Chưa cung cấp' ? 'font-bold text-[#1A1612]' : 'font-normal text-[#7D715E]'}`}>
-                        {inspectProfile.accountNumber && inspectProfile.accountNumber !== 'Chưa cung cấp' ? inspectProfile.accountNumber : 'Chưa cập nhật'}
-                      </strong>
-                    </div>
-                    {inspectProfile.accountNumber && inspectProfile.accountNumber !== 'Chưa cung cấp' && (
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(inspectProfile.accountNumber, 'Số tài khoản')}
-                        className="p-1 rounded-md hover:bg-white text-[#7D715E] hover:text-[#1A1612] transition shrink-0 cursor-pointer"
-                        title="Sao chép số tài khoản"
-                      >
-                        {copiedText === 'Số tài khoản' ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5" />}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="rounded-xl bg-[#FAF8F5] p-2.5 border border-[#EAE4D7]/70">
-                    <span className="block text-[10px] text-[#7D715E] whitespace-nowrap">Tên chủ tài khoản</span>
-                    <strong className={`mt-0.5 block text-xs ${inspectProfile.accountHolder && inspectProfile.accountHolder !== 'Chưa cung cấp' ? 'font-bold uppercase text-[#1A1612]' : 'font-normal text-[#7D715E]'}`}>
-                      {inspectProfile.accountHolder && inspectProfile.accountHolder !== 'Chưa cung cấp' ? inspectProfile.accountHolder : 'Chưa cập nhật'}
-                    </strong>
-                  </div>
-
-                  {/* Tóm tắt chính sách gọn 1 dòng mỗi mục */}
-                  <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#7D715E] whitespace-nowrap">Hạng khởi điểm</span>
-                      <span className="font-bold text-[#8F682E] whitespace-nowrap">Hạng Đồng · 10%</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#7D715E] whitespace-nowrap">Khấu trừ thuế</span>
-                      <span className="font-semibold text-[#1A1612] whitespace-nowrap">10% TNCN</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Banner trạng thái nếu đang chờ khách hàng bổ sung */}
-            {inspectProfile.isNeedsInfo && !reviewActionMode && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2.5 text-xs">
-                <Clock className="w-4 h-4 text-[#D97706] shrink-0" />
-                <div className="text-[#7D715E]">
-                  <strong className="text-[#D97706]">Đang chờ đối tác bổ sung: </strong>
-                  {inspectProfile.rejectionReason && (
-                    <span className="text-[#1A1612]">&ldquo;{inspectProfile.rejectionReason}&rdquo;</span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Trạng thái đã duyệt xong */}
-            {inspectProfile.kycStatus === 'VERIFIED' && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 text-xs text-[#059669] font-semibold">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Hồ sơ đã được phê duyệt (Hạng Đồng · 10%).</span>
-              </div>
-            )}
-          </div>
-
-          {/* Khung nhập lý do GHIM CỐ ĐỊNH ngay trên footer (không bị trôi khi cuộn) */}
-          {reviewActionMode && (
-            <div
-              className={`mt-3 max-h-[35dvh] shrink-0 space-y-2 overflow-y-auto rounded-2xl border p-3.5 ${
-                reviewActionMode === 'NEEDS_INFO'
-                  ? 'border-[#EEDFC6] bg-[#FBF5EB]'
-                  : 'border-rose-200 bg-rose-50/70'
-              }`}
-            >
-              <fieldset className="@container min-w-0">
-                <legend className="mb-2 text-xs font-semibold text-[#1A1612]">Mục cần đối tác chỉnh sửa</legend>
-                <div className="grid auto-rows-fr grid-cols-2 gap-2 @min-[820px]:grid-cols-5">
-                  {kycReviewItems.map(({ label }) => (
-                    <label key={label} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1.5 text-xs leading-snug text-[#655A49] transition-colors hover:border-[#C59B58] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-[#B88E4F] has-[:checked]:border-[#C59B58] has-[:checked]:bg-[#FBF5EB] has-[:checked]:text-[#231D15]">
-                      <input type="checkbox" checked={requestedItems.includes(label)} onChange={event => {
-                        const checked = event.target.checked;
-                        setRequestedItems(items => checked ? [...items, label] : items.filter(item => item !== label));
-                      }} className="size-3.5 shrink-0 accent-[#B88E4F]" />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <label
-                htmlFor="kyc-review-note"
-                className={`block text-xs font-bold ${
-                  reviewActionMode === 'NEEDS_INFO' ? 'text-[#8F682E]' : 'text-[#DC2626]'
-                }`}
-              >
-                {reviewActionMode === 'NEEDS_INFO'
-                  ? 'Ghi chú cho đối tác'
-                  : 'Lý do từ chối hồ sơ *'}
-              </label>
-              <textarea
-                id="kyc-review-note"
-                rows={2}
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder={
-                  reviewActionMode === 'NEEDS_INFO'
-                    ? 'Nhập thông tin cần đối tác chỉnh sửa hoặc bổ sung (tối thiểu 10 ký tự)...'
-                    : 'Nhập lý do từ chối hồ sơ (tối thiểu 10 ký tự)...'
-                }
-                className={`w-full resize-none rounded-xl border bg-white p-2.5 text-xs text-[#1A1612] outline-none ${
-                  reviewActionMode === 'NEEDS_INFO'
-                    ? 'border-[#EEDFC6] focus:border-[#C59B58]'
-                    : 'border-rose-200 focus:border-rose-400'
-                }`}
-              />
-              {rejectReason.trim().length > 0 && rejectReason.trim().length < 10 && (
-                <p className="text-[11px] font-medium text-[#DC2626]">
-                  Cần nhập tối thiểu 10 ký tự ({rejectReason.trim().length}/10).
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Modal Actions Footer */}
-          <div className="mt-3 flex shrink-0 flex-col-reverse gap-2 border-t border-[#EAE4D7] pt-3 sm:flex-row sm:justify-end">
-            {reviewActionMode ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="w-full sm:w-auto"
-                  onClick={() => {
-                    setReviewActionMode(null);
-                    setRejectReason('');
-                  }}
-                  disabled={reviewKolMutation.isPending}
-                >
-                  Quay lại
-                </Button>
-                <Button
-                  variant={reviewActionMode === 'NEEDS_INFO' ? 'gold' : 'outline'}
-                  size="md"
-                  className={
-                    reviewActionMode === 'REJECTED'
-                      ? 'w-full border-rose-300 bg-rose-600 text-white hover:bg-rose-700 sm:w-auto'
-                      : 'w-full sm:w-auto'
-                  }
-                  onClick={() => handleReviewKol(inspectProfile.id, reviewActionMode)}
-                  disabled={reviewKolMutation.isPending || rejectReason.trim().length < 10}
-                >
-                  {reviewKolMutation.isPending
-                    ? 'Đang xử lý...'
-                    : reviewActionMode === 'NEEDS_INFO'
-                      ? 'Xác nhận Yêu cầu bổ sung'
-                      : 'Xác nhận Từ chối'}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="w-full sm:w-auto"
-                  onClick={() => setInspectProfile(null)}
-                >
-                  Đóng
-                </Button>
-
-                {inspectProfile.kycStatus !== 'VERIFIED' && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="md"
-                      className="w-full border-rose-200 bg-white text-rose-700 hover:bg-rose-50 sm:w-auto"
-                      onClick={() => handleReviewKol(inspectProfile.id, 'REJECTED')}
-                      disabled={reviewKolMutation.isPending}
-                    >
-                      Từ chối hồ sơ
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="md"
-                      className="w-full border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E] hover:bg-[#F3EFE6] sm:w-auto"
-                      onClick={() => handleReviewKol(inspectProfile.id, 'NEEDS_INFO')}
-                      disabled={reviewKolMutation.isPending}
-                    >
-                      Yêu cầu bổ sung
-                    </Button>
-                    <Button
-                      variant="gold"
-                      size="md"
-                      icon={<ShieldCheck className="w-4 h-4" />}
-                      onClick={() => handleReviewKol(inspectProfile.id, 'VERIFIED')}
-                      disabled={reviewKolMutation.isPending}
-                      className="w-full sm:w-auto"
-                    >
-                      {reviewKolMutation.isPending ? 'Đang xử lý...' : 'Phê duyệt Đối tác'}
-                    </Button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </Modal>
+        />
       )}
     </div>
   );

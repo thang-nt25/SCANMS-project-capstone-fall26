@@ -1,3 +1,4 @@
+import { DEFAULT_COMMISSION_SETTINGS, readCommissionSettings } from './commission-settings';
 import {
   BadRequestException,
   ConflictException,
@@ -185,11 +186,11 @@ export class CommissionsService {
         }
 
         const tier = collaborator.collaboratorProfile?.tier;
-        const tierBonusRate = new Prisma.Decimal(
-          tier?.name
-            ? tierBonusByName(tier.name)
-            : Math.min(3, Math.max(0, Number(tier?.extraBonusPercentage || 0))),
-        );
+        const purchasePolicySnapshot = (order.rawPayload as any)?.commissionPolicy;
+        const historicalPolicy = purchasePolicySnapshot ?? (order.createdAt
+          ? await readCommissionSettings(tx, order.createdAt) : DEFAULT_COMMISSION_SETTINGS);
+        const tierBonusNum = purchasePolicySnapshot?.tierBonusRate ?? (tier?.name ? tierBonusByName(tier.name, historicalPolicy) : Number(tier?.extraBonusPercentage ?? historicalPolicy.tierBonuses.bronze));
+        const tierBonusRate = new Prisma.Decimal(tierBonusNum);
         const calculation = this.calculator.calculateOrderCommission(
           order.orderItems.map((item) => ({
             id: item.id,
@@ -206,6 +207,7 @@ export class CommissionsService {
             order.couponDiscountAmount ?? order.discountAmount ?? 0,
           ),
           new Prisma.Decimal(order.refundedAmount ?? 0),
+          historicalPolicy,
         );
 
         for (const item of calculation.items) {
@@ -236,10 +238,7 @@ export class CommissionsService {
         const hasPayableCommission =
           calculation.totalCommissionAmount.greaterThan(0);
 
-        const tierBonusNum = tier?.name
-          ? tierBonusByName(tier.name)
-          : Math.min(3, Math.max(0, Number(tier?.extraBonusPercentage || 0)));
-        const tierBaseRateNum = 10 + tierBonusNum;
+        const tierBaseRateNum = purchasePolicySnapshot?.standardRate ?? historicalPolicy.baseRate + tierBonusNum;
 
         // Check if items have deal rates above tier base rate
         let totalBaseCommission = new Prisma.Decimal(0);
@@ -249,8 +248,11 @@ export class CommissionsService {
 
         for (const item of calculation.items) {
           const appliedRate = Number(item.appliedCommissionRate || 0);
-          if (appliedRate > tierBaseRateNum && appliedRate > 0) {
-            const dealUpliftRate = appliedRate - tierBaseRateNum;
+          const originalLine=order.orderItems.find(original=>original.id===item.orderItemId);
+          const policyLine=((order.rawPayload as any)?.goodsPricing as any[]|undefined)?.find(line=>line.productId===originalLine?.productId&&(line.variantId||null)===(originalLine?.variantId||null));
+          const lineStandardRate=Number.isFinite(policyLine?.productCommissionPolicy?.standardRate)?Number(policyLine.productCommissionPolicy.standardRate):tierBaseRateNum;
+          if (appliedRate > lineStandardRate && appliedRate > 0) {
+            const dealUpliftRate = appliedRate - lineStandardRate;
             const dealPortion = item.calculatedCommissionAmount
               .times(dealUpliftRate)
               .dividedBy(appliedRate)

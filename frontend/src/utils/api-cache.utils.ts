@@ -63,6 +63,7 @@ export const apiCache = {
    * Kiểm tra xem URL này có đủ điều kiện lưu tạm không
    */
   isCacheable(url?: string): boolean {
+    if (url?.includes('/products/evidence/images/')) return false;
     if (!url) return false;
     // Balances, delivery state, conversations and voucher quotas change outside this tab.
     // Also covers nested endpoints such as /stores/:id/payouts and signed bill URLs.

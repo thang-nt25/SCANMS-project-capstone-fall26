@@ -2,6 +2,7 @@ import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class SubmitKycDto {
+  @IsOptional() @IsString() birthDate?: string;
   @ApiProperty({
     example: '001201012345',
     description: 'Số Căn cước công dân (CCCD 12 số)',

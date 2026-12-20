@@ -1,0 +1,58 @@
+@reference "tailwindcss";
+.finance-calendar[role=dialog] {
+  @apply [color-scheme:light];
+  @apply text-[#1a1612];
+  @apply [background:#fff];
+  @apply text-[14px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply rounded-[12px];
+  --pad:clamp(12px,3vw,22px);
+}
+.finance-calendar .modal-header,.finance-calendar .modal-footer {@apply p-[10px_var(--pad)]}
+.finance-calendar .modal-scroll-body {@apply p-[14px_var(--pad)_10px]}
+.finance-calendar button {@apply cursor-pointer;@apply text-inherit;@apply [box-shadow:none]}
+.finance-calendar button:disabled {@apply [cursor:default];@apply text-[#c1b9ac]}
+.finance-calendar button:focus-visible {@apply [outline:2px_solid_#b88e4f];@apply [outline-offset:-2px]}
+.period-fields {@apply grid;@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[12px]}
+.period-fields button {
+  @apply p-[8px_12px];@apply [border:1px_solid_#eae4d7];@apply rounded-[6px];@apply text-left;@apply [background:white];
+}
+.period-fields button[aria-pressed=true] {@apply [background:#fbf5eb];@apply border-[#c59b58]}
+.period-fields span {@apply text-[12px];@apply text-[#7d715e]}
+.period-fields strong,.period-month,.period-actions {@apply flex;@apply items-center;@apply gap-[6px]}
+.period-fields strong {@apply justify-between;@apply mt-[2px];@apply text-[15px];@apply [font-weight:600]}
+.period-fields svg {@apply text-[#b88e4f]}
+.period-month {@apply m-[12px_0_6px]}
+.period-month strong {@apply flex-1;@apply text-center;@apply text-[15px]}
+.period-month button {@apply grid;@apply place-items-center;@apply w-[32px];@apply h-[32px];@apply rounded-[5px]}
+.period-month svg {@apply w-[17px];@apply h-[17px]}
+.period-days {
+  @apply grid;@apply grid-cols-[repeat(7,minmax(0,1fr))];
+  @apply grid-rows-[28px_repeat(6,clamp(32px,5dvh,40px))];@apply gap-y-[3px];
+}
+.period-days span {@apply grid;@apply place-items-center;@apply text-[#7d715e];@apply text-[12px];@apply [font-weight:600]}
+.period-days button {@apply rounded-[6px];@apply text-[14px]}
+.period-days button[data-between=true] {@apply [background:#fbf5eb];@apply rounded-[0];@apply text-[#795a2d]}
+.period-days button[aria-current=date] {@apply [box-shadow:inset_0_0_0_1px_#c59b58]}
+.period-month button:enabled:hover,.period-days button:enabled:hover,.period-actions button:hover {@apply [background:#f3efe6]}
+.period-days button[aria-pressed=true],.period-actions button:last-child {@apply [background:#c59b58];@apply border-[#c59b58];@apply text-[#1a1612];@apply [font-weight:700]}
+.period-actions {@apply justify-end;@apply gap-[10px]}
+.period-actions button {@apply p-[0_18px];@apply h-[40px];@apply [border:1px_solid_#eae4d7];@apply rounded-[6px];@apply [font-weight:600]}
+.period-actions button:first-child {@apply mr-auto;@apply text-[#805b27];@apply [border:0];@apply p-[0_6px]}
+.period-actions button:last-child:hover {@apply [background:#b88e4f]}
+@media(max-width:480px) {
+  .finance-calendar .modal-header h3 {@apply text-[16px]}
+  .period-fields,.period-actions {@apply gap-[6px]}
+  .period-fields button,.period-actions button {@apply px-[8px]}
+  .period-fields strong,.period-month strong {@apply text-[13px]}
+  .period-month {@apply gap-[0]}
+  .period-month button {@apply w-[28px]}
+  .period-fields svg {@apply hidden}
+}
+@media(max-height:540px) {
+  .finance-calendar .modal-header,.finance-calendar .modal-footer {@apply py-[5px]}
+  .finance-calendar .modal-scroll-body {@apply py-[7px]}
+  .period-fields button {@apply py-[4px]}
+  .period-month {@apply m-[5px_0_2px]}
+  .period-days {@apply grid-rows-[24px_repeat(6,30px)];@apply gap-y-[2px]}
+}

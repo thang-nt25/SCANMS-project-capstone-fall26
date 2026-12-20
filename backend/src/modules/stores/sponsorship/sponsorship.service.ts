@@ -76,26 +76,40 @@ export class SponsorshipService {
     const where: Prisma.SponsoredPlacementWhereInput = {
       ...(admin(role) ? {} : { store: { ownerId: userId } }),
       ...lifecycle,
+      ...(query.from || query.to ? { startsAt: {
+        ...(query.from && { gte: new Date(query.from + 'T00:00:00+07:00') }),
+        ...(query.to && { lte: new Date(query.to + 'T23:59:59.999+07:00') }),
+      } } : {}),
       ...(query.keyword?.trim() ? { AND: [{ OR: [
         { headline: { contains: query.keyword.trim(), mode: 'insensitive' as const } },
         { store: { name: { contains: query.keyword.trim(), mode: 'insensitive' as const } } },
         { product: { title: { contains: query.keyword.trim(), mode: 'insensitive' as const } } },
       ] }] } : {}),
     };
-    const [total, items] = await this.prisma.$transaction([
+    const { status: _status, OR: _expired, endsAt: _end, paymentDeadline: _deadline, ...scope } = where;
+    const count = (filter: Prisma.SponsoredPlacementWhereInput) =>
+      this.prisma.sponsoredPlacement.count({ where: { ...scope, ...filter } });
+    const [total, items, ...counts] = await this.prisma.$transaction([
       this.prisma.sponsoredPlacement.count({ where }),
       this.prisma.sponsoredPlacement.findMany({
         where,
         include,
-        orderBy: { createdAt: 'desc' },
+        orderBy: query.status === 'APPROVED' ? { startsAt: 'asc' } : { createdAt: 'desc' },
         skip: (query.page - 1) * 20,
         take: 20,
       }),
+      ...(admin(role) ? [
+        count({ status: 'REQUESTED', endsAt: { gt: now } }),
+        count({ status: 'APPROVED', startsAt: { gt: now } }),
+        count({ status: 'APPROVED', startsAt: { lte: now }, endsAt: { gt: now } }),
+        count({ status: 'APPROVED', endsAt: { lte: now } }),
+      ] : []),
     ]);
     return {
       total,
       page: query.page,
       totalPages: Math.ceil(total / 20),
+      ...(counts.length && { counts }),
       items: items.map(row => ({ ...row, status: sponsorshipHasExpired(row, now) ? 'EXPIRED' : row.status })),
     };
   }

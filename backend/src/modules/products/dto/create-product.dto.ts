@@ -7,6 +7,7 @@ import {
   IsString,
   MaxLength,
   IsUrl,
+  Matches,
   Max,
   Min,
   IsUUID,
@@ -116,14 +117,7 @@ export class CreateProductDto extends ProductPackageDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)
-  @IsUrl(
-    {
-      protocols: ['http', 'https'],
-      require_protocol: true,
-      require_tld: false,
-    },
-    { each: true },
-  )
+  @Matches(/^(https?:\/\/[^\s]+|\/api\/products\/evidence\/images\/[0-9a-f-]{36})$/i, { each: true })
   originProofImages?: string[];
 
   @ApiPropertyOptional({
@@ -150,14 +144,7 @@ export class CreateProductDto extends ProductPackageDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)
-  @IsUrl(
-    {
-      protocols: ['http', 'https'],
-      require_protocol: true,
-      require_tld: false,
-    },
-    { each: true },
-  )
+  @Matches(/^(https?:\/\/[^\s]+|\/api\/products\/evidence\/images\/[0-9a-f-]{36})$/i, { each: true })
   labelProofImages?: string[];
 
   @ApiProperty({

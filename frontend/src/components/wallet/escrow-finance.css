@@ -1,0 +1,219 @@
+@reference "tailwindcss";
+#admin-finance-payouts-page .finance-main-tabs{@apply grid;@apply grid-cols-[repeat(5,minmax(0,1fr))];@apply p-[7px];@apply gap-[6px];@apply rounded-[7px]}
+#admin-finance-payouts-page .finance-main-tabs>button{@apply flex;@apply items-center;@apply justify-center;@apply gap-[8px];@apply min-w-[0];@apply min-h-[44px];@apply p-[8px_10px];@apply rounded-[5px];@apply text-[13px];@apply [line-height:1.4]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace{@apply p-[0];@apply overflow-hidden;@apply rounded-[7px];@apply [background:#FFFFFF]}
+.escrow-search{@apply flex;@apply items-center;@apply gap-[10px];@apply min-w-[0];@apply h-[42px];@apply p-[0_12px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px];@apply [background:#FFFFFF];@apply text-[#7D715E]}
+.escrow-search input{@apply w-full;@apply min-w-[0];@apply h-full;@apply [border:0];@apply [background:transparent];@apply text-[#1A1612];@apply [outline:none];@apply [font:inherit];@apply text-[13px]}
+.escrow-search:focus-within{@apply border-[#B88E4F];@apply [box-shadow:0_0_0_2px_#FBF5EB]}
+.escrow-store-filter,.escrow-month-filter{@apply flex;@apply items-center;@apply min-w-[0];@apply h-[42px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px];@apply [background:#FFFFFF]}
+.escrow-store-filter select,.escrow-month-filter input{@apply h-full;@apply w-full;@apply min-w-[0];@apply [border:0];@apply rounded-[5px];@apply p-[0_12px];@apply [background:transparent];@apply text-[#514737];@apply [font:inherit];@apply text-[13px]}
+.escrow-store-filter{@apply relative}
+.escrow-store-filter>div{@apply w-full;@apply min-w-[0]}
+#admin-finance-payouts-page .escrow-store-select{@apply w-full;@apply h-[40px];@apply min-h-[40px];@apply p-[0_12px];@apply [border:0];@apply rounded-[5px];@apply [background:#FFFFFF];@apply text-[#514737];@apply [box-shadow:none];@apply text-[13px];@apply [font-weight:400];@apply [line-height:20px]}
+.escrow-store-select>span{@apply flex-1;@apply min-w-[0];@apply text-center;@apply whitespace-nowrap;@apply overflow-hidden;@apply text-ellipsis}
+.escrow-store-menu{@apply rounded-[6px]!;@apply [background:#FFFFFF]!;@apply text-[#1A1612];@apply [box-shadow:0_8px_22px_#231D1514]!}
+.escrow-store-menu [role=option]{@apply min-w-[0];@apply min-h-[36px];@apply p-[7px_10px];@apply [background:#FFFFFF];@apply text-[#1A1612];@apply text-[13px];@apply [font-weight:400];@apply [line-height:20px]}
+.escrow-store-menu [role=option][aria-selected=true],.escrow-store-menu [role=option]:hover,.escrow-store-menu [role=option]:focus-visible{@apply [background:#FBF5EB];@apply text-[#795A2D]}
+.escrow-store-menu [role=option]>span{@apply flex-1;@apply min-w-[0];@apply overflow-hidden;@apply text-ellipsis;@apply whitespace-nowrap}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace .escrow-store-filter select{@apply block;@apply [appearance:none]!;@apply whitespace-nowrap!;@apply overflow-hidden;@apply text-ellipsis;@apply [overflow-wrap:normal]!;@apply [word-break:normal]!;@apply h-[40px];@apply min-h-[40px];@apply m-[0];@apply p-[0_32px];@apply [line-height:40px];@apply text-center;@apply [text-align-last:center];@apply [background-image:none];@apply cursor-pointer}
+#admin-finance-payouts-page .escrow-store-filter select::picker-icon{@apply hidden!}
+.escrow-select-chevron{@apply absolute;@apply right-[12px];@apply top-[50%];@apply [transform:translateY(-50%)];@apply pointer-events-none;@apply text-[#7D715E]}
+.escrow-store-filter:focus-within{@apply border-[#B88E4F];@apply [box-shadow:0_0_0_2px_#FBF5EB]}
+.escrow-month-filter{@apply relative;@apply [border:0]}
+.escrow-month-filter>button:first-child{@apply w-full;@apply min-w-[0];@apply h-[42px];@apply min-h-[42px];@apply gap-[8px];@apply p-[0_10px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px];@apply [background:white]}
+.escrow-month-filter>button:first-child>span>span{@apply text-[13px];@apply [font-weight:500]}
+.escrow-month-filter[data-empty=true]>button:first-child>span{@apply [visibility:hidden]}
+.escrow-month-placeholder{@apply absolute;@apply left-[34px];@apply top-[0];@apply flex;@apply h-[42px];@apply items-center;@apply pointer-events-none;@apply text-[13px];@apply text-[#514737]}
+.escrow-month-filter .escrow-month-clear{@apply shrink-0;@apply w-[28px];@apply h-[30px];@apply ml-[4px];@apply [border:0];@apply [background:transparent];@apply text-[#7D715E];@apply cursor-pointer}
+.escrow-table-scroll{@apply w-full;@apply max-w-full;@apply overflow-x-auto;@apply [scrollbar-width:thin];@apply [scrollbar-color:#D7C6AA_#FAF8F5]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace table{@apply [display:table];@apply w-full;@apply min-w-[1080px];@apply [table-layout:fixed];@apply [border-collapse:collapse];@apply text-left}
+#admin-finance-payouts-page .escrow-workspace th{@apply h-[var(--payout-head)];@apply p-[7px_10px];@apply [border-top:0];@apply [border-bottom:1px_solid_#EAE4D7];@apply [background:#F3EFE6];@apply text-[#1a1612];@apply text-[13px];@apply [line-height:1.5];@apply [font-weight:600];@apply align-middle;@apply [overflow-wrap:normal]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace td{@apply h-[var(--payout-row)];@apply p-[3px_10px];@apply [border-bottom:1px_solid_#EAE4D7];@apply align-middle;@apply text-[#1A1612];@apply text-[13px];@apply [line-height:1.5];@apply [overflow-wrap:anywhere]}
+.escrow-workspace tbody tr:last-child td{@apply [border-bottom:0]!}
+.escrow-workspace tbody tr:hover{@apply [background:#FDFBF8]}
+.escrow-workspace .escrow-primary{@apply block;@apply m-[0_0_4px];@apply text-[13px];@apply [font-weight:600];@apply [line-height:20px];@apply [font-variant-numeric:tabular-nums]}
+.escrow-workspace .escrow-secondary{@apply block;@apply text-[11px];@apply [line-height:18px];@apply text-[#7D715E];@apply [font-weight:400]}
+.escrow-workspace .escrow-money{@apply text-right;@apply [font-variant-numeric:tabular-nums]}
+.escrow-workspace .escrow-money .escrow-primary{@apply whitespace-nowrap}
+.escrow-workspace .escrow-deal-trigger>.escrow-primary{@apply text-[#8F682E]}
+.escrow-workspace .escrow-actions{@apply text-right}
+.escrow-workspace .escrow-view-button{@apply inline-flex;@apply items-center;@apply justify-center;@apply gap-[5px];@apply min-h-[32px];@apply p-[5px_10px];@apply [border:1px_solid_#EEDFC6];@apply rounded-[5px];@apply [background:#FFFFFF];@apply text-[#795A2D];@apply text-[12px];@apply [font-weight:600];@apply whitespace-nowrap;@apply cursor-pointer}
+.escrow-workspace .escrow-view-button:hover{@apply border-[#C59B58];@apply [background:#FBF5EB]}
+.escrow-review-tag{@apply inline-flex;@apply items-center;@apply mt-[7px];@apply p-[3px_6px];@apply [border:1px_solid_#EEDFC6];@apply rounded-[4px];@apply [background:#FBF5EB];@apply text-[#8F682E];@apply text-[10px];@apply [line-height:1.5];@apply text-left;@apply cursor-pointer}
+.escrow-workspace .escrow-product-list{@apply grid;@apply gap-[8px]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace .escrow-store-name{@apply block;@apply mt-[3px];@apply text-[11px];@apply text-[#7D715E]}
+#admin-finance-payouts-page .finance-escrow .escrow-deal-trigger .deal-kpi-details-button{@apply justify-end;@apply min-h-[20px];@apply m-[0_0_6px];@apply p-[0];@apply [border:0];@apply rounded-[0];@apply [background:transparent];@apply [box-shadow:none];@apply text-[13px];@apply [font-weight:600];@apply [line-height:20px];@apply text-[#8F682E]}
+.escrow-bottom-bar{@apply flex;@apply items-center;@apply justify-between;@apply flex-wrap;@apply gap-[12px_18px];@apply p-[16px_18px];@apply [border-top:1px_solid_#EAE4D7];@apply [background:#FFFFFF]}
+.escrow-pagination{@apply flex;@apply items-center;@apply justify-end;@apply flex-wrap;@apply gap-[9px];@apply ml-auto;@apply text-[#7D715E];@apply text-[12px];@apply [line-height:1.4];@apply [font-variant-numeric:tabular-nums]}
+.escrow-pagination button{@apply min-h-[34px];@apply p-[6px_10px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px];@apply [background:white];@apply text-[#795A2D];@apply cursor-pointer}
+.escrow-pagination button:disabled{@apply opacity-[.45];@apply [cursor:not-allowed]}
+.escrow-pagination>span:first-child{@apply mr-[5px]}
+.escrow-workspace .escrow-notice{@apply flex;@apply items-center;@apply justify-between;@apply gap-[12px];@apply m-[0_18px_18px];@apply p-[12px];@apply [border:1px_solid_#EEDFC6];@apply rounded-[5px];@apply [background:#FBF5EB];@apply text-[#795A2D];@apply text-[12px]}
+.escrow-loading{@apply p-[20px_18px];@apply text-[#7D715E]}
+.escrow-detail-overlay{@apply justify-center!;@apply items-center!;@apply p-[16px]!}
+.escrow-detail-overlay .escrow-detail-dialog{@apply w-full;@apply h-[548px];@apply max-h-[calc(100dvh_-_32px)]!;@apply [border:1px_solid_#EAE4D7];@apply rounded-[10px]!;@apply [box-shadow:0_18px_60px_#231D1526]}
+.escrow-detail-dialog .modal-header{@apply min-h-[64px];@apply p-[8px_20px]}
+.escrow-detail-dialog .modal-header h3{@apply text-[20px];@apply [line-height:1.4]}
+.escrow-detail-dialog .modal-header p{@apply mt-[6px];@apply text-[12px];@apply [line-height:1.5]}
+.escrow-detail-dialog .modal-header>button{@apply w-[34px];@apply h-[34px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[5px];@apply [background:#FFFFFF]}
+.escrow-detail-dialog .escrow-detail-overview{@apply p-[10px_20px_0]}
+.escrow-detail-summary{@apply rounded-[6px];@apply [background:#FAF8F5]!;@apply p-[8px_0]}
+.escrow-detail-summary>div{@apply p-[0_18px]!;@apply flex;@apply flex-col;@apply gap-[3px]}
+.escrow-detail-summary>div>span{@apply m-[0]!;@apply text-[11px];@apply [line-height:1.5]}
+.escrow-detail-summary>div>strong{@apply m-[0]!;@apply text-[23px];@apply [line-height:1.3];@apply [letter-spacing:-.3px];@apply whitespace-nowrap}
+.escrow-detail-summary>div:last-child>strong{@apply text-[20px]}
+.escrow-detail-status{@apply min-h-[30px];@apply m-[4px_0]!;@apply [line-height:1.6]}
+.escrow-detail-tabs{@apply rounded-[6px]!;@apply [background:#F3EFE6];@apply p-[4px];@apply gap-[4px]}
+.escrow-detail-tabs>button{@apply h-[36px];@apply [border:1px_solid_transparent];@apply rounded-[4px]!;@apply [background:transparent];@apply text-[#7D715E];@apply text-[13px];@apply [font-weight:500]}
+.escrow-detail-tabs>button[aria-selected=true]{@apply border-[#EEDFC6];@apply [background:white]!;@apply text-[#795A2D];@apply [font-weight:600]}
+.escrow-detail-dialog .modal-scroll-body{@apply flex-[1_1_auto];@apply min-h-[0];@apply p-[0]!}
+.escrow-detail-dialog .escrow-detail-content{@apply p-[8px_20px];@apply flex-none}
+.escrow-detail-dialog .modal-footer{@apply p-[8px_20px];@apply [background:#FAF8F5]}
+.escrow-detail-dialog .modal-footer button{@apply min-h-[36px];@apply rounded-[5px];@apply p-[7px_22px];@apply [background:#FFFFFF];@apply text-[13px]}
+.escrow-detail-dialog .escrow-money-panels>section{@apply min-h-[0];@apply overflow-hidden;@apply rounded-[6px]}
+.escrow-detail-dialog .escrow-money-panels>section>header{@apply min-h-[38px];@apply p-[7px_10px]}
+.escrow-detail-dialog .escrow-money-panels>section>header h4{@apply text-[12px]}
+.escrow-detail-dialog .escrow-money-panels>section article{@apply p-[9px_0]}
+.escrow-detail-dialog .escrow-money-panels>section article strong{@apply text-[18px]}
+.escrow-detail-dialog .escrow-order-timeline{@apply grid-cols-[1fr];@apply gap-[0]}
+.escrow-detail-dialog .escrow-order-timeline>div{@apply p-[12px_0];@apply [border-bottom:1px_solid_#EAE4D7]}
+.escrow-detail-dialog .escrow-order-timeline>div:last-child{@apply [border-bottom:0]}
+@media(min-width:761px) and (min-height:600px){
+  .escrow-detail-dialog .escrow-order-timeline{@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[0_20px]}
+  .escrow-detail-dialog .escrow-order-timeline>div{@apply p-[9px_0]}
+}
+
+.escrow-detail-dialog .escrow-order-timeline dt,.escrow-detail-dialog .escrow-order-timeline dd{@apply text-[12px]}
+.escrow-detail-delivery{@apply m-[0_0_8px];@apply text-[12px];@apply text-[#7D715E];@apply [line-height:1.7]}
+.escrow-detail-status {@apply flex-wrap}
+.escrow-detail-status > span:first-child {@apply flex-[1_1_132px]}
+.escrow-detail-holds {
+  @apply flex; @apply items-center; @apply flex-wrap; @apply gap-[4px_7px];
+  @apply max-w-full; @apply p-[4px_9px]; @apply rounded-[6px];
+  @apply [background:#FBF5EB]; @apply text-[#795A2D]; @apply text-[12px]; @apply [font-weight:500];
+}
+.escrow-detail-holds svg {@apply text-[#B88E4F]}
+.escrow-detail-holds a {@apply [border-left:1px_solid_#EEDFC6];@apply pl-[8px];@apply [font-weight:600];@apply [text-decoration:underline];@apply [text-underline-offset:3px]}
+@media(max-width:639px){
+  .escrow-detail-holds {@apply order-1;@apply w-full}
+  .escrow-detail-holds a {@apply ml-auto;@apply [border:0];@apply p-[0]}
+}
+@media(prefers-reduced-motion:reduce){.escrow-detail-dialog{@apply [transition:none]!}}
+@media(max-width:639px){.escrow-detail-overlay{@apply p-[12px]!}.escrow-detail-overlay .escrow-detail-dialog{@apply w-full;@apply max-h-[calc(100dvh_-_24px)]!}.escrow-detail-dialog .modal-header{@apply p-[16px];@apply min-h-[76px]}.escrow-detail-dialog .escrow-detail-overview{@apply p-[16px_16px_0]}.escrow-detail-summary{@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply gap-[15px_0];@apply p-[14px_0]}.escrow-detail-summary>div{@apply p-[0_12px]!}.escrow-detail-summary>div:last-child{@apply col-[1/-1];@apply [border-left:0];@apply [border-top:1px_solid_#EAE4D7];@apply pt-[12px]!}.escrow-detail-summary>div>strong{@apply text-[21px]}.escrow-detail-dialog .escrow-detail-content{@apply p-[14px_16px]}.escrow-detail-dialog .modal-scroll-body{@apply h-auto}.escrow-detail-dialog .modal-footer{@apply p-[10px_16px]}}
+
+.escrow-metrics strong small {@apply text-[14px];@apply [font-weight:500];@apply [letter-spacing:0]}
+.escrow-workspace {@apply [container:escrow_/_inline-size]}
+
+.escrow-kol {@apply flex;@apply gap-[7px];@apply items-center;@apply text-[#514737];@apply text-[12px]}
+.escrow-progress {@apply max-w-[130px];@apply [background:#f3efe6];@apply rounded-[4px];@apply h-[4px];@apply m-[4px_0]}
+.escrow-progress div {@apply h-full;@apply rounded-[inherit];@apply [background:#c59b58]}
+.escrow-workspace .escrow-secondary {@apply text-[#675b48]}
+.escrow-workspace :is(td,th):nth-child(6) {@apply text-center}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace :is(th,td):first-child {@apply pl-[16px]}
+#admin-finance-payouts-page .finance-escrow.escrow-workspace :is(th,td):last-child {@apply pr-[16px]}
+@media(max-width:760px){
+  .escrow-bottom-bar{@apply p-[14px]}
+  .escrow-pagination{@apply ml-[0];@apply w-full;@apply justify-between}
+  #admin-finance-payouts-page .finance-main-tabs{@apply grid-cols-[repeat(2,minmax(0,1fr))]}
+  #admin-finance-payouts-page .finance-main-tabs>button:last-child{@apply col-[1/-1]}
+}
+
+.escrow-kol img, .escrow-initials {
+  @apply flex-none;
+  @apply w-[29px];
+  @apply h-[29px];
+  @apply rounded-[50%];
+  @apply object-cover;
+}
+.escrow-initials {
+  @apply grid;
+  @apply place-items-center;
+  @apply [background:#F3EFE6];
+  @apply text-[#795A2D];
+  @apply text-[11px];
+  @apply [font-weight:600];
+}
+.escrow-workspace .escrow-product-compact {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[11px];
+  @apply min-w-[0];
+  @apply text-left;
+  @apply [background:none];
+  @apply [border:0];
+  @apply p-[0];
+  @apply text-[#1A1612];
+  @apply cursor-pointer;
+}
+.escrow-product-compact img {
+  @apply w-[40px];
+  @apply h-[40px];
+  @apply flex-none;
+  @apply object-cover;
+  @apply rounded-[6px];
+  @apply [border:1px_solid_#EAE4D7];
+}
+.escrow-product-compact > span {@apply min-w-[0]}
+.escrow-product-compact :is(strong,.escrow-store-name) {
+  @apply block;
+  @apply whitespace-nowrap;
+  @apply text-ellipsis;
+  @apply overflow-hidden;
+}
+.escrow-product-compact strong {@apply text-[13px];@apply [font-weight:600];@apply [line-height:20px]}
+.escrow-product-compact:hover strong {@apply text-[#8F682E]}
+.escrow-workspace .escrow-return-tag {
+  @apply inline-flex;
+  @apply justify-center;
+  @apply items-center;
+  @apply gap-[5px];
+  @apply [background:#F3EFE6];
+  @apply text-[#514737];
+  @apply rounded-[6px];
+  @apply text-[11px];
+  @apply [font-weight:500];
+  @apply min-w-[min(100%,108px)];
+  @apply p-[5px_3px];
+  @apply [line-height:16px];
+  @apply [text-wrap:balance];
+  @apply [overflow-wrap:normal];
+}
+.escrow-return-tag svg {@apply flex-none}
+.escrow-return-tag[data-pending=true] {@apply text-[#915714];@apply [background:#FBF5EB]}
+.escrow-workspace .escrow-money .escrow-primary,
+#admin-finance-payouts-page .finance-escrow .escrow-deal-trigger .deal-kpi-details-button {
+  @apply text-[15px];
+  @apply [font-weight:700];
+}
+
+.escrow-controls {
+  @apply grid;
+  @apply grid-cols-[minmax(155px,1fr)_minmax(0,34%)_repeat(2,minmax(148px,19%))];
+  @apply gap-[12px];
+  @apply items-center;
+  @apply p-[16px];
+}
+.escrow-controls h3 {@apply m-[0];@apply text-[19px];@apply [line-height:1.5];@apply [font-weight:650];@apply text-[#1a1612]}
+.escrow-controls:has(.escrow-month-filter) {@apply grid-cols-[1fr_2fr_repeat(3,1fr)]}
+@container escrow (max-width:720px) {
+  .escrow-controls,.escrow-controls:has(.escrow-month-filter) {@apply grid-cols-[repeat(2,minmax(0,1fr))];@apply p-[12px]}
+  .escrow-controls h3,.escrow-controls .escrow-search {@apply col-[1/-1]}
+}
+@container escrow (max-width:340px) {
+  .escrow-controls,.escrow-controls:has(.escrow-month-filter) {@apply grid-cols-[1fr]}
+}
+
+.escrow-detail-dialog .modal-header { @apply min-h-[64px]; @apply p-[10px_20px]; }
+.escrow-detail-dialog .escrow-detail-overview { @apply pt-[10px]; }
+.escrow-detail-dialog .escrow-detail-summary { @apply p-[8px_0]; }
+.escrow-detail-dialog .escrow-detail-summary > div { @apply gap-[3px]; }
+.escrow-detail-dialog .escrow-detail-status { @apply m-[4px_0]!; }
+.escrow-detail-dialog .escrow-detail-content { @apply p-[9px_20px]; }
+.escrow-detail-dialog .escrow-detail-delivery { @apply mb-[8px]; }
+.escrow-detail-dialog .escrow-money-panels > section { @apply min-h-[0]; }
+.escrow-detail-dialog .escrow-money-panels > section > header { @apply min-h-[38px]; @apply p-[7px_10px]; }
+.escrow-detail-dialog .escrow-money-panels > section article { @apply p-[9px_0]; }
+@media(max-width: 639px), (max-height: 540px) {
+  .escrow-detail-overlay .escrow-detail-dialog { @apply h-[min(700px,_calc(100dvh_-_24px))]; @apply overflow-y-auto!; }
+  .escrow-detail-dialog .modal-scroll-body { @apply flex-none; @apply overflow-visible; }
+}

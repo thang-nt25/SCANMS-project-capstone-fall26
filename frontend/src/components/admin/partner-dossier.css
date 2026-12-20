@@ -1,0 +1,509 @@
+@reference "tailwindcss";
+.pd-dialog[role='dialog'] {
+  @apply relative;
+  @apply w-[min(900px,_100%)]!;
+  @apply max-w-[900px]!;
+  @apply h-[min(620px,_90dvh)];
+  @apply max-h-[90dvh]!;
+  @apply rounded-[12px]!;
+  @apply text-[14px];
+  @apply text-[#1a1612];
+  @apply [background:white];
+}
+.pd-dialog .modal-header {
+  @apply p-[9px_18px]!;
+  @apply [border:0];
+  @apply min-h-[62px];
+}
+.pd-dialog .modal-header h3 {
+  @apply text-[20px];
+  @apply [letter-spacing:-0.03em];
+}
+.pd-dialog .modal-footer {
+  @apply p-[12px_20px]!;
+  @apply [background:white];
+}
+.pd-dialog .pd-body {
+  @apply p-[0_20px]!;
+  @apply overflow-hidden;
+}
+.pd-content {
+  @apply h-full;
+  @apply overflow-auto;
+  @apply p-[10px_6px];
+  @apply [overflow-wrap:anywhere];
+}
+.pd-dialog :is(.pd-actions, .pd-person, .pd-tabs, .pd-history, .pd-check, .pd-bank, b),
+.pd-dialog :is(.pd-tabs, .pd-actions) button,
+.pd-channel a {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[8px];
+}
+.pd-history,
+.pd-actions button,
+.pd-tabs button,
+.pd-channel a {
+  @apply text-[13px];
+  @apply [font-weight:600];
+  @apply [border:1px_solid_#eae4d7];
+  @apply [background:white];
+  @apply p-[0_14px];
+  @apply justify-center;
+  @apply h-[40px];
+  @apply rounded-[6px]!;
+}
+.pd-dialog button:not(:disabled):hover {
+  @apply [filter:brightness(0.965)];
+}
+.pd-dialog button:disabled {
+  @apply opacity-[0.5];
+}
+.pd-history {
+  @apply absolute;
+  @apply right-[70px];
+  @apply top-[14px];
+  @apply h-[34px];
+}
+.pd-person {
+  @apply [background:#faf8f5];
+  @apply p-[12px_16px];
+  @apply m-[0_20px_12px];
+  @apply rounded-[8px];
+  @apply flex-none;
+}
+.pd-person .dir-avatar {
+  @apply w-[48px];
+  @apply h-[48px];
+  @apply mr-[4px];
+  @apply [background:#fff];
+}
+.pd-person strong,
+.pd-bank strong {
+  @apply text-[16px];
+}
+.pd-person div {
+  @apply min-w-[0];
+  @apply [overflow-wrap:anywhere];
+}
+.pd-person div:nth-child(3) {
+  @apply ml-auto;
+  @apply text-right;
+  @apply flex-none;
+}
+.pd-person div:nth-child(3) b {
+  @apply justify-end;
+}
+.pd-dialog small {
+  @apply block;
+  @apply text-[12px];
+  @apply text-[#7d715e];
+  @apply m-[3px_0];
+}
+.pd-person b[data-status] {
+  @apply p-[6px_0_6px_16px];
+  @apply ml-[8px];
+  @apply [border-left:1px_solid_#eae4d7];
+  @apply text-[#946427];
+  @apply whitespace-nowrap;
+  @apply text-[13px];
+}
+.pd-person b[data-status='REJECTED'] {
+  @apply text-[#dc2626];
+}
+.pd-person b[data-status='VERIFIED'] svg,
+.pd-check [data-ok='true'] svg {
+  @apply text-[#059669];
+}
+.pd-tabs {
+  @apply m-[0_20px];
+  @apply flex-none;
+  @apply [background:#faf8f5];
+  @apply rounded-[6px];
+  @apply [border:1px_solid_#eae4d7];
+}
+.pd-dialog .pd-tabs button {
+  @apply flex-1;
+  @apply border-transparent;
+  @apply [background:transparent];
+  @apply p-[0_4px];
+}
+.pd-dialog .pd-tabs button[aria-selected='true'],
+.pd-actions .pd-soft {
+  @apply [background:#fbf5eb];
+  @apply border-[#eedfc6];
+  @apply text-[#80521b];
+}
+.pd-dialog .pd-tabs button[aria-selected='true'] {
+  @apply border-[#c59b58];
+}
+.pd-fields,
+.pd-images,
+.pd-channel {
+  @apply grid;
+  @apply grid-cols-[repeat(2,_minmax(0,_1fr))];
+}
+.pd-fields > div {
+  @apply p-[4px_12px_9px];
+  @apply [border-bottom:1px_solid_#eae4d7];
+}
+.pd-fields > div:nth-child(even) {
+  @apply [border-left:1px_solid_#eae4d7];
+}
+.pd-dialog b button {
+  @apply p-[3px];
+  @apply text-[#806f56];
+}
+.pd-images,
+.pd-channel {
+  @apply gap-[22px];
+  @apply p-[6px_10px];
+}
+.pd-photo {
+  @apply relative;
+  @apply w-full;
+  @apply h-[175px];
+  @apply grid;
+  @apply place-items-center;
+  @apply text-[#7d715e];
+  @apply [background:#faf8f5];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply overflow-hidden;
+}
+.pd-photo img {
+  @apply w-full;
+  @apply h-[173px];
+  @apply object-contain;
+}
+.pd-photo svg {
+  @apply absolute;
+  @apply bottom-[8px];
+  @apply right-[8px];
+  @apply [background:white];
+  @apply p-[6px];
+  @apply w-[28px];
+  @apply h-[28px];
+  @apply rounded-[5px];
+}
+.pd-preview {
+  @apply absolute;
+  @apply inset-[0];
+  @apply z-5;
+  @apply grid;
+  @apply place-items-center;
+  @apply [background:#231d15ed];
+}
+.pd-preview img {
+  @apply absolute;
+  @apply w-[95%];
+  @apply h-[86%];
+  @apply object-contain;
+}
+.pd-preview span {
+  @apply absolute;
+  @apply right-[14px];
+  @apply top-[12px];
+  @apply p-[6px_12px];
+  @apply [background:white];
+  @apply rounded-[6px];
+}
+.pd-channel {
+  @apply [border-bottom:1px_solid_#eae4d7];
+  @apply pb-[12px];
+  @apply mb-[12px];
+}
+.pd-channel > div:first-child {
+  @apply grid;
+  @apply gap-[6px];
+}
+.pd-channel a {
+  @apply w-fit;
+  @apply h-[34px];
+  @apply text-[#80521b];
+}
+.pd-bank {
+  @apply p-[12px];
+}
+.pd-bank .kol-bank-logo {
+  @apply grid;
+  @apply place-items-center;
+  @apply w-[52px];
+  @apply h-[42px];
+  @apply flex-none;
+}
+.pd-bank .kol-bank-logo > * {
+  @apply [grid-area:1/1];
+  @apply max-w-full;
+  @apply max-h-[42px];
+  @apply object-contain;
+}
+.pd-bank .kol-bank-logo:has(img:not([hidden])) svg {
+  @apply hidden;
+}
+.pd-dialog h4 {
+  @apply text-[16px];
+  @apply [font-weight:700];
+  @apply m-[10px_0];
+}
+.pd-note {
+  @apply p-[10px_14px];
+  @apply rounded-[6px];
+  @apply [background:#fbf5eb];
+  @apply m-[8px_0];
+  @apply text-[#684a21];
+  @apply text-[13px];
+}
+.pd-check {
+  @apply justify-between;
+  @apply p-[10px_4px];
+  @apply [border-bottom:1px_solid_#eae4d7];
+}
+.pd-check b {
+  @apply whitespace-nowrap;
+  @apply text-[13px];
+  @apply text-[#7d715e];
+}
+.pd-check [data-ok='false'] {
+  @apply text-[#b45309];
+}
+.pd-actions {
+  @apply flex-wrap;
+  @apply justify-end;
+}
+.pd-actions .pd-back {
+  @apply mr-auto;
+}
+.pd-actions .pd-primary {
+  @apply [background:#c59b58];
+  @apply border-[#c59b58];
+}
+.pd-actions .pd-danger {
+  @apply border-[#fecaca];
+  @apply text-[#dc2626];
+}
+.pd-options {
+  @apply grid;
+  @apply grid-cols-[repeat(3,_1fr)];
+  @apply gap-[8px];
+  @apply mb-[12px];
+}
+.pd-options label,
+.pd-dialog textarea {
+  @apply text-[13px];
+  @apply p-[8px];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[6px];
+  @apply [accent-color:#b88e4f];
+}
+.pd-dialog textarea {
+  @apply w-full;
+  @apply min-h-[85px];
+  @apply block;
+  @apply mt-[6px];
+}
+@media (max-width: 700px) {
+  .pd-dialog .modal-header {
+    @apply p-[5px_10px]!;
+    @apply min-h-[52px];
+  }
+  .pd-dialog .modal-header h3 {
+    @apply text-[15px];
+  }
+  .pd-dialog .pd-history {
+    @apply [font-size:0];
+    @apply gap-[0];
+    @apply right-[54px];
+    @apply top-[9px];
+    @apply p-[0_8px];
+  }
+  .pd-dialog .pd-body {
+    @apply p-[0_6px]!;
+  }
+  .pd-person {
+    @apply m-[0_8px_8px];
+    @apply p-[8px];
+    @apply flex-wrap;
+  }
+  .pd-person div:nth-child(2) {
+    @apply flex-1;
+  }
+  .pd-person div:nth-child(3) {
+    @apply basis-[50%];
+    @apply m-[0];
+    @apply text-left;
+  }
+  .pd-person div:nth-child(3) b {
+    @apply justify-start;
+  }
+  .pd-person b[data-status] {
+    @apply pl-[4px];
+    @apply ml-auto;
+    @apply text-[11px];
+  }
+  .pd-dialog .pd-tabs,
+  .pd-options,
+  .pd-dialog .pd-actions {
+    @apply m-[0_8px];
+    @apply grid;
+    @apply grid-cols-[repeat(2,_minmax(0,_1fr))];
+    @apply gap-[3px];
+  }
+  .pd-dialog :is(.pd-tabs, .pd-actions) button {
+    @apply text-[12px];
+    @apply p-[0_2px];
+    @apply w-full;
+    @apply h-[34px];
+    @apply gap-[4px];
+  }
+  .pd-images,
+  .pd-channel {
+    @apply grid-cols-[1fr];
+  }
+  .pd-actions > :only-child,
+  .pd-actions > button:last-child:nth-child(3) {
+    @apply col-[1_/_-1];
+  }
+  .pd-dialog .modal-footer {
+    @apply p-[8px]!;
+  }
+  .pd-fields > div {
+    @apply p-[4px];
+  }
+  .pd-dialog b {
+    @apply text-[12px];
+  }
+}
+@media (max-height: 520px) {
+  .pd-dialog[role='dialog'] {
+    @apply overflow-y-auto;
+  }
+  .pd-dialog .pd-body {
+    @apply flex-none;
+    @apply overflow-visible;
+  }
+  .pd-content {
+    @apply h-auto;
+  }
+}
+
+.pd-reason { @apply p-[6px_10px]; @apply m-[0_0_5px]; }
+.pd-reason summary { @apply cursor-pointer; @apply [font-weight:600]; }
+.pd-review-meta, .pd-review-meta time, .pd-guidance {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[8px];
+  @apply text-[#655540];
+  @apply text-[13px];
+}
+.pd-review-meta {
+  @apply mr-auto;
+  @apply flex-wrap;
+  @apply col-[1_/_-1];
+}
+.pd-review-meta svg, .pd-guidance svg {
+  @apply flex-none;
+  @apply text-[#a16d24];
+}
+.pd-review-meta time {
+  @apply [border-left:1px_solid_#eae4d7];
+  @apply pl-[12px];
+  @apply ml-[4px];
+  @apply [font-variant-numeric:tabular-nums];
+}
+.pd-guidance {
+  @apply p-[8px_12px];
+  @apply [background:#fbf5eb];
+  @apply rounded-[6px];
+}
+.pd-guidance strong {
+  @apply mr-[12px];
+  @apply text-[#805b27];
+}
+@media (min-width: 701px) {
+  .pd-content:has(.pd-images) {
+    @apply grid;
+    @apply grid-rows-[auto_minmax(125px,_1fr)];
+  }
+  .pd-content:has(.pd-note + .pd-fields + .pd-images) {
+    @apply grid-rows-[auto_auto_minmax(125px,_1fr)];
+  }
+  .pd-images > div {
+    @apply flex;
+    @apply flex-col;
+    @apply min-h-[0];
+  }
+  .pd-images .pd-photo {
+    @apply h-auto;
+    @apply min-h-[0];
+    @apply flex-1;
+  }
+  .pd-images .pd-photo img {
+    @apply absolute;
+    @apply inset-[0];
+    @apply h-full;
+  }
+  .pd-content:has(.pd-check) .pd-check { @apply py-[7px]; }
+  .pd-content:has(.pd-reason) .pd-channel .pd-photo { @apply h-[145px]; }
+  .pd-content:has(.pd-reason) .pd-channel .pd-photo img { @apply h-[143px]; }
+}
+@media (max-width: 700px) {
+  .pd-review-meta { @apply text-[12px]; @apply gap-[4px]; }
+  .pd-review-meta time { @apply m-[0]; @apply p-[0]; @apply [border:none]; }
+  .pd-review-meta + button { @apply col-[1_/_-1]; }
+}
+
+.pd-log-heading, .pd-log-heading time, .pd-reviewer {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[7px];
+}
+.pd-log-heading {
+  @apply flex-wrap;
+  @apply justify-between;
+}
+.pd-content > .pd-log-heading {
+  @apply p-[6px_0_12px];
+  @apply [border-bottom:1px_solid_#eae4d7];
+}
+.pd-log-heading h4 { @apply m-[0]; }
+.pd-timeline { @apply [list-style:none]; @apply p-[0]; @apply m-[0]; }
+.pd-timeline li {
+  @apply relative;
+  @apply p-[13px_0_7px_39px];
+}
+.pd-timeline li:not(:last-child)::before {
+  @apply [content:''];
+  @apply absolute;
+  @apply top-[39px];
+  @apply bottom-[-8px];
+  @apply left-[13px];
+  @apply [border-left:1px_solid_#eedfc6];
+}
+.pd-timeline li > svg {
+  @apply absolute;
+  @apply top-[13px];
+  @apply left-[3px];
+  @apply text-[#b88e4f];
+}
+.pd-timeline [data-result='VERIFIED'] > svg { @apply text-[#059669]; }
+.pd-timeline [data-result='REJECTED'] > svg,
+.pd-timeline [data-result='REJECTED'] .pd-log-heading strong { @apply text-[#dc2626]; }
+.pd-log-heading strong { @apply text-[15px]; }
+.pd-log-heading time {
+  @apply text-[#7d715e];
+  @apply text-[12px];
+  @apply [font-variant-numeric:tabular-nums];
+}
+.pd-reviewer { @apply mt-[5px]; @apply text-[#655540]; @apply text-[13px]; }
+.pd-reviewer svg { @apply flex-none; @apply text-[#a16d24]; }
+.pd-timeline p {
+  @apply m-[10px_0_0];
+  @apply p-[9px_13px];
+  @apply [border-left:3px_solid_#c59b58];
+  @apply rounded-[0_6px_6px_0];
+  @apply [background:#fbf5eb];
+  @apply text-[13px];
+  @apply whitespace-pre-wrap;
+}
+.pd-timeline p strong { @apply block; @apply text-[#805b27]; @apply text-[12px]; @apply mb-[3px]; }

@@ -1,3 +1,4 @@
+jest.mock('./commission-settings', () => { const actual = jest.requireActual('./commission-settings'); return { ...actual, readCommissionSettings: jest.fn(async () => ({ ...actual.DEFAULT_COMMISSION_SETTINGS, version: 'default', effectiveAt: null })) }; });
 import {
   CommissionStatus,
   DealBonusStatus,
@@ -390,6 +391,29 @@ describe('CommissionsService', () => {
         }),
       }),
     );
+  });
+
+  it('uses the order policy snapshot for the base/escrow split after Admin changes current rates', async () => {
+    const f = historicalDealFixture();
+    f.order.rawPayload = { commissionPolicy: { baseRate: 12, tierBonusRate: 2, standardRate: 14, maxRate: 30 }, goodsPricing: [{ commissionDealId: 'historical-deal' }] };
+    await f.service.createPendingCommission(orderId, f.now);
+    const data = (f.getCommissionCreateInput() as any).data;
+    expect(Number(data.baseCommissionRate)).toBe(14);
+    expect(Number(data.baseCommissionAmount)).toBe(63000);
+    expect(Number(data.dealBonusAmount)).toBe(9000);
+    expect(data.dealBonusStatus).toBe(DealBonusStatus.PENDING_KPI);
+  });
+
+  it('splits using the captured product category rate rather than the global tier rate', async () => {
+    const f = historicalDealFixture();
+    const line=f.order.orderItems[0];
+    f.order.rawPayload={goodsPricing:[{productId:line.productId,variantId:line.variantId,
+      commissionDealId:'historical-deal',productCommissionPolicy:{standardRate:5}}]};
+    await f.service.createPendingCommission(orderId,f.now);
+    const data=(f.getCommissionCreateInput() as any).data;
+    expect(Number(data.baseCommissionAmount)).toBe(22500);
+    expect(Number(data.dealBonusAmount)).toBe(49500);
+    expect(data.dealBonusStatus).toBe(DealBonusStatus.PENDING_KPI);
   });
 
   it('keeps the captured uplift conditional without a separate legacy Live bonus', async () => {

@@ -10,6 +10,10 @@ export class CreateWithdrawalDto {
   @IsUUID('all', { message: 'Shop phải có UUID hợp lệ nếu được cung cấp' })
   storeId?: string;
 
+  @IsOptional()
+  @Matches(/^0(?:\.\d{1,4})?$/)
+  expectedFeeRate?: string;
+
   @ApiProperty({
     type: String,
     example: '500000.00',

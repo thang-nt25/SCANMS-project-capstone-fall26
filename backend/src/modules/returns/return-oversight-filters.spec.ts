@@ -8,6 +8,17 @@ describe('Return oversight server filters', () => {
     const prisma={returnRequest:model(),dispute:model(),$transaction:jest.fn(async queries=>Promise.all(queries))};
     return {prisma,service:new ReturnService(prisma as never,{} as never)};
   }
+  it('filters resolved disputes and history by Vietnam submission day before pagination',async()=>{
+    const {service,prisma}=setup();
+    const submittedAt={gte:new Date('2026-12-11T17:00:00Z'),lt:new Date('2026-12-12T17:00:00Z')};
+    await service.listOversightQueue(UserRole.SYSTEM_ADMIN,'ruled',1,'',storeId,'2026-12-12','2026-12-12');
+    const where={status:'RESOLVED',returnRequest:{order:{storeId},submittedAt}};
+    expect(prisma.dispute.count).toHaveBeenCalledWith({where});
+    expect(prisma.dispute.findMany.mock.calls[0][0].where).toEqual(where);
+    await service.listHistory(UserRole.SYSTEM_MANAGER,1,'',storeId,'2026-12-12','2026-12-12');
+    expect(prisma.returnRequest.findMany.mock.calls[0][0].where.submittedAt).toEqual(submittedAt);
+    await expect(service.listHistory(UserRole.SYSTEM_ADMIN,1,'',undefined,'2026-02-30')).rejects.toThrow();
+  });
   it('applies identical search/store filters to totals and paginated queue rows',async()=>{
     const {service,prisma}=setup();
     await service.listOversightQueue(UserRole.SYSTEM_MANAGER,'ghn',2,'GHN123',storeId);

@@ -1,0 +1,163 @@
+@reference "tailwindcss";
+.pm-picker span {
+  @apply whitespace-nowrap;
+  @apply overflow-hidden;
+  @apply text-ellipsis;
+  @apply [line-height:20px];
+}
+.pm-picker svg {
+  @apply flex-none;
+  @apply text-[#7d715e];
+  @apply [transition:transform_0.16s];
+}
+.pm-picker[aria-expanded='true'] svg:last-child {
+  @apply [transform:rotate(180deg)];
+}
+.pm-tools .pm-picker:is(:hover, [aria-expanded='true']),
+.pm-heading .pm-month:is(:hover, [aria-expanded='true']) {
+  @apply border-[#b88e4f];
+}
+.pm-options {
+  @apply box-border;
+  @apply min-w-[0];
+  @apply fixed;
+  @apply inset-auto;
+  @apply m-[0];
+  @apply p-[6px];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[10px];
+  @apply [box-shadow:0_10px_32px_#231d1521];
+  @apply [background:white];
+  @apply overflow-hidden;
+  @apply text-[13px];
+  @apply text-[#1a1612];
+}
+.pm-options:popover-open {
+  @apply flex;
+  @apply flex-col;
+}
+.pm-options > div {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[8px];
+  @apply p-[0_10px];
+  @apply [border:1px_solid_#eedfc6];
+  @apply rounded-[6px];
+  @apply m-[3px_3px_6px];
+  @apply text-[#7d715e];
+}
+.pm-options > div input {
+  @apply w-full;
+  @apply h-[36px];
+  @apply min-w-[0];
+  @apply [border:0];
+  @apply [outline:none];
+  @apply [background:transparent];
+  @apply p-[0];
+  @apply text-[13px];
+}
+.pm-options > section {
+  @apply overflow-x-hidden;
+  @apply min-h-[0];
+  @apply overflow-y-auto;
+  @apply [overscroll-behavior:contain];
+  @apply [scrollbar-color:#c59b58_#faf8f5];
+}
+.pm-options section button,
+.pm-options p {
+  @apply whitespace-normal;
+  @apply flex;
+  @apply items-center;
+  @apply justify-between;
+  @apply gap-[8px];
+  @apply w-full;
+  @apply min-h-[39px];
+  @apply text-left;
+  @apply [line-height:19px];
+  @apply p-[8px_10px];
+  @apply rounded-[6px];
+  @apply [overflow-wrap:anywhere];
+  @apply cursor-pointer;
+}
+.pm-options section button:hover,
+.pm-options section button:focus-visible {
+  @apply [background:#f3efe6];
+}
+.pm-options section button[aria-pressed='true'] {
+  @apply [background:#fbf5eb];
+  @apply text-[#80561d];
+  @apply [font-weight:600];
+}
+.pm-options svg {
+  @apply flex-none;
+  @apply text-[#b88e4f];
+}
+
+.period-button {
+  @apply grid;
+  @apply grid-cols-[16px_minmax(0,_1fr)_16px];
+  @apply items-center;
+  @apply gap-[4px];
+  @apply text-center;
+  @apply p-[0_9px];
+  @apply min-w-[0];
+  @apply w-full;
+  @apply h-[42px];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[6px];
+  @apply text-[13px];
+  @apply [font-weight:600];
+  @apply text-[#1a1612];
+  @apply [background:white];
+  @apply cursor-pointer;
+}
+.period-button svg:first-child {
+  @apply text-[#b88e4f];
+}
+.period-button:is(:hover, [aria-expanded='true']) {
+  @apply [background:#fbf5eb];
+  @apply border-[#b88e4f];
+}
+.payout-period-control {
+  @apply w-[172px];
+  @apply min-w-[0];
+}
+.period-menu section button {
+  @apply [border:1px_solid_#eae4d7];
+  @apply min-h-[41px];
+  @apply p-[7px_8px];
+  @apply gap-[3px];
+  @apply [font-weight:500];
+}
+.period-menu section button + button {
+  @apply mt-[1px];
+}
+.period-menu section button[aria-pressed='true'] {
+  @apply border-[#eedfc6];
+}
+.period-menu section button:focus-visible {
+  @apply [outline:2px_solid_#b88e4f];
+  @apply [outline-offset:-2px];
+}
+@media (max-width: 600px) {
+  .payout-period-control {
+    @apply w-full;
+  }
+}
+
+.period-menu[data-compact-below] {
+  --filter-height: 236px;
+  @apply p-[5px];
+  @apply rounded-[8px];
+}
+.period-menu[data-compact-below] section button {
+  @apply min-h-[32px];
+  @apply p-[5px_8px];
+  @apply m-[0];
+  @apply [border:0];
+  @apply rounded-[5px];
+  @apply text-[12px];
+}
+.period-menu[data-compact-below] section button[data-value='custom'] {
+  @apply [border-top:1px_solid_#eae4d7];
+}

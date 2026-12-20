@@ -14,6 +14,7 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
       shopFundingRate: 100, platformFundingRate: 0, approvedBy: 'owner', approvedAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'), statusBeforeBlock: null, expiresAt: new Date('2099-01-01'), ...overrides };
     const prisma: any = {
+      product: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
       store: { findUnique: jest.fn().mockResolvedValue({ id: 'shop', ownerId: 'owner' }) },
       coupon: {
@@ -37,7 +38,7 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
           return { ...coupon };
         }),
       },
-      auditLog: { create: jest.fn() }, notification: { create: jest.fn() }, order: { count: jest.fn().mockResolvedValue(0) },
+      auditLog: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn() }, notification: { create: jest.fn() }, order: { count: jest.fn().mockResolvedValue(0) },
       $transaction: jest.fn((callback: any) => callback(prisma)),
       $queryRaw: jest.fn(),
     };
@@ -77,7 +78,9 @@ describe('Word section 7 voucher ownership and lifecycle', () => {
       couponProducts: [], couponCategories: [], usageLimitTotal: null,
       usageCount: 0, budgetTotal: null, budgetUsed: 0,
     });
-    prisma.product = { findMany: jest.fn().mockResolvedValue([{ id: 'product', storeId: 'shop', price: 500000 }]) };
+    prisma.product.findMany.mockResolvedValue([{ id: 'product', storeId: 'shop', price: 500000, variants: [] }]);
+    prisma.exclusiveDealProposal = { findMany: jest.fn().mockResolvedValue([]) };
+    prisma.coupon.findMany = jest.fn().mockResolvedValue([coupon]);
     prisma.coupon.findUnique.mockImplementation(async ({ where }: any) =>
       where.codeNormalized === coupon.codeNormalized ? { ...coupon } : null);
     const cart = { code: 'AUDIT5', items: [{ productId: 'product', quantity: 1 }] };

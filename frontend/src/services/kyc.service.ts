@@ -74,7 +74,7 @@ export interface StoreApplication {
 
 export interface SocialChannelFormItem {
   id?: string;
-  platform: 'TIKTOK' | 'FACEBOOK' | 'YOUTUBE' | 'INSTAGRAM' | 'SHOPEE_VIDEO' | 'LEMON8' | 'OTHER';
+  platform: 'TIKTOK' | 'FACEBOOK' | 'YOUTUBE' | 'INSTAGRAM' | 'ZALO' | 'TELEGRAM' | 'THREADS' | 'SHOPEE_VIDEO' | 'LEMON8' | 'OTHER';
   channelName: string;
   channelUrl: string;
   followerCount: number;
@@ -83,6 +83,7 @@ export interface SocialChannelFormItem {
 }
 
 export interface ApplyKolData {
+  birthDate?: string;
   idCardNumber: string;
   taxCode?: string;
   bankName: string;
@@ -91,7 +92,7 @@ export interface ApplyKolData {
   bio?: string;
   frontCardUrl?: string;
   backCardUrl?: string;
-  platform?: 'TIKTOK' | 'FACEBOOK' | 'YOUTUBE' | 'INSTAGRAM' | 'SHOPEE_VIDEO' | 'LEMON8' | 'OTHER';
+  platform?: SocialChannelFormItem['platform'];
   channelName?: string;
   channelUrl?: string;
   followerCount?: number;
@@ -155,6 +156,8 @@ export interface UpgradeStatusResponse {
 }
 
 export interface KycReviewEvent {
+  submittedAt?: string;
+  profileId?: string;
   id: string;
   applicantName: string;
   status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED';
@@ -172,6 +175,7 @@ export const kycService = {
   },
 
   async submitKyc(data: {
+    birthDate?: string;
     idCardNumber: string;
     taxCode: string;
     bankName: string;
@@ -233,8 +237,20 @@ export const kycService = {
     status: 'VERIFIED' | 'NEEDS_INFO' | 'REJECTED',
     note?: string,
     requestedItems?: string[],
+    channelRubric?: {
+      ownerAndFollowerMatched?: boolean;
+      avgViews?: number;
+      engagementTier?: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
+      growthClean?: boolean;
+      note?: string;
+    },
   ) {
-    const res: any = await api.patch(`/kyc/admin/kol/${profileId}/review`, { status, note, requestedItems });
+    const res: any = await api.patch(`/kyc/admin/kol/${profileId}/review`, {
+      status,
+      note,
+      requestedItems,
+      ...(channelRubric ? { channelRubric } : {}),
+    });
     return res.data;
   },
 
@@ -247,3 +263,22 @@ export const kycService = {
     return res.data;
   },
 };
+
+export type ReviewRules = {
+  version:string; age:number; followers:number; channels:number; platforms:string[];
+  reminders:boolean; retryAllowed?:boolean; retryAfter?:number; bank:boolean; proof:boolean; phone:boolean; hours:number; retry:boolean;
+  supplement:boolean; supplementDays:number; retryDays:number;
+};
+export type PolicyData = {
+  active:ReviewRules; platforms:string[];
+  history:{rules:ReviewRules; author:string; reason:string; starts:string; createdAt:string}[];
+};
+export async function readPolicy():Promise<ReviewRules> {
+  return (await api.get('/kyc/policy',{headers:{'x-skip-cache':'true'}})).data;
+}
+export async function policyHistory():Promise<PolicyData> {
+  return (await api.get('/kyc/admin/policy',{headers:{'x-skip-cache':'true'}})).data;
+}
+export async function savePolicy({version,...rules}:ReviewRules,reason:string,starts?:string):Promise<PolicyData> {
+  return (await api.post('/kyc/admin/policy',{...rules,reason,starts})).data;
+}

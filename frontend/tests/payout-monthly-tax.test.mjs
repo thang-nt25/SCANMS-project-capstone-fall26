@@ -16,6 +16,7 @@ test('table labels retain saved withholding and show multiple brackets when appl
   assert.equal(payoutTableTaxLabel('200000', '10000', null), 'Phí vận hành 5%');
   assert.equal(payoutTableTaxLabel('200000', '20000', null), 'Phí vận hành 10%');
   assert.equal(payoutTableTaxLabel('400000', '30000', {policy:'MONTHLY_PROGRESSIVE_V1',monthlyGrossBefore:'9800000'}), 'Phí vận hành 5–10%');
+  assert.equal(payoutTableTaxLabel('1500000', '150000', {policy:'MONTHLY_PROGRESSIVE_V1',monthlyGrossBefore:'0'}), 'Phí vận hành 10%');
   assert.equal(payoutTableTaxLabel('0', '0', null), 'Phí vận hành đã lưu');
 });
 test('400k preview follows cumulative monthly gross, including threshold crossings', () => {

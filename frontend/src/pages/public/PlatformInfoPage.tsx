@@ -6,7 +6,7 @@ const content = {
   terms: {
     title: 'Điều khoản sử dụng SCANMS',
     sections: [
-      ['Tài khoản và quyền truy cập', 'Sử dụng thông tin tài khoản của bạn và bảo mật mật khẩu. Cửa hàng và nhân sự quản lý cửa hàng do quản trị hệ thống tạo, bổ nhiệm; khách hàng có thể đăng ký nâng cấp đối tác KOL/KOC.'],
+      ['Tài khoản và quyền truy cập', 'Sử dụng thông tin tài khoản của bạn và bảo mật mật khẩu. Cửa hàng và nhân sự quản lý cửa hàng do quản trị hệ thống tạo, bổ nhiệm; khách hàng có thể đăng ký nâng cấp đối tác KOL.'],
       ['Mua hàng và thanh toán', 'Kiểm tra sản phẩm, phân loại, địa chỉ, phí giao hàng và tổng thanh toán trước khi đặt hàng. Chỉ áp dụng ưu đãi đủ điều kiện được xác nhận tại bước thanh toán.'],
       ['Giao hàng, đổi trả và hoàn tiền', 'Chính sách cụ thể của từng cửa hàng được hiển thị khi thanh toán. Yêu cầu đổi trả được gửi từ Đơn hàng trong thời hạn áp dụng, kèm bằng chứng theo lý do. Vận hành hệ thống xem xét các tranh chấp dựa trên hồ sơ hai bên. Phương thức hoàn tiền được hiển thị trong hồ sơ xử lý.'],
       ['Hợp tác tiếp thị', 'Quyền lợi đối tác tuân theo thỏa thuận đã duyệt, cấp bậc và trạng thái đối soát. Không dùng tài khoản hoặc thông tin của mình để tạo giao dịch tự mua nhằm nhận thù lao.'],

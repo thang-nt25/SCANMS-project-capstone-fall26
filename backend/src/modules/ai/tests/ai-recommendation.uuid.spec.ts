@@ -4,6 +4,7 @@ import request from 'supertest';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { AiRecommendationController } from '../ai-recommendation.controller';
+import { MatchingConfigService, defaults } from '../matching-config.service';
 import { AiRecommendationService } from '../ai-recommendation.service';
 
 describe('AI product route UUID compatibility (no database)', () => {
@@ -11,7 +12,7 @@ describe('AI product route UUID compatibility (no database)', () => {
   const recommendations = { getRecommendedKols: jest.fn().mockResolvedValue({ recommendations: [] }) };
   beforeAll(async () => {
     const module = await Test.createTestingModule({ controllers: [AiRecommendationController],
-      providers: [{ provide: AiRecommendationService, useValue: recommendations }],
+      providers: [{ provide: MatchingConfigService, useValue: { current: async () => ({revision: 0, config: defaults}) } },{ provide: AiRecommendationService, useValue: recommendations }],
     }).overrideGuard(JwtAuthGuard).useValue({ canActivate(context: any) {
       context.switchToHttp().getRequest().user = { id: 'owner', role: 'SHOP_MANAGER' }; return true;
     } }).overrideGuard(RolesGuard).useValue({ canActivate: () => true }).compile();

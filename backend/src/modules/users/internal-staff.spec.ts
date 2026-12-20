@@ -63,7 +63,7 @@ describe('Admin internal staff inputs', () => {
     };
     const service = new UsersService(prisma as unknown as PrismaService);
     jest.spyOn(service, 'findOneWithStore').mockResolvedValueOnce({ id: 'new-manager' } as never);
-    await expect(service.createInternalStaff({ ...staffInput, storeId })).resolves.toEqual({ id: 'new-manager' });
+    await expect(service.createInternalStaff({ ...staffInput, storeId })).resolves.toEqual({ id: 'new-manager', appointmentEmail: {status:'FAILED'} });
     expect(tx.user.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ storeId, email: 'mai@example.test', passwordHash: expect.any(String) }),
     }));

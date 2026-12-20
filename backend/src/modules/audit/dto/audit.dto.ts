@@ -24,6 +24,10 @@ export type AuditCategory =
   | 'OTHER';
 
 export class QueryAuditLogsDto {
+  @IsOptional()
+  @IsEnum(['coupons', 'sponsorship'])
+  reviewScope?: 'coupons' | 'sponsorship';
+
   // Compatibility with installed Android builds that used `search`.
   @IsOptional()
   @IsString()

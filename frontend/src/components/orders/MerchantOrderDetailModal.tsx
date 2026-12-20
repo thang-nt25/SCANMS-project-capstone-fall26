@@ -16,11 +16,12 @@ const paymentLabels: Record<string, string> = {
   BANK_TRANSFER: 'Chuyển khoản', PAYOS: 'Chuyển khoản PayOS',
 };
 
-export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, children, onRequestPayment }: {
+export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, children, footerAction, onRequestPayment }: {
   order: StoreOrderRecord;
   onClose: () => void;
   getItemThumbnail: (item: StoreOrderItem) => string | null;
   children?: ReactNode;
+  footerAction?: ReactNode;
   onRequestPayment?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -117,8 +118,8 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
       </div>
     </div>
 
-    <footer className="flex shrink-0 justify-end border-t border-[#EAE4D7] bg-white px-4 py-3 sm:px-6">
-      <button type="button" onClick={onClose} className="min-h-10 min-w-24 cursor-pointer rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-5 py-2 text-xs font-semibold text-[#1A1612] transition-colors hover:border-[#C59B58] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58]">Đóng</button>
-    </footer>
+    {footerAction && <footer className="flex shrink-0 justify-end border-t border-[#EAE4D7] bg-white px-4 py-3 sm:px-6">
+      {footerAction}
+    </footer>}
   </dialog>, document.body);
 }

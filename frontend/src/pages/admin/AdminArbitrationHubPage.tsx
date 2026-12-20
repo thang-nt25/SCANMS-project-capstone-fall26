@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import './product-dashboard.css';
+import './arbitration.css';
 import { Navigate } from 'react-router-dom';
 import { Scale, Package } from 'lucide-react';
 import { HubTabs, type HubTabItem } from '../../components/common/HubTabs';
@@ -15,6 +18,7 @@ export default function AdminArbitrationHubPage() {
     validTabs: ARBITRATION_TABS,
   });
 
+  const [actions,setActions]=useState<HTMLDivElement|null>(null);
   const user = authService.getCurrentUser();
   if (user && user.role === 'SHOP_MANAGER') {
     return <Navigate to="/merchant/samples" replace />;
@@ -42,8 +46,15 @@ export default function AdminArbitrationHubPage() {
     },
   ];
 
+  const current=tabs[activeTab==="returns"?0:1];
+  const Icon=activeTab==="returns"?Scale:Package;
   return (
     <div className="w-full min-w-0 flex flex-col gap-3 text-[#1A1612]" id="admin-arbitration-hub">
+      <div className="pm-navigation">
+        <div className="pm-heading">
+          <h1><Icon size={20}/>{current.label}</h1>
+          <div ref={setActions} style={{display:'contents'}}/>
+        </div>
       <HubTabs
         className="mb-0"
         variant="framed"
@@ -54,13 +65,14 @@ export default function AdminArbitrationHubPage() {
         activeTab={activeTab}
         onChange={(tabId) => setActiveTab(tabId as ArbitrationTab)}
       />
+      </div>
 
       <div className="w-full min-w-0">
         <div style={{ display: activeTab === 'returns' ? 'block' : 'none' }}>
-          {visitedTabs['returns'] && <AdminReturnDisputesPage />}
+          {visitedTabs['returns'] && <AdminReturnDisputesPage actions={activeTab==='returns'?actions:null} />}
         </div>
         <div style={{ display: activeTab === 'samples' ? 'block' : 'none' }}>
-          {visitedTabs['samples'] && <AdminSampleRequestsPage />}
+          {visitedTabs['samples'] && <AdminSampleRequestsPage actions={activeTab==='samples'?actions:null} />}
         </div>
       </div>
     </div>

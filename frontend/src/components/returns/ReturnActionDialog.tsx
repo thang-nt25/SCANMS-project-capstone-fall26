@@ -20,7 +20,7 @@ export function ReturnActionDialog({ title, children, busy = false, choices, onS
   const close = () => { if (!busy) setSelected(null); };
   return <div className="min-w-0">
     <div role={compactChoices ? 'group' : undefined} aria-label={compactChoices ? title : undefined} className={compactChoices ? 'grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-3' : 'flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap'}>
-      {options.map(option => <button key={option.value} type="button" disabled={busy}
+      {options.map(option => <button data-case-action={option.danger ? 'reject' : 'choice'} key={option.value} type="button" disabled={busy}
         className={`inline-flex min-w-0 items-center justify-center border transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] ${compactChoices ? `h-[42px] min-h-[42px] w-full gap-2 rounded-[10px] px-3 py-0 text-[13px] font-medium [&_svg]:size-4 [&_svg]:shrink-0 ${option.danger ? 'border-[#EAE4D7] bg-white text-[#B91C1C] hover:border-[#FECACA] hover:bg-[#FEF2F2]' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#231D15] hover:border-[#C59B58] hover:bg-[#F3EFE6]'}` : `min-h-11 rounded-xl px-4 py-2.5 text-sm font-semibold ${option.danger ? 'border-[#DC2626] bg-white text-[#DC2626] hover:bg-red-50' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#231D15] hover:border-[#C59B58]'}`}`}
         onClick={() => { onSelect?.(option.value); setSelected(option.value); }}>{option.icon}{option.label}</button>)}
     </div>

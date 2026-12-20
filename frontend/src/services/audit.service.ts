@@ -69,6 +69,7 @@ export interface AuditActionDefinition {
 }
 
 export interface AuditQueryFilters {
+  reviewScope?: 'coupons' | 'sponsorship';
   page?: number;
   limit?: number;
   action?: string;
@@ -144,6 +145,7 @@ export const auditService = {
       params,
       responseType: "blob",
     });
-    return res.data;
+    // The shared response interceptor already unwraps file responses.
+    return res instanceof Blob ? res : res.data;
   },
 };

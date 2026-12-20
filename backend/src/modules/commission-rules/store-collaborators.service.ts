@@ -630,7 +630,7 @@ export class StoreCollaboratorsService {
       );
     }
 
-    // A concurrent KOC request/approval must not be overwritten by an upsert.
+    // A concurrent KOL request/approval must not be overwritten by an upsert.
     const trimmedNote = dto.note?.trim() || null;
     const pendingData = {
       status: StoreCollaboratorStatus.PENDING,
@@ -904,9 +904,9 @@ export class StoreCollaboratorsService {
       const codes = activeVouchers.map((v: any) => v.displayCode).filter(Boolean).slice(0, 3);
       blockers.push({
         key: 'VOUCHER',
-        label: 'Mã ưu đãi KOC đang tồn tại',
+        label: 'Mã ưu đãi KOL đang tồn tại',
         count: activeVouchers.length,
-        detail: `Còn ${activeVouchers.length} mã ưu đãi KOC chưa ngừng/hết hạn${codes.length ? ` (${codes.join(', ')})` : ''}.`,
+        detail: `Còn ${activeVouchers.length} mã ưu đãi KOL chưa ngừng/hết hạn${codes.length ? ` (${codes.join(', ')})` : ''}.`,
       });
     }
     if (openSamplesCount > 0) {

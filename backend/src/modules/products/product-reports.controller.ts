@@ -70,8 +70,11 @@ export class ProductReportsController {
     @Query('report', new ParseUUIDPipe({ optional: true })) report?: string,
     @Query('product', new ParseUUIDPipe({ optional: true })) product?: string,
     @Query('keyword') keyword?: string,
+    @Query('industry') industry?: string,
+    @Query('from') from?: string, @Query('to') to?: string,
+    @Query('storeId', new ParseUUIDPipe({ optional: true })) storeId?: string,
   ) {
-    return this.reports.list(status, page, report, product, keyword);
+    return this.reports.list(status, page, report, product, keyword, industry, storeId,from,to);
   }
 
   @Get(':reportId/evidence')

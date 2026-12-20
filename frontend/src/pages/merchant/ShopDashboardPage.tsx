@@ -1,5 +1,6 @@
+import { DateRangeDropdown } from '../../components/common/DateRangeDropdown';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AreaChart,
@@ -11,14 +12,12 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import {
+  Gift, Tag, RotateCcw, Zap,
   TrendingUp,
   Coins,
   ShoppingCart,
   CheckCircle2,
-  Calendar,
   Download,
-  ChevronDown,
-  Check,
   ArrowRight,
   Trophy,
   Box,
@@ -68,85 +67,6 @@ function KOCAvatar({ src, name }: { src?: string; name: string }) {
 }
 
 // Date Range Dropdown Pill
-const DateRangeDropdown: React.FC<{
-  range: string;
-  setRange: (r: string) => void;
-  onOpenCustom: () => void;
-}> = ({ range, setRange, onOpenCustom }) => {
-  const [open, setOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const rangeLabels: Record<string, string> = {
-    today: 'Hôm nay',
-    '7d': '7 ngày qua',
-    '30d': '30 ngày gần nhất',
-    this_quarter: 'Quý này',
-    this_year: 'Năm nay',
-    custom: 'Tùy chỉnh khoảng ngày',
-  };
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-xl border border-[#EAE4D7] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A1612] shadow-2xs hover:bg-[#FAF8F5] transition-all cursor-pointer"
-      >
-        <Calendar className="w-3.5 h-3.5 text-[#C59B58]" />
-        <span>{rangeLabels[range] || '30 ngày gần nhất'}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-[#7D715E]" />
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[#EAE4D7] bg-white p-1.5 shadow-lg z-50 animate-in fade-in-50 zoom-in-95 duration-150">
-          {[
-            { key: 'today', label: 'Hôm nay' },
-            { key: '7d', label: '7 ngày qua' },
-            { key: '30d', label: '30 ngày gần nhất' },
-            { key: 'this_quarter', label: 'Quý này' },
-            { key: 'this_year', label: 'Năm nay' },
-          ].map((opt) => (
-            <button
-              key={opt.key}
-              onClick={() => {
-                setRange(opt.key);
-                setOpen(false);
-              }}
-              className={`flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                range === opt.key ? 'bg-[#FBF5EB] text-[#8C6226] font-bold' : 'text-[#4A3F33] hover:bg-[#FAF8F5]'
-              }`}
-            >
-              <span>{opt.label}</span>
-              {range === opt.key && <Check className="w-3.5 h-3.5 text-[#C59B58]" />}
-            </button>
-          ))}
-          <div className="my-1 border-t border-[#EAE4D7]" />
-          <button
-            onClick={() => {
-              setOpen(false);
-              onOpenCustom();
-            }}
-            className={`flex items-center justify-between w-full rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              range === 'custom' ? 'bg-[#FBF5EB] text-[#8C6226] font-bold' : 'text-[#4A3F33] hover:bg-[#FAF8F5]'
-            }`}
-          >
-            <span>Tùy chỉnh ngày...</span>
-            <Calendar className="w-3.5 h-3.5 text-[#7D715E]" />
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
 
 // In-memory snapshot to enable Instant SWR rendering (Zero-Flicker Navigation)
 let lastDashboardSnapshot: {
@@ -261,7 +181,7 @@ export default function ShopDashboardPage() {
       if (productsData?.items) setTopProducts(productsData.items);
       if (ordersData?.items) setRecentOrders(ordersData.items);
 
-      // KOC team breakdown
+      // KOL team breakdown
       const teamList = (teamRes as any)?.data?.members || (teamRes as any)?.members || [];
       const sortedKols = Array.isArray(teamList)
         ? [...teamList].sort((a: any, b: any) => (b.stats?.totalRevenue || 0) - (a.stats?.totalRevenue || 0))
@@ -348,11 +268,14 @@ export default function ShopDashboardPage() {
     }
   };
 
+  const sales = activeChartTab === 'revenue';
+  const reportTitle = sales ? 'Doanh số' : 'Thù lao KOL';
+  const ReportIcon = sales ? TrendingUp : Coins;
   const handleExportCsv = () => {
     if (!timeSeries.length || loading || error) return;
-    downloadReport(`SCANMS_${currentStore?.slug || 'Store'}_Analytics_${range}_${new Date().toISOString().slice(0, 10)}.csv`, [
-      ['Thời gian', 'Lượt Click', 'Số Đơn Hàng', 'Doanh Thu (VNĐ)', 'Thù Lao KOC (VNĐ)', 'CR (%)'],
-      ...timeSeries.map(point => [point.label || point.date || '', point.clicks, point.orders, point.revenue, point.commission, point.conversionRate]),
+    downloadReport(`SCANMS_${currentStore?.slug || 'Store'}_${sales ? 'DoanhSo' : 'ThuLaoKOL'}_${range}_${new Date().toISOString().slice(0, 10)}.csv`, [
+      ['Thời gian', reportTitle + ' (VNĐ)', 'Số đơn hàng', 'Lượt nhấp', 'Chuyển đổi (%)'],
+      ...timeSeries.map(point => [point.label || point.date || '', point[activeChartTab], point.orders, point.clicks, point.conversionRate]),
     ]);
   };
 
@@ -377,38 +300,52 @@ export default function ShopDashboardPage() {
   return (
     <div className="w-full min-w-0 text-[#1A1612] space-y-4 pb-6" id="shop-dashboard-workspace">
       {error && (
-        <p role="alert" className="rounded-xl border border-[#EAE4D7] bg-white p-3 text-sm text-[#DC2626]">
+        <p role="alert" className="rounded-none border border-[#EAE4D7] bg-white p-3 text-sm text-[#DC2626]">
           {error}
         </p>
       )}
 
-      <div className="shop-dashboard-toolbar">
-          <DateRangeDropdown
-            range={range}
+      <div className="shop-dashboard-toolbar merchant-report-head flex-wrap">
+          <h1 aria-live="polite" className="mr-auto flex items-center gap-2 text-xl font-bold">
+            <ReportIcon size={22} className="text-[#B88E4F]" aria-hidden="true"/>{reportTitle}
+          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+          <DateRangeDropdown compact range={range}
             setRange={(r) => { setRange(r); setIsCustomOpen(false); }}
             onOpenCustom={() => setIsCustomOpen(true)}
           />
           <button
             onClick={handleExportCsv}
             disabled={loading || !timeSeries.length}
-            className="inline-flex h-9 shrink-0 items-center space-x-1.5 whitespace-nowrap rounded-xl border border-[#EAE4D7] bg-white px-3.5 text-xs font-semibold text-[#1A1612] shadow-2xs transition-all hover:bg-[#F3EFE6] active:scale-95 cursor-pointer disabled:opacity-50"
-            title="Xuất báo cáo bán hàng nhãn hàng"
+            className="shop-report-export inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap border px-3 font-semibold cursor-pointer disabled:opacity-50"
+            title={`Xuất báo cáo ${reportTitle}`}
           >
-            <Download className="w-3.5 h-3.5 text-[#B88E4F]" />
-            <span>Xuất báo cáo</span>
+            <Download className="w-4 h-4" />
+            <span>{sales ? 'Xuất doanh số' : 'Xuất thù lao'}</span>
           </button>
+          </div>
+          <div className="shop-report-tabs" role="group" aria-label="Chỉ số biểu đồ">
+            {([
+              { value: 'revenue', label: 'Doanh số', Icon: TrendingUp },
+              { value: 'commission', label: 'Thù lao KOL', Icon: Coins },
+            ] as const).map(({value,label,Icon}) => (
+              <button type="button" key={value} aria-pressed={activeChartTab === value} onClick={()=>setActiveChartTab(value)}>
+                <Icon size={14}/>{label}
+              </button>
+            ))}
+          </div>
       </div>
 
       {/* Custom Date Range Popover */}
       {isCustomOpen && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 shadow-sm animate-in fade-in duration-200">
+        <div className="flex flex-wrap items-center gap-3 rounded-none border border-[#EAE4D7] bg-white p-3.5 shadow-sm animate-in fade-in duration-200">
           <div className="flex items-center space-x-2 text-xs">
             <span className="text-[#7D715E] font-medium">Từ ngày:</span>
             <input
               type="date"
               value={customStartDate}
               onChange={(e) => setCustomStartDate(e.target.value)}
-              className="bg-[#FAF8F5] border border-[#EAE4D7] text-[#1A1612] px-3 py-1.5 rounded-xl text-xs focus:border-[#C59B58] outline-none"
+              className="bg-[#FAF8F5] border border-[#EAE4D7] text-[#1A1612] px-3 py-1.5 rounded-none text-xs focus:border-[#C59B58] outline-none"
             />
           </div>
           <div className="flex items-center space-x-2 text-xs">
@@ -417,13 +354,13 @@ export default function ShopDashboardPage() {
               type="date"
               value={customEndDate}
               onChange={(e) => setCustomEndDate(e.target.value)}
-              className="bg-[#FAF8F5] border border-[#EAE4D7] text-[#1A1612] px-3 py-1.5 rounded-xl text-xs focus:border-[#C59B58] outline-none"
+              className="bg-[#FAF8F5] border border-[#EAE4D7] text-[#1A1612] px-3 py-1.5 rounded-none text-xs focus:border-[#C59B58] outline-none"
             />
           </div>
           <button
             onClick={handleApplyCustomRange}
             disabled={!customStartDate || !customEndDate}
-            className="rounded-lg bg-[#C59B58] px-3.5 py-1.5 text-xs font-bold text-[#231D15] shadow-xs transition-colors hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50"
+            className="rounded-none bg-[#C59B58] px-3.5 py-1.5 text-xs font-bold text-[#231D15] shadow-xs transition-colors hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50"
           >
             Áp dụng khoảng ngày
           </button>
@@ -432,7 +369,7 @@ export default function ShopDashboardPage() {
 
       {/* 2. Top 4 Metric KPI Cards - Ambient Sparklines */}
       {!overview && (
-        <div role="status" className="rounded-2xl border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">
+        <div role="status" className="rounded-none border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">
           {loading ? 'Đang nạp báo cáo nhãn hàng…' : 'Chưa có dữ liệu để hiển thị.'}
         </div>
       )}
@@ -440,30 +377,30 @@ export default function ShopDashboardPage() {
       <div className={`space-y-4 ${!overview ? 'hidden' : ''}`} aria-busy={isRefreshing}>
         <div className="shop-dashboard-kpis">
           {/* Card 1: Doanh số đã giao (GMV) */}
-          <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <TrendingUp className="w-4 h-4" />
               </div>
-              <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Doanh số đã giao (GMV)</span>
+              <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Doanh số đã giao</span>
             </div>
             <div className="relative z-10">
               <p className="text-2xl font-black text-[#1A1612] tracking-tight" title={formatCurrency(grossRevenue)}>
                 {formatMillionShort(grossRevenue)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                  ↗ {Number.isFinite(metrics?.growthRevenue) ? `${Number(metrics?.growthRevenue) > 0 ? '+' : ''}${Number(metrics?.growthRevenue).toLocaleString('vi-VN')}%` : '—'}
+                <span className={`inline-flex items-center text-[11px] font-bold ${Number(metrics?.growthRevenue)<0 ? "text-red-600" : "text-[#805b27]"} px-2 py-0.5 rounded-none`}>
+                  {Number.isFinite(metrics?.growthRevenue) ? `${Number(metrics?.growthRevenue) > 0 ? '+' : ''}${Number(metrics?.growthRevenue).toLocaleString('vi-VN')}%` : '—'}
                 </span>
-                <span className="text-[11px] text-[#7D715E]">({completedOrders} đơn giao xong)</span>
+                <span className="text-[11px] text-[#7D715E]">so với kỳ trước</span>
               </div>
             </div>
           </div>
 
-          {/* Card 2: Thù lao KOC đã cam kết */}
-          <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          {/* Card 2: Thù lao KOL đã cam kết */}
+          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <Coins className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Thù lao ghi nhận</span>
@@ -473,7 +410,7 @@ export default function ShopDashboardPage() {
                 {formatMillionShort(totalCommission)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-[#8C6226] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[11px] font-bold text-[#8C6226] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-none">
                   {commissionRatio}% doanh số
                 </span>
                 <span className="text-[11px] text-[#7D715E]"></span>
@@ -482,9 +419,9 @@ export default function ShopDashboardPage() {
           </div>
 
           {/* Card 3: Doanh thu thuần */}
-          <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <ShoppingCart className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Sau thù lao</span>
@@ -494,7 +431,7 @@ export default function ShopDashboardPage() {
                 {formatMillionShort(netRevenue)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-none">
                   {netRatio}% sau trừ thù lao
                 </span>
               </div>
@@ -502,9 +439,9 @@ export default function ShopDashboardPage() {
           </div>
 
           {/* Card 4: Tỷ lệ hoàn tất đơn hàng */}
-          <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Đơn giao thành công</span>
@@ -514,7 +451,7 @@ export default function ShopDashboardPage() {
                 {formatNumber(completedOrders)} <span className="text-sm font-semibold text-[#7D715E]">/ {formatNumber(totalOrders)}</span>
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-none">
                   {completionRate}% tỷ lệ hoàn tất
                 </span>
               </div>
@@ -525,36 +462,11 @@ export default function ShopDashboardPage() {
         {/* 3. Middle Section: Revenue Chart (Left 65%) & Operations To-Do Sentinel (Right 35%) */}
         <div className="shop-dashboard-middle">
           {/* Revenue & Remuneration Curve */}
-          <div className="space-y-4 rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
+          <div className="space-y-4 rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
-                {activeChartTab === 'revenue' ? (
-                  <>
-                    <TrendingUp className="w-4 h-4 text-[#B88E4F]" />
-                    <h3 className="text-base font-bold text-[#1A1612]">Doanh số & thù lao</h3>
-                  </>
-                ) : (
-                  <>
-                    <Coins className="w-4 h-4 text-[#D97706]" />
-                    <h3 className="text-base font-bold text-[#1A1612]">Doanh số & thù lao</h3>
-                  </>
-                )}
-              </div>
-
-              <div role="group" aria-label="Chỉ số biểu đồ"
-                className="relative grid w-full grid-cols-2 gap-2 rounded-xl border border-[#EAE4D7] bg-white p-1 sm:w-[280px]">
-                <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-5 w-px -translate-y-1/2 bg-[#EAE4D7]" />
-                {([
-                  { value: 'revenue', label: 'Doanh thu', Icon: TrendingUp },
-                  { value: 'commission', label: 'Thù lao KOC', Icon: Coins },
-                ] as const).map(({ value, label, Icon }) => (
-                  <button key={value} type="button" aria-pressed={activeChartTab === value}
-                    onClick={() => setActiveChartTab(value)}
-                    className="inline-flex h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent bg-white px-1 text-center text-[13px] font-semibold leading-tight text-[#655A49] transition-colors duration-150 hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:outline-[#B88E4F] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#231D15]">
-                    <Icon size={14} className="shrink-0 text-[#8C7654]" aria-hidden="true" />
-                    {label}
-                  </button>
-                ))}
+                <ReportIcon className="w-4 h-4 text-[#B88E4F]" />
+                <h3 className="text-base font-bold text-[#1A1612]">Xu hướng theo thời gian</h3>
               </div>
             </div>
 
@@ -587,7 +499,7 @@ export default function ShopDashboardPage() {
                       stroke="#7D715E"
                       tick={{ fontSize: 11 }}
                       tickFormatter={(val) => {
-                        if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(0)}M`;
+                        if (val >= 1_000_000) return `${(val / 1_000_000).toLocaleString("vi-VN")}M`;
                         if (val >= 1_000) return `${Math.round(val / 1_000)}k`;
                         return `${val}`;
                       }}
@@ -595,12 +507,12 @@ export default function ShopDashboardPage() {
                     <Tooltip
                       formatter={(value: any) => [
                         formatCurrency(Number(value)),
-                        activeChartTab === 'revenue' ? 'Doanh thu' : 'Thù lao KOC',
+                        reportTitle,
                       ]}
                       contentStyle={{
                         backgroundColor: '#FFFFFF',
                         borderColor: '#EAE4D7',
-                        borderRadius: '0.75rem',
+                        borderRadius: 0,
                         fontSize: '12px',
                         color: '#1A1612',
                         boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)',
@@ -611,7 +523,7 @@ export default function ShopDashboardPage() {
                         key="area-shop-rev"
                         type="monotone"
                         dataKey="revenue"
-                        name="Doanh thu"
+                        name="Doanh số"
                         stroke="#C59B58"
                         strokeWidth={2.5}
                         fillOpacity={1}
@@ -624,7 +536,7 @@ export default function ShopDashboardPage() {
                         key="area-shop-com"
                         type="monotone"
                         dataKey="commission"
-                        name="Thù lao KOC"
+                        name="Thù lao KOL"
                         stroke="#D97706"
                         strokeWidth={2.5}
                         fillOpacity={1}
@@ -640,73 +552,27 @@ export default function ShopDashboardPage() {
           </div>
 
           {/* Actionable To-Do Sentinel Card */}
-          <div className="rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          <div className="rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <span className="text-amber-500 font-bold">⚡</span>
+                <Zap size={19} color="#B88E4F"/>
                 <h3 className="text-base font-bold text-[#1A1612]">Cần xử lý</h3>
+                {pendingOrdersCount !== null && <b className="bg-[#FBF5EB] px-2 text-[#805b27]">{pendingOrdersCount+pendingDealsCount+pendingSamplesCount+pendingReturnsCount}</b>}
               </div>
 
-              <div className="space-y-3 text-xs">
-                {/* 1. Đơn chờ gửi kho GHN */}
-                <Link
-                  to="/merchant/orders?status=PENDING"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors cursor-pointer group"
-                >
-                  <span className="flex items-center gap-2 text-[#4A3F33] font-medium">
-                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span>Đơn chờ xử lý</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#1A1612] group-hover:text-[#B88E4F]">
-                    <span>{pendingOrdersCount === null ? '—' : `${pendingOrdersCount} đơn`}</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#7D715E] group-hover:text-[#B88E4F]" />
-                  </span>
-                </Link>
-
-                {/* 2. Hàng mẫu 0đ KOC chờ duyệt */}
-                <Link
-                  to="/merchant/kol-hub?tab=samples"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors cursor-pointer group"
-                >
-                  <span className="flex items-center gap-2 text-[#4A3F33] font-medium">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span>Hàng mẫu chờ duyệt</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#1A1612] group-hover:text-[#B88E4F]">
-                    <span>{pendingSamplesCount} yêu cầu</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#7D715E] group-hover:text-[#B88E4F]" />
-                  </span>
-                </Link>
-
-                {/* 3. Đề xuất Deal */}
-                <Link
-                  to="/merchant/kol-hub?tab=deals"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors cursor-pointer group"
-                >
-                  <span className="flex items-center gap-2 text-[#4A3F33] font-medium">
-                    <span className="w-2 h-2 rounded-full bg-orange-500"></span>
-                    <span>Đề xuất Deal</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#1A1612] group-hover:text-[#B88E4F]">
-                    <span>{pendingDealsCount} đề xuất</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#7D715E] group-hover:text-[#B88E4F]" />
-                  </span>
-                </Link>
-
-                {/* 4. Khiếu nại đổi trả cần bù hàng 1-1 */}
-                <Link
-                  to="/merchant/returns"
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors cursor-pointer group"
-                >
-                  <span className="flex items-center gap-2 text-[#4A3F33] font-medium">
-                    <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                    <span>Yêu cầu đổi trả</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-[#1A1612] group-hover:text-[#B88E4F]">
-                    <span>{pendingReturnsCount} khiếu nại</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#7D715E] group-hover:text-[#B88E4F]" />
-                  </span>
-                </Link>
+              <div className="dashboard-tasks">
+                {[
+                  {to:'/merchant/orders?status=PENDING',icon:Box,label:'Đơn chờ xử lý',count:pendingOrdersCount,unit:'đơn'},
+                  {to:'/merchant/kol-hub?tab=deals',icon:Tag,label:'Đề xuất Deal',count:pendingDealsCount,unit:'đề xuất'},
+                  {to:'/merchant/returns',icon:RotateCcw,label:'Yêu cầu đổi trả',count:pendingReturnsCount,unit:'yêu cầu'},
+                  {to:'/merchant/kol-hub?tab=samples',icon:Gift,label:'Hàng mẫu chờ duyệt',count:pendingSamplesCount,unit:'yêu cầu'},
+                ].map(({to,icon:Icon,label,count,unit})=>(
+                  <Link key={to} to={to} className="flex items-center text-sm">
+                    <Icon size={18} color="#B88E4F"/>{label}
+                    <strong className="ml-auto">{count ?? '—'}<span className="sr-only"> {unit}</span></strong>
+                    <ArrowRight size={15} color="#805b27"/>
+                  </Link>
+                ))}
               </div>
             </div>
 
@@ -766,7 +632,7 @@ export default function ShopDashboardPage() {
                       </td>
                       <td className="py-3 text-center">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-[10px] font-bold border shadow-2xs ${
                             order.status === 'COMPLETED' || order.status === 'DELIVERED'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : order.status === 'SHIPPING'
@@ -804,7 +670,7 @@ export default function ShopDashboardPage() {
             </div>
           )}
         </div></div>}
-          {detailTab === 'products' && <div role="tabpanel" id="shop-detail-panel-products" aria-labelledby="shop-detail-tab-products"><div className="shop-dashboard-detail-content rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          {detailTab === 'products' && <div role="tabpanel" id="shop-detail-panel-products" aria-labelledby="shop-detail-tab-products"><div className="shop-dashboard-detail-content rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -853,10 +719,10 @@ export default function ShopDashboardPage() {
                                 <img
                                   src={p.imageUrl}
                                   alt={p.title}
-                                  className="w-9 h-9 rounded-xl object-cover border border-[#EAE4D7] bg-[#FAF8F5] shrink-0"
+                                  className="w-9 h-9 rounded-none object-cover border border-[#EAE4D7] bg-[#FAF8F5] shrink-0"
                                 />
                               ) : (
-                                <div className="w-9 h-9 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center font-bold text-xs shrink-0">
+                                <div className="w-9 h-9 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center font-bold text-xs shrink-0">
                                   <Box className="w-4 h-4" />
                                 </div>
                               )}
@@ -879,7 +745,7 @@ export default function ShopDashboardPage() {
 
                           <td className="py-3 text-center">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[10px] font-bold border shadow-2xs whitespace-nowrap ${
                                 p.isActive
                                   ? 'bg-[#FBF5EB] text-[#B88E4F] border-[#EEDFC6]'
                                   : 'bg-[#FAF8F5] text-[#7D715E] border-[#EAE4D7]'
@@ -903,7 +769,7 @@ export default function ShopDashboardPage() {
               </span>
             </div>
           </div></div>}
-          {detailTab === 'kols' && <div role="tabpanel" id="shop-detail-panel-kols" aria-labelledby="shop-detail-tab-kols"><div className="shop-dashboard-detail-content rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          {detailTab === 'kols' && <div role="tabpanel" id="shop-detail-panel-kols" aria-labelledby="shop-detail-tab-kols"><div className="shop-dashboard-detail-content rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -943,13 +809,13 @@ export default function ShopDashboardPage() {
                     return (
                       <div
                         key={member.id}
-                        className="flex items-center justify-between p-3 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors group"
+                        className="flex items-center justify-between p-3 rounded-none border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="relative shrink-0">
                             <KOCAvatar
                               src={collab?.collaboratorProfile?.avatarUrl || collab?.avatarUrl}
-                              name={collab?.fullName || 'KOC'}
+                              name={collab?.fullName || 'KOL'}
                             />
                             {collab?.collaboratorProfile?.kycStatus === 'VERIFIED' && (
                               <span
@@ -963,7 +829,7 @@ export default function ShopDashboardPage() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <strong className="text-xs font-bold text-[#1A1612] truncate block group-hover:text-[#B88E4F] transition-colors">
-                                {collab?.fullName || 'Đối tác KOC'}
+                                {collab?.fullName || 'Đối tác KOL'}
                               </strong>
                               <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${tierInfo.color}`}>
                                 {tierInfo.label}
@@ -981,8 +847,8 @@ export default function ShopDashboardPage() {
                           </strong>
                           <Link
                             to={`/merchant/kol-hub?kol=${collab?.id}&tab=messages`}
-                            className="w-7 h-7 rounded-lg border border-[#EAE4D7] bg-white flex items-center justify-center text-[#7D715E] hover:text-[#B88E4F] hover:border-[#B88E4F] transition-colors"
-                            title="Nhắn tin với KOC"
+                            className="w-7 h-7 rounded-none border border-[#EAE4D7] bg-white flex items-center justify-center text-[#7D715E] hover:text-[#B88E4F] hover:border-[#B88E4F] transition-colors"
+                            title="Nhắn tin với KOL"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                           </Link>
@@ -996,7 +862,7 @@ export default function ShopDashboardPage() {
 
             <div className="pt-3 border-t border-[#EAE4D7]/60 flex items-center justify-between">
               <span className="text-[11px] text-[#7D715E]">
-                Đội ngũ: {storeKols.length} KOC đang hợp tác
+                Đội ngũ: {storeKols.length} KOL đang hợp tác
               </span>
             </div>
           </div></div>}

@@ -273,7 +273,7 @@ export class AffiliateDealsController {
   )
   @ApiOperation({
     summary:
-      'Quyết toán Deal VIP khi KOC đạt chỉ tiêu KPI, giải phóng Quỹ Ký Quỹ Escrow sang số dư khả dụng',
+      'Quyết toán Deal VIP khi KOL đạt chỉ tiêu KPI, giải phóng Quỹ Ký Quỹ Escrow sang số dư khả dụng',
   })
   settle(
     @Param('id', ParseUUIDPipe) id: string,

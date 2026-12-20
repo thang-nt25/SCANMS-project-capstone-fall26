@@ -1,4 +1,6 @@
-import type { ChangeEvent, ComponentPropsWithoutRef } from 'react';
+import { useState, type ComponentPropsWithoutRef } from 'react';
+import { useMoneyComposition } from '../ui/useMoneyComposition';
+import { parseMoneyPaste } from '../ui/moneyPaste';
 
 type TopUpAmountInputProps = Omit<
   ComponentPropsWithoutRef<'input'>,
@@ -6,44 +8,56 @@ type TopUpAmountInputProps = Omit<
 > & {
   value: string;
   onAmountChange: (amount: string) => void;
+  digitLimit?: number;
+  decimals?: boolean;
 };
 
 function formatAmount(value: string) {
-  return value.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const [whole, fraction] = value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (fraction ? ',' + fraction : '');
 }
 
 export default function TopUpAmountInput({
   value,
   onAmountChange,
+  digitLimit,
+  decimals = false,
+  onFocus,
+  onBlur,
   ...props
 }: TopUpAmountInputProps) {
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const typed = input.value;
-    const cursor = input.selectionStart ?? typed.length;
-    let digitsBeforeCursor = typed.slice(0, cursor).replace(/\D/g, '').length;
-    const amount = typed.replace(/\D/g, '');
-    const formatted = formatAmount(amount);
-    let nextCursor = 0;
-
-    while (digitsBeforeCursor > 0) {
-      if (formatted[nextCursor] !== '.') digitsBeforeCursor -= 1;
-      nextCursor += 1;
-    }
-
-    // Apply both changes together so the browser keeps the caret beside the same digit.
-    if (input.value !== formatted) input.value = formatted;
-    input.setSelectionRange(nextCursor, nextCursor);
-    onAmountChange(amount);
-  };
+  const [editing, setEditing] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const ime = useMoneyComposition(editing || props.pattern ? (cleared && value === '0' ? '' : value) : formatAmount(value), field => {
+    const raw = field.value.normalize('NFKC');
+    const digits = decimals ? raw.replace(',', '.').replace(/[^\d.]/g,'') : raw.replace(/\D/g, '').slice(0, digitLimit);
+    setCleared(!digits);
+    onAmountChange(digits);
+  });
 
   return (
     <input
       {...props}
       type="text"
-      inputMode="numeric"
-      value={formatAmount(value)}
-      onChange={handleChange}
+      inputMode={decimals ? 'decimal' : 'numeric'}
+      autoComplete="off"
+      {...ime.handlers}
+      onPaste={event => {
+        props.onPaste?.(event);
+        if (event.defaultPrevented || ime.composing.current || props.readOnly) return;
+        event.preventDefault();
+        const field = event.currentTarget;
+        const pasted = parseMoneyPaste(event.clipboardData.getData('text'), decimals);
+        if (pasted == null) return;
+        const start = field.selectionStart ?? field.value.length;
+        const next = field.value.slice(0,start) + pasted + field.value.slice(field.selectionEnd ?? start);
+        if ((digitLimit && next.length > digitLimit) || (decimals && !/^\d{1,13}(?:\.\d{0,2})?$/.test(next))) return;
+        field.setRangeText(pasted, start, field.selectionEnd ?? start, 'end');
+        setCleared(false);
+        onAmountChange(next);
+      }}
+      onFocus={event => { setEditing(true); onFocus?.(event); }}
+      onBlur={event => { ime.finish(event.currentTarget); setEditing(false); setCleared(false); onBlur?.(event); }}
     />
   );
 }

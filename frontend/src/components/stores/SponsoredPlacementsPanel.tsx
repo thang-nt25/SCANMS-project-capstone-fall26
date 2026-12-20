@@ -1,3 +1,10 @@
+import { createPortal } from 'react-dom';
+import { CalendarDays, History } from 'lucide-react';
+import { FinancePeriod, periodRange, type Period } from '@/components/wallet/FinancePeriod';
+import { MarketingHistory } from '@/pages/admin/MarketingHistory';
+import { PlacementRecords, recordsPerPage } from '@/pages/admin/PlacementRecords';
+import { CirclePlay, CircleCheck, FileSearch } from "lucide-react";
+import { OversightMetrics } from '@/pages/admin/OversightLayout';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -55,31 +62,30 @@ function SponsorshipDecisionForm({ headline, cancel = false, embedded = true, pe
     <section
       ref={panelRef}
       tabIndex={-1}
-      className={`overflow-hidden rounded-xl border border-[#EEDFC6] bg-white shadow-2xs focus:outline-none ${embedded ? 'mt-4' : 'm-4'}`}
+      className={cancel ? `overflow-hidden rounded-xl border border-[#EEDFC6] bg-white shadow-2xs focus:outline-none ${embedded ? 'mt-4' : 'm-4'}` : 'campaign-decision'}
       aria-label={
         cancel ? "Form hủy tài trợ" : "Form xét duyệt tài trợ"
       }
     >
-      <header className="flex items-center gap-3 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-3">
+      {cancel && <header className="flex items-center gap-3 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-white text-[#795A2D]" aria-hidden="true">
-          {cancel ? <X size={17} /> : <ShieldCheck size={17} />}
+          <X size={17} />
         </span>
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{cancel ? 'Hủy gói' : 'Xét duyệt nội dung'}</h3>
+          <h3 className="text-sm font-semibold">Hủy gói</h3>
           <p className="mt-0.5 truncate text-xs text-[#655A49]" title={headline}>{headline}</p>
         </div>
-      </header>
+      </header>}
       <form
         onSubmit={(event) =>
           handleSubmit(event, decision)
         }
       >
-        <div className={`grid ${cancel ? '' : '@min-[550px]:grid-cols-[210px_minmax(0,1fr)]'}`}>
+        <div className="grid">
           {!cancel && (
-            <div className="min-w-0 border-b border-[#EAE4D7] px-4 py-3.5 @min-[550px]:border-r @min-[550px]:border-b-0">
-              <fieldset disabled={pending}>
-                <legend className="mb-2 text-xs font-semibold text-[#655A49]">Quyết định</legend>
-                <div className="grid grid-cols-2 gap-2 @min-[550px]:grid-cols-1">
+              <fieldset disabled={pending} className="min-w-0">
+                <legend className="mb-2 text-[13px] font-semibold"><ShieldCheck size={16} className="mr-2 inline text-[#795A2D]" />Xét duyệt nội dung</legend>
+                <div className="grid grid-cols-2 gap-2">
                   {reviewDecisions.map(({ value, label, icon: Icon }) => (
                     <label key={value} className="relative flex min-h-10 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-[#EAE4D7] px-2.5 py-1.5 text-xs font-medium text-[#231D15] has-checked:border-[#B88E4F] has-checked:bg-[#FBF5EB] has-checked:font-semibold has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[#795A2D]">
                       <input type="radio" name="reviewDecision" value={value} checked={decision === value} onChange={() => setDecision(value)}
@@ -91,11 +97,12 @@ function SponsorshipDecisionForm({ headline, cancel = false, embedded = true, pe
                   ))}
                 </div>
               </fieldset>
-            </div>
           )}
-          <label className="flex min-w-0 flex-col gap-2 px-4 py-3.5 text-xs font-semibold text-[#655A49]">
+          <label className={cancel ? 'flex min-w-0 flex-col gap-2 px-4 py-3.5 text-xs font-semibold text-[#655A49]' : 'mt-2 grid min-w-0 gap-1 font-medium text-[#655A49]'}>
             {cancel ? 'Lý do hủy' : 'Ghi chú cho shop'}
             <textarea
+              rows={cancel ? 3 : 2}
+              placeholder="Nhập tối thiểu 5 ký tự"
               className="min-h-20 w-full flex-1 resize-y rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2 text-sm font-normal text-[#1A1612] focus-visible:outline-2 focus-visible:outline-[#795A2D]"
               value={note}
               onChange={(event) => setNote(event.target.value)}
@@ -131,13 +138,14 @@ function SponsorshipDecisionForm({ headline, cancel = false, embedded = true, pe
 
 /** The same workflow serves owners and platform reviewers; ownership is enforced again by BE. */
 export function SponsoredPlacementsPanel({
-  admin = false,
+  actions, admin = false,
   embedded = false,
   storefront,
   storeId = '',
   paymentReturnId,
   onConfigure,
 }: {
+  actions?: HTMLElement | null;
   admin?: boolean;
   embedded?: boolean;
   storefront?: { name: string; logoUrl: string };
@@ -147,6 +155,17 @@ export function SponsoredPlacementsPanel({
 }) {
   const cache = useQueryClient();
   const user = authService.getCurrentUser();
+  const [period,setPeriod] = useState<Period>('all');
+  const [view,setView] = useState<'history'|'schedule'|null>(null);
+  const [schedulePage,setSchedulePage] = useState(1);
+  // The API returns 20 campaigns at a time. Page through that batch locally.
+  const scheduleBatch = Math.floor((schedulePage - 1) * recordsPerPage / 20) + 1;
+  const scheduleOffset = (schedulePage - 1) * recordsPerPage % 20;
+  const schedule = useQuery({
+    queryKey: ['sponsorships', user?.id, 'schedule', scheduleBatch],
+    enabled: !!actions && view === 'schedule',
+    queryFn: () => sponsorshipService.list(scheduleBatch, 'APPROVED'),
+  });
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState(admin ? 'REQUESTED' : '');
   const [search, setSearch] = useState('');
@@ -179,8 +198,8 @@ export function SponsoredPlacementsPanel({
     if (historyOpen) historyHeading.current?.focus();
   }, [historyOpen]);
   const query = useQuery({
-    queryKey: ["sponsorships", user?.id, admin, page, status, keyword],
-    queryFn: () => sponsorshipService.list(page, status, keyword),
+    queryKey: ["sponsorships", user?.id, admin, page, status, keyword, period],
+    queryFn: () => sponsorshipService.list(page, status, keyword, periodRange(period)),
     enabled: !!user && ['SHOP_MANAGER', 'SYSTEM_ADMIN', 'SYSTEM_MANAGER'].includes(user.role),
     refetchInterval: 15000,
   });
@@ -300,6 +319,7 @@ export function SponsoredPlacementsPanel({
           ? 'Đã duyệt nội dung và giữ chỗ. Chủ shop có thể thanh toán qua payOS.'
           : 'Đã cập nhật đăng ký quảng cáo.');
       setSelected(null);
+      void cache.invalidateQueries({ queryKey: ['marketing-history', user?.id, 'sponsorship'] });
       await cache.invalidateQueries({ queryKey: ["sponsorships"] });
       await cache.invalidateQueries({ queryKey: ["marketplace-sponsored-placements"] });
     },
@@ -326,14 +346,38 @@ export function SponsoredPlacementsPanel({
         mutation.mutate({ action: 'cancel', id: selected.id, note });
       }} />
   );
+  const Campaign = admin ? 'div' : 'details';
+  const CampaignHeader = admin ? 'header' : 'summary';
   const history = (
     <>
+      {actions && createPortal(<>
+        <button type="button" onClick={() => setView('history')}><History/>Nhật ký xét duyệt</button>
+        <button type="button" onClick={() => {setSchedulePage(1); setView('schedule')}}><CalendarDays/>Lịch hiển thị</button>
+      </>, actions)}
+      {actions && view === 'history' && createPortal(
+        <MarketingHistory scope="sponsorship" onClose={() => setView(null)}/>, document.body)}
+      {actions && view === 'schedule' && createPortal(
+        <PlacementRecords schedule page={schedulePage} total={schedule.data?.total ?? 0}
+          onPage={setSchedulePage} onClose={() => setView(null)} loading={schedule.isLoading}
+          failed={schedule.isError} retry={() => void schedule.refetch()}
+          rows={(schedule.data?.items ?? []).slice(scheduleOffset, scheduleOffset + recordsPerPage).map(row => ({
+            id: row.id, title: row.headline, store: row.store.name, start: row.startsAt, end: row.endsAt,
+            status: Date.parse(row.startsAt) > Date.now() ? 'Sắp hiển thị' : 'Đang hiển thị',
+          }))}/>, document.body)}
+      {admin && <OversightMetrics busy={!query.data?.counts} items={[
+        ['Chờ duyệt',query.data?.counts?.[0],FileSearch,'Nội dung cần kiểm tra'],
+        ['Đã lên lịch',query.data?.counts?.[1],CalendarDays,'Chưa đến giờ hiển thị'],
+        ['Đang hiển thị',query.data?.counts?.[2],CirclePlay,'Gói đang chạy'],
+        ['Đã kết thúc',query.data?.counts?.[3],CircleCheck,'Hết thời gian hiển thị'],
+      ]}/>}
       {(!separateHistory || !!status || (historyTotal ?? query.data?.total ?? 0) > 0) && (
       <div className={`sp-history-toolbar ${admin ? "sp-admin-toolbar" : ""} relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-2.5`}>
+        {admin && <h2>Duyệt quảng bá</h2>}
         {admin ? <label className="sp-admin-search"><Search size={17} aria-hidden="true"/><span className="sr-only">Tìm đăng ký quảng bá</span><input maxLength={200} value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm gian hàng, sản phẩm, nội dung quảng bá…"/></label> : <div className="sp-history-heading flex min-w-0 items-center gap-2 [&>svg]:shrink-0 [&>svg]:text-[#B88E4F] [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
           {!separateHistory && <><ClipboardList size={18} aria-hidden="true" /><h3>{admin ? 'Đăng ký quảng bá' : 'Lịch sử đăng ký'}</h3></>}
           {query.data && <span className="sp-history-count text-xs tabular-nums text-[#7D715E]">{query.data.total} đăng ký</span>}
         </div>}
+        {admin && <FinancePeriod compactBelow value={period} hint="Theo ngày bắt đầu hiển thị" onChange={value => {setPeriod(value); setPage(1); setSelected(null)}}/>}
         <div className="sp-history-controls flex flex-wrap items-center gap-2 [&_label]:flex [&_label]:items-center [&_label]:gap-2 [&_label]:text-xs [&_label]:text-[#7D715E]">
         <label>
           <span className="sr-only">Trạng thái</span>
@@ -361,7 +405,7 @@ export function SponsoredPlacementsPanel({
         </div>
       </div>
       )}
-      <div className={admin ? "overflow-hidden rounded-xl border border-[#EAE4D7] bg-white" : undefined}>
+      <div className={admin ? "campaign-list" : undefined}>
       {query.isError && <div role="alert" className="flex items-center justify-between gap-3 px-4 py-4 text-sm text-[#DC2626]">
         Không tải được lịch sử đăng ký.
         <Button variant="outline" onClick={() => void query.refetch()}>Thử lại</Button>
@@ -373,14 +417,14 @@ export function SponsoredPlacementsPanel({
           <span>{status ? 'Không có đăng ký ở trạng thái này' : 'Gian hàng chưa có đăng ký quảng bá'}</span>
         </div>
       )}
-      <div className={admin ? 'grid gap-3 bg-[#FAF8F5] p-3 sm:p-4' : 'divide-y divide-[#EAE4D7] rounded-b-xl border-x border-[#EAE4D7] bg-white'}>
+      <div className={admin ? 'grid min-w-0 gap-3' : 'divide-y divide-[#EAE4D7] rounded-b-xl border-x border-[#EAE4D7] bg-white'}>
         {query.data?.items.map((row) => (
           <article
             key={row.id}
             className={admin ? 'min-w-0 rounded-xl border border-[#EAE4D7] bg-white text-xs shadow-2xs' : 'border-b border-[#EAE4D7] p-4 text-xs last:rounded-b-xl'}
           >
-            <details open={!separateHistory || row.id === paymentReturnId || row.status === 'AWAITING_PAYMENT' || undefined} className="group">
-              <summary className={`flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden ${admin ? 'flex-wrap rounded-t-xl bg-white px-4 py-3 sm:items-center' : ''}`}>
+            <Campaign open={admin ? undefined : !separateHistory || row.id === paymentReturnId || row.status === 'AWAITING_PAYMENT' || undefined} className="group">
+              <CampaignHeader className={admin ? 'campaign-header' : 'flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden'}>
                 <span className={admin ? 'flex min-w-0 items-center gap-3' : 'block min-w-0'}>
                   {admin && row.store.logoUrl && <img src={row.store.logoUrl} onError={handleStoreImageError} alt="" className="size-11 shrink-0 rounded-lg border border-[#EEDFC6] bg-white object-contain" />}
                   <span className="min-w-0">
@@ -390,13 +434,14 @@ export function SponsoredPlacementsPanel({
                     {!admin && row.fundingType === 'PAID' && <span className="mt-1 block text-xs font-medium tabular-nums">{row.amount == null ? 'Chưa ghi nhận phí' : sponsorshipMoney(Number(row.amount))}</span>}
                   </span>
                 </span>
+                {admin && <span className="campaign-fee"><small>Phí đăng ký</small>{row.amount == null ? 'Chưa ghi nhận' : sponsorshipMoney(Number(row.amount))}</span>}
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-[11px] text-[#795A2D]">{labels[row.status]}</span>
-                  <ChevronDown className="text-[#7D715E] transition-transform group-open:rotate-180" size={14} aria-hidden="true" />
+                  {!admin && <ChevronDown className="text-[#7D715E] transition-transform group-open:rotate-180" size={14} aria-hidden="true" />}
                 </span>
-              </summary>
-              <div className={admin ? 'space-y-3 border-t border-[#EAE4D7] p-4' : 'mt-3 space-y-2 border-t border-[#EAE4D7] pt-3'}>
-            {admin && <SponsoredReviewDetails booking={row} />}
+              </CampaignHeader>
+              <div className={admin ? 'campaign-body' : 'mt-3 space-y-2 border-t border-[#EAE4D7] pt-3'}>
+
             {!admin && (row.fundingType === "PLATFORM_GRANT" || row.paymentReference) && (
               <p className="mt-2 text-xs">
                 {row.fundingType === "PLATFORM_GRANT"
@@ -411,7 +456,8 @@ export function SponsoredPlacementsPanel({
               </p>
             )}
             {!admin && row.status === 'EXPIRED' && <div className="sp-expired-notice mt-[12px] py-[12px] px-[14px] border border-[#EEDFC6] rounded-[10px] bg-[#FBF5EB] text-[12px] leading-[1.6] [&_strong]:text-[#795A2D] [&_strong]:text-[12px] [&_p]:mt-[3px] [&_p]:mb-0 [&_p]:mx-0 [&_p]:text-[#7D715E]"><strong>Gói đã hết hạn lúc {when(row.endsAt)}</strong><p>Gói này không còn hiển thị trên trang chủ.{!admin && ' Bạn có muốn gia hạn để tiếp tục quảng bá gian hàng?'}</p></div>}
-            <div className={`mt-3 flex flex-wrap gap-2 ${admin ? 'border-t border-[#EAE4D7] pt-3' : ''}`}>
+            <SponsoredReviewDetails booking={row} admin={admin}>
+            <div className="flex flex-wrap gap-2 empty:hidden">
               {row.status === 'AWAITING_PAYMENT' && row.paymentDeadline && (
                 <p className="w-full text-xs text-[#795A2D]">Giữ chỗ đến {when(row.paymentDeadline)}</p>
               )}
@@ -442,6 +488,7 @@ export function SponsoredPlacementsPanel({
                 </Button>
               )}
             </div>
+              </SponsoredReviewDetails>
               {admin && (selected?.id === row.id ? cancelForm : row.status === 'REQUESTED' && (
                 <SponsorshipDecisionForm headline={row.headline} pending={mutation.isPending}
                   error={mutation.variables?.action === 'review' && mutation.variables.id === row.id ? mutation.error?.message : undefined}
@@ -452,7 +499,7 @@ export function SponsoredPlacementsPanel({
                   }} />
               ))}
               </div>
-            </details>
+            </Campaign>
           </article>
         ))}
       </div>

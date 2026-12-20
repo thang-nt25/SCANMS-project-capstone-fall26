@@ -1,3 +1,4 @@
+import { variantGalleryImages, VARIANT_GALLERY_KEY } from '../../utils/variant-gallery';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { publicWebsiteUrl, publicShareUrl } from '@/utils/public-url';
 import { CustomerReviews } from '../../components/product/CustomerReviews';
@@ -379,12 +380,12 @@ export default function ProductDetailPage() {
 
   const handleProposeCollaboration = () => {
     if (!currentUser) {
-      toast.info('Vui lòng đăng nhập tài khoản KOC để gửi đề xuất hợp tác.');
+      toast.info('Vui lòng đăng nhập tài khoản KOL để gửi đề xuất hợp tác.');
       navigate(`/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
       return;
     }
     if (!isKolUser) {
-      toast.info('Chức năng đề xuất hợp tác dành cho Nhà sáng tạo (KOC / Creator).');
+      toast.info('Chức năng đề xuất hợp tác dành cho Nhà sáng tạo (KOL / Creator).');
       return;
     }
     if (!data?.store?.id) {
@@ -1328,7 +1329,7 @@ export default function ProductDetailPage() {
   const candidateImages = [
     ...(images || []),
     product.imageUrl,
-    ...activeVariants.map((v) => v.imageUrl),
+    ...activeVariants.flatMap((v) => variantGalleryImages(v)),
   ].filter((img): img is string => Boolean(img && img.trim() && !img.includes('data:image/svg+xml')));
 
   const gallery = Array.from(new Set(candidateImages.filter((image) => image !== SCANMS_PLACEHOLDER)));
@@ -1622,11 +1623,11 @@ export default function ProductDetailPage() {
 
               {/* Ưu Đãi Độc Quyền KOL */}
               <div className="space-y-2">
-              <section aria-label="Ưu đãi KOL/KOC" className="space-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-3.5">
+              <section aria-label="Ưu đãi KOL" className="space-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A1612]">
                       <Tag size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
-                      Ưu đãi KOL/KOC
+                      Ưu đãi KOL
                     </span>
 
                     {/* Nút toggle nhập mã Creator */}
@@ -1670,8 +1671,8 @@ export default function ProductDetailPage() {
                         <Tag className="w-3.5 h-3.5 text-[#7D715E] absolute left-2.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
-                          aria-label="Mã ưu đãi KOL/KOC"
-                          placeholder="Mã KOL/KOC"
+                          aria-label="Mã ưu đãi KOL"
+                          placeholder="Mã KOL"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                           className="min-h-9 w-full rounded-lg border border-[#EAE4D7] bg-white pr-2 pl-8 font-mono text-xs text-[#1A1612] uppercase placeholder:text-[#7D715E] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"
@@ -1873,7 +1874,7 @@ export default function ProductDetailPage() {
                               .filter(([key, value]) => {
                                 const normalizedKey = key.toLocaleLowerCase('vi-VN').replace(/[\s_-]/g, '');
                                 const text = String(value ?? '').trim();
-                                return text && !/barcode|sku|gtin|ean|upc|mã|package|weight|length|width|height/.test(normalizedKey)
+                                return key !== VARIANT_GALLERY_KEY && text && !/barcode|sku|gtin|ean|upc|mã|package|weight|length|width|height/.test(normalizedKey)
                                   && !/^\d{8,}$/.test(text)
                                   && !normalizedVariantName.includes(text.toLocaleLowerCase('vi-VN').replace(/\s+/g, ''));
                               })

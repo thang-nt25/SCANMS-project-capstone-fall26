@@ -397,7 +397,7 @@ export function ProductReviewModal({
             >
               {comment && commentError
                 ? commentError
-                : "Từ 10 đến 1000 ký tự · Nhận xét khách quan, lịch sự"}
+                : "10–1000 ký tự · Từ ngữ thô tục sẽ được che bằng dấu * khi đăng."}
             </span>
             <span className="shrink-0 text-muted">{comment.length}/1000</span>
           </div>

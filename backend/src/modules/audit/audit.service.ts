@@ -125,7 +125,7 @@ export const AUDIT_ACTIONS: AuditActionDefinition[] = [
   },
   {
     code: 'PRODUCT_DELETED',
-    nameVi: 'Xóa sản phẩm (Soft Delete)',
+    nameVi: 'Xóa sản phẩm',
     category: 'PRODUCT',
     severity: 'WARN',
     description: 'Xóa hoặc ngừng kinh doanh sản phẩm',
@@ -235,7 +235,7 @@ export const AUDIT_ACTIONS: AuditActionDefinition[] = [
   },
   {
     code: 'ADMIN_VIEW_TRACKING_EVENTS',
-    nameVi: 'Xem log tracking kỹ thuật',
+    nameVi: 'Tra cứu lịch sử truy cập',
     category: 'SYSTEM',
     severity: 'WARN',
     description: 'Quản trị viên truy cập dữ liệu kỹ thuật chi tiết',
@@ -256,6 +256,53 @@ export const AUDIT_ACTIONS: AuditActionDefinition[] = [
   },
 ];
 
+const routineActivity = [
+  'ANALYTICS_PAGE_VIEW', 'ANALYTICS_CTA_CLICK',
+  'HTTP_POST_PublicProductsController_trackAnalytics',
+];
+const businessEvents = { action: { notIn: routineActivity } };
+
+const businessLabels: Record<string,string> = {
+  HTTP_POST_PublicProductsController_trackAnalytics: 'Tương tác sản phẩm',
+  HTTP_POST_ChatController_getOrCreate: 'Mở cuộc trò chuyện',
+  HTTP_POST_StoreCollaboratorsController_request: 'Gửi yêu cầu hợp tác cửa hàng',
+  HTTP_PUT_CustomerController_syncCart: 'Đồng bộ giỏ hàng',
+  ADMIN_COUPON_BLOCKED: 'Khóa mã ưu đãi', ADMIN_COUPON_UNBLOCKED: 'Mở khóa mã ưu đãi',
+  COUPON_BLOCK_REQUESTED: 'Yêu cầu ngừng mã ưu đãi', COUPON_BLOCK_APPROVED: 'Duyệt ngừng mã ưu đãi',
+  COUPON_BLOCK_REJECTED: 'Từ chối ngừng mã ưu đãi', ADMIN_APPROVE_PAYOUT: 'Xác nhận chi trả KOL',
+  CUSTOMER_WITHDRAWAL_APPROVED: 'Xác nhận rút tiền khách hàng',
+  SPONSORSHIP_REVIEWED: 'Xét duyệt quảng bá', SPONSORSHIP_CANCELLED: 'Hủy gói quảng bá',
+  PRODUCT_APPROVED: 'Duyệt sản phẩm', PRODUCT_REJECTED: 'Từ chối sản phẩm',
+};
+const categoryLabels: Record<string,string> = {
+  AUTH:'Tài khoản và đăng nhập', FINANCIAL:'Tài chính', PRODUCT:'Sản phẩm', STORE:'Cửa hàng',
+  SAMPLE_CAMPAIGN:'Hàng mẫu và chiến dịch', AI_SECURITY:'Bảo mật và cảnh báo', SYSTEM:'Hệ thống', OTHER:'Khác',
+};
+
+// Project only business fields. The stored record remains intact for diagnostics.
+function businessDetails(raw: unknown) {
+  const safe = sanitizeAuditDetails(raw);
+  const allowed = new Set([
+    'productTitle','productName','sku','storeName','orderCode','displayCode','collaboratorName',
+    'collaboratorEmail','targetUserName','targetEmail','identifier','deviceName','incidentCode',
+    'amount','payoutAmount','finalAmount','commissionAmount','balance','floorPrice','oldFloorPrice',
+    'newFloorPrice','price','status','previousStatus','newStatus','previousActive','isActive',
+    'role','targetRole','decision','action','actorName','riskScore','timeframe','totalClicks',
+    'totalOrders','reason','rejectionReason','note','event','outcome','code',
+  ]);
+  function project(value: unknown): Record<string,any> {
+    const result: Record<string,any> = {};
+    if (!value || typeof value !== 'object') return result;
+    for (const [key,field] of Object.entries(value)) {
+      if (['input','metadata','previousState','newState'].includes(key)) result[key] = project(field);
+      else if (key === 'anomalies' && Array.isArray(field)) result[key] = field.filter(v=>typeof v === 'string');
+      else if (allowed.has(key) && ['string','number','boolean'].includes(typeof field)) result[key] = field;
+    }
+    return result;
+  }
+  return project(safe);
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
@@ -265,6 +312,13 @@ export class AuditService {
   /** Shared by screen, pagination counts and export so no filter is silently lost. */
   private async buildAuditWhere(query: QueryAuditLogsDto | ExportAuditLogsDto): Promise<Prisma.AuditLogWhereInput> {
     const conditions: Prisma.AuditLogWhereInput[] = [];
+    if ('reviewScope' in query && query.reviewScope) {
+      conditions.push({ action: { in: query.reviewScope === 'coupons'
+        ? ['COUPON_APPROVED', 'COUPON_APPROVED_BY_MANAGER', 'COUPON_REJECTED',
+           'COUPON_BLOCK_APPROVED', 'COUPON_BLOCK_REJECTED', 'COUPON_POLICY_UPDATED',
+           'COUPON_POLICY_REJECTED', 'ADMIN_COUPON_BLOCKED', 'ADMIN_COUPON_UNBLOCKED']
+        : ['SPONSORSHIP_REVIEWED', 'SPONSORSHIP_CANCELLED'] } });
+    }
     if (query.action) conditions.push({ action: query.action });
     if (query.userId) conditions.push({ userId: query.userId });
     if (query.role) conditions.push({ user: { role: query.role as any } });
@@ -287,9 +341,14 @@ export class AuditService {
       const contains = keyword;
       const search: Prisma.AuditLogWhereInput[] = [{ action: { contains, mode: 'insensitive' } }, { ipAddress: { contains, mode: 'insensitive' } }, { user: { fullName: { contains, mode: 'insensitive' } } }, { user: { email: { contains, mode: 'insensitive' } } }];
       if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(contains)) search.push({ id: contains }, { eventId: contains }, { userId: contains });
+      const matching = [...AUDIT_ACTIONS.map(({code,nameVi}) => [code,nameVi]), ...Object.entries(businessLabels)]
+        .filter(([,label]) => label.toLocaleLowerCase('vi').includes(keyword.toLocaleLowerCase('vi')))
+        .map(([code]) => code);
+      if (matching.length) search.push({action:{in:matching}});
       conditions.push({ OR: search });
     }
-    return conditions.length ? { AND: conditions } : {};
+    if (!query.action) conditions.push(businessEvents);
+    return { AND: conditions };
   }
 
   /**
@@ -349,7 +408,7 @@ export class AuditService {
       return {
         category: 'AI_SECURITY',
         severity: 'CRITICAL',
-        nameVi: actionCode,
+        nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
         description: 'Sự kiện bảo mật & cảnh báo an ninh',
       };
     }
@@ -361,7 +420,7 @@ export class AuditService {
       return {
         category: 'FINANCIAL',
         severity: 'WARN',
-        nameVi: actionCode,
+        nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
         description: 'Sự kiện biến động tài chính',
       };
     }
@@ -374,7 +433,7 @@ export class AuditService {
       return {
         category: 'AUTH',
         severity: 'INFO',
-        nameVi: actionCode,
+        nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
         description: 'Sự kiện xác thực người dùng',
       };
     }
@@ -382,7 +441,7 @@ export class AuditService {
       return {
         category: 'PRODUCT',
         severity: 'INFO',
-        nameVi: actionCode,
+        nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
         description: 'Sự kiện quản lý sản phẩm / media',
       };
     }
@@ -390,7 +449,7 @@ export class AuditService {
       return {
         category: 'SAMPLE_CAMPAIGN',
         severity: 'INFO',
-        nameVi: actionCode,
+        nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
         description: 'Sự kiện chiến dịch & hàng mẫu',
       };
     }
@@ -398,7 +457,7 @@ export class AuditService {
     return {
       category: 'OTHER',
       severity: 'INFO',
-      nameVi: actionCode,
+      nameVi: businessLabels[actionCode] || 'Hoạt động hệ thống',
       description: 'Sự kiện hệ thống',
     };
   }
@@ -439,7 +498,33 @@ export class AuditService {
       }),
     ]);
 
-    const formattedLogs = rawLogs.map((log) => {
+    const isPlacement = query.reviewScope === 'sponsorship';
+    const reviewIds = query.reviewScope ? rawLogs.map(log => {
+      const raw = log.details as { couponId?: unknown; placementId?: unknown } | null;
+      const id = isPlacement ? raw?.placementId : raw?.couponId;
+      return typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+        ? id.toLowerCase() : '';
+    }) : [];
+    const ids = [...new Set(reviewIds.filter(Boolean))];
+    const coupons = !isPlacement && ids.length ? await this.prisma.coupon.findMany({
+      where: { id: { in: ids } }, select: { id: true, displayCode: true },
+    }) : [];
+    const codes = new Map(coupons.map(coupon => [coupon.id, coupon.displayCode]));
+
+    const placements = isPlacement && ids.length ? await this.prisma.sponsoredPlacement.findMany({
+      where: { id: { in: ids } }, select: { id: true, headline: true, store: { select: { name: true } } },
+    }) : [];
+    const campaigns = new Map(placements.map(item => [item.id, item]));
+
+    const formattedLogs = rawLogs.map((log, index) => {
+      const details = businessDetails(log.details);
+      const campaign = campaigns.get(reviewIds[index]);
+      if (campaign) {
+        details.headline = campaign.headline;
+        details.storeName = campaign.store.name;
+      }
+      const code = codes.get(reviewIds[index]);
+      if (code && !details.displayCode && !details.code) details.displayCode = code;
       const meta = this.resolveActionMeta(log.action);
       return {
         id: log.id,
@@ -449,8 +534,8 @@ export class AuditService {
         category: meta.category,
         severity: meta.severity,
         description: meta.description,
-        ipAddress: log.ipAddress || null,
-        details: sanitizeAuditDetails(log.details),
+        ipAddress: null,
+        details,
         createdAt: log.createdAt.toISOString(),
         actor: log.user
           ? {
@@ -525,8 +610,8 @@ export class AuditService {
         category: meta.category,
         severity: meta.severity,
         description: meta.description,
-        ipAddress: log.ipAddress || null,
-        details: sanitizeAuditDetails(log.details),
+        ipAddress: null,
+        details: businessDetails(log.details),
         createdAt: log.createdAt.toISOString(),
         actor: log.user
           ? {
@@ -569,13 +654,13 @@ export class AuditService {
       dateGte = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     }
 
-    const whereTime: Prisma.AuditLogWhereInput = dateGte
-      ? { createdAt: { gte: dateGte } }
-      : {};
+    const whereTime: Prisma.AuditLogWhereInput = {
+      ...businessEvents, ...(dateGte ? { createdAt: { gte: dateGte } } : {}),
+    };
 
     const [totalEvents, eventsToday, groups] = await Promise.all([
       this.prisma.auditLog.count({ where: whereTime }),
-      this.prisma.auditLog.count({ where: { createdAt: { gte: todayStart } } }),
+      this.prisma.auditLog.count({ where: { ...businessEvents, createdAt: { gte: todayStart } } }),
       this.prisma.auditLog.groupBy({ by: ['action', 'userId'], where: whereTime, _count: { _all: true } }),
     ]);
     const actorIds = [...new Set(groups.map(group => group.userId).filter((id): id is string => !!id))];
@@ -713,27 +798,19 @@ export class AuditService {
       },
     });
 
-    const headers = [
-      'STT',
-      'Mã Log (ID)',
-      'Event ID',
-      'Thời gian (UTC)',
-      'Hành động (Action)',
-      'Tên nghiệp vụ',
-      'Phân loại (Category)',
-      'Mức độ (Severity)',
-      'Người thực hiện',
-      'Email',
-      'Vai trò',
-      'Địa chỉ IP',
-      'Chi tiết JSON (Details)',
-    ];
-
-    const rows = logs.map((log, index) => {
+    const headers = ['STT','Thời gian Việt Nam','Hoạt động','Nhóm hoạt động','Mức độ',
+      'Người thực hiện','Email','Kết quả','Cửa hàng','Sản phẩm','Mã sản phẩm','Đối tác KOL','Số tiền (đồng)','Ghi chú'];
+    const rows = logs.map((log,index) => {
       const meta = this.resolveActionMeta(log.action);
-      return [index + 1, log.id, log.eventId, log.createdAt.toISOString(), log.action, meta.nameVi, meta.category, meta.severity,
-        log.user?.fullName || 'Hệ thống', log.user?.email || '', log.user?.role || 'SYSTEM', log.ipAddress || '',
-        JSON.stringify(sanitizeAuditDetails(log.details))].map(auditCsvCell).join(',');
+      const d = businessDetails(log.details);
+      const fields = {...d.input?.metadata, ...d.metadata, ...d.input, ...d};
+      const result = d.outcome === 'SUCCESS' ? 'Thành công' : d.outcome === 'FAILED' ? 'Thất bại' : '';
+      const level = { INFO:'Thông thường', WARN:'Cần lưu ý', CRITICAL:'Khẩn cấp' }[meta.severity];
+      return [index + 1,log.createdAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+        meta.nameVi,categoryLabels[meta.category],level,log.user?.fullName || 'Hệ thống tự động',
+        log.user?.email,result,fields.storeName,fields.productTitle ?? fields.productName,fields.sku,
+        fields.collaboratorName ?? fields.collaboratorEmail,fields.amount ?? fields.payoutAmount ?? fields.commissionAmount,
+        fields.reason ?? fields.rejectionReason ?? fields.note].map(auditCsvCell).join(',');
     });
     const csvContent = '\uFEFF' + [headers.map(auditCsvCell).join(','), ...rows].join('\r\n');
 

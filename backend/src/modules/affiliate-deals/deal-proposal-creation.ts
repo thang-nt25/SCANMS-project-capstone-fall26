@@ -1,3 +1,4 @@
+import { readStoreCommissionPolicy, storeStandardRate, assertDealRate } from '../commissions/store-commission-policy';
 import {
   BadRequestException,
   ForbiddenException,
@@ -30,8 +31,6 @@ export async function createDealProposal(
       ? { ...validateRevenueKpi(dto.targetRevenue, dto.commitmentDays), targetOrders: null }
       : { ...validateDealKpi(dto.targetOrders, dto.commitmentDays), targetRevenue: null };
   const rate = Number(dto.proposedCommissionRate);
-  if (!Number.isFinite(rate) || rate < 10 || rate > 25)
-    throw new BadRequestException('Hoa hồng VIP phải từ 10% đến 25%.');
   const commitment = dto.salesCommitment?.trim();
   if (!commitment || commitment.length < 5 || commitment.length > 1000)
     throw new BadRequestException(
@@ -42,7 +41,7 @@ export async function createDealProposal(
     async (tx) => {
       const collaborator = await tx.user.findUnique({
         where: { id: collaboratorId },
-        include: { collaboratorProfile: true },
+        include: { collaboratorProfile: { include: { tier: true } } },
       });
       if (
         !collaborator ||
@@ -53,7 +52,7 @@ export async function createDealProposal(
         collaborator.collaboratorProfile?.kycStatus !== 'VERIFIED'
       )
         throw new ForbiddenException(
-          'KOC cần tài khoản hoạt động và KYC đã xác minh.',
+          'KOL cần tài khoản hoạt động và KYC đã xác minh.',
         );
       const product = await tx.product.findUnique({
         where: { id: dto.productId },
@@ -62,6 +61,9 @@ export async function createDealProposal(
       if (!product || product.store.isDeleted || !product.store.isActive)
         throw new NotFoundException('Không tìm thấy gian hàng hoạt động.');
       await assertApprovedCooperation(tx, product.storeId, collaboratorId);
+      const commissionPolicy = await readStoreCommissionPolicy(tx, product.store, true);
+      const standardRate = storeStandardRate(commissionPolicy, collaborator.collaboratorProfile?.tier?.name);
+      assertDealRate(commissionPolicy, rate, standardRate);
       await lockDealPair(tx, collaboratorId, `store:${product.storeId}`);
       if (
         initiatedById &&
@@ -79,7 +81,7 @@ export async function createDealProposal(
         (violations?.cooldownUntil ? new Date(violations.cooldownUntil) : null);
       if (cooldownUntil && cooldownUntil > new Date())
         throw new BadRequestException(
-          'KOC đang trong thời gian tạm khóa quyền đề xuất Deal.',
+          'KOL đang trong thời gian tạm khóa quyền đề xuất Deal.',
         );
       const scopeFilter = sameDealScope(scope.scopeKey, product.id);
       const overlapFilter =
@@ -225,12 +227,13 @@ export async function createDealProposal(
           title: p.title,
           imageUrl: p.imageUrl,
           price: Number(p.price),
-          baseRate: 10,
+          baseRate: commissionPolicy.baseRate,
         })),
         scopeType: scope.scopeType,
         storeId: product.storeId,
         storeName: product.store.name,
-        publicCommissionRate: 10,
+        publicCommissionRate: commissionPolicy.baseRate,
+        standardCommissionRate: standardRate, approvalThreshold: commissionPolicy.approvalThreshold, maxRate: commissionPolicy.maxRate, policyVersion: commissionPolicy.version,
         currentCommissionRate:
           current?.approvedCommissionRate == null
             ? null

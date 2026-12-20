@@ -1,0 +1,36 @@
+@reference "tailwindcss";
+.pricing-estimate-settings { @apply flex;@apply items-center;@apply flex-wrap;@apply gap-[14px_24px];@apply p-[16px_20px];@apply mb-[14px];@apply [background:#fff];@apply [border:1px_solid_#EAE4D7];@apply rounded-[4px];@apply text-[#1A1612]; }
+.pricing-estimate-settings-summary { @apply flex;@apply items-center;@apply gap-[12px];@apply flex-1;@apply min-w-[230px]; }
+.pricing-estimate-settings-summary > svg { @apply text-[#B88E4F];@apply shrink-0; }
+.pricing-estimate-settings-summary h3 { @apply text-[15px];@apply [font-weight:650];@apply m-[0]; }
+.pricing-estimate-settings-summary p { @apply text-[12px];@apply text-[#7D715E];@apply m-[4px_0_0]; }
+.pricing-estimate-settings-values { @apply flex;@apply gap-[20px]; }
+.pricing-estimate-settings-values span { @apply grid;@apply gap-[4px];@apply text-[11px];@apply text-[#7D715E]; }
+.pricing-estimate-settings-values b { @apply text-[17px];@apply text-[#1A1612];@apply [font-variant-numeric:tabular-nums]; }
+.pricing-estimate-settings > button { @apply flex;@apply items-center;@apply justify-center;@apply gap-[7px];@apply p-[10px_14px];@apply [border:1px_solid_#EEDFC6];@apply [background:#FBF5EB];@apply text-[12px];@apply cursor-pointer; }
+.pricing-estimate-settings-message { @apply m-[0];@apply w-full;@apply text-[12px];@apply text-[#7D715E]; }
+.pricing-estimate-settings-message[role=alert] { @apply text-[#DC2626]; }
+.pricing-estimate-settings-message button { @apply ml-[8px];@apply [text-decoration:underline]; }
+.pricing-estimate-settings-dialog { @apply rounded-[4px]!; }
+.pricing-estimate-settings-dialog .modal-header { @apply p-[18px_22px]!; }
+.pricing-estimate-settings-dialog .modal-scroll-body { @apply p-[18px_22px]!; }
+.pricing-estimate-settings-dialog .modal-footer { @apply p-[12px_22px]!; }
+.pricing-estimate-settings-explanation { @apply m-[0_0_18px];@apply p-[12px];@apply [border-left:2px_solid_#C59B58];@apply [background:#FBF5EB];@apply text-[#7D715E];@apply text-[12px];@apply [line-height:1.7]; }
+.pricing-estimate-settings-fields { @apply grid;@apply grid-cols-[1fr_1fr];@apply gap-[16px]; }
+.pricing-estimate-settings-fields label { @apply flex;@apply flex-col;@apply gap-[8px];@apply text-[12px]; }
+.pricing-estimate-settings-fields input { @apply w-full;@apply h-[42px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[3px];@apply p-[0_12px];@apply text-[17px];@apply [font-variant-numeric:tabular-nums]; }
+.pricing-estimate-settings-fields small,.pricing-estimate-settings-reason small { @apply text-[11px];@apply text-[#7D715E]; }
+.pricing-estimate-settings-help { @apply text-[11px];@apply text-[#7D715E];@apply [line-height:1.7];@apply m-[12px_0]; }
+.pricing-estimate-settings-example { @apply flex;@apply justify-between;@apply items-center;@apply gap-[16px];@apply p-[12px];@apply [border:1px_solid_#EAE4D7];@apply mb-[16px]; }
+.pricing-estimate-settings-example span { @apply text-[11px];@apply text-[#7D715E]; }
+.pricing-estimate-settings-example strong { @apply text-[18px];@apply whitespace-nowrap;@apply text-[#8B642E]; }
+.pricing-estimate-settings-reason { @apply block;@apply text-[12px]; }
+.pricing-estimate-settings-reason > span { @apply text-[#DC2626]; }
+.pricing-estimate-settings-reason textarea { @apply block;@apply w-full;@apply h-[74px];@apply m-[8px_0];@apply [border:1px_solid_#EAE4D7];@apply rounded-[3px];@apply p-[10px];@apply text-[12px];@apply [resize:vertical]; }
+.pricing-estimate-settings-actions { @apply flex;@apply justify-end;@apply gap-[10px]; }
+.pricing-estimate-settings-actions button { @apply min-h-[38px];@apply p-[8px_16px];@apply [border:1px_solid_#EAE4D7];@apply rounded-[3px];@apply text-[12px];@apply cursor-pointer; }
+.pricing-estimate-settings-actions button[type=submit] { @apply [background:#C59B58];@apply border-[#C59B58];@apply text-[#1A1612];@apply [font-weight:650]; }
+.pricing-estimate-settings-actions button:disabled { @apply opacity-[.45];@apply [cursor:not-allowed]; }
+.pricing-estimate-settings-error { @apply text-[#DC2626];@apply text-[12px];@apply [line-height:1.6];@apply mt-[12px]; }
+.pricing-estimate-settings-error button { @apply block;@apply [text-decoration:underline];@apply mt-[6px]; }
+@media(max-width:480px) { .pricing-estimate-settings-fields { @apply grid-cols-[1fr]; } .pricing-estimate-settings-values { @apply flex-1; } }

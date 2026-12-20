@@ -67,7 +67,7 @@ export class RegisterDto {
     example:
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
     description:
-      'Ảnh đại diện của KOL / KOC (Bắt buộc khi đăng ký COLLABORATOR)',
+      'Ảnh đại diện của KOL (Bắt buộc khi đăng ký COLLABORATOR)',
   })
   @IsOptional()
   @IsString({ message: 'Ảnh đại diện không hợp lệ' })

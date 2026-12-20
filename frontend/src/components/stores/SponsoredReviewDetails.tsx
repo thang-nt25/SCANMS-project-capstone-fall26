@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarDays, Clock3, Copy, ExternalLink, Image, Package, Store } from 'lucide-react';
+import { NotebookText, ReceiptText, ArrowRight, CalendarDays, Copy, ExternalLink, Image, Package, Store } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Link } from 'react-router-dom';
 import type { Sponsorship } from '@/services/sponsorship.service';
@@ -14,9 +14,10 @@ const timeFormat = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Ho_Chi_Minh',
 });
 
-export function SponsoredReviewDetails({ booking }: { booking: Sponsorship }) {
+export function SponsoredReviewDetails({ booking, admin, children }: { booking: Sponsorship; admin: boolean; children: React.ReactNode }) {
   const [panel, setPanel] = useState<'note' | 'payment' | null>(null);
   const [copied, setCopied] = useState(false);
+  if (!admin) return <>{children}</>;
   const { bannerImageUrl, product, store } = booking;
   const uploadedImage = bannerImageUrl?.startsWith('https://') ? bannerImageUrl : null;
   const destinations = product ? `/products/${encodeURIComponent(product.id)}` : `/shops/${encodeURIComponent(store.id)}`;
@@ -67,31 +68,55 @@ export function SponsoredReviewDetails({ booking }: { booking: Sponsorship }) {
                 </dd>
               </div>
             ))}
-            <div className="col-span-2 mt-1 flex items-center justify-between gap-2 border-t border-[#EAE4D7] pt-3">
-              <dt className="text-xs text-[#7D715E]">Phí đăng ký</dt>
-              <dd className="text-sm font-bold tabular-nums text-[#231D15]">{booking.amount == null ? 'Chưa ghi nhận' : sponsorshipMoney(Number(booking.amount))}</dd>
-            </div>
           </dl>
         </section>
       </div>
     </div>
     <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] pt-3">
-      <span className="inline-flex items-center gap-2 text-xs text-[#655A49]"><Clock3 size={15} aria-hidden="true"/>{booking.status === 'EXPIRED' ? 'Đã kết thúc' : 'Lịch kết thúc'} · {timeFormat.format(new Date(booking.endsAt))} ngày {dateFormat.format(new Date(booking.endsAt))}</span>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-xs font-medium text-[#795A2D] hover:bg-[#FBF5EB]" onClick={() => setPanel('note')}>Ghi chú xét duyệt</button>
         <button type="button" className="rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-xs font-medium text-[#795A2D] hover:bg-[#FBF5EB]" onClick={() => setPanel('payment')}>Chi tiết thanh toán</button>
       </div>
+      {children}
     </footer>
-    {panel && createPortal(<Modal isOpen onClose={() => { setPanel(null); setCopied(false); }} title={panel === 'note' ? 'Ghi chú xét duyệt' : 'Chi tiết thanh toán'} subtitle={booking.store.name + ' · ' + booking.headline} maxWidth="2xl">
-      {panel === 'note' ? <p className="whitespace-pre-wrap break-words rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-4 text-sm leading-relaxed">{booking.reviewNote || 'Chưa có ghi chú xét duyệt.'}</p> : <div className="space-y-3 text-sm">
-        <dl className="grid gap-3 rounded-xl border border-[#EAE4D7] p-4">
+    {panel && createPortal(<Modal isOpen stickyHeader maxWidth="2xl"
+      className="placement-dialog" bodyClassName="p-4 sm:p-5"
+      icon={panel === 'note' ? <NotebookText size={19}/> : <ReceiptText size={19}/>}
+      title={panel === 'note' ? 'Ghi chú xét duyệt' : 'Chi tiết thanh toán'}
+      onClose={() => { setPanel(null); setCopied(false); }}
+      footer={<div className="placement-actions">
+        <Link to={destinations} target="_blank" rel="noreferrer">{product ? 'Xem sản phẩm' : 'Xem cửa hàng'} <ExternalLink size={14}/></Link>
+        <button type="button" onClick={() => { setCopied(false); setPanel(panel === 'note' ? 'payment' : 'note'); }}>
+          {panel === 'note' ? 'Chi tiết thanh toán' : 'Ghi chú xét duyệt'} <ArrowRight size={15}/>
+        </button>
+      </div>}>
+      <section className="lock-product">
+        <div className="flex items-center gap-3">
+          <div className="lock-thumbnail">
+            <Store size={22} aria-hidden="true"/>
+            {store.logoUrl && <img src={store.logoUrl} alt="" onError={handleStoreImageError}/>}
+          </div>
+          <div className="min-w-0"><h4>{booking.headline}</h4><p>{store.name}</p></div>
+        </div>
+        <dl>
+          {([['Bắt đầu hiển thị',booking.startsAt],['Kết thúc hiển thị',booking.endsAt]] as const).map(([label,date]) =>
+            <div key={label}><dt>{label}</dt><dd><time dateTime={date}>{timeFormat.format(new Date(date))} · {dateFormat.format(new Date(date))}</time></dd></div>
+          )}
+        </dl>
+      </section>
+      {panel === 'note' ? <section className="placement-notes">
+        <h4>Nội dung xét duyệt</h4>
+        {booking.reviewNote?.trim() ? <p>{booking.reviewNote}</p> :
+          <div><NotebookText size={26} aria-hidden="true"/>Chưa có ghi chú xét duyệt.</div>}
+      </section> : <div className="space-y-3 text-sm">
+        <dl className="placement-payment">
           {[
             ['Phí đăng ký', booking.amount == null ? 'Chưa ghi nhận' : sponsorshipMoney(Number(booking.amount))],
             ['Đã nhận', booking.receivedAmount == null ? 'Chưa ghi nhận' : sponsorshipMoney(Number(booking.receivedAmount))],
             ['Thời điểm thanh toán', booking.paidAt ? new Date(booking.paidAt).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' }) : 'Chưa ghi nhận'],
             ['Mã payOS', booking.payosOrderCode || 'Chưa ghi nhận'],
             ['Mã đối soát', booking.paymentReference || 'Chưa ghi nhận'],
-          ].map(([label,value]) => <div key={label} className="flex flex-wrap justify-between gap-2"><dt className="text-[#7D715E]">{label}</dt><dd className="m-0 break-all font-medium tabular-nums">{value}</dd></div>)}
+          ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
         {(booking.paymentReference || booking.payosOrderCode) && <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-[#EAE4D7] px-3 py-2 text-[#795A2D]" onClick={async () => { try { await navigator.clipboard.writeText(booking.paymentReference || booking.payosOrderCode || ''); setCopied(true); } catch { setCopied(false); } }}><Copy size={14}/>{copied ? 'Đã sao chép' : 'Sao chép mã'}</button>}
         {booking.paymentIssue && <p className="rounded-lg bg-[#FBF5EB] p-3 text-[#795A2D]">{booking.paymentIssue}</p>}

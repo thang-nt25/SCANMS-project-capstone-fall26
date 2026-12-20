@@ -4,6 +4,7 @@ import { UserRole, DiscountType } from '@prisma/client';
 describe('Exclusive code issuance for approved partners', () => {
   function fixture(status: string | null = 'APPROVED') {
     const db: any = {
+      store: { findUnique: jest.fn().mockImplementation(async ({where}) => ({id: where.id})) },
       storeCollaborator: { findUnique: jest.fn().mockResolvedValue(status ? { status } : null) },
       user: { findUnique: jest.fn().mockResolvedValue({ role: UserRole.COLLABORATOR, isActive: true, isDeleted: false }) },
       coupon: {
@@ -12,7 +13,7 @@ describe('Exclusive code issuance for approved partners', () => {
         create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'new-code', ...data })),
         updateMany: jest.fn(),
       },
-      auditLog: { create: jest.fn() },
+      auditLog: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
       notification: { create: jest.fn() },
       $transaction: jest.fn(async cb => cb(db)),
       $queryRaw: jest.fn(),

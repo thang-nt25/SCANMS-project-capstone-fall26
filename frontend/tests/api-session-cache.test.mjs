@@ -21,6 +21,13 @@ const source = readFileSync(new URL('../src/services/api.ts', import.meta.url), 
   .replace('import.meta.env.VITE_API_URL', 'undefined');
 const { default: api } = await import(moduleUrl(compile(source)));
 const response = (config, data) => ({ config, data, status: 200, statusText: 'OK', headers: {} });
+test('fresh reads carry the bypass header to the backend, not just the browser cache', async () => {
+  values.set('token', 'fresh-reader');
+  let received;
+  api.defaults.adapter = async config => { received = config; return response(config, { fresh: true }); };
+  await api.get('/orders/my-store', { headers: { 'x-skip-cache': 'true' } });
+  assert.equal(received.headers.get('x-skip-cache'), 'true');
+});
 after(() => {
   if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
   else delete globalThis.localStorage;

@@ -1,0 +1,219 @@
+@reference "tailwindcss";
+#admin-analytics-hub { @apply text-[#1a1612]; }
+
+#admin-analytics-hub .revenue-header {
+  @apply [background:#fff];
+  @apply [border:1px_solid_#eae4d7];
+  @apply rounded-[8px];
+  @apply min-w-[0];
+}
+#admin-analytics-hub .revenue-heading {
+  @apply flex;
+  @apply items-center;
+  @apply justify-between;
+  @apply min-h-[67px];
+  @apply p-[12px_18px];
+  @apply gap-[12px];
+  @apply [border-bottom:1px_solid_#eae4d7];
+}
+#admin-analytics-hub .revenue-heading h1 {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[10px];
+  @apply m-[0];
+  @apply text-[19px];
+  @apply [line-height:26px];
+  @apply [font-weight:700];
+  @apply text-[#1a1612];
+}
+.revenue-heading h1 svg, .revenue-tabs svg { @apply text-[#b88e4f]; }
+#admin-analytics-hub .revenue-heading:has(.ranking-header-stats) {
+  @apply flex-wrap;
+}
+.ranking-header-stats {
+  @apply grid;
+  @apply grid-cols-[repeat(2,_minmax(0,_1fr))];
+  @apply w-[min(352px,_100%)];
+  @apply ml-auto;
+  @apply min-h-[42px];
+  @apply p-[2px_0];
+  @apply [border:1px_solid_#eedfc6];
+  @apply rounded-[6px];
+  @apply [background:#fff];
+  @apply text-center;
+  @apply text-[#70634f];
+  @apply text-[12px];
+  @apply [line-height:16px];
+}
+.ranking-header-stats > div {
+  @apply grid;
+  @apply grid-rows-[1fr_auto];
+  @apply items-center;
+  @apply p-[0_4px];
+}
+.ranking-header-stats > div + div { @apply [border-left:1px_solid_#eae4d7]; }
+.ranking-header-stats span {
+  @apply flex;
+  @apply items-center;
+  @apply justify-center;
+  @apply gap-[5px];
+}
+.ranking-header-stats svg { @apply flex-none; @apply text-[#b88e4f]; }
+.ranking-header-stats strong {
+  @apply mt-[0];
+  @apply text-[17px];
+  @apply [line-height:20px];
+  @apply [font-variant-numeric:tabular-nums];
+  @apply text-[#1a1612];
+  @apply [overflow-wrap:anywhere];
+}
+@media (max-width: 639px) {
+  .ranking-header-stats { @apply w-full; }
+  .ranking-header-stats strong { @apply text-[16px]; }
+}
+#admin-analytics-hub .analytics-report-toolbar {
+  @apply flex;
+  @apply items-center;
+  @apply gap-[12px];
+  @apply w-auto;
+}
+#admin-analytics-hub .finance-controls > button:first-child,
+#admin-analytics-hub .analytics-report-toolbar > :is(div, button) { @apply w-[172px]; }
+#admin-analytics-hub .finance-controls > button:first-child,
+#admin-analytics-hub .analytics-report-toolbar > div > div > button {
+  @apply px-[4px];
+  @apply gap-[3px];
+  @apply whitespace-nowrap;
+}
+#admin-analytics-hub .finance-controls > button:first-child { @apply justify-center; @apply gap-[6px]; }
+#admin-analytics-hub .finance-controls > button:first-child > span { @apply flex-none; }
+#admin-analytics-hub .finance-controls > button:first-child > span > span { @apply [font-size:inherit]; @apply [font-weight:500]; }
+#admin-analytics-hub .finance-controls > button:first-child > svg { @apply w-[14px]; @apply h-[14px]; }
+#admin-analytics-hub .finance-controls > button:first-child,
+#admin-analytics-hub .analytics-report-toolbar > button,
+#admin-analytics-hub .analytics-report-toolbar > div > div > button {
+  @apply h-[42px];
+  @apply min-h-[42px];
+  @apply rounded-[6px];
+  @apply text-[13px];
+}
+#admin-analytics-hub .analytics-report-toolbar > button {
+  @apply [background:#c59b58];
+  @apply border-[#c59b58];
+  @apply text-[#231d15];
+  @apply [font-weight:600];
+}
+#admin-analytics-hub .analytics-report-toolbar > button svg { @apply text-inherit; }
+#admin-analytics-hub .analytics-report-toolbar > button:enabled:hover { @apply [background:#b88e4f]; }
+#admin-analytics-hub .revenue-tabs { @apply p-[7px_12px]; @apply gap-[16px]; }
+#admin-analytics-hub .revenue-tabs > button {
+  @apply relative;
+  @apply min-w-[0];
+  @apply min-h-[44px];
+  @apply [border:1px_solid_transparent];
+  @apply rounded-[7px];
+  @apply text-[13px];
+  @apply [font-weight:600];
+  @apply text-[#1a1612];
+}
+#admin-analytics-hub .revenue-tabs > button:hover { @apply [background:#faf8f5]; }
+#admin-analytics-hub .revenue-tabs > button[aria-selected=true] {
+  @apply [background:#fbf5eb];
+  @apply border-[#eedfc6];
+  @apply text-[#805b27];
+}
+#admin-analytics-hub .revenue-tabs > button + button::before {
+  @apply [content:""];
+  @apply absolute;
+  @apply inset-[11px_auto_11px_-9px];
+  @apply w-[1px];
+  @apply [background:#eae4d7];
+}
+@media (max-width: 639px) {
+  #admin-analytics-hub .revenue-heading { @apply flex-wrap; @apply p-[10px]; @apply min-h-[101px]; }
+  #admin-analytics-hub .finance-controls { @apply ml-auto; }
+  #admin-analytics-hub .analytics-report-toolbar { @apply w-full; @apply gap-[6px]; }
+  #admin-analytics-hub .analytics-report-toolbar { @apply justify-end; }
+  #admin-analytics-hub .analytics-report-toolbar > :is(div, button) { @apply min-w-[0]; }
+  #admin-analytics-hub .analytics-report-toolbar .absolute { @apply left-[0]; @apply right-auto; }
+  #admin-analytics-hub .revenue-tabs { @apply [grid-auto-flow:column]; @apply [grid-auto-columns:1fr]; @apply grid-cols-none; @apply p-[6px]; @apply gap-[2px]; }
+  #admin-analytics-hub .revenue-tabs > button { @apply text-[12px]; @apply [line-height:16px]; @apply p-[4px]; @apply [text-wrap:balance]; }
+  #admin-analytics-hub .revenue-tabs > button + button::before { @apply hidden; }
+}
+#admin-analytics-hub .analytics-kpi-strip {
+  @apply grid; @apply grid-cols-[repeat(4,minmax(0,1fr))]; @apply gap-[12px];
+  @apply [container-type:inline-size];
+}
+#admin-analytics-hub .analytics-kpi-strip > div {
+  @apply p-[17px]; @apply min-h-[119px]; @apply [border:1px_solid_#eae4d7]; @apply rounded-[8px];
+  @apply [background:white]; @apply [box-shadow:none]; @apply [font-variant-numeric:tabular-nums];
+}
+#admin-analytics-hub .analytics-kpi-strip > div:first-child { @apply [background:#fbf5eb]; @apply border-[#c59b58] }
+#admin-analytics-hub .analytics-kpi-strip > div > svg { @apply hidden }
+#admin-analytics-hub .analytics-kpi-strip > div > div:first-of-type { @apply mb-[6px]; @apply pr-[32px] }
+#admin-analytics-hub .analytics-kpi-strip > div > div:first-of-type > div {
+  @apply absolute; @apply right-[-4px]; @apply top-[-4px]; @apply w-[34px]; @apply h-[34px];
+  @apply [border:0]; @apply rounded-[7px]; @apply [background:#fbf5eb]; @apply text-[#996723];
+}
+#admin-analytics-hub .analytics-kpi-strip > div:first-child > div:first-of-type > div { @apply [background:#f6e8cd] }
+#admin-analytics-hub .analytics-kpi-strip svg { @apply w-[20px]; @apply h-[20px] }
+#admin-analytics-hub .analytics-kpi-strip > div > div:first-of-type > span {
+  @apply text-[14px]; @apply [line-height:20px]; @apply [font-weight:600]; @apply text-[#1a1612]; @apply whitespace-normal;
+}
+#admin-analytics-hub .analytics-kpi-strip p { @apply text-[clamp(19px,2.2cqi,27px)]; @apply [font-weight:650]; @apply [line-height:1.3] }
+#admin-analytics-hub .analytics-kpi-strip p + div { @apply mt-[6px]; @apply flex-wrap }
+#admin-analytics-hub .analytics-kpi-strip p + div > span { @apply p-[0]; @apply [background:transparent]; @apply [border:0]; @apply text-[#805b27]; @apply text-[13px]; @apply [line-height:19px]; @apply [font-weight:500] }
+
+#admin-analytics-hub .analytics-chart-row { @apply grid-cols-[minmax(0,_2fr)_minmax(290px,_1fr)]; @apply items-stretch; @apply gap-[16px]; }
+#admin-analytics-hub .analytics-revenue-panel,
+#admin-analytics-hub .analytics-operations-panel { @apply min-w-[0]; @apply rounded-[8px]; @apply p-[18px]; @apply [box-shadow:none]; }
+#admin-analytics-hub .analytics-revenue-panel { @apply col-auto; }
+#admin-analytics-hub .analytics-chart-row h3 { @apply text-[15px]; @apply [font-weight:600]; }
+#admin-analytics-hub .analytics-revenue-panel [aria-label="Chỉ số trên biểu đồ"] { @apply w-[260px]; @apply p-[4px]; @apply gap-[6px]; @apply rounded-[6px]; }
+#admin-analytics-hub .analytics-revenue-panel [aria-label="Chỉ số trên biểu đồ"] button { @apply h-[32px]; @apply rounded-[4px]; @apply text-[12px]; }
+#admin-analytics-hub .analytics-chart-canvas { @apply h-[280px]; }
+#admin-analytics-hub .analytics-operations-panel > div:first-child > div:first-child { @apply mb-[12px]; }
+#admin-analytics-hub .analytics-operations-panel > div:first-child > div:nth-child(2) { @apply grid; @apply gap-[0]; }
+#admin-analytics-hub .analytics-operations-panel > div:first-child > div:nth-child(2) > div { @apply min-h-[44px]; @apply py-[10px]; @apply gap-[12px]; }
+#admin-analytics-hub .analytics-operations-panel strong { @apply [font-variant-numeric:tabular-nums]; }
+#admin-analytics-hub .analytics-operations-panel > div:last-child { @apply mt-[12px]; @apply pt-[0]; }
+#admin-analytics-hub .analytics-operations-panel > div:last-child a { @apply rounded-[6px]; @apply min-h-[36px]; @apply [font-weight:500]; @apply [box-shadow:none]; }
+#admin-analytics-hub .analytics-store-panel { @apply rounded-[8px]; @apply p-[16px]; @apply [box-shadow:none]; }
+#admin-analytics-hub .analytics-store-panel > div:first-child { @apply mb-[8px]; @apply gap-[12px]; }
+#admin-analytics-hub .analytics-store-panel h3 { @apply text-[15px]; @apply [font-weight:600]; }
+#admin-analytics-hub .analytics-store-table-region { @apply min-h-[344px]; }
+#admin-analytics-hub .analytics-store-table-region[data-empty="true"] { @apply min-h-[120px]; }
+#admin-analytics-hub .analytics-store-table { @apply [table-layout:fixed]; }
+#admin-analytics-hub .analytics-store-table th { @apply h-[40px]; @apply p-[8px]; @apply text-[11px]; @apply [font-weight:500]; }
+#admin-analytics-hub .analytics-store-table th:first-child { @apply w-[48%]; @apply text-left; }
+#admin-analytics-hub .analytics-store-table th:nth-child(2) { @apply w-[20%]; }
+#admin-analytics-hub .analytics-store-table th:nth-child(3),
+#admin-analytics-hub .analytics-store-table th:nth-child(4) { @apply w-[16%]; }
+#admin-analytics-hub .analytics-store-table td { @apply h-[60px]; @apply p-[10px_8px]; @apply align-middle; @apply [font-variant-numeric:tabular-nums]; }
+#admin-analytics-hub .analytics-store-table td:not(:first-child) { @apply whitespace-nowrap; }
+#admin-analytics-hub .analytics-store-table td:first-child > div > div:last-child > div { @apply gap-[6px]; }
+#admin-analytics-hub .analytics-store-table td:first-child > div > div:last-child > div > span:last-child { @apply shrink-0; @apply text-[9px]; }
+.analytics-store-footer { @apply flex; @apply flex-wrap; @apply items-center; @apply justify-between; @apply gap-[8px_12px]; @apply mt-[8px]; @apply pt-[10px]; @apply [border-top:1px_solid_#eae4d7]; @apply text-[#7d715e]; @apply text-[11px]; }
+.analytics-store-footer button { @apply inline-flex; @apply items-center; @apply justify-center; @apply gap-[6px]; @apply min-h-[32px]; @apply [border:1px_solid_#eedfc6]; @apply p-[6px_10px]; @apply rounded-[5px]; @apply [background:#fbf5eb]; @apply text-[#8f682e]; @apply text-[12px]; @apply [font-weight:500]; }
+.analytics-store-footer button:hover { @apply [background:#f3efe6]; @apply border-[#c59b58]; }
+.analytics-store-footer button:focus-visible { @apply [outline:2px_solid_#c59b58]; @apply [outline-offset:2px]; }
+@media (max-width: 600px) {
+  #admin-analytics-hub .analytics-store-table { @apply min-w-[580px]; }
+  #admin-analytics-hub .analytics-store-panel { @apply p-[12px]; }
+  #admin-analytics-hub .analytics-store-panel > div:first-child { @apply flex-wrap; }
+}
+@media (max-width: 1000px) {
+  #admin-analytics-hub .analytics-chart-row { @apply grid-cols-[minmax(0,_1fr)]; }
+  #admin-analytics-hub .analytics-kpi-strip { @apply grid-cols-[repeat(2,_minmax(0,_1fr))]; @apply p-[0]; }
+  #admin-analytics-hub .analytics-kpi-strip > div { @apply p-[16px]; @apply [border-bottom:1px_solid_#eae4d7]; }
+}
+@media (max-width: 600px) {
+  #admin-analytics-hub .analytics-kpi-strip > div { @apply p-[12px]; }
+  #admin-analytics-hub .analytics-kpi-strip p { @apply text-[23px]; }
+  #admin-analytics-hub .analytics-revenue-panel,
+  #admin-analytics-hub .analytics-operations-panel { @apply p-[12px]; }
+  #admin-analytics-hub .analytics-revenue-panel [aria-label="Chỉ số trên biểu đồ"] { @apply w-full; }
+  #admin-analytics-hub .analytics-chart-canvas { @apply h-[230px]; }
+}
+
+@media(max-width:480px){#admin-analytics-hub .analytics-kpi-strip {@apply grid-cols-[1fr]}}

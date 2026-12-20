@@ -7,6 +7,7 @@ describe('Finance pending-work badges', () => {
   let service: FinanceReportService;
   beforeEach(() => {
     db = {
+      monthlyBonusResult: { groupBy: jest.fn().mockResolvedValue([]) },
       payoutRequest: { count: jest.fn().mockResolvedValue(3) },
       customerWithdrawal: { count: jest.fn().mockResolvedValue(1) },
       commission: { count: jest.fn().mockResolvedValue(2), findMany: jest.fn().mockResolvedValue([]) },
@@ -14,6 +15,13 @@ describe('Finance pending-work badges', () => {
       storeMonthlyRewardGrant: { findMany: jest.fn().mockResolvedValue([{ policy: { yearMonth: '2026-11' } }, { policy: { yearMonth: '2026-11' } }]) },
     };
     service = new FinanceReportService(db);
+  });
+  it('lists historical paid months without creating pending work', async () => {
+    db.monthlyBonusResult.groupBy.mockResolvedValue([{ yearMonth: '2026-10' }]);
+    const { monthly } = await service.pendingWork('reviewer');
+    expect(monthly.periods.map(p => p.month)).toContain('2026-10');
+    expect(monthly.months).not.toContain('2026-10');
+    expect(monthly.total).toBe(4);
   });
   it('counts only unresolved work and includes pending monthly work from all months', async () => {
     expect(await service.pendingWork('reviewer')).toMatchObject({ kol: 3, customer: 1, escrow: 2, monthly: { policies: 2, grants: 2, total: 4, months: ['2026-11', '2026-12', '2027-01'] } });

@@ -105,9 +105,23 @@ export class ShippingController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SHOP_MANAGER)
+  @Get('sample-locations')
+  sampleLocations(@Query('provinceId') provinceId?: string) {
+    return this.ghnService.sampleLocations(provinceId === undefined ? undefined : Number(provinceId));
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER)
+  @Post('simulate-sample/:requestId')
+  async simulateSample(@Param('requestId') requestId: string, @Req() req: any) {
+    return this.ghnService.createSampleShippingOrder(requestId, req.user?.id || req.user?.sub, GhnEnvironment.TEST, true);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SHOP_MANAGER)
   @Post('create-sample/:requestId')
   async createSampleGhnOrder(@Param('requestId') requestId: string, @Req() req: any, @Body() dto: CreateSampleGhnOrderDto) {
-    return this.ghnService.createSampleShippingOrder(requestId, req.user?.id || req.user?.sub, dto.environment);
+    return this.ghnService.createSampleShippingOrder(requestId, req.user?.id || req.user?.sub, dto.environment, false, dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
