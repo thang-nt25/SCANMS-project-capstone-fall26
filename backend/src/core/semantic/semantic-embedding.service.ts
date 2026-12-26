@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const SEMANTIC_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
@@ -45,21 +46,48 @@ export class SemanticEmbeddingService {
   private load(): Promise<Extractor> {
     if (!this.extractor)
       this.extractor = (async () => {
-        const { pipeline, env } = await import('@huggingface/transformers');
+        const { AutoTokenizer, env } = await import('@huggingface/transformers');
         env.cacheDir = path.resolve(
           this.config.get<string>('SEMANTIC_MODEL_CACHE_DIR') ||
             '../.dev-runtime/semantic-models',
         );
         env.useFSCache = true;
-        const extractor = await pipeline('feature-extraction', SEMANTIC_MODEL, {
+        const offline = this.config.get<string>('SEMANTIC_ALLOW_DOWNLOAD') !== 'true';
+        const tokenizer = await AutoTokenizer.from_pretrained(SEMANTIC_MODEL, {
           revision: SEMANTIC_REVISION,
-          dtype: 'q8',
-          device: 'cpu',
-          local_files_only:
-            this.config.get<string>('SEMANTIC_ALLOW_DOWNLOAD') !== 'true',
-          session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
+          local_files_only: offline,
         });
-        return extractor as unknown as Extractor;
+        // Native Q8 kernels differ between CPU instruction sets. Use the
+        // same pinned single-threaded WASM runtime on every host.
+        const ort = await import('onnxruntime-web/wasm');
+        ort.env.wasm.numThreads = 1;
+        const file = 'onnx/model_quantized.onnx';
+        const model = path.join(env.cacheDir!, SEMANTIC_MODEL, SEMANTIC_REVISION, file);
+        const bytes = await readFile(model).catch(async (error) => {
+          if (offline || error.code !== 'ENOENT') throw error;
+          const response = await fetch(
+            `https://huggingface.co/${SEMANTIC_MODEL}/resolve/${SEMANTIC_REVISION}/${file}`,
+          );
+          if (!response.ok) throw new Error('Semantic model unavailable');
+          return new Uint8Array(await response.arrayBuffer());
+        });
+        const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+        const encode: Extractor = async ([text]) => {
+          const tokens = tokenizer(text, { truncation: true, padding: true });
+          const feeds = Object.fromEntries(session.inputNames.map((name) => {
+            const { data, dims } = tokens[name];
+            return [name, new ort.Tensor('int64', data as BigInt64Array, dims)];
+          }));
+          const { last_hidden_state: hidden } = await session.run(feeds);
+          // Single unpadded sequence. Cosine similarity normalizes the mean.
+          const [, count, width] = hidden.dims;
+          const values = hidden.data as Float32Array;
+          const mean = new Array<number>(width).fill(0);
+          for (let i = 0; i < count; i++)
+            for (let j = 0; j < width; j++) mean[j] += values[i * width + j] / count;
+          return { tolist: () => [mean] };
+        };
+        return encode;
       })().catch((error) => {
         this.extractor = undefined;
         throw error;
@@ -85,17 +113,15 @@ export class SemanticEmbeddingService {
           ),
         ];
         const missing = texts.filter((text) => !this.vectors.has(text));
-        for (let offset = 0; offset < missing.length; offset += 16) {
-          const batch = missing.slice(offset, offset + 16);
-          const result = (
-            await encode(batch, { pooling: 'mean', normalize: true })
+        // Dynamic Q8 scales depend on the entire input tensor. Encode each
+        // cache key independently so cache hits cannot change another vector.
+        for (const text of missing) {
+          const vectors = (
+            await encode([text], { pooling: 'mean', normalize: true })
           ).tolist();
-          if (result.length !== batch.length)
-            throw new Error('Incomplete embedding batch');
-          result.forEach((vector, i) => {
-            cosineSimilarity(vector, vector);
-            this.vectors.set(batch[i], vector);
-          });
+          if (vectors.length !== 1) throw new Error('Incomplete embedding batch');
+          cosineSimilarity(vectors[0], vectors[0]);
+          this.vectors.set(text, vectors[0]);
         }
         const query = this.vectors.get(title.trim().normalize('NFC'))!;
         const ranked = candidates.map((candidate) => ({

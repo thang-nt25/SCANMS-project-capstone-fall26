@@ -34,6 +34,7 @@ export default function AdminProductPricingHubPage() {
       void queryClient.prefetchQuery(adminPolicyQuery(user.id));
     }
   }, [queryClient, user?.id, user?.role]);
+  const [scopeSlot, setScopeSlot] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [promoPeriod, setPromoPeriod] = useState<Period>('all');
   const [reportPeriod, setReportPeriod] = useState<Period>('all');
@@ -129,6 +130,7 @@ export default function AdminProductPricingHubPage() {
         {(activeTab === 'pricing' || activeTab === 'promotions' || activeTab === 'reports') && (
           <PricingHistory key={activeTab} scope={activeTab} />
         )}
+        {activeTab === 'commission-policy' && <div ref={setScopeSlot} className="contents" />}
         <div ref={setActions} style={{ display: 'contents' }} />
       </div>
       <HubTabs
@@ -145,7 +147,7 @@ export default function AdminProductPricingHubPage() {
 
       <div className="w-full min-w-0">
         {activeTab === 'commission-policy' && user.role === 'SYSTEM_ADMIN' && (
-          <CommissionPolicyWorkspace actions={actions} />
+          <CommissionPolicyWorkspace scopeSlot={scopeSlot} actions={actions} />
         )}
         <div role="tabpanel" aria-labelledby="hub-tab-moderation" hidden={activeTab !== 'moderation'}>
           {visitedTabs['moderation'] && (

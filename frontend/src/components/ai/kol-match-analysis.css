@@ -34,9 +34,34 @@
 .analysis-rating div { @apply m-[0_auto_3px]; @apply p-[5px]; @apply w-[76px]; @apply rounded-[50%] }
 .analysis-rating strong { @apply grid; @apply [align-content:center]; @apply h-[66px]; @apply [background:#faf8f5]; @apply rounded-[50%]; @apply text-[24px]; @apply [line-height:1.1]; @apply text-[#805b27] }
 .analysis-rating small { @apply text-[12px]; @apply [font-weight:500]; @apply text-[#655a49] }
-.analysis-nav { @apply flex; @apply gap-[4px]; @apply p-[3px]; @apply [border:1px_solid_#eae4d7]; @apply rounded-[9px]; @apply [background:#faf8f5] }
-.analysis-nav button { @apply flex-1; @apply p-[8px_0]; @apply [border:1px_solid_transparent]; @apply rounded-[6px]; @apply cursor-pointer; @apply text-[14px]; @apply [font-weight:600] }
-.analysis-nav button:hover { @apply [background:white] }
+.analysis-nav {
+  display: flex;
+  gap: 12px;
+  padding: 4px;
+  border: 1px solid #EAE4D7;
+  border-radius: 6px;
+  background: white;
+}
+.analysis-nav button {
+  position: relative;
+  flex: 1;
+  padding: 8px 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.analysis-nav button + button::before {
+  content: "";
+  position: absolute;
+  left: -7.5px;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: #EAE4D7;
+}
+.analysis-nav button:hover { background: #FAF8F5 }
 .analysis-nav button[aria-pressed=true] { @apply text-[#805b27]; @apply border-[#c59b58]; @apply [background:#fbf5eb] }
 .analysis-content { @apply min-h-[0]; @apply overflow-auto; @apply [overscroll-behavior:contain]; @apply [overflow-wrap:anywhere]; @apply [scrollbar-width:thin] }
 .analysis-actions { @apply justify-end }

@@ -53,7 +53,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   assert.ok(releaseRefresh,'manual refresh must reach the API even within the client cache TTL');
   assert.equal(recommendationReads,previousReads+1);
   assert.equal(refreshUrl.pathname,'/api/ai/recommend-kols/product-qa');
-  assert.equal(refreshUrl.searchParams.get('mode'),'PERFORMANCE');
+  assert.equal(refreshUrl.searchParams.get('mode'),'ALL');
   assert.equal(await page.$eval('.radar-rescan',el=>el.disabled),true);
   await page.click('.radar-rescan');assert.equal(recommendationReads,previousReads+1);
   await releaseRefresh();
@@ -85,7 +85,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   assert.equal(await page.$eval('[aria-label="Sản phẩm đối sánh"] img',el=>el.getBoundingClientRect().width),28);
   assert.equal(await page.$('.radar-command-meta'),null);
   assert.equal(await page.$eval('.radar-rescan',el=>el.getBoundingClientRect().height),42);
-  assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+  assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
   assert.equal(await page.$('.kol-comparison-dock'),null);
   await page.click('.radar-result-card input[type=checkbox]');await page.waitForSelector('.kol-comparison-dock');
   const dealDialog = '.shop-deal-offer-dialog';
@@ -121,7 +121,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   assert.match(await page.$eval('.kol-match-analysis',el=>el.textContent),/Detailed reasoning/);
   await page.keyboard.press('Escape');await page.waitForSelector('.kol-match-analysis',{hidden:true});
   await page.screenshot({path:join(tmpdir(),'scanms-radar-cards-desktop.png')});
-  await page.click('.radar-mode-tabs button:nth-child(2)');await page.waitForFunction(()=>document.querySelector('.radar-card-metrics')?.textContent.includes('Người theo dõi'));
+  await page.click('.radar-mode-tabs button:nth-child(3)');await page.waitForFunction(()=>document.querySelector('.radar-card-metrics')?.textContent.includes('Người theo dõi'));
   assert.equal(await page.$('.kol-comparison-dock'),null);
   assert.match(await page.$eval('.radar-card-price',el=>el.textContent),/Giá bán TB đã ghi nhận—/);
   await page.click('.radar-advanced');assert.ok(await page.$('input[type=checkbox]'));
@@ -129,7 +129,7 @@ test('Radar compact cards keep group semantics, membership actions, analysis she
   await page.keyboard.press('Escape');
   await page.setViewport({width:390,height:844});
   assert.equal(await page.$eval('.kol-recommendation-page',el=>el.scrollWidth<=el.clientWidth+1),true);
-  assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+  assert.equal(await page.$eval('.radar-mode-tabs > div',el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
   await page.screenshot({path:join(tmpdir(),'scanms-radar-cards-mobile.png')});
   await page.click('.radar-card-actions > div > button:last-child');
   await page.waitForSelector('.kol-match-analysis');

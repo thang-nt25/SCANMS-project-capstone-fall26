@@ -814,7 +814,7 @@ export default function ShopDashboardPage() {
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="relative shrink-0">
                             <KOCAvatar
-                              src={collab?.collaboratorProfile?.avatarUrl || collab?.avatarUrl}
+                              src={collab?.avatarUrl || collab?.collaboratorProfile?.avatarUrl}
                               name={collab?.fullName || 'KOL'}
                             />
                             {collab?.collaboratorProfile?.kycStatus === 'VERIFIED' && (

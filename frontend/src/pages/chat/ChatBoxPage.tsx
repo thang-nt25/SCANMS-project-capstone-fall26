@@ -472,7 +472,7 @@ function NewConversationModal({
                   <ChatAvatar
                     className="w-9 sm:w-[38px] h-9 sm:h-[38px] shrink-0 grid place-items-center bg-[#F3EFE6] border border-[#EAE4D7] rounded-xl text-[#B88E4F] text-sm font-bold"
                     src={isShop
-                      ? item.collaboratorProfile?.avatarUrl || item.avatarUrl
+                      ? item.avatarUrl || item.collaboratorProfile?.avatarUrl
                       : item.logoUrl || item.owner?.avatarUrl}
                     name={(isShop ? item.fullName : item.name) || '?'}
                   />
@@ -2652,8 +2652,8 @@ export default function ChatBoxPage({
     }
     if (conv.customerId) return conv.customer?.avatarUrl || undefined;
     return (
-      conv.collaborator?.collaboratorProfile?.avatarUrl ||
       conv.collaborator?.avatarUrl ||
+      conv.collaborator?.collaboratorProfile?.avatarUrl ||
       undefined
     );
   };
@@ -3266,8 +3266,8 @@ export default function ChatBoxPage({
                         >
                           <ChatAvatar
                             src={
-                              msg.sender?.collaboratorProfile?.avatarUrl ||
                               msg.sender?.avatarUrl ||
+                              msg.sender?.collaboratorProfile?.avatarUrl ||
                               getOtherAvatarUrl(activeConv)
                             }
                             name={msg.sender?.fullName || getOtherParty(activeConv)}
@@ -3282,7 +3282,7 @@ export default function ChatBoxPage({
                       }} className={`chat-message-content flex flex-col w-fit min-w-0 max-w-[88%] space-y-1 sm:max-w-[82%] lg:max-w-[760px] ${highlightedMessage === msg.id ? replyHighlightClass : ''} ${hasSenderHeader ? `chat-deal-message-content ${!isMine ? 'chat-card-received' : ''}` : ''} ${isMine ? 'items-end' : 'items-start'}`}>
                         {!isMine && hasSenderHeader && <div className="chat-deal-sender flex w-full min-w-0 items-center gap-2 text-xs leading-5 text-[#7D715E]">
                           <button type="button" className="shrink-0" onClick={() => openOtherProfile(activeConv)} disabled={!canOpenOtherProfile(activeConv)} title={`Xem hồ sơ ${getOtherParty(activeConv)}`} aria-label={`Xem hồ sơ ${getOtherParty(activeConv)}`}>
-                            <ChatAvatar src={msg.sender?.collaboratorProfile?.avatarUrl || msg.sender?.avatarUrl || getOtherAvatarUrl(activeConv)} name={msg.sender?.fullName || getOtherParty(activeConv)} className="w-6 h-6 rounded-full text-[9px]" />
+                            <ChatAvatar src={msg.sender?.avatarUrl || msg.sender?.collaboratorProfile?.avatarUrl || getOtherAvatarUrl(activeConv)} name={msg.sender?.fullName || getOtherParty(activeConv)} className="w-6 h-6 rounded-full text-[9px]" />
                           </button>
                           <span className="min-w-0 truncate font-medium">{msg.sender?.fullName || getOtherParty(activeConv)}</span>
                           {embedded && hideHeaderInChat && <time className="chat-sender-time ml-auto shrink-0 pl-2 text-[10px] tabular-nums whitespace-nowrap" dateTime={msg.createdAt}>{formatMsgTime(msg.createdAt)}</time>}

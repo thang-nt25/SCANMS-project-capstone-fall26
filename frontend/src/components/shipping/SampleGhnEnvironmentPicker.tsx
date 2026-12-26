@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, CreditCard, FlaskConical, Loader2, Truck } from 'lucide-react';
+import { Check, CheckCircle2, Eye, EyeOff, CreditCard, FlaskConical, Loader2, Truck } from 'lucide-react';
 import api from '../../services/api';
 import { SandboxSampleReceipt } from './SandboxSampleReceipt';
 import { sandboxSampleStatusLabel, useSandboxSampleState } from './useSandboxSampleState';
@@ -16,7 +16,8 @@ function SandboxShippingPayment({ code, amount, role, showReceipt }: { showRecei
   if (code.startsWith('SIM-')) amount = state?.simulatedFee;
   const fee = paid ? payment.amount : (typeof amount === 'number' || typeof amount === 'string' && amount.trim() !== '') ? Number(amount) : NaN;
   const knownFee = Number.isFinite(fee) && fee >= 0;
-  const ReceiptContainer = role === 'kol' ? 'section' : 'details';
+  const [visibleReference, setVisibleReference] = useState<string | null>(null);
+  const revealed = Boolean(payment?.reference && visibleReference === payment.reference);
   async function pay() {
     if (busy || paid) return;
     setBusy(true); setError('');
@@ -37,22 +38,32 @@ function SandboxShippingPayment({ code, amount, role, showReceipt }: { showRecei
       {role === 'shop' && !paid && <button type="button" onClick={() => void pay()} disabled={busy || !state || Boolean(trackingError) || !knownFee} className="sample-freight__pay inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-[9px] border border-[#EEDFC6] bg-[#FBF5EB] px-[13px] py-[9px] text-[11px] font-semibold leading-[1.4] text-[#231D15] transition-[background,border-color] duration-150 ease-[ease] hover:border-[#C59B58] hover:bg-[#F3EFE6] [&>svg]:text-[#8C6B32] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#B88E4F] disabled:cursor-default disabled:opacity-50 [@media(max-width:480px)]:w-full">{busy ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />}{busy ? 'Đang lưu…' : 'Thanh toán cước thử'}</button>}
       {paid && <p role="status" className="sample-freight__paid m-0 flex max-w-[170px] items-center gap-1.5 text-[10px] font-semibold leading-[1.5] text-[#795A2D] [&>svg]:shrink-0 [@media(max-width:480px)]:max-w-none"><CheckCircle2 size={15} />Shop đã thanh toán cước mô phỏng</p>}
     </div>}
-    {showReceipt && (paid || role !== 'shop') && <ReceiptContainer className={`sample-freight__receipt sample-freight-details ${role === 'kol' ? 'sample-freight-always-visible' : ''} mt-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5`}>
-      {role === 'kol' ? <h5>Chi tiết cước thử nghiệm</h5> : <summary>Chi tiết cước thử nghiệm<ChevronDown size={14} aria-hidden="true"/></summary>}
+    {showReceipt && (paid || role !== 'shop') && <section className={`sample-freight__receipt sample-freight-details sample-freight-always-visible rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5 ${role === 'shop' ? 'mt-1! pt-1!' : 'mt-2'}`}>
+      <h5>Chi tiết cước thử nghiệm</h5>
       <div className="sample-freight-details-content">
       {paid && <div className="sample-freight__reference flex flex-wrap items-start justify-between gap-3 text-[10px] leading-relaxed">
-        <div className="sample-freight__confirmation min-w-0 flex-1">
+        <div className={`sample-freight__confirmation min-w-0 ${revealed ? "w-full" : "flex-1"}`}>
           <span className="block text-[9px] text-[#7D715E]">Mã xác nhận cước mô phỏng</span>
-          <code className="block mt-0.5 text-[#1A1612] [overflow-wrap:anywhere]">{payment.reference}</code>
+          {role === 'shop' && payment.reference ? (
+            <button type="button" aria-pressed={revealed} aria-label={revealed ? 'Ẩn mã xác nhận cước' : 'Hiện mã xác nhận cước'}
+              onClick={() => setVisibleReference(revealed ? null : payment.reference)}
+              onBlur={() => setVisibleReference(null)}
+              className="mt-0.5 flex max-w-full cursor-pointer items-center gap-1.5 text-[#231D15] hover:text-[#90682F]">
+              <code className="min-w-0 overflow-x-auto whitespace-nowrap">
+                {revealed ? payment.reference : payment.reference.length > 14 ? payment.reference.slice(0,8) + '...' + payment.reference.slice(-4) : '...'}
+              </code>
+              {revealed ? <EyeOff size={14} className="shrink-0"/> : <Eye size={14} className="shrink-0"/>}
+            </button>
+          ) : <code className="block mt-0.5 text-[#1A1612] [overflow-wrap:anywhere]">{payment.reference}</code>}
         </div>
         <div className="sample-freight__timestamp">
           <span className="block text-[9px] text-[#7D715E]">Thời gian thanh toán</span>
           <time className="block mt-0.5 tabular-nums text-[#7D715E]" dateTime={payment.paidAt}>{new Date(payment.paidAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>
         </div>
       </div>}
-      <p className="sample-freight__note mt-2 mb-0 mx-0 flex items-start gap-1.5 text-[10px] leading-relaxed [&>svg]:mt-px [&>svg]:shrink-0 [&>svg]:text-[#8C6B32]"><FlaskConical size={13} aria-hidden="true" /><span>{paid ? 'Shop đã xác nhận thanh toán mô phỏng. Không phát sinh thanh toán thật.' : 'Chưa có xác nhận thanh toán mô phỏng. KOL không phải trả tiền hàng hoặc phí ship.'}</span></p>
+      {role === 'kol' && <p className="sample-freight__note mt-2 mb-0 mx-0 flex items-start gap-1.5 text-[10px] leading-relaxed [&>svg]:mt-px [&>svg]:shrink-0 [&>svg]:text-[#8C6B32]"><FlaskConical size={13} aria-hidden="true" /><span>{paid ? 'Shop đã xác nhận thanh toán mô phỏng. Không phát sinh thanh toán thật.' : 'Chưa có xác nhận thanh toán mô phỏng. KOL không phải trả tiền hàng hoặc phí ship.'}</span></p>}
       </div>
-    </ReceiptContainer>}
+    </section>}
     {error && <p role="alert" className="sample-freight__error mt-2 mb-0 mx-0 text-[11px] leading-[1.5] text-[#DC2626]">{error}</p>}
   </div>;
 }

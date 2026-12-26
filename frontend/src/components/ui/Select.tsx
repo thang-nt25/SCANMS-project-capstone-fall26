@@ -46,6 +46,7 @@ export interface SelectProps {
   placement?: 'bottom' | 'top' | 'auto';
   align?: 'left' | 'right';
   portal?: boolean;
+  matchTriggerWidth?: boolean;
 }
 
 function getLabelFromNode(node: ReactNode): string {
@@ -112,6 +113,7 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(
       placement = 'auto',
       align = 'left',
       portal = false,
+      matchTriggerWidth = false,
       children,
     },
     ref
@@ -161,7 +163,7 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(
           const above = rect.top - gap - margin;
           const up = placement === 'top' || (placement === 'auto' && below < 240 && above > below);
           setOpenDirection(up ? 'up' : 'down');
-          const width = Math.min(Math.max(rect.width, 200), window.innerWidth - margin * 2);
+          const width = Math.min(matchTriggerWidth ? rect.width : Math.max(rect.width, 200), window.innerWidth - margin * 2);
           const left = Math.max(margin, Math.min(align === 'right' ? rect.right - width : rect.left, window.innerWidth - width - margin));
           setMenuStyle({
             position: 'fixed', width, left,
@@ -203,7 +205,7 @@ export const Select = forwardRef<HTMLDivElement, SelectProps>(
       } catch {
         setOpenDirection('down');
       }
-    }, [isOpen, placement, align, portal]);
+    }, [isOpen, placement, align, portal, matchTriggerWidth]);
 
     // Filter options based on search query
     const filteredOptions = useMemo(() => {

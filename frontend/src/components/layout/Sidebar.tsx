@@ -7,11 +7,12 @@ import { NAVIGATION_BY_ROLE } from '../../config/navigation.config';
 import { authService, type UserProfile } from '../../services/auth.service';
 import { uploadService } from '../../services/upload.service';
 import { orderService } from '../../services/order.service';
+import { productService, shopCatalogQuery } from '../../services/product.service';
 import { notificationsService } from '../../services/notifications.service';
 import { toast } from '../../utils/toast';
 import { handleRouteHover, cancelRouteHover, prewarmCoreRoutes } from '../../utils/route-preloader.utils';
 import { useCustomerWishlist } from '../../hooks/useCustomerWishlist';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../services/api';
 import { getChatSocket } from '../../services/chat-socket.service';
 import './admin-sidebar.css';
@@ -72,6 +73,23 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
 
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number | null>(null);
   const [unreadNotifs, setUnreadNotifs] = useState<{ ORDER?: number; PROMOTION?: number; SYSTEM?: number }>({});
+  const storeId = localStorage.getItem('current_store_id') || currentUser?.storeId || currentUser?.stores?.[0]?.id;
+  const catalogClient = useQueryClient();
+  const warmRoute = (path: string) => {
+    handleRouteHover(path);
+    if (path === '/merchant/products' && role === 'SHOP_MANAGER' && currentUser?.id && currentPath !== path) {
+      void catalogClient.prefetchQuery(shopCatalogQuery(currentUser.id, localStorage.getItem('current_store_id') || undefined));
+    }
+  };
+  const { data: productCount } = useQuery({
+    queryKey: ['shop-product-count', storeId],
+    enabled: role === 'SHOP_MANAGER' && Boolean(storeId),
+    queryFn: async () => {
+      const result = await productService.getProducts({ storeId, limit: 1 }, true);
+      return result.pagination?.total ?? null;
+    },
+    staleTime: 30000,
+  });
   const { data: unreadCustomerMessages, refetch: refreshCustomerMessages } = useQuery({
     queryKey: ['customer-chat-unread', currentUser?.id, role],
     enabled: role === 'SHOP_MANAGER' && Boolean(currentUser?.id),
@@ -184,8 +202,8 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
       }
     }
     if (path === '/merchant/products') {
-      if (unreadNotifs.SYSTEM && unreadNotifs.SYSTEM > 0) {
-        return { text: 'Mới', isHighlight: true };
+      if (productCount != null) {
+        return { text: String(productCount), isHighlight: true };
       }
     }
     if (path === '/merchant/customer-messages') {
@@ -437,9 +455,9 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
               )}
               <Link
                 to={item.path}
-                onMouseEnter={() => handleRouteHover(item.path)}
+                onMouseEnter={() => warmRoute(item.path)}
                 onMouseLeave={cancelRouteHover}
-                onFocus={() => handleRouteHover(item.path)}
+                onFocus={() => warmRoute(item.path)}
                 onBlur={cancelRouteHover}
                 aria-current={active ? 'page' : undefined}
                 className={`sidebar-nav-link group flex items-center gap-2.5 px-3 rounded-xl text-xs sm:text-[13px] min-h-[38px] py-2 transition-all duration-150 cursor-pointer ${
@@ -456,7 +474,10 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
                 <span className="flex-1 truncate tracking-tight">{item.label}</span>
                 {badge && (
                   <span
-                    className={`ml-auto text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-full shrink-0 transition-transform ${
+                    title={item.path === '/merchant/products' ? 'Tổng số sản phẩm' : undefined}
+                    className={item.path === '/merchant/orders' || item.path === '/merchant/products'
+                      ? 'ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[6px]! border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 text-xs font-semibold leading-none text-[#805018] tabular-nums'
+                      : `ml-auto text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-full shrink-0 transition-transform ${
                       badge.isHighlight
                         ? 'bg-[#C59B58] text-white shadow-2xs'
                         : 'bg-[#F3EFE6] text-[#7D715E] border border-[#EAE4D7]'

@@ -49,7 +49,7 @@ export class CreateExclusiveDealDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(7)
   @Max(366)
   commitmentDays?: number;
   @IsUUID()

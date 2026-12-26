@@ -161,3 +161,8 @@ describe('KOL Matching Engine V3 (TOPSIS + Beta-Binomial + Rubric eKYC)', () => 
     expect(ranked[0].score).toBeGreaterThan(ranked[1].score);
   });
 });
+
+it('keeps tied RRF inputs stable across retrieval orders', () => {
+  const scores = new Map([['b', 60], ['a', 60]]);
+  expect(rrfBlend([scores], ['a','b'])).toEqual(rrfBlend([new Map([...scores].reverse())], ['a','b']));
+});

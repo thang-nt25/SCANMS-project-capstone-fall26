@@ -24,6 +24,7 @@ describe('Word section 6 checkout margin protection', () => {
     };
     const store = { id: 'store', name: 'Audit Shop', isActive: true, attributionWindowDays: 30 };
     const tx: any = {
+      auditLog:{findMany:jest.fn(async()=>[])},
       $queryRaw: jest.fn().mockResolvedValue([]), $executeRaw: jest.fn().mockResolvedValue(1),
       store: { findUnique: jest.fn().mockResolvedValue(store) },
       user: { findUnique: jest.fn().mockResolvedValue({ phoneNumber: '0911111111' }) },
@@ -66,8 +67,11 @@ describe('Word section 6 checkout margin protection', () => {
     tx.exclusiveDealProposal.findMany.mockResolvedValue([]);
     await run();
     const data = tx.order.create.mock.calls[0][0].data;
-    expect(data.rawPayload.commissionPolicy).toMatchObject({ ...settings, tierBonusRate: 2, standardRate: 14 });
+    expect(data.rawPayload.commissionPolicy).toMatchObject({ ...settings, approvalThreshold:16, maxRate:25, tierBonusRate: 2, standardRate: 14 });
     expect(data.orderItems.create[0]).toMatchObject({ appliedCommissionRate: 14, calculatedCommissionAmount: 35000 });
+    expect(data.rawPayload.goodsPricing[0].productCommissionPolicy).toMatchObject({
+      tierName:'Silver', standardRate:14, tierBonusRate:2, storeVersion:'default'
+    });
     const item = data.orderItems.create[0];
     const result = new CommissionCalculatorService().calculateOrderCommission([{ ...item, id: 'item', unitPrice: new Prisma.Decimal(item.unitPrice), appliedCommissionRate: new Prisma.Decimal(item.appliedCommissionRate), calculatedCommissionAmount: new Prisma.Decimal(item.calculatedCommissionAmount) }], new Prisma.Decimal(18), new Prisma.Decimal(8), undefined, undefined, { baseRate: 18, maxRate: 40 });
     expect(result.totalCommissionAmount.toNumber()).toBe(35000);

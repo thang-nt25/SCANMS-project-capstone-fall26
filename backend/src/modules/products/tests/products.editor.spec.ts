@@ -31,6 +31,7 @@ describe('Atomic product editor', () => {
       store: { ownerId: 'owner', isVerified: true, onboardingStatus: 'VERIFIED' } };
     conflict = false;
     tx = {
+      auditLog:{findMany:jest.fn(async()=>[])},
       store:{findUnique:jest.fn(async()=>({id:'s1',categoryName:null}))},
       $queryRaw: jest.fn(async () => []),
       exclusiveDealProposal: { findMany: jest.fn(async () => []) },

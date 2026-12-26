@@ -24,6 +24,8 @@ export interface DateTimePickerProps {
   label?: string;
   'aria-label'?: string;
   popoverAlign?: 'start' | 'end';
+  popoverWidth?: number;
+  popoverOffsetX?: number;
   smallCalendar?: boolean;
   earliestShortcut?: boolean;
   compact?: boolean;
@@ -91,6 +93,8 @@ export function DateTimePicker({
   label,
   'aria-label': ariaLabel,
   popoverAlign = 'start',
+  popoverWidth,
+  popoverOffsetX = 0,
   smallCalendar = false,
   compact = false,
   earliestShortcut = false,
@@ -121,7 +125,7 @@ export function DateTimePicker({
     const maxRight = boundary ? Math.min(window.innerWidth - 8, boundary.right - 12) : window.innerWidth - 8;
     const minTop = boundary ? Math.max(8, boundary.top + 12) : 8;
     const maxBottom = boundary ? Math.min(window.innerHeight - 8, boundary.bottom - 12) : window.innerHeight - 8;
-    const width = Math.min(smallCalendar ? 256 : mode === 'datetime' ? 480 : 310, maxRight - minLeft);
+    const width = Math.min(popoverWidth ?? (smallCalendar ? 256 : mode === 'datetime' ? 480 : 310), maxRight - minLeft);
     const height = popoverRef.current?.offsetHeight ?? (smallCalendar ? 338 : mode === 'datetime' ? 450 : 360);
     const gap = smallCalendar ? 4 : 8;
     const spaceBelow = maxBottom - rect.bottom - gap;
@@ -131,9 +135,9 @@ export function DateTimePicker({
       : rect.top - height - gap;
     const top = Math.max(minTop, Math.min(preferredTop, maxBottom - height));
     const requestedLeft = popoverAlign === 'end' ? rect.right - width : rect.left;
-    const left = Math.max(minLeft, Math.min(requestedLeft, maxRight - width));
+    const left = Math.max(minLeft, Math.min(requestedLeft + popoverOffsetX, maxRight - width));
     return { top, left, width };
-  }, [mode, popoverAlign, smallCalendar]);
+  }, [mode, popoverAlign, popoverWidth, popoverOffsetX, smallCalendar]);
 
   const togglePicker = () => {
     if (disabled) return;
@@ -239,7 +243,7 @@ export function DateTimePicker({
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, selectedHour, selectedMinute, mode]);
+  }, [isOpen, selectedHour, selectedMinute, mode, activeTab]);
 
   // Format value to standard string
   const formatOutput = (date: Date, hour: number, minute: number): string => {

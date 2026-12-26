@@ -1,12 +1,45 @@
 import { ScoreExplanation, fmtScore } from './ScoreExplanation';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Info } from 'lucide-react';
+import { ArrowUpRight, Info, ChartNoAxesColumnIncreasing, ShieldCheck } from 'lucide-react';
 import type { KolMatchResult } from '../../services/ai-recommendation.service';
 import { activePerformanceAxes, potentialAxes } from './matching-settings';
 import { Modal } from '../ui/Modal';
 
 const labels={semantic:'Nội dung',conversion:'Chuyển đổi',priceFit:'Khớp giá',social:'Ảnh hưởng',trust:'Tin cậy'};
+export function CardScoreAnalysis({kol}: {kol: KolMatchResult}) {
+  const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : activePerformanceAxes;
+  const confidence = kol.dataConfidence || kol.lifetimeStats.dataConfidence || 'LOW';
+  return <>
+    <div className="creator-confidence">
+      Độ tin cậy
+      <strong>
+        {confidence === 'HIGH' && <ShieldCheck size={16} color="#059669" aria-hidden="true"/>}
+        {confidence === 'HIGH' ? 'Cao' : confidence === 'MEDIUM' ? 'Trung bình' : 'Ít dữ liệu'}
+      </strong>
+    </div>
+    <section className="creator-analysis">
+      <div className="creator-analysis-heading">
+        <h4>
+          <ChartNoAxesColumnIncreasing size={17} color="#B88E4F" aria-hidden="true"/>
+          Phân tích điểm số
+        </h4>
+        <ScoreDetails kol={kol} iconOnly/>
+      </div>
+      <div className="creator-axes">
+        {axes.map(axis => {
+          const score = kol.scoreBreakdown[axis.axis] ?? 0;
+          return <div className="creator-axis" key={axis.key}>
+            <span>{labels[axis.key]}</span>
+            <strong>{fmtScore(score)}</strong>
+            <progress aria-label={axis.label} max={100} value={score}/>
+          </div>;
+        })}
+      </div>
+    </section>
+  </>;
+}
+
 export function MatchingContributions({ kol }: { kol: KolMatchResult }) {
   const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : activePerformanceAxes;
 
@@ -17,12 +50,12 @@ export function MatchingContributions({ kol }: { kol: KolMatchResult }) {
   </div>;
 }
 
-export function ScoreDetails({kol}: {kol: KolMatchResult}) {
+export function ScoreDetails({kol, iconOnly = false}: {kol: KolMatchResult; iconOnly?: boolean}) {
 
   const [open,setOpen]=useState(false);
   return <>
-    {kol.contributionBreakdown && <button type="button" className="matching-evidence-trigger" onClick={()=>{setOpen(true)}} aria-haspopup="dialog"><Info size={13}/><span>Giải thích điểm</span><ArrowUpRight size={13}/></button>}
-    {open && createPortal(<Modal isOpen onClose={()=>setOpen(false)} title="Giải thích điểm CTV" subtitle={kol.fullName} icon={<Info size={18}/>} maxWidth="2xl" stickyHeader className="matching-evidence-dialog" bodyClassName="matching-evidence-body">
+    {kol.contributionBreakdown && <button type="button" className={iconOnly ? "creator-info" : "matching-evidence-trigger"} title="Giải thích điểm" aria-label="Giải thích điểm" onClick={()=>{setOpen(true)}} aria-haspopup="dialog"><Info size={14}/>{!iconOnly && <><span>Giải thích điểm</span><ArrowUpRight size={13}/></>}</button>}
+    {open && createPortal(<Modal isOpen onClose={()=>setOpen(false)} title="Giải thích điểm KOL" subtitle={kol.fullName} icon={<Info size={18}/>} maxWidth="2xl" stickyHeader className="matching-evidence-dialog" bodyClassName="matching-evidence-body">
       <ScorePanel kol={kol}/>
     </Modal>,document.body)}
   </>;
@@ -31,8 +64,11 @@ export function ScoreDetails({kol}: {kol: KolMatchResult}) {
 export function ScorePanel({kol,chart}: {kol:KolMatchResult; chart?:React.ReactNode}) {
   const [view,setView] = useState(0);
   const axes = kol.scoringMode === 'COLD_START' ? potentialAxes : activePerformanceAxes;
-  const warnings = kol.evidence?.warnings ?? [];
-  const tabs = ['Bảng điểm','Mô phỏng',...(chart ? ['Biểu đồ'] : []),'Cách tính'];
+  const warnings = (kol.evidence?.warnings ?? []).filter(text =>
+    text !== 'Chưa đủ dữ liệu nghiệm thu hàng mẫu.' &&
+    text !== 'Follower khai báo trong hồ sơ, chưa xác minh độc lập.'
+  );
+  const tabs = ['Bảng điểm','Quy mô kênh',...(chart ? ['Biểu đồ'] : []),'Cách tính'];
   return <>
       <div className="score-switch" role="group" aria-label="Nội dung giải thích">
         {tabs.map((label,i)=>

@@ -81,7 +81,8 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import api from '../../services/api';
-import { productService, type Product } from '../../services/product.service';
+import { productService, shopCatalogQuery, type Product } from '../../services/product.service';
+import { useQueryClient } from '@tanstack/react-query';
 import { storeService } from '../../services/store.service';
 import { productPackageInput } from '../../utils/product-package.utils';
 import { isOwnProductSubmission } from '../../utils/product-moderation.policy';
@@ -520,6 +521,7 @@ const getCategoryContextPlaceholders = (cat: string): CategoryContextInfo => {
 const cachedProductsMap = new Map<string, Product[]>();
 
 export default function ProductManagementPage() {
+  const productQueryClient = useQueryClient();
   const { data: commissionPolicy } = useCommissionPolicy();
   const currentBaseRate = commissionPolicy?.baseRate;
   const navigate = useNavigate();
@@ -536,8 +538,9 @@ export default function ProductManagementPage() {
   const currentStoreId = localStorage.getItem('current_store_id') || undefined;
 
   const [products, setProducts] = useState<Product[]>(() => {
-    const key = String(currentStoreId || 'all');
-    return cachedProductsMap.get(key) || [];
+    const key = JSON.stringify([currentUser?.id, currentStoreId]);
+    const prefetched = productQueryClient.getQueryData<{items: Product[]}>(shopCatalogQuery(currentUser?.id, currentStoreId).queryKey);
+    return prefetched?.items ?? cachedProductsMap.get(key) ?? [];
   });
   const [loadedProductScope, setLoadedProductScope] = useState<string | null>(null);
   const [storeCategory, setStoreCategory] = useState<string | null>(null);
@@ -699,7 +702,18 @@ export default function ProductManagementPage() {
 
 
   const [showReviewModeration, setShowReviewModeration] = useState(false);
-  const openReviewModeration = () => setShowReviewModeration(true);
+  const fetchReviews = useMemo(() => {
+    let pending: Promise<unknown> | undefined;
+    return () => {
+      pending ??= api.get('/products/reviews/moderation').finally(() => { pending = undefined; });
+      return pending;
+    };
+  }, [currentUser?.id, currentStoreId, isAdminOrManager]);
+  const preloadReviews = () => { void fetchReviews().catch(() => undefined); };
+  const openReviewModeration = () => {
+    preloadReviews();
+    setShowReviewModeration(true);
+  };
 
   const STANDARD_CATEGORIES = [
     { id: 'skincare', name: 'Mỹ phẩm & Chăm sóc da', prefix: 'SKIN' },
@@ -1217,7 +1231,7 @@ export default function ProductManagementPage() {
   }, [formVariants, formPrice]);
 
 
-  const loadProductsRef = useRef<(background?: boolean) => Promise<void>>(() => Promise.resolve());
+  const loadProductsRef = useRef<(background?: boolean, initial?: boolean) => Promise<void>>(() => Promise.resolve());
   const productRequestSequence = useRef(0);
   const productRequestInFlight = useRef<string | null>(null);
   const productScope = `${currentUser?.id || ''}:${currentStoreId || 'all'}`;
@@ -1225,7 +1239,7 @@ export default function ProductManagementPage() {
   currentProductScope.current = productScope;
 
   useEffect(() => {
-    loadProductsRef.current();
+    void loadProductsRef.current(false, true);
     return () => { productRequestSequence.current += 1; productRequestInFlight.current = null; };
   }, [productScope]);
 
@@ -1380,18 +1394,23 @@ export default function ProductManagementPage() {
     };
   }, [showModal]);
 
-  const loadProducts = async (background = false) => {
+  const loadProducts = async (background = false, initial = false) => {
     const scope = productScope;
     if (background && productRequestInFlight.current === scope) return;
     productRequestInFlight.current = scope;
     const sequence = ++productRequestSequence.current;
     try {
-      const res: any = await productService.getProducts({
-        storeId: currentStoreId,
-      }, true);
+      const query = shopCatalogQuery(currentUser?.id, currentStoreId);
+      const res: any = shopCatalog && initial
+        ? await productQueryClient.fetchQuery(query)
+        : await productService.getProducts({ storeId: currentStoreId }, true);
       if (sequence !== productRequestSequence.current || currentProductScope.current !== scope) return;
       const items = res.items || [];
-      const key = String(currentStoreId || 'all');
+      if (currentStoreId && res.pagination?.total != null) {
+        productQueryClient.setQueryData(['shop-product-count', currentStoreId], res.pagination.total);
+      }
+      const key = JSON.stringify([currentUser?.id, currentStoreId]);
+      if (shopCatalog && !initial) productQueryClient.setQueryData(query.queryKey, res);
       cachedProductsMap.set(key, items);
       setProducts(items);
       setLoadedProductScope(scope);
@@ -2528,7 +2547,7 @@ export default function ProductManagementPage() {
         <header className="catalog-head">
           <h1><Package size={22}/>Quản lý sản phẩm</h1>
           <div>
-            <button type="button" onClick={openReviewModeration}><CatalogStar size={16}/>Đánh giá</button>
+            <button type="button" onPointerEnter={preloadReviews} onFocus={preloadReviews} onClick={openReviewModeration}><CatalogStar size={16}/>Đánh giá</button>
             <button className="product-add-button" type="button" onClick={openCreateModal}><Plus size={16}/>Thêm sản phẩm</button>
           </div>
         </header>
@@ -2621,7 +2640,7 @@ export default function ProductManagementPage() {
 
                 <button
                   type="button"
-                  onClick={openReviewModeration}
+                  onPointerEnter={preloadReviews} onFocus={preloadReviews} onClick={openReviewModeration}
                   className="flex items-center justify-center w-full min-w-0 min-h-10 p-2 border border-[#EEDFC6] rounded-lg bg-[#FBF5EB] hover:bg-[#F3EFE6] hover:border-[#C59B58] text-[#1A1612] text-xs font-semibold leading-[1.4] transition cursor-pointer gap-1.5"
                   title="Duyệt đánh giá từ khách hàng"
                 >
@@ -4613,7 +4632,7 @@ export default function ProductManagementPage() {
         onClone={() => { cloneVariant(variantGalleryIndex); setVariantGalleryIndex(null); }}
         onDelete={() => { removeVariant(variantGalleryIndex); setVariantGalleryIndex(null); }}/>}
 
-      {showReviewModeration && <ReviewManagementDialog admin={isAdminOrManager} onClose={() => setShowReviewModeration(false)} />}
+      {showReviewModeration && <ReviewManagementDialog fetchReviews={fetchReviews} admin={isAdminOrManager} onClose={() => setShowReviewModeration(false)} />}
 
       <ProductAiMatchDrawer
         product={aiDrawerProduct}

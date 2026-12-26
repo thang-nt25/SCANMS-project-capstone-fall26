@@ -1,8 +1,9 @@
+import { NotificationAvatar } from '../../components/NotificationAvatar';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
-  Bell,
+  Bell, Ticket, Percent, Package, Handshake, Award, Users,
   CheckCheck,
   ShoppingBag,
   DollarSign,
@@ -95,47 +96,33 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
     setUnreadCount(headerNotificationSnapshot(!!user, [], backendUnread, []).unreadCount);
   }, []);
 
-  const fetchNotifications = useCallback(async () => {
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const fetchNotifications = useCallback(async (page = 1) => {
     const requestId = ++listRequest.current;
-    setLoading(true);
-    setLoadError(false);
+    const user = authService.getCurrentUser();
+    if (page === 1) {
+      setLoading(true);
+      setNextPage(null);
+      setLoadError(false);
+    } else setLoadingMore(true);
     try {
-      const user = authService.getCurrentUser();
-      let backendItems: AppNotification[] = [];
-      let backendUnread = 0;
-
-      if (user) {
-        try {
-          const res = await notificationsService.getNotifications(activeTab, 1, 20);
-          backendItems = res.items || [];
-          backendUnread = res.unreadCount || 0;
-        } catch {
-          backendItems = [];
-          if (requestId === listRequest.current) setLoadError(true);
-        }
-      }
+      const res = user ? await notificationsService.getNotifications(activeTab, page, 20) : null;
       if (user?.id !== authService.getCurrentUser()?.id || requestId !== listRequest.current) return;
-
-      const snapshot = headerNotificationSnapshot(!!user, backendItems, backendUnread, []);
-      const deduplicatedBackend = user ? snapshot.items : [];
-
-      let combined: AppNotification[] = [];
-
-      if (activeTab === 'ALL') {
-        combined = [...deduplicatedBackend];
-      } else if (activeTab === 'PROMOTION') {
-        combined = deduplicatedBackend.filter((item) => getNotificationSection(item.type) === 'PROMOTION');
-      } else {
-        combined = deduplicatedBackend.filter(
-          (item) => getNotificationSection(item.type) === activeTab,
-        );
-      }
-
-      setNotifications(combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+      const snapshot = headerNotificationSnapshot(!!user, res?.items || [], res?.unreadCount || 0, []);
+      setNotifications(previous => page === 1 ? snapshot.items :
+        Array.from(new Map([...previous, ...snapshot.items].map(item => [item.id, item])).values()));
+      setNextPage(res && page < res.totalPages ? page + 1 : null);
       setUnreadCount(snapshot.unreadCount);
     } catch {
+      if (requestId !== listRequest.current) return;
+      if (page === 1) setLoadError(true);
+      else toast.error('Không tải được thêm thông báo. Vui lòng thử lại.');
     } finally {
-      if (requestId === listRequest.current) setLoading(false);
+      if (requestId === listRequest.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [activeTab]);
 
@@ -146,6 +133,8 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
       accountScope.current = nextScope;
       listRequest.current += 1;
       setNotifications([]);
+      setNextPage(null);
+      setLoadingMore(false);
       setUnreadCount(0);
       setLoading(false);
       setIsOpen(false);
@@ -300,7 +289,7 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
     if (type.startsWith('ORDER_') || type.startsWith('LIVE_ORDER_')) {
       return <ShoppingBag className="w-4 h-4 text-[#C59B58]" />;
     }
-    if (type.startsWith('LIVE_') || type.includes('LIVE')) {
+    if (type.startsWith('LIVE_')) {
       return (
         <div className="relative">
           <Radio className="w-4 h-4 text-rose-600 animate-pulse" />
@@ -308,9 +297,13 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
         </div>
       );
     }
-    if (type.startsWith('ORDER_')) {
-      return <ShoppingBag className="w-4 h-4 text-[#C59B58]" />;
-    }
+    const Icon = getNotificationSection(type) === 'PROMOTION' ? Ticket
+      : /^(SAMPLE|PRODUCT|RETURN)_/.test(type) ? Package
+      : /^(CATEGORY_POLICY|COMMISSION_RULE)_/.test(type) ? Percent
+      : /^(STORE_COOPERATION|DEAL|EXCLUSIVE)_/.test(type) ? Handshake
+      : /^(TIER|REWARD)_/.test(type) ? Award
+      : /^(KOL|KYC|EKYC)_/.test(type) ? Users : null;
+    if (Icon) return <Icon className="size-4 text-[#B88E4F]" />;
     if (type.startsWith('COMMISSION_') || type.startsWith('PAYOUT_')) {
       return <DollarSign className="w-4 h-4 text-[#B88E4F]" />;
     }
@@ -414,10 +407,11 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
             </button>
           )}
 
-          <div className="scanms-notifications-tabs grid grid-cols-3 gap-[3px] shrink-0 p-[0_10px_8px] border-b border-b-[#EAE4D7] bg-[color:#FFFFFF] [&_>_button]:min-w-0 [&_>_button]:min-h-[32px]" role="group" aria-label="Loại thông báo">
+          <div className="scanms-notifications-tabs grid grid-cols-4 gap-[3px] shrink-0 p-[0_10px_8px] border-b border-b-[#EAE4D7] bg-[color:#FFFFFF] [&_>_button]:min-w-0 [&_>_button]:min-h-[32px]" role="group" aria-label="Loại thông báo">
             {([
               { id: 'ALL', label: 'Tất cả' },
               { id: 'ORDER', label: 'Đơn hàng' },
+              { id: 'PROMOTION', label: 'Ưu đãi' },
               { id: 'SYSTEM', label: 'Hệ thống' },
             ] as const).map(tab => {
               const isActive = activeTab === tab.id;
@@ -458,9 +452,8 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
               </div>
             ) : (
               notifications.map(n => {
-                const isLive = n.type.startsWith('LIVE_') || n.type.includes('LIVE');
-                const isOrderNotification = n.type.startsWith('ORDER_') || n.type.startsWith('LIVE_ORDER_') || n.type.startsWith('DISPUTE_') || n.type.startsWith('RETURN_');
-                const productImageUrl = isOrderNotification && typeof n.data?.productImageUrl === 'string'
+                const isLive = n.type.startsWith('LIVE_');
+                const productImageUrl = typeof n.data?.productImageUrl === 'string'
                   ? n.data.productImageUrl
                   : '';
                 const productTitle = typeof n.data?.productTitle === 'string' ? n.data.productTitle : '';
@@ -472,7 +465,7 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
                       onClick={() => void handleNotificationClick(n)}
                       className="scanms-notification-open [font-family:inherit]! [font-size:inherit] [font-weight:inherit] leading-[inherit] [font-style:inherit] [font-variant:inherit] [font-stretch:inherit] flex items-start gap-[9px] w-full min-w-0 p-0 border-0 rounded-[5px] bg-transparent text-[color:inherit]! text-left cursor-pointer"
                     >
-                      {productImageUrl ? (
+                      {n.data?.actorName ? <NotificationAvatar data={n.data} /> : productImageUrl ? (
                         <span className="scanms-notification-product-image block shrink-0 w-[40px] h-[40px] mt-[1px] overflow-hidden border border-[#EEDFC6] rounded-[9px] bg-[#FAF8F5]" aria-hidden="true">
                           <img
                             src={getSafeProductImageUrl(productImageUrl, productTitle)}
@@ -534,6 +527,12 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
                   </article>
                 );
               })
+            )}
+            {nextPage && !loading && !loadError && (
+              <button type="button" disabled={loadingMore} onClick={() => void fetchNotifications(nextPage)}
+                className="w-full py-3 text-xs font-semibold text-[#8A642C] hover:bg-[#FBF5EB] disabled:opacity-60">
+                {loadingMore ? 'Đang tải…' : 'Tải thêm thông báo'}
+              </button>
             )}
           </div>
 

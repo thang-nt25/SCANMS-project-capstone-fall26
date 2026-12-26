@@ -16,7 +16,8 @@ export function getNotificationSection(type: string): NotificationSection {
     type.startsWith('VOUCHER_') ||
     type.startsWith('CAMPAIGN_') ||
     type.includes('COUPON') ||
-    type.includes('SALE')
+    type.startsWith('LIVE_SESSION_') ||
+    type === 'FLASH_SALE'
   ) {
     return 'PROMOTION';
   }

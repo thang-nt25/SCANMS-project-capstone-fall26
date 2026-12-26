@@ -82,8 +82,12 @@ test('approved sample leaves the pending inbox, survives refresh and exposes way
       await page.$$eval('[data-sample-request-id]', cards => cards.map(card => card.dataset.sampleRequestId)),
       [sampleId, olderSample.id],
     );
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-sample-request-id] button')].some(button => button.textContent.trim() === 'Duyệt mẫu' && !button.disabled));
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
+    await page.waitForSelector('[data-sample-filter="PENDING"]');
+    assert.equal(await page.$('[data-sample-filter="VIDEO_SUBMITTED"]'), null);
     await page.click('[data-sample-filter="PENDING"]');
+    await page.click(card + ' > button');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sample-request-id] button')].some(button => button.textContent.trim() === 'Duyệt mẫu' && !button.disabled));
     const approving = page.waitForRequest(request => request.url().endsWith(`/sample-requests/${sampleId}/approve`));
     await page.$eval(card, element => {
       const button = [...element.querySelectorAll('button')].find(button => button.textContent.trim() === 'Duyệt mẫu');
@@ -94,17 +98,19 @@ test('approved sample leaves the pending inbox, survives refresh and exposes way
     assert.equal(approvals, 1, 'double clicks produce one decision');
     await releaseApproval();
     await page.waitForSelector(card, { hidden: true });
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.waitForFunction(() => document.querySelector('[data-sample-filter="PENDING"]')?.textContent.replace(/\s/g, '') === 'Chờduyệtmẫu0');
     await page.click('[data-sample-filter="ALL"]');
+    await page.click(card + ' > button');
     await page.waitForSelector(card);
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Đã duyệt') && ![...document.querySelectorAll(`${selector} button`)].some(button => button.textContent.trim() === 'Duyệt mẫu'), {}, card);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Chờ gửi') && ![...document.querySelectorAll(`${selector} button`)].some(button => button.textContent.trim() === 'Duyệt mẫu'), {}, card);
     assert.ok(await page.$eval(card, element => element.textContent.includes('Tạo vận đơn GHN')));
     const priorReads = inboxReads;
-    await page.click('button[title="Làm mới thông tin nhận hàng"]');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForNetworkIdle({ idleTime: 250 });
     assert.ok(inboxReads > priorReads, 'refresh fetches a fresh inbox');
     await page.reload();
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Đã duyệt'), {}, card);
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Chờ gửi'), {}, card);
     assert.equal(await page.$eval(card, element => [...element.querySelectorAll('button')].some(button => button.textContent.trim() === 'Duyệt mẫu')), false);
     assert.equal(approvals, 1);
     assert.deepEqual(errors, []);

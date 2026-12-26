@@ -76,8 +76,7 @@ export default function MainLayout() {
 
   const isAuth = location.pathname === '/login' || location.pathname === '/register';
   const isShopWorkspace = /^\/(merchant|shop)(\/|$)/.test(location.pathname);
-  const isShopKolHub = location.pathname === '/merchant/kol-hub' || location.pathname === '/merchant/customer-messages';
-  const useWideShopSidebar = isShopWorkspace && !isShopKolHub;
+  const useWideShopSidebar = isShopWorkspace && location.pathname !== '/merchant/customer-messages';
   const isKycPage = location.pathname === '/collaborator/wallet' &&
     new URLSearchParams(location.search).get('tab') === 'kyc';
   const isIframe = typeof window !== 'undefined' && window.self !== window.top;

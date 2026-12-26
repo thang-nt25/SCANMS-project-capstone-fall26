@@ -7,7 +7,7 @@ interface Props {
   value: string;
   max: string;
   min?: string;
-  variant?: 'button' | 'field';
+  variant?: 'button' | 'field' | 'schedule';
   disabled?: boolean;
   compact?: boolean;
   onChange: (value: string) => void;
@@ -41,15 +41,15 @@ export function VietnamMonthPicker({ value, max, min = '1900-01', variant = 'but
       <button type="button" aria-label="Chọn kỳ áp dụng" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setYear(Number(value.slice(0,4))); setOpen(true); }} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#B88E4F] transition hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"><CalendarDays size={19}/></button>
     </div> : <button type="button" aria-label={`Chọn ${label.toLowerCase()}`} aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
       onClick={() => { setYear(Number(value.slice(0, 4))); setOpen(true); }}
-      className={`flex items-center rounded-xl border border-[#EEDFC6] bg-white text-left transition hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:opacity-50 ${compact ? 'min-h-10 gap-2 px-3' : 'min-h-12 w-full gap-3 px-4 py-2 sm:w-auto sm:min-w-52'}`}>
+      className={`${variant === "schedule" ? "w-full rounded-[5px]! h-10! border-[#EAE4D7]!" : ""} flex items-center rounded-xl border border-[#EEDFC6] bg-white text-left transition hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:opacity-50 ${compact ? 'min-h-10 gap-2 px-3' : 'min-h-12 w-full gap-3 px-4 py-2 sm:w-auto sm:min-w-52'}`}>
       <CalendarDays size={compact ? 16 : 20} className="shrink-0 text-[#B88E4F]" />
-      <span className="flex-1">{!compact && <span className="block text-xs text-[#7D715E]">{label}</span>}<span className="block text-sm font-semibold text-[#1A1612]">Tháng {Number(value.slice(5, 7))}/{value.slice(0, 4)}</span></span>
+      <span className="flex-1">{!compact && <span className="block text-xs text-[#7D715E]">{label}</span>}<span className="block text-sm font-semibold text-[#1A1612]">Tháng {variant === 'schedule' ? value.slice(5, 7) : Number(value.slice(5, 7))}/{value.slice(0, 4)}</span></span>
       <ChevronDown size={16} className="text-[#7D715E]" />
     </button>}
-    {createPortal(<Modal isOpen={open} onClose={() => setOpen(false)} title={variant === 'field' ? 'Chọn kỳ áp dụng' : `Chọn ${label.toLowerCase()}`} maxWidth="sm">
+    {createPortal(<Modal isOpen={open} onClose={() => setOpen(false)} title={variant === 'field' ? 'Chọn kỳ áp dụng' : `Chọn ${label.toLowerCase()}`} maxWidth="sm" className={variant === 'schedule' ? 'rounded-[10px]! [&_button]:rounded-[5px]! [&_input]:rounded-[5px]!' : undefined}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" aria-label="Năm trước" disabled={year <= firstYear} className={control} onClick={() => setYear(year - 1)}><ChevronLeft size={18} /></button>
-        <label className="flex items-center gap-2 text-sm text-[#7D715E]">Năm<input aria-label={compact ? 'Năm báo cáo' : 'Năm thưởng'} type="number" min={firstYear} max={lastYear} key={year} defaultValue={year} onBlur={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= firstYear && value <= lastYear) setYear(value); else event.target.value = String(year); }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} className="h-11 w-24 rounded-xl border border-[#EAE4D7] bg-white text-center text-base font-semibold tabular-nums text-[#1A1612]"/></label>
+        <label className="flex items-center gap-2 text-sm text-[#7D715E]">Năm<input aria-label={variant === 'schedule' ? 'Năm áp dụng' : compact ? 'Năm báo cáo' : 'Năm thưởng'} type="number" min={firstYear} max={lastYear} key={year} defaultValue={year} onBlur={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= firstYear && value <= lastYear) setYear(value); else event.target.value = String(year); }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} className="h-11 w-24 rounded-xl border border-[#EAE4D7] bg-white text-center text-base font-semibold tabular-nums text-[#1A1612]"/></label>
         <button type="button" aria-label="Năm sau" disabled={year >= lastYear} className={control} onClick={() => setYear(year + 1)}><ChevronRight size={18} /></button>
       </div>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Các tháng năm ${year}`}>
@@ -64,7 +64,7 @@ export function VietnamMonthPicker({ value, max, min = '1900-01', variant = 'but
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-[#EAE4D7] pt-3">
         <span className="text-xs text-[#7D715E]">Theo giờ Việt Nam</span>
-        <button type="button" onClick={() => choose(today > max ? max : today < min ? min : today)} className="min-h-11 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#8C6226]">Tháng này</button>
+        <button type="button" onClick={() => choose(today > max ? max : today < min ? min : today)} className="min-h-11 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#8C6226]">{today < min ? 'Tháng sớm nhất' : 'Tháng này'}</button>
       </div>
     </Modal>, document.body)}
   </>;

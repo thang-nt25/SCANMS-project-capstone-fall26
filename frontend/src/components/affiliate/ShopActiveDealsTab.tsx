@@ -1,14 +1,15 @@
+import { downloadReport } from '../../utils/report-export';
+import { createPortal } from 'react-dom';
 import VndAmountInput from '../wallet/TopUpAmountInput';
 import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { publicWebsiteUrl } from '@/utils/public-url';
 import { handleAvatarImageError, handleProductImageError } from '@/utils/image-fallback.utils';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  MessageSquare,
+  Download, CalendarOff, Target, Layers, FileCheck2, Clock, History, MessageSquare,
   Copy,
   Check,
   Search,
-  ShoppingBag,
   MoreHorizontal,
   Medal,
   Gem,
@@ -23,13 +24,32 @@ import { analyticsService, type ActiveDealPartnerItem } from '../../services/ana
 import { referralLinksService, type ExclusiveDealProposal } from '../../services/referral-links.service';
 import { toast } from '../../utils/toast';
 import { Modal } from '../ui/Modal';
-import { Select } from '../ui/Select';
+import './shop-deal-list.css';
+
+const dealStatusStyles = {
+  'Chờ duyệt': [Clock, 'bg-[#FFF3D1] text-[#885000]'],
+  'Chờ Admin duyệt': [ShieldAlert, 'bg-[#F1ECFC] text-[#674299]'],
+  'Đang áp dụng': [FileCheck2, 'bg-[#EAF2FF] text-[#285689]'],
+  'Đã hết hạn': [CalendarOff, 'bg-[#F0F1F3] text-[#535963]'],
+  'Đã từ chối': [X, 'bg-[#FDECEC] text-[#B91C1C]'],
+  'Đã đóng': [History, 'bg-[#F3EFE6] text-[#655A49]'],
+  'Đã thay thế': [History, 'bg-[#F3EFE6] text-[#655A49]'],
+  'Đã lưu lịch sử': [History, 'bg-[#F3EFE6] text-[#655A49]'],
+} as const;
+
+function DealStatus({ label }: { label: keyof typeof dealStatusStyles }) {
+  const [Icon, colors] = dealStatusStyles[label];
+  return <span className={`inline-flex w-full max-w-[112px] min-h-7 items-center justify-center gap-1 rounded-[5px]! px-1 py-1 text-[11px] font-semibold leading-tight ${colors}`}>
+    <Icon size={13} aria-hidden="true" className="shrink-0"/>{label}
+  </span>;
+}
 
 function historyDealState(item: ExclusiveDealProposal) {
+  if (item.status === 'PENDING_ADMIN_APPROVAL') return 'Chờ Admin duyệt';
   if (item.status === 'REJECTED') return 'Đã từ chối';
   if (item.closedAt || item.shopResponse?.startsWith('[ĐÃ ĐÓNG DEAL / CHẾ TÀI]') || item.referralLink?.status === 'BLOCKED') return 'Đã đóng';
-  if (item.isCurrentDeal === false) return 'Đã thay thế';
   if (item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now()) return 'Đã hết hạn';
+  if (item.isCurrentDeal === false) return 'Đã thay thế';
   return 'Đã lưu lịch sử';
 }
 function dealDate(value?: string | null) {
@@ -37,6 +57,7 @@ function dealDate(value?: string | null) {
 }
 
 interface Props {
+  actions?: HTMLElement | null;
   onSelectKolForChat?: (kolId: string) => void;
 }
 
@@ -89,12 +110,11 @@ const defaultVipTerms = {
   validDays: 30,
 };
 
-export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
+export default function ShopActiveDealsTab({ onSelectKolForChat, actions }: Props) {
   const { data: commissionPolicy } = useCommissionPolicy();
 
-  // Main Tab: 'ACTIVE' | 'PENDING' | 'HISTORY'
   const [voucherTermsById, setVoucherTermsById] = useState<Record<string, typeof defaultVipTerms>>({});
-  const [activeSubTab, setActiveSubTab] = useState<'ACTIVE' | 'PENDING' | 'HISTORY'>('ACTIVE');
+  const [activeSubTab, setActiveSubTab] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'HISTORY'>('ALL');
 
   // Active Deals Data
   const [activeData, setActiveData] = useState<{
@@ -156,11 +176,12 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
 
   // Derived Proposal counts
   const pendingProposals = useMemo(() => {
-    return allProposals.filter((p) => p.status === 'PENDING');
+    return allProposals.filter(p => !p.closedAt && (p.status === 'PENDING' || p.status === 'PENDING_ADMIN_APPROVAL'));
   }, [allProposals]);
 
   const historyProposals = useMemo(() => {
     return allProposals.filter((p) => {
+      if (p.status === 'PENDING' || p.status === 'PENDING_ADMIN_APPROVAL') return !!p.closedAt;
       const isTerminated = p.shopResponse?.startsWith('[ĐÃ ĐÓNG DEAL / CHẾ TÀI]') || p.referralLink?.status === 'BLOCKED';
       return p.status === 'REJECTED' || isTerminated || p.isCurrentDeal === false || !!p.closedAt
         || (p.status === 'APPROVED' && !!p.commitmentEndsAt && Date.parse(p.commitmentEndsAt) <= Date.now());
@@ -168,20 +189,25 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
   }, [allProposals]);
 
   const proposalQuery = searchQuery.trim().toLocaleLowerCase('vi');
-  const matchesProposal = (item: ExclusiveDealProposal) =>
-    [item.collaborator?.fullName, item.product?.title].some(value => value?.toLocaleLowerCase('vi').includes(proposalQuery));
-  const visiblePending = proposalQuery ? pendingProposals.filter(matchesProposal) : pendingProposals;
-  const visibleHistory = proposalQuery ? historyProposals.filter(matchesProposal) : historyProposals;
-  const [historyPage, setHistoryPage] = useState(1);
+  const historyRate = (item: ExclusiveDealProposal) => item.approvedCommissionRate ?? item.proposedCommissionRate;
+  const matchesProposal = (item: ExclusiveDealProposal, rate: number) =>
+    (rateFilter === 'ALL' || Number(rateFilter) === Number(rate)) &&
+    (!proposalQuery || [item.collaborator?.fullName, item.collaboratorName, item.collaborator?.email, item.product?.title, item.productTitle]
+      .some(value => value?.toLocaleLowerCase('vi').includes(proposalQuery)));
+  const visiblePending = pendingProposals.filter(item => matchesProposal(item, item.proposedCommissionRate));
+  const visibleHistory = historyProposals.filter(item => matchesProposal(item, historyRate(item)));
+  const minimumRate = Math.ceil(commissionPolicy?.baseRate ?? 10);
+  const rates = new Set(Array.from({ length: Math.max(0, Math.floor(commissionPolicy?.maxRate ?? 25) - minimumRate + 1) }, (_, i) => minimumRate + i));
+  activeData.deals.forEach(item => rates.add(Number(item.dealCommissionRate)));
+  pendingProposals.forEach(item => rates.add(Number(item.proposedCommissionRate)));
+  historyProposals.forEach(item => rates.add(Number(historyRate(item))));
+  const [page, setPage] = useState(1);
   const [selectedHistory, setSelectedHistory] = useState<ExclusiveDealProposal | null>(null);
   const [reviewProposalId, setReviewProposalId] = useState<string | null>(null);
   const [historyDetails, setHistoryDetails] = useState<ExclusiveDealProposal | null>(null);
   const [historyDetailError, setHistoryDetailError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
-  const historyPages = Math.max(1, Math.ceil(visibleHistory.length / 10));
-  const safeHistoryPage = Math.min(historyPage, historyPages);
-  const pageHistory = visibleHistory.slice((safeHistoryPage - 1) * 10, safeHistoryPage * 10);
-  useEffect(() => { setHistoryPage(1); }, [searchQuery]);
+  useEffect(() => { setPage(1); }, [searchQuery, rateFilter, activeSubTab]);
   useEffect(() => {
     if (!selectedHistory) return;
     let active = true;
@@ -268,6 +294,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
   // Filtered active deals
   const filteredActiveDeals = useMemo(() => {
     return activeData.deals.filter((deal) => {
+      if (deal.isExpired) return false;
       const matchSearch =
         searchQuery.trim() === '' ||
         deal.collaboratorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -300,41 +327,170 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
 
 
   const tierBadge = (tier: string) => <span className={`inline-flex h-6 items-center gap-[5px] rounded-full border px-2 text-[11px] font-semibold ${getTierColor(tier)}`}>{/DIAMOND|KIM CƯƠNG/i.test(tier) ? <Gem size={14}/> : <Medal size={14}/>}<span>{tier}</span></span>;
-  const dealRow = (deal: ActiveDealPartnerItem) => {
+  const showAll = activeSubTab === 'ALL';
+  const activeCount = activeData.deals.filter(deal => !deal.isExpired).length;
+  const total = pendingProposals.length + activeCount + historyProposals.length;
+  const dealRow = (deal: ActiveDealPartnerItem, productCount: number, dealCount: number) => {
+    const channel = deal.primaryChannel;
     const progress = deal.progress;
     const revenueKpi = Number(deal.targetRevenue ?? progress.targetRevenue ?? 0) > 0;
     const target = revenueKpi ? Number(deal.targetRevenue ?? progress.targetRevenue) : Number(deal.targetOrders ?? progress.targetOrders ?? 0);
     const completed = Number(revenueKpi ? progress.validRevenue ?? 0 : progress.completedOrders ?? 0);
     const percent = target > 0 ? Math.max(0, Math.min(100, Math.round(completed / target * 100))) : 0;
     const end = deal.commitmentEndsAt ? new Date(deal.commitmentEndsAt) : null;
-    return <div className="deal-product-row" key={deal.id}>
+    const daysLeft = end ? Math.ceil((end.getTime() - Date.now()) / 86400000) : 0;
+    return <div className="deal-product-row" key={`active-${deal.id}`}>
+      <div className="deal-person group relative flex min-w-0 items-center gap-2" tabIndex={0}>
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-[6px] bg-[#FBF5EB] font-semibold text-[#895514]">
+          {deal.collaboratorAvatar ? <img src={deal.collaboratorAvatar} alt="" onError={handleAvatarImageError} className="size-full object-cover"/> : deal.collaboratorName.charAt(0)}
+        </span>
+        <div className="min-w-0">
+          <strong className="block truncate text-[13px]">{deal.collaboratorName}</strong>
+          {channel && <span className="flex items-center gap-1 text-xs text-[#7D715E]"><SocialIcon platform={channel.platformName} className="size-3 shrink-0"/><span className="truncate">{channel.channelName || channel.platformName}</span></span>}
+        </div>
+        <div className="absolute top-full left-0 z-30 hidden w-56 rounded-[6px] border border-[#EAE4D7] bg-white p-3 text-xs shadow-md group-hover:grid group-focus-within:grid gap-2">
+          <strong className="wrap-anywhere">{deal.collaboratorName}</strong>
+          <div>{tierBadge(deal.collaboratorTier)}</div>
+          {channel && <span className="wrap-anywhere">{channel.platformName} · {channel.channelName}{channel.followerCount != null && <> · {channel.followerCount.toLocaleString('vi-VN')} người theo dõi</>}</span>}
+          <span>{productCount} sản phẩm · {dealCount} Deal</span>
+        </div>
+      </div>
       <div className="deal-row-product flex min-w-0 items-center gap-2.5">
         <img src={deal.productImage || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt="" className="size-8 shrink-0 rounded-md border border-[#EAE4D7] bg-white object-contain"/>
-        <div className="min-w-0"><strong className="line-clamp-2 text-[13px] font-semibold" title={deal.productTitle}>{deal.productTitle || 'Sản phẩm áp dụng'}</strong><span className="mt-0.5 block text-[11px] text-[#7D715E]">{deal.productPrice.toLocaleString('vi-VN')} ₫</span></div>
+        <div className="min-w-0"><strong className="block truncate text-[13px] font-semibold" title={deal.productTitle}>{deal.productTitle || 'Sản phẩm áp dụng'}</strong><span className="mt-0.5 block text-[11px] text-[#7D715E]">{deal.productPrice.toLocaleString('vi-VN')} ₫</span></div>
       </div>
       <div className="deal-row-rate text-right font-semibold tabular-nums text-[#90682F]"><span className="deal-mobile-label">Thù lao </span>{deal.dealCommissionRate}%</div>
       <div className="deal-row-kpi min-w-0 text-right tabular-nums">
-        <span className="deal-mobile-label">KPI </span><strong className="text-xs font-semibold">{target > 0 ? `${completed.toLocaleString('vi-VN')}/${target.toLocaleString('vi-VN')} ${revenueKpi ? '₫' : 'đơn'}` : 'Không giới hạn KPI'}</strong>
-        {target > 0 && <div className="mt-1.5 flex items-center gap-2"><progress aria-label={`Tiến độ KPI ${deal.productTitle}`} max={100} value={percent} className="deal-kpi-progress"/><span className="text-[10px] text-[#7D715E]">{percent}%</span></div>}
-        <small className="mt-1 block text-[11px] text-[#7D715E]">Doanh số: {(progress.validRevenue ?? 0).toLocaleString('vi-VN')} ₫</small>
+        <span className="deal-mobile-label">KPI </span>
+        {target > 0 ? <div className="deal-kpi-inline">
+          <progress aria-label={`Tiến độ KPI ${deal.productTitle}`} max={100} value={percent} className="sr-only"/>
+          {completed >= target ? <Check size={18} className="shrink-0 text-[#059669]" aria-hidden="true"/> :
+            <svg width="28" height="28" viewBox="0 0 28 28" className="shrink-0" fill="none" strokeWidth="3" aria-hidden="true">
+              <circle cx="14" cy="14" r="12" stroke="#EAE4D7"/>
+              <circle cx="14" cy="14" r="12" stroke="#B88E4F" pathLength="100" strokeDasharray={`${percent} 100`} transform="rotate(-90 14 14)"/>
+            </svg>}
+          <strong className="text-xs font-semibold">{completed.toLocaleString('vi-VN')}/<wbr/>{target.toLocaleString('vi-VN')} {revenueKpi ? '₫' : 'đơn'}</strong>
+          <span className="text-[11px] text-[#7D715E]">{percent}%</span>
+        </div> : <strong className="text-xs">Không giới hạn KPI</strong>}
       </div>
-      <div className="deal-row-deadline text-right text-xs"><span className="deal-mobile-label">Thời hạn </span>{end && !Number.isNaN(end.getTime()) ? <time dateTime={deal.commitmentEndsAt}>{end.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time> : <span className="text-[#7D715E]">Chưa xác định</span>}{deal.isExpired && <small className="mt-1 block text-[#D97706]">Đã hết hạn</small>}</div>
-      <div className="deal-row-actions flex items-center justify-end gap-2">
-        <button type="button" title="Sao chép link" aria-label={`Sao chép link ${deal.productTitle}`} onClick={()=>void handleCopyLink(deal)} className="grid size-8! place-items-center rounded-lg! border border-[#EAE4D7] bg-white text-[#90682F] hover:bg-[#FBF5EB]">{copiedId===deal.id?<Check size={15}/>:<Copy size={15}/>}</button>
-        <details className="relative"><summary aria-label={`Thao tác ${deal.productTitle}`} title="Thao tác" className="grid size-8! cursor-pointer list-none place-items-center rounded-lg! border border-[#EAE4D7] bg-white text-[#7D715E]"><MoreHorizontal size={16}/></summary><div className="absolute right-0 top-full z-20 mt-1 w-52 rounded-lg border border-[#EAE4D7] bg-white p-1 shadow-lg"><button type="button" disabled={busyId===deal.id} onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void handleReviewTermination(deal);}} className="w-full rounded-md px-3 py-2 text-left text-xs text-[#DC2626] hover:bg-[#FAF8F5] disabled:opacity-40">{busyId===deal.id?'Đang kiểm tra…':'Đóng Deal do vi phạm cam kết'}</button></div></details>
+      {showAll ? <div className="text-xs"><DealStatus label="Đang áp dụng"/></div> :
+        <div className="text-center text-[13px] font-medium tabular-nums"><span className="deal-mobile-label">Doanh số </span>{(progress.validRevenue ?? 0).toLocaleString('vi-VN')} ₫</div>}
+      <div className="deal-row-deadline text-right text-xs"><span className="deal-mobile-label">Thời hạn </span>{end && !Number.isNaN(end.getTime()) ? <time dateTime={deal.commitmentEndsAt}>{end.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time> : <span className="text-[#7D715E]">Chưa xác định</span>}{(deal.isExpired || daysLeft > 0) && <small className="block text-[11px] text-[#895514]">{deal.isExpired ? 'Đã hết hạn' : `Còn ${daysLeft} ngày`}</small>}</div>
+      <div className="deal-row-actions relative flex w-[124px] justify-self-end items-center justify-end gap-2">
+        {onSelectKolForChat && <button type="button" title="Nhắn tin" aria-label={`Nhắn tin với ${deal.collaboratorName}`} onClick={()=>onSelectKolForChat(deal.collaboratorId)} className="deal-action-chat grid place-items-center rounded-[5px]! border border-[#EAE4D7] bg-white text-[#895514]"><MessageSquare size={15}/></button>}
+        <button type="button" title="Sao chép link" aria-label={`Sao chép link ${deal.productTitle}`} onClick={()=>void handleCopyLink(deal)} className="deal-action-copy grid size-8! place-items-center rounded-[5px]! border border-[#EAE4D7] bg-white text-[#90682F] hover:bg-[#FBF5EB]">{copiedId===deal.id?<Check size={15}/>:<Copy size={15}/>}</button>
+        <details><summary aria-label={`Thao tác ${deal.productTitle}`} title="Thao tác" className="grid size-8! cursor-pointer list-none place-items-center rounded-[5px]! border border-[#EAE4D7] bg-white text-[#7D715E]"><MoreHorizontal size={16}/></summary>
+          <div className="absolute right-0 top-full z-20 mt-1.5 w-full rounded-[6px]! border border-[#EAE4D7] bg-white p-1 shadow-md">
+            <button type="button" title="Đóng Deal do vi phạm cam kết" disabled={busyId === deal.id}
+              onClick={event => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                void handleReviewTermination(deal);
+              }}
+              className="flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px]! px-1 text-center text-xs font-medium text-[#DC2626] hover:bg-[#FAF8F5] disabled:opacity-40">
+              <ShieldAlert size={16} className="shrink-0" aria-hidden="true"/>
+              {busyId === deal.id ? 'Đang kiểm tra' : 'Đóng Deal'}
+            </button>
+          </div>
+        </details>
       </div>
     </div>;
   };
-  const rowHead = <div className="deal-product-head"><span>Sản phẩm</span><span>Thù lao</span><span>KPI & doanh số</span><span>Ngày kết thúc</span><span>Thao tác</span></div>;
+  const rowHead = <div className="deal-grid-heading">
+    <span>Nhà sáng tạo</span><span>Sản phẩm</span><span>Thù lao</span>
+    <span>{showAll ? 'KPI' : activeSubTab === 'ACTIVE' ? 'Tiến độ KPI' : 'KPI cam kết'}</span>
+    <span>{{ALL:'Trạng thái', ACTIVE:'Doanh số', PENDING:'Thời hạn', HISTORY:'Kết quả'}[activeSubTab]}</span>
+    <span>{{ALL:'Thời hạn', ACTIVE:'Ngày kết thúc', PENDING:'Trạng thái', HISTORY:'Cập nhật'}[activeSubTab]}</span>
+    <span>Thao tác</span>
+  </div>;
+
+  const proposalRow = (item: ExclusiveDealProposal, history: boolean) => {
+    const waitingAdmin = item.status === 'PENDING_ADMIN_APPROVAL';
+    const name = item.collaborator?.fullName || item.collaboratorName || 'KOL';
+    const avatar = item.collaborator?.collaboratorProfile?.avatarUrl;
+    const title = item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle || 'Sản phẩm trong Deal';
+    const duration = item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định';
+    const open = () => history || waitingAdmin ? setSelectedHistory(item) : setReviewProposalId(item.id);
+    return <article key={item.id} className="deal-product-row cursor-pointer text-xs" onClick={open}>
+      <div className="deal-person flex min-w-0 items-center gap-2">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-[#FBF5EB] text-base text-[#895514]">
+          {avatar ? <img src={avatar} onError={handleAvatarImageError} alt="" className="size-full object-cover"/> : name.charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0">
+          <strong className="block truncate text-[13px]" title={name}>{name}</strong>
+          <span className="block truncate text-[#7D715E]" title={item.collaborator?.email}>{item.collaborator?.email}</span>
+        </div>
+      </div>
+      <div className="deal-row-product flex min-w-0 items-center gap-2.5">
+        <img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt="" className="shrink-0 border border-[#EAE4D7] bg-white object-contain"/>
+        <div className="min-w-0">
+          <strong className="block truncate text-[13px] font-semibold" title={title}>{title}</strong>
+          {item.product?.price != null && <span className="mt-0.5 block text-[11px] text-[#7D715E]">{Number(item.product.price).toLocaleString('vi-VN')} ₫</span>}
+        </div>
+      </div>
+      <div className="deal-row-rate font-semibold text-[#90682F]"><span className="deal-mobile-label">Thù lao </span>{history ? historyRate(item) : item.proposedCommissionRate}%</div>
+      <div className="deal-row-kpi">
+        <span className="deal-mobile-label">KPI cam kết </span>
+        <strong className="deal-kpi-inline">{!history && <Target size={16} className="shrink-0 text-[#B88E4F]" aria-hidden="true"/>}{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${Number(item.targetOrders).toLocaleString('vi-VN')} đơn` : 'Chưa ghi nhận'}</strong>
+        {history && !showAll && <small className="block text-[11px] text-[#7D715E]">{duration}</small>}
+      </div>
+      {showAll ? <>
+        <div><DealStatus label={history ? historyDealState(item) : waitingAdmin ? 'Chờ Admin duyệt' : 'Chờ duyệt'}/></div>
+        <div><span className="deal-mobile-label">Thời hạn </span>{duration}</div>
+      </> : history ? <>
+        <div><span className="deal-mobile-label">Kết quả </span><DealStatus label={historyDealState(item)}/></div>
+        <div><span className="deal-mobile-label">Cập nhật </span>{dealDate(item.updatedAt)}{item.updatedAt && <small className="block text-[11px] text-[#895514]">{new Date(item.updatedAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</small>}</div>
+      </> : <>
+        <div><span className="deal-mobile-label">Thời hạn </span>{duration}</div>
+        <div><DealStatus label={waitingAdmin ? 'Chờ Admin duyệt' : 'Chờ duyệt'}/></div>
+      </>}
+      <div className="deal-row-actions flex items-center gap-2" onClick={event => event.stopPropagation()}>
+        <button type="button" className="deal-action-view grid place-items-center border border-[#EAE4D7] bg-white text-[#895514]" title="Xem hồ sơ" aria-label={`Xem hồ sơ Deal ${title} của ${name}`} onClick={open}><Eye size={16}/></button>
+        {!history && !waitingAdmin && <button type="button" className="deal-pending-review grid place-items-center border border-[#EEDFC6] bg-[#FBF5EB] text-[#895514]" title="Xét duyệt" aria-label={`Xét duyệt ${title}`} onClick={open}><Check size={16}/></button>}
+      </div>
+    </article>;
+  };
+
+  const proposalEntry = (item: ExclusiveDealProposal, history: boolean) => ({
+    render: () => proposalRow(item, history),
+    report: () => [
+      item.collaborator?.fullName || item.collaboratorName,
+      item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle,
+      history ? historyRate(item) : item.proposedCommissionRate,
+      history ? historyDealState(item) : item.status === 'PENDING_ADMIN_APPROVAL' ? 'Chờ Admin duyệt' : 'Chờ duyệt',
+      item.targetOrders, item.targetRevenue, item.commitmentDays,
+    ],
+  });
+  const rows = [
+    ...(showAll || activeSubTab === 'PENDING' ? visiblePending.map(item => proposalEntry(item, false)) : []),
+    ...(showAll || activeSubTab === 'ACTIVE' ? groupedByCreator.flatMap(({deals}) => {
+      const count = new Set(deals.map(deal => deal.productId)).size;
+      return deals.map(deal => ({
+        render: () => dealRow(deal, count, deals.length),
+        report: () => [deal.collaboratorName, deal.productTitle, deal.dealCommissionRate, 'Đang áp dụng',
+          deal.targetOrders ?? deal.progress.targetOrders, deal.targetRevenue ?? deal.progress.targetRevenue, deal.commitmentDays],
+      }));
+    }) : []),
+    ...(showAll || activeSubTab === 'HISTORY' ? visibleHistory.map(item => proposalEntry(item, true)) : []),
+  ];
+  const pageSize = 10;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, pages);
 
   return (
-    <div className="shop-active-deals space-y-4 animate-in fade-in-50 duration-200">
+    <div className="shop-active-deals animate-in fade-in-50 duration-200">
       {loadError && <div role="alert" className="rounded-xl border border-[#EEDFC6] bg-white p-4 text-sm text-[#DC2626]">
         {loadError} Dữ liệu đang hiển thị có thể chưa được cập nhật.
         <button type="button" disabled={loading} onClick={() => void fetchAll()} className="ml-2 inline-flex min-h-11 items-center font-semibold underline">Thử lại</button>
       </div>}
-      <div className="deal-state-toolbar">
-        <div className="deal-active-toolbar">
+      <div className="deal-summary">
+        {([['ALL','Tất cả',total,Layers],['ACTIVE','Đang áp dụng',activeCount,FileCheck2],['PENDING','Chờ duyệt',pendingProposals.length,Clock],['HISTORY','Lịch sử',historyProposals.length,History]] as const).map(([key,label,total,Icon])=>
+          <button key={key} type="button" aria-pressed={activeSubTab===key} onClick={()=>setActiveSubTab(key)}>
+            <span>{label}<i><Icon size={16} aria-hidden="true"/></i></span>
+            <strong>{loading ? '…' : total}</strong>
+          </button>)}
+      </div>
+      <div className="deal-list-toolbar">
+          <h2>{{ALL: 'Tất cả', ACTIVE: 'Đang áp dụng', PENDING: 'Chờ duyệt', HISTORY: 'Lịch sử'}[activeSubTab]}</h2>
           <label className="relative block min-w-0">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]" />
             <input
@@ -346,104 +502,61 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
               className="w-full min-w-0 rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-2 text-xs focus:border-[#C59B58] focus:outline-none"
             />
           </label>
-          {activeSubTab === 'ACTIVE' && (
-            <div className="deal-rate-filter">
-              <select aria-label="Lọc mức thù lao" value={rateFilter} onChange={event => setRateFilter(event.target.value)}
-                className="w-full rounded-lg border border-[#EAE4D7] bg-white text-xs text-[#1A1612] focus:border-[#C59B58] focus:outline-none">
-                <option value="ALL">Tất cả mức thù lao</option>
-                {Array.from({ length: Math.max(0, Math.floor(commissionPolicy?.maxRate ?? 25) - Math.ceil(commissionPolicy?.baseRate ?? 10) + 1) }, (_, index) => index + Math.ceil(commissionPolicy?.baseRate ?? 10)).map(rate => <option key={rate} value={String(rate)}>Thù lao: {rate}%</option>)}
-              </select>
-            </div>
-          )}
-          <Select aria-label="Lọc trạng thái Deal" value={activeSubTab} onChange={event => setActiveSubTab(event.target.value as typeof activeSubTab)} searchable={false} portal className="deal-status-select" options={[
-            {value:'ACTIVE',label:`Hiệu lực (${activeData.totalActiveDeals})`},
-            {value:'PENDING',label:`Chờ duyệt (${pendingProposals.length})`},
-            {value:'HISTORY',label:`Lịch sử (${historyProposals.length})`},
-          ]}/>
+          <div className="deal-rate-filter">
+            <select aria-label="Lọc mức thù lao" value={rateFilter} onChange={event => setRateFilter(event.target.value)}
+              className="flex! items-center justify-between w-full rounded-[5px]! border border-[#EAE4D7] bg-white text-xs text-[#1A1612] focus:border-[#C59B58] focus:outline-none">
+              <option value="ALL">Tất cả mức thù lao</option>
+              {Array.from(rates).filter(Number.isFinite).sort((a, b) => a - b).map(rate => <option key={rate} value={String(rate)}>Thù lao: {rate}%</option>)}
+            </select>
+          </div>
+          {actions ? createPortal(
+            <button type="button" disabled={loading || !!loadError || !rows.length}
+              className="inline-flex h-[42px] items-center justify-center gap-2 rounded-[5px]! border border-[#EEDFC6] bg-white px-4 text-sm font-semibold hover:bg-[#FBF5EB] disabled:opacity-50"
+              title="Xuất tất cả Deal khớp bộ lọc ra CSV"
+              onClick={() => downloadReport(`SCANMS_Deal_${activeSubTab}.csv`, [
+                ['Nhà sáng tạo', 'Sản phẩm', 'Thù lao (%)', 'Trạng thái', 'KPI (đơn)', 'KPI (₫)', 'Thời hạn (ngày)'],
+                ...rows.map(row => row.report()),
+              ])}>
+              <Download size={16}/>Xuất báo cáo
+            </button>, actions) : null}
+      </div>
+
+      <div>
+        <div className={`deal-flat-list deal-${activeSubTab.toLowerCase()}-list`}>
+          {rowHead}
+          {loading ? <div className="flex justify-center gap-2 py-10 text-xs"><Loader2 size={16} className="animate-spin"/>Đang tải danh sách…</div>
+            : rows.length === 0 ? <div className="py-10 text-center text-xs text-[#7D715E]">{loadError ? 'Chưa tải được danh sách.' : 'Chưa có thỏa thuận phù hợp.'}</div>
+            : rows.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(row => row.render())}
+          {!loading && pages > 1 && <nav aria-label="Phân trang Deal" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] px-4 py-3 text-xs text-[#7D715E]">
+            <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="h-8 rounded-md border border-[#EAE4D7] px-3 disabled:opacity-40">Trước</button>
+            <span>{currentPage}/{pages}</span>
+            <button type="button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)} className="h-8 rounded-md border border-[#EAE4D7] px-3 disabled:opacity-40">Sau</button>
+          </nav>}
         </div>
       </div>
 
-      {activeSubTab === 'ACTIVE' && (
-        <div>
-          {loading ? (
-            <div className="rounded-xl border border-[#EAE4D7] bg-white py-12 px-6 text-center text-xs text-[#7D715E] flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 text-[#C59B58] animate-spin" />
-              <span>Đang tải danh sách...</span>
-            </div>
-          ) : filteredActiveDeals.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE4D7] bg-white py-12 px-6 text-center text-xs text-[#7D715E]">
-              {loadError ? 'Chưa xác định được danh sách thỏa thuận.' : 'Chưa có thỏa thuận phù hợp.'}
-            </div>
-          ) : (
-            <div className="deal-creator-list">
-              {groupedByCreator.map(({creator,deals})=><section key={creator.collaboratorId} className="deal-creator-group" aria-label={`Sản phẩm hợp tác của ${creator.collaboratorName}`}>
-                <header className="flex items-center justify-between gap-3 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="deal-creator-avatar grid size-8 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#F3EFE6] text-xs text-[#90682F]">{creator.collaboratorAvatar?<img src={creator.collaboratorAvatar} onError={handleAvatarImageError} alt="" className="size-full object-cover"/>:creator.collaboratorName.charAt(0)}</div>
-                    <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="deal-creator-name text-[13px] font-semibold">{creator.collaboratorName}</strong>{tierBadge(creator.collaboratorTier)}<span className="deal-creator-count text-[11px] text-[#7D715E]">{new Set(deals.map(deal=>deal.productId)).size} sản phẩm · {deals.length} Deal</span></div>
-                      {creator.primaryChannel && <div className="mt-1 flex items-center gap-1 text-[11px] text-[#7D715E]"><SocialIcon platform={creator.primaryChannel.platformName} className="size-3"/><span>{creator.primaryChannel.platformName} · {creator.primaryChannel.channelName || 'Kênh KOL'}{creator.primaryChannel.followerCount != null && <> · {creator.primaryChannel.followerCount.toLocaleString('vi-VN')} người theo dõi</>}</span></div>}
-                    </div>
-                  </div>
-                  {onSelectKolForChat && <button type="button" onClick={()=>onSelectKolForChat(creator.collaboratorId)} className="inline-flex h-[34px]! shrink-0 items-center gap-1.5 rounded-lg! border border-[#EEDFC6] bg-white px-3 text-xs text-[#79592C]"><MessageSquare size={14}/>Nhắn tin</button>}
-                </header>
-                {rowHead}{deals.map(deal=>dealRow(deal))}
-              </section>)}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 2: PENDING PROPOSALS                                                  */}
-      {/* ========================================================================= */}
-      {activeSubTab === 'PENDING' && (
-        <div className="space-y-3">
-          {visiblePending.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE4D7] bg-white py-12 px-6 text-center text-xs text-[#7D715E]">
-              {loadError ? 'Chưa tải được đề xuất đang chờ duyệt.' : loading ? 'Đang tải đề xuất…' : proposalQuery ? 'Không có đề xuất phù hợp.' : 'Hiện không có đề xuất nào đang chờ duyệt.'}
-            </div>
-          ) : (
-            <div className="deal-pending-card-grid">
-              {visiblePending.map((item) => {
+              {visiblePending.filter(item => item.id === reviewProposalId).map(item => {
                 const terms = voucherTermsById[item.id] || defaultVipTerms;
                 return (
-                  <div key={item.id} className="deal-pending-summary">
-                    <header><img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt={item.product?.title || 'Sản phẩm'}/><div><h3>{item.product?.title || 'Sản phẩm'}</h3><p>{item.collaborator?.fullName || item.collaboratorName || 'KOL'}</p><small>Giá bán: {item.product?.price != null ? `${Number(item.product.price).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</small></div><span>Chờ duyệt</span></header>
-                    <dl><div><dt>Thù lao đề xuất</dt><dd>{item.proposedCommissionRate}%</dd></div><div><dt>KPI cam kết</dt><dd>{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${Number(item.targetOrders).toLocaleString('vi-VN')} đơn` : 'Chưa xác định'}</dd></div><div><dt>Thời hạn Deal</dt><dd>{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định'}</dd></div></dl>
-                    <footer><button type="button" onClick={() => setReviewProposalId(item.id)}><Eye size={16}/>Xem hồ sơ</button><button type="button" className="deal-pending-review" onClick={() => setReviewProposalId(item.id)}><Check size={16}/>Xét duyệt</button></footer>
+                  <div key={item.id}>
                     <Modal isOpen={reviewProposalId === item.id} onClose={() => {if (!busyId) setReviewProposalId(null);}} title="Xét duyệt đề xuất Deal" subtitle="Kiểm tra cam kết và điều kiện voucher độc quyền" icon={<Handshake size={22}/>} maxWidth="4xl" stickyHeader className="deal-proposal-review-dialog" bodyClassName="deal-proposal-review-body">
                   <div
-                    className="deal-proposal-card rounded-xl border border-[#EAE4D7] bg-white p-4 space-y-3"
+                    className="deal-proposal-card space-y-4"
                   >
-                    <div className="deal-review-product flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAE4D7] pb-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] overflow-hidden shrink-0 flex items-center justify-center">
-                          {item.product?.imageUrl ? (
-                            <img src={item.product.imageUrl} onError={handleProductImageError} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <ShoppingBag className="w-4 h-4 text-[#B88E4F]" />
-                          )}
-                        </div>
-                        <div>
-                          <h4 className="text-sm font-semibold text-[#1A1612] m-0">
-                            {item.product?.title || 'Sản phẩm'}
-                          </h4>
-                          <span className="text-[11px] text-[#7D715E]">
-                            <strong className="text-[#1A1612]">{item.collaborator?.fullName || item.collaboratorName || '—'}</strong> · {item.product?.price != null ? `${Number(item.product.price).toLocaleString('vi-VN')} ₫` : '—'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <span className="block text-[11px] text-[#7D715E]">Thù lao đề xuất</span>
-                        <strong className="text-xl font-bold text-[#90682F] tabular-nums">{item.proposedCommissionRate}%</strong>
+                    <div className="deal-review-product flex items-center gap-3">
+                      <img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError}
+                        className="size-14 shrink-0 rounded-[5px]! border border-[#EAE4D7] object-contain"/>
+                      <div className="min-w-0">
+                        <h4 className="text-base font-semibold wrap-anywhere">{item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle || 'Sản phẩm'}</h4>
+                        <p className="mt-1 text-xs text-[#7D715E]">{item.collaborator?.fullName || item.collaboratorName || 'KOL'}
+                          {item.product?.price != null && <> · {Number(item.product.price).toLocaleString('vi-VN')} ₫</>}
+                        </p>
                       </div>
                     </div>
-                    <div className="deal-review-commitments grid grid-cols-2 divide-x divide-[#EAE4D7] text-xs">
-                      <div className="pr-3"><span className="block text-[11px] text-[#7D715E]">KPI cam kết</span>
-                        <strong className="mt-1 block font-semibold tabular-nums">{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${item.targetOrders.toLocaleString('vi-VN')} đơn` : 'Chưa xác định'}</strong>
-                      </div>
-                      <div className="pl-3"><span className="block text-[11px] text-[#7D715E]">Thời hạn Deal</span><strong className="mt-1 block font-semibold">{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định'}</strong></div>
+                    <div className="deal-review-commitments grid grid-cols-3 divide-x divide-[#EAE4D7] border-y border-[#EAE4D7] bg-[#FBF5EB] py-3 text-xs tabular-nums">
+                      <div><span>Thù lao đề xuất</span><strong className="text-[#895514]">{item.proposedCommissionRate}%</strong></div>
+                      <div><span>KPI cam kết</span><strong>{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${item.targetOrders.toLocaleString('vi-VN')} đơn` : 'Chưa xác định'}</strong></div>
+                      <div><span>Thời hạn Deal</span><strong>{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa xác định'}</strong></div>
                     </div>
                     {item.salesCommitment && <div className="deal-review-terms text-xs leading-relaxed"><span className="mb-1 block text-[11px] text-[#7D715E]">Điều khoản hợp tác</span><p className="whitespace-pre-wrap break-words text-[#1A1612]">{item.salesCommitment}</p></div>}
 
@@ -453,9 +566,9 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         Voucher độc quyền
                       </span>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3">
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
-                          Giảm (%)
+                          Mức giảm
                           <input
                             type="number" disabled={busyId !== null}
                             min={1}
@@ -467,31 +580,31 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                                 [item.id]: { ...terms, discountPercent: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) },
                               }))
                             }
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
-                          Đơn tối thiểu (₫)
+                          Đơn tối thiểu
                           <VndAmountInput disabled={busyId !== null}
                             value={String(terms.minimumOrderAmount ?? '')}
                             onAmountChange={digits => setVoucherTermsById(curr => ({
                               ...curr,
                               [item.id]: { ...terms, minimumOrderAmount: digits === '' ? ('' as unknown as number) : Number(digits) },
                             }))}
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
-                          Giảm tối đa (₫)
+                          Giảm tối đa
                           <VndAmountInput disabled={busyId !== null}
                             value={String(terms.maximumDiscountAmount ?? '')}
                             onAmountChange={digits => setVoucherTermsById(curr => ({
                               ...curr,
                               [item.id]: { ...terms, maximumDiscountAmount: digits === '' ? ('' as unknown as number) : Number(digits) },
                             }))}
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
@@ -507,24 +620,24 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                                 [item.id]: { ...terms, usageLimitTotal: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) },
                               }))
                             }
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
-                          Ngân sách (₫)
+                          Ngân sách
                           <VndAmountInput disabled={busyId !== null}
                             value={String(terms.budgetTotal ?? '')}
                             onAmountChange={digits => setVoucherTermsById(curr => ({
                               ...curr,
                               [item.id]: { ...terms, budgetTotal: digits === '' ? ('' as unknown as number) : Number(digits) },
                             }))}
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
 
                         <label className="flex flex-col gap-1 text-[11px] text-[#7D715E]">
-                          Hiệu lực voucher (ngày)
+                          Hiệu lực voucher
                           <input
                             type="number" disabled={busyId !== null}
                             min={1}
@@ -536,7 +649,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                                 [item.id]: { ...terms, validDays: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) },
                               }))
                             }
-                            className="h-[38px]! w-full min-w-0 rounded-lg! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
+                            className="w-full min-w-0 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 py-0 text-xs tabular-nums"
                           />
                         </label>
                       </div>
@@ -548,7 +661,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         <button
                           type="button"
                           onClick={() => item.collaboratorId && onSelectKolForChat(item.collaboratorId)}
-                          className="mr-auto flex items-center gap-1 px-3 rounded-lg border border-[#EAE4D7] bg-white text-xs font-semibold text-[#655A49] hover:bg-[#FAF8F5]"
+                          className="mr-auto flex items-center gap-1 px-3 rounded-[5px]! border border-[#EAE4D7] bg-white text-xs font-semibold text-[#655A49] hover:bg-[#FAF8F5]"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>Nhắn tin</span>
@@ -559,7 +672,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         type="button"
                         disabled={busyId !== null}
                         onClick={() => handleDecideProposal(item.id, false)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#DC2626] text-xs font-bold hover:bg-neutral-50 cursor-pointer"
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-[5px]! border border-[#EAE4D7] bg-white text-[#DC2626] text-xs font-bold hover:bg-neutral-50 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                         <span>Từ chối</span>
@@ -569,7 +682,7 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                         type="button"
                         disabled={busyId !== null}
                         onClick={() => handleDecideProposal(item.id, true)}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-xs font-bold transition shadow-2xs cursor-pointer"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[5px]! bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-xs font-bold transition shadow-2xs cursor-pointer"
                       >
                         {busyId === item.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -584,63 +697,24 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
                   </div>
                 );
               })}
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* ========================================================================= */}
-      {/* TAB 3: HISTORY DEALS                                                      */}
-      {/* ========================================================================= */}
-      {activeSubTab === 'HISTORY' && (
-        <div className="space-y-3">
-          {visibleHistory.length === 0 ? (
-            <div className="rounded-xl border border-[#EAE4D7] bg-white py-12 px-6 text-center text-xs text-[#7D715E]">
-              {loadError ? 'Chưa tải được lịch sử hợp đồng.' : 'Không có lịch sử hợp đồng nào.'}
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-[#EAE4D7] bg-white">
-              <div className="overflow-x-auto">
-                <table className="deal-history-table deal-history-redesign w-full table-fixed border-collapse text-left text-xs">
-                  <colgroup><col className="w-[19%]"/><col className="w-[25%]"/><col className="w-[9%]"/><col className="w-[16%]"/><col className="w-[12%]"/><col className="w-[11%]"/><col className="w-[8%]"/></colgroup>
-                  <thead><tr className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[11px] text-[#7D715E]">
-                    <th className="px-4 py-3 font-medium">Đối tác KOL</th><th className="px-3 py-3 font-medium">Sản phẩm</th><th className="px-3 py-3 text-right font-medium">Thù lao</th><th className="px-3 py-3 font-medium">Cam kết</th><th className="px-3 py-3 font-medium">Kết quả</th><th className="px-3 py-3 font-medium">Cập nhật</th><th className="px-3 py-3 text-right font-medium">Hồ sơ</th>
-                  </tr></thead>
-                  <tbody className="divide-y divide-[#EAE4D7]">
-                    {pageHistory.map(item => <tr key={item.id} className="cursor-pointer transition-colors hover:bg-[#FBF5EB]/50" onClick={() => setSelectedHistory(item)}>
-                      <td className="px-4 py-3"><button type="button" onClick={() => setSelectedHistory(item)} className="flex min-h-10 w-full min-w-0 items-center gap-2 text-left" aria-label={`Xem Deal của ${item.collaborator?.fullName || item.collaboratorName || 'KOL'}`}>
-                        <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-[#F3EFE6] text-[11px] text-[#90682F]">{item.collaborator?.collaboratorProfile?.avatarUrl ? <img src={item.collaborator.collaboratorProfile.avatarUrl} onError={handleAvatarImageError} alt="" className="size-full object-cover"/> : (item.collaborator?.fullName || item.collaboratorName || 'K').charAt(0)}</span>
-                        <span className="min-w-0"><strong className="block break-words text-[13px] font-semibold">{item.collaborator?.fullName || item.collaboratorName || 'KOL'}</strong>{item.collaborator?.email && <small className="deal-history-secondary">{item.collaborator.email}</small>}</span>
-                      </button></td>
-                      <td className="px-3 py-3"><div className="deal-history-product"><img src={item.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt=""/><span><strong>{item.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : item.product?.title || item.productTitle || 'Sản phẩm trong Deal'}</strong>{item.product?.price != null && <small className="deal-history-secondary">{Number(item.product.price).toLocaleString('vi-VN')} ₫</small>}</span></div></td>
-                      <td className="px-3 py-3 text-right font-semibold tabular-nums text-[#90682F]">{item.approvedCommissionRate ?? item.proposedCommissionRate}%</td>
-                      <td className="px-3 py-3"><strong className="font-medium">{item.targetRevenue != null ? `${Number(item.targetRevenue).toLocaleString('vi-VN')} ₫` : item.targetOrders != null ? `${item.targetOrders} đơn` : 'Chưa ghi nhận'}</strong><small className="deal-history-secondary">{item.commitmentDays != null ? `${item.commitmentDays} ngày` : 'Chưa ghi nhận thời hạn'}</small></td>
-                      <td className="px-3 py-3"><span className="inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-2 py-1 text-[11px] text-[#655A49]">{historyDealState(item)}</span></td>
-                      <td className="px-3 py-3 text-xs tabular-nums">{dealDate(item.updatedAt)}{item.updatedAt && <small className="deal-history-secondary">{new Date(item.updatedAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</small>}</td>
-                      <td className="px-3 py-3 text-right"><button type="button" className="deal-history-view" aria-label={`Xem hồ sơ Deal ${item.product?.title || item.productTitle || ''}`} title="Xem hồ sơ" onClick={event=>{event.stopPropagation();setSelectedHistory(item);}}><Eye size={16}/></button></td>
-                    </tr>)}
-                  </tbody>
-                </table>
-              </div>
-              {historyPages > 1 && <nav aria-label="Phân trang lịch sử Deal" className="flex items-center justify-between gap-2 border-t border-[#EAE4D7] px-4 py-3 text-xs text-[#7D715E]">
-                <span>{(safeHistoryPage - 1) * 10 + 1}–{Math.min(safeHistoryPage * 10, visibleHistory.length)} / {visibleHistory.length} Deal</span>
-                <div className="flex items-center gap-3"><button type="button" disabled={safeHistoryPage === 1} onClick={() => setHistoryPage(safeHistoryPage - 1)} className="h-8 rounded-lg border border-[#EAE4D7] px-3 disabled:opacity-40">Trước</button><span>{safeHistoryPage}/{historyPages}</span><button type="button" disabled={safeHistoryPage === historyPages} onClick={() => setHistoryPage(safeHistoryPage + 1)} className="h-8 rounded-lg border border-[#EAE4D7] px-3 disabled:opacity-40">Sau</button></div>
-              </nav>}
-            </div>
-          )}
-        </div>
-      )}
-
-      <Modal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} title="Chi tiết thỏa thuận Deal" subtitle="Cam kết hợp tác và ưu đãi độc quyền" icon={<Handshake size={22}/>} maxWidth="3xl" stickyHeader className="deal-history-details-dialog" bodyClassName="deal-history-details-body" footer={<div className="deal-history-details-footer"><span>Thời gian theo giờ Việt Nam · GMT+7</span><button type="button" onClick={() => setSelectedHistory(null)}>Đóng</button></div>}>
+      <Modal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} title="Chi tiết thỏa thuận Deal" subtitle="Cam kết hợp tác và ưu đãi độc quyền" icon={<Handshake size={22}/>} maxWidth="3xl" stickyHeader className="deal-history-details-dialog" bodyClassName="deal-history-details-body">
         {selectedHistory && <div className="deal-history-details-content">
           <div className="deal-history-details-product"><img src={selectedHistory.product?.imageUrl || '/assets/product-placeholder.svg'} onError={handleProductImageError} alt={selectedHistory.product?.title || 'Sản phẩm'}/><div><h4>{selectedHistory.product?.title || selectedHistory.productTitle || 'Sản phẩm trong Deal'}</h4><p>{selectedHistory.store?.name || 'Sản phẩm trong thỏa thuận'}{selectedHistory.product?.price != null ? ` · ${Number(selectedHistory.product.price).toLocaleString('vi-VN')} ₫` : ''}</p></div><span>{historyDealState(selectedHistory)}</span></div>
-          <div className="deal-history-details-partner"><span className="deal-history-partner-avatar">{selectedHistory.collaborator?.collaboratorProfile?.avatarUrl ? <img src={selectedHistory.collaborator.collaboratorProfile.avatarUrl} onError={handleAvatarImageError} alt=""/> : (selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'K').charAt(0)}</span><div><small>Đối tác KOL</small><strong>{selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'Chưa ghi nhận'}</strong>{selectedHistory.collaborator?.email && <span>{selectedHistory.collaborator.email}</span>}</div></div>
+          <div className="deal-history-details-partner"><span className="deal-history-partner-avatar">{selectedHistory.collaborator?.collaboratorProfile?.avatarUrl ? <img src={selectedHistory.collaborator.collaboratorProfile.avatarUrl} onError={handleAvatarImageError} alt=""/> : (selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'K').charAt(0)}</span><div><small>Đối tác KOL</small><strong>{selectedHistory.collaborator?.fullName || selectedHistory.collaboratorName || 'Chưa ghi nhận'}</strong>{selectedHistory.collaborator?.email && <span>{selectedHistory.collaborator.email}</span>}</div>
+          {activeData.deals.filter(deal => deal.isExpired && deal.id === selectedHistory.id).map(deal => (
+            <button key={deal.id} type="button" className="ml-auto inline-flex items-center gap-1.5 rounded-[5px]! border border-[#EEDFC6] px-3 py-2 text-xs font-semibold text-[#895514] hover:bg-[#FBF5EB]" onClick={() => {
+              setSelectedHistory(null);
+              void handleReviewTermination(deal);
+            }}><ShieldAlert size={15}/>Kiểm tra điều kiện đóng Deal</button>
+          ))}
+          </div>
           <dl className="deal-history-details-metrics">{[
             ['Thù lao', `${selectedHistory.approvedCommissionRate ?? selectedHistory.proposedCommissionRate}%`],
             ['KPI cam kết', selectedHistory.targetRevenue != null ? `${Number(selectedHistory.targetRevenue).toLocaleString('vi-VN')} ₫` : selectedHistory.targetOrders != null ? `${selectedHistory.targetOrders} đơn` : 'Chưa ghi nhận'],
             ['Thời hạn Deal', selectedHistory.commitmentDays != null ? `${selectedHistory.commitmentDays} ngày` : 'Chưa ghi nhận'],
           ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          <section className="deal-history-details-section"><h4>Mốc thời gian</h4><dl className="deal-history-details-dates">
+          <section className="deal-history-details-section"><h4>Mốc thời gian <small className="font-normal text-[#7D715E]">· Giờ Việt Nam (UTC+7)</small></h4><dl className="deal-history-details-dates">
             {[
               ['Ngày đề xuất', selectedHistory.createdAt], ['Kết thúc cam kết', selectedHistory.commitmentEndsAt], ['Ngày đóng', selectedHistory.closedAt], ['Cập nhật gần nhất', selectedHistory.updatedAt],
             ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa ghi nhận'}</dd></div>)}
@@ -649,8 +723,8 @@ export default function ShopActiveDealsTab({ onSelectKolForChat }: Props) {
           {(historyDetails || selectedHistory).shopResponse && <section className="deal-history-details-section"><h4>Phản hồi / Lý do xử lý</h4><p>{(historyDetails || selectedHistory).shopResponse}</p></section>}
           {!historyDetails && !historyDetailError && <p role="status" className="text-xs text-[#7D715E]">Đang tải thông tin voucher…</p>}
           {historyDetailError && <p role="alert" className="text-xs text-[#DC2626]">Chưa tải được chi tiết bổ sung. <button type="button" onClick={() => setHistoryRetry(value => value + 1)} className="underline">Thử lại</button></p>}
-          {historyDetails && <section className="deal-history-details-section deal-history-details-voucher"><h4>Voucher độc quyền</h4><p className="deal-history-voucher-code">{historyDetails.vipVoucherCode || historyDetails.referralLink?.customCouponCode || 'Chưa ghi nhận mã voucher'}</p>
-            {historyDetails.couponTerms && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">{[
+          {historyDetails && <section className="deal-history-details-section deal-history-details-voucher"><div className="flex flex-wrap items-baseline justify-between gap-2"><h4>Voucher độc quyền</h4><p className="deal-history-voucher-code">{historyDetails.vipVoucherCode || historyDetails.referralLink?.customCouponCode || 'Chưa ghi nhận mã voucher'}</p></div>
+            {historyDetails.couponTerms && <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">{[
               ['Giảm', 'discountPercent', '%'], ['Đơn tối thiểu', 'minimumOrderAmount', ' ₫'], ['Giảm tối đa', 'maximumDiscountAmount', ' ₫'], ['Lượt dùng', 'usageLimitTotal', ''], ['Ngân sách', 'budgetTotal', ' ₫'], ['Hiệu lực voucher', 'validDays', ' ngày'],
             ].map(([label, key, unit]) => <div key={key}><dt className="text-[#7D715E]">{label}</dt><dd className="mt-1 tabular-nums">{historyDetails.couponTerms?.[key] != null ? `${Number(historyDetails.couponTerms[key]).toLocaleString('vi-VN')}${unit}` : '—'}</dd></div>)}</dl>}
           </section>}

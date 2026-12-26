@@ -422,6 +422,7 @@ export class StoreCollaboratorsService {
       if (cached) return cached;
     }
     const partnerUserSelect = {
+      avatarUrl: true,
       id: true,
       fullName: true,
       email: true,
@@ -992,7 +993,7 @@ export class StoreCollaboratorsService {
           select: {
             id: true, status: true, scopeType: true, initiatedById: true,
             proposedCommissionRate: true, approvedCommissionRate: true,
-            commitmentEndsAt: true, settlementEndsAt: true, product: { select: { title: true } },
+            commitmentEndsAt: true, settlementEndsAt: true, product: { select: { title: true, imageUrl: true } },
           },
         });
         return {
@@ -1032,7 +1033,7 @@ export class StoreCollaboratorsService {
           where: filters.SAMPLE,
           select: {
             id: true, status: true, deadlineAt: true, revisionDeadlineAt: true,
-            product: { select: { title: true } }, productVariant: { select: { name: true } },
+            product: { select: { title: true, imageUrl: true } }, productVariant: { select: { name: true } },
           },
         });
         return { kind, items: rows.slice(0, pageSize), hasMore: rows.length > pageSize };

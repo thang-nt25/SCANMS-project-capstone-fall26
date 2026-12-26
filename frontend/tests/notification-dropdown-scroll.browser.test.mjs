@@ -22,7 +22,7 @@ test('notification popover fits the viewport and scrolls to the final item while
       id: `notice-${i}`, userId: user.id, title: i === 0 ? 'Đơn hàng đã được tạo và đang chờ gian hàng xác nhận thông tin giao hàng của bạn' : i === 19 ? 'Thông báo cuối danh sách' : `Cập nhật đơn hàng số ${i + 1}`,
       message: `Đơn hàng DH-2026-${i} tại gian hàng đối tác đã được ghi nhận. Bạn có thể theo dõi tiến độ xử lý và thông tin vận chuyển trong danh sách đơn mua trên SCANMS.`,
       type: i % 3 === 0 ? 'ORDER_CREATED' : i % 3 === 1 ? 'VOUCHER_RECEIVED' : 'SYSTEM',
-      isRead: false, createdAt: new Date(Date.now() - i * 60000).toISOString(), data: { orderId: `order-${i}` },
+      isRead: false, createdAt: new Date(Date.now() - i * 60000).toISOString(), data: { ...(i === 1 ? { actorName: 'Shop QA', actorImageUrl: '/qa-avatar.svg' } : {}), orderId: `order-${i}` },
     }));
     const categoryOf = item => item.type.startsWith('ORDER_') ? 'ORDER' : item.type.startsWith('VOUCHER_') ? 'PROMOTION' : 'SYSTEM';
     const unread = () => notifications.filter(item => !item.isRead).length;
@@ -37,6 +37,7 @@ test('notification popover fits the viewport and scrolls to the final item while
     await page.setRequestInterception(true);
     page.on('request', request => {
       const url = new URL(request.url());
+      if (url.pathname === '/qa-avatar.svg') return request.respond({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20"/></svg>' });
       if (url.pathname === '/@vite/client') return request.respond({ status: 200, contentType: 'application/javascript', body: 'export const createHotContext=()=>({accept(){},acceptExports(){},prune(){},decline(){},dispose(){},invalidate(){},on(){},off(){},send(){},data:{}});export const injectQuery=url=>url;const styles=new Map();export function updateStyle(id,css){let el=styles.get(id);if(!el){el=document.createElement("style");styles.set(id,el);document.head.append(el)}el.textContent=css}export function removeStyle(id){styles.get(id)?.remove();styles.delete(id)}' });
       if (url.pathname === '/src/services/chat-socket.service.ts') return request.respond({ status: 200, contentType: 'application/javascript', body: 'const s={connected:false,active:false,on(){return this},off(){return this},emit(){},connect(){return this}};export const getChatSocket=()=>s;export const isChatSocketAuthenticated=()=>false;export const disconnectChatSocket=()=>{};' });
       if (url.pathname.startsWith('/api/') || url.port === '3000') {
@@ -50,7 +51,9 @@ test('notification popover fits the viewport and scrolls to the final item while
         if (url.pathname === '/api/notifications') {
           const category = url.searchParams.get('category') || 'ALL';
           const items = notifications.filter(item => category === 'ALL' || categoryOf(item) === category);
-          data = { items, total: items.length, page: 1, limit: 20, totalPages: 1, unreadCount: unread() };
+          const current = Number(url.searchParams.get('page') || 1);
+          if (category === 'ALL') items.push({ ...items[0], id: 'notice-20', isRead: true });
+          data = { items: items.slice((current - 1) * 20, current * 20), total: items.length, page: current, limit: 20, totalPages: Math.ceil(items.length / 20), unreadCount: unread() };
         }
         if (request.method() === 'PATCH') {
           assert.ok(url.pathname.startsWith('/api/notifications/'));
@@ -71,10 +74,10 @@ test('notification popover fits the viewport and scrolls to the final item while
     await page.setViewport({ width: 1440, height: 900 });
     await page.goto(`${base}/customer/orders`);
     await page.waitForSelector(bell).catch(async error => { throw new Error(error.message + '; ' + errors.join('; ') + '; ' + await page.$eval('body', el => el.innerText.slice(-1800))); });
-    await page.waitForFunction(selector => document.querySelector(selector).getAttribute('aria-label') === 'Thông báo: 20 chưa đọc', {}, bell);
+    await page.waitForFunction(selector => [...document.querySelectorAll(selector)].find(el => el.getClientRects().length)?.getAttribute('aria-label') === 'Thông báo: 20 chưa đọc', {}, bell);
     for (const [width, height] of [[1440, 900], [1024, 600], [390, 640], [320, 480], [800, 320]]) {
       await page.setViewport({ width, height });
-      await page.click(bell);
+      await page.$$eval(bell, els => els.find(el => el.getClientRects().length > 0).click());
       await page.waitForSelector(`${panel} [data-notification-id="notice-19"]`).catch(async error => { throw new Error(`${width}x${height}: ${error.message}; ${errors.join('; ')}; ${await page.$eval('body', el => el.innerText.slice(-1600))}`); });
       const geometry = await page.$eval(panel, el => {
         const rect = el.getBoundingClientRect(), list = el.querySelector('.scanms-notifications-list');
@@ -97,12 +100,20 @@ test('notification popover fits the viewport and scrolls to the final item while
       if (width === 1440 || width === 390) await (await page.$(panel)).screenshot({ path: join(tmpdir(), `scanms-notification-popover-${width}.png`) });
       await page.keyboard.press('Escape');
       assert.equal(await page.$(panel), null);
-      assert.equal(await page.$eval(bell, el => document.activeElement === el), true);
+      assert.equal(await page.$$eval(bell, els => els.includes(document.activeElement)), true);
     }
     await page.setViewport({ width: 1440, height: 900 });
-    await page.click(bell);
+    await page.$$eval(bell, els => els.find(el => el.getClientRects().length > 0).click());
     await page.waitForSelector(`${panel} .scanms-notification-item`);
     const first = `${panel} [data-notification-id="notice-0"]`;
+    await page.waitForFunction(() => document.querySelector('#scanms-notification-panel img[src="/qa-avatar.svg"]')?.naturalWidth > 2);
+    await page.$eval(list, el => el.querySelector(':scope > button').click());
+    await page.waitForSelector('[data-notification-id="notice-20"]');
+    assert.equal(await page.$$eval(panel + ' article', els => els.length), 21);
+    await page.click(panel + ' [aria-label="Loại thông báo"] button:nth-child(3)');
+    await page.waitForFunction(() => document.querySelectorAll('#scanms-notification-panel article').length === 7 && !document.querySelector('[data-notification-id="notice-0"]'));
+    await page.click(panel + ' [aria-label="Loại thông báo"] button:first-child');
+    await page.waitForSelector(first);
     const collapsedHeight = await page.$eval(first, el => el.clientHeight);
     await page.click(`${first} .scanms-notification-expand`);
     assert.ok(await page.$eval(first, el => el.clientHeight) > collapsedHeight);
@@ -110,17 +121,19 @@ test('notification popover fits the viewport and scrolls to the final item while
     await page.click(`${panel} [aria-label="Loại thông báo"] button:nth-child(2)`);
     await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} .scanms-notification-item`)].every(el => Number(el.dataset.notificationId.split('-')[1]) % 3 === 0), {}, panel);
     await page.click(`${panel} [data-notification-id="notice-0"] .scanms-notification-open`);
-    await page.waitForFunction(() => location.search.includes('orderId=order-0'));
+    await page.waitForFunction(() => location.pathname === '/customer/orders/order-0');
     assert.ok(mutations.includes('/api/notifications/notice-0/read'));
-    await page.click(bell);
+    await page.goto(`${base}/customer/orders`);
+    await page.waitForFunction(selector => [...document.querySelectorAll(selector)].some(el => el.getClientRects().length && el.getAttribute('aria-label') === 'Thông báo: 19 chưa đọc'), {}, bell);
+    await page.$$eval(bell, els => els.find(el => el.getClientRects().length > 0).click());
     await page.waitForSelector(`${panel} .scanms-notification-item`);
     failReadAll = true;
     await page.$$eval(`${panel} header button`, buttons => buttons.find(button => button.textContent.includes('Đọc tất cả')).click());
     await page.waitForFunction(() => document.body.innerText.includes('Chưa lưu được trạng thái đã đọc'));
-    assert.equal(await page.$eval(bell, el => el.getAttribute('aria-label')), 'Thông báo: 19 chưa đọc');
+    assert.equal(await page.$$eval(bell, els => els.find(el => el.getClientRects().length).getAttribute('aria-label')), 'Thông báo: 19 chưa đọc');
     failReadAll = false;
     await page.$$eval(`${panel} header button`, buttons => buttons.find(button => button.textContent.includes('Đọc tất cả')).click());
-    await page.waitForFunction(selector => document.querySelector(selector).getAttribute('aria-label') === 'Thông báo: 0 chưa đọc', {}, bell);
+    await page.waitForFunction(selector => [...document.querySelectorAll(selector)].find(el => el.getClientRects().length)?.getAttribute('aria-label') === 'Thông báo: 0 chưa đọc', {}, bell);
     await page.click(`${panel} footer button`);
     await page.waitForFunction(() => location.pathname === '/customer/notifications');
     assert.equal(await page.$(panel), null);

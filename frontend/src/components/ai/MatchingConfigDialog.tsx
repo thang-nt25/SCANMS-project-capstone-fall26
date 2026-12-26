@@ -114,7 +114,7 @@ function changes(before:Config,after:Config) {
     const old=before[key][i]?.[j];
     if(n===old)return [];
     const field=key==='bands' ? `Mốc ${i+1} · ${j?'điểm':'lượt theo dõi'}`
-      : `${tabs[key]} · ${matchingPresets[i].label} · ${(key==='performance'?matchingAxes:potentialAxes)[j].label}`;
+      : `${tabs[key]} · ${matchingPresets[i].label} · ${(key==='performance'?matchingAxes:matchingAxes.filter(a=>a.key!=='conversion'&&a.key!=='priceFit'))[j].label}`;
     const unit=key==='bands'?'':'%';
     return [`${field} · ${old == null ? "—" : fmt(old)}${unit} → ${fmt(n)}${unit}`];
   })));
@@ -126,6 +126,19 @@ function formulaDiff(before:Config,after:Config) {
   for(const f of formulaFields) if(b[f.key]!==a[f.key]) lines.push(`${f.label} · ${b[f.key]} → ${a[f.key]}`);
   if(b.usePureTopsis!==a.usePureTopsis) lines.push(`TOPSIS thuần · ${b.usePureTopsis?'Bật':'Tắt'} → ${a.usePureTopsis?'Bật':'Tắt'}`);
   if(b.useEntropyWeights!==a.useEntropyWeights) lines.push(`Shannon Entropy · ${b.useEntropyWeights?'Bật':'Tắt'} → ${a.useEntropyWeights?'Bật':'Tắt'}`);
+  return lines;
+}
+
+function policyChanges(before:Config,after:Config) {
+  const lines=[...changes(before,after),...formulaDiff(before,after)];
+  for(const id of new Set([...Object.keys(before.byStore??{}),...Object.keys(after.byStore??{})])){
+    const previous=before.byStore?.[id], next=after.byStore?.[id];
+    if(JSON.stringify(previous)===JSON.stringify(next)) continue;
+    const overrides=[...changes({...before,...previous},{...after,...next}),
+      ...formulaDiff({...before,formula:{...before.formula,...previous?.formula}},
+                   {...after,formula:{...after.formula,...next?.formula}})];
+    lines.push(...(overrides.length?overrides:['Thay đổi cấu hình riêng']).map(line=>'Cửa hàng '+id+' · '+line));
+  }
   return lines;
 }
 
@@ -154,7 +167,8 @@ export function MatchingConfigDialog({initial,onClose,onSave}:{initial:Policy;on
   });
   const history=useQuery({queryKey:['matching-history',initial.revision],queryFn:()=>readPolicy<Version[]>('/history'),enabled:tab==='history',retry:false});
   const axes=tab==='performance'?matchingAxes.filter(a=>a.key!=='social'):potentialAxes;
-  const diff=[...changes(original.config,draft),...formulaDiff(original.config,draft)];
+  const minOrders=draft.formula?.minOrdersForPerformance ?? defaultFormula.minOrdersForPerformance;
+  const diff=policyChanges(original.config,draft);
   const invalidSections=sections.filter(key=>draft[key].some((row,i)=>key==='bands' ?
     row.some((n,j)=>!Number.isSafeInteger(n)||n<=(draft.bands[i-1]?.[j]??0)||n>(j?100:999999999999)) || (i===draft.bands.length-1 && row[1]!==100)
     : total(row)!==100 || row.some(n=>!Number.isInteger(n)||n<0||n>100)));
@@ -176,7 +190,7 @@ export function MatchingConfigDialog({initial,onClose,onSave}:{initial:Policy;on
     try{
       const res:any=await api.post(url,{revision:original.revision,config:draft});
       onSave({...original,...(res.data?.data??res.data??res)});
-      toast.success('Đã lưu cấu hình AI cho toàn hệ thống.');
+      toast.success('Đã lưu cấu hình AI.');
     } catch(err:any) {
       setError(err.response?.data?.message||err.message||'Chưa lưu được cấu hình.');
     } finally {setSaving(false);}
@@ -187,9 +201,9 @@ export function MatchingConfigDialog({initial,onClose,onSave}:{initial:Policy;on
       <nav aria-label="Cấu hình đối sánh">{(Object.keys(tabs) as (keyof typeof tabs)[]).map(key=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{tabs[key]}</button>)}</nav>
     </>}
-    title="Cấu hình gợi ý CTV" subtitle="Áp dụng cho toàn hệ thống" onClose={()=>{if(!saving)onClose();}}
+    title="Cấu hình gợi ý CTV" subtitle="Trọng số mặc định toàn hệ thống" onClose={()=>{if(!saving)onClose();}}
     footer={<div className="mp-actions">
-      <button disabled={saving} onClick={()=>{setDraft(original.defaults);setError('');setTab('performance');}}><RotateCcw size={15}/>Khôi phục mặc định</button>
+      <button disabled={saving} onClick={()=>{setDraft(normalizeDraft({...original.defaults,byStore:draft.byStore}));setError('');setTab('performance');}}><RotateCcw size={15}/>Khôi phục mặc định</button>
       <button disabled={saving||!!invalid||!diff.length} onClick={save}><Save size={15}/>{saving?'Đang lưu…':'Lưu cấu hình'}</button>
     </div>}>
     <fieldset key={tab} disabled={saving}>
@@ -201,10 +215,10 @@ export function MatchingConfigDialog({initial,onClose,onSave}:{initial:Policy;on
       </div> : <>
       <p>50 phiên bản gần nhất · Giờ Việt Nam</p>
       {history.data.map(item=><details key={item.revision}><summary>#{item.revision} · {item.editor||'Quản trị viên'} · {new Date(item.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</summary>
-        {changes(item.previous??original.defaults,item.config).map(line=><p key={line}>{line}</p>)}</details>)}</>}
+        {policyChanges(item.previous??original.defaults,item.config).map(line=><p key={line}>{line}</p>)}</details>)}</>}
     </div>:tab==='formula'?<div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs">
-        <span><strong>TOPSIS_BETA_V3</strong> — Lưu trực tiếp vào JSONB <code>matching_config_versions</code> (có lịch sử phiên bản).</span>
+        <span><strong>Tham số tính điểm</strong> · Chọn phạm vi áp dụng.</span>
         <label className="inline-flex items-center gap-2 font-medium text-[#1A1612]">
           Phạm vi:
           <select
@@ -265,7 +279,7 @@ export function MatchingConfigDialog({initial,onClose,onSave}:{initial:Policy;on
         })()}
       </div>
     </div>:<>
-      <p>{tab==='performance'?'Từ 5 đơn hợp lệ trong 365 ngày. Follower và Hạng nội bộ chuyển thành bộ lọc phụ trợ, không tính vào điểm.':'Dưới 5 đơn hợp lệ trong 365 ngày. Chỉ tính Ngành & nội dung và Độ tin cậy.'} Mỗi cột cần đủ 100%.</p>
+      <p>{tab==='performance'?'Từ '+minOrders+' đơn hợp lệ trong 365 ngày. Follower và Hạng nội bộ chuyển thành bộ lọc phụ trợ, không tính vào điểm.':'Dưới '+minOrders+' đơn hợp lệ trong 365 ngày. Chỉ tính Ngành & nội dung và Độ tin cậy.'} Mỗi cột cần đủ 100%.</p>
       <div className="mp-scroll"><table><thead><tr><th>Tiêu chí</th>{matchingPresets.map(g=><th key={g.id}>{g.label}</th>)}</tr></thead>
       <tbody>{axes.map((axis)=>{
         const j=(tab==='performance'?matchingAxes:matchingAxes.filter(a=>a.key!=='conversion'&&a.key!=='priceFit')).findIndex(a=>a.key===axis.key);

@@ -70,6 +70,16 @@ type ProductVariantDraft = {
   imageUrl: string;
 };
 
+export function shopCatalogQuery(userId?: string, storeId?: string) {
+  return {
+    queryKey: ['shop-catalog', userId, storeId] as const,
+    queryFn: () => productService.getProducts({ storeId }, true),
+    staleTime: 5_000,
+    gcTime: 60_000,
+    retry: false,
+  };
+}
+
 export const productService = {
   async getProducts(params?: {
     scope?: 'chat-share';

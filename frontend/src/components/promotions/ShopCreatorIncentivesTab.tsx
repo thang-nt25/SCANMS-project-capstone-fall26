@@ -1,9 +1,10 @@
+import './KolCodeList.css';
 import { Modal } from '../ui/Modal';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
-  Tag,
+  Tag, Ellipsis, ShoppingBag, ChevronLeft, ChevronRight, Pause,
   CalendarClock,
   Trophy,
   Search,
@@ -86,7 +87,7 @@ function describeCouponScope(coupon: CreatorCoupon) {
 let lastCreatorIncentivesSnapshot: { coupons: CreatorCoupon[]; partnerKols: any[]; currentStoreId: string; } | null = null;
 registerPrivateCacheReset(() => { lastCreatorIncentivesSnapshot = null; });
 
-export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCouponCount, onMilestonesChanged }: { section?: 'coupons' | 'milestones'; hideNavigation?: boolean; onCouponCount?: (count: number) => void; onMilestonesChanged?: () => void } = {}) {
+export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hideNavigation = false, onCouponCount, onMilestonesChanged }: { issuing?: boolean; onIssuingChange?: (open:boolean)=>void; section?: 'coupons' | 'milestones'; hideNavigation?: boolean; onCouponCount?: (count: number) => void; onMilestonesChanged?: () => void } = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const reviewCouponId = searchParams.get('reviewCouponId');
@@ -109,7 +110,16 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Modal states
-  const [isIssueCouponOpen, setIsIssueCouponOpen] = useState<boolean>(false);
+  const [localIssue, setLocalIssue] = useState(false);
+  const isIssueCouponOpen = issuing ?? localIssue;
+  const setIsIssueCouponOpen = onIssuingChange ?? setLocalIssue;
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    if (!isIssueCouponOpen) {
+      setSelectedKolId('');
+      setCustomCode('');
+    }
+  }, [isIssueCouponOpen]);
   const [partnerKols, setPartnerKols] = useState<any[]>(() => Array.isArray(lastCreatorIncentivesSnapshot?.partnerKols) ? lastCreatorIncentivesSnapshot.partnerKols : []);
   const [selectedKolId, setSelectedKolId] = useState<string>('');
   const [customCode, setCustomCode] = useState<string>('');
@@ -405,7 +415,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     let history = 0;
     for (const c of validKolCoupons) {
       if (['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status)) pending++;
-      else if (['ACTIVE', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)) active++;
+      else if (c.status === 'ACTIVE') active++;
+      else if (['PAUSED', 'PENDING_BLOCK_APPROVAL'].includes(c.status)) continue;
       else history++;
     }
     return { all: validKolCoupons.length, pending, active, history };
@@ -415,11 +426,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     const q = searchQuery.trim().toLowerCase();
     return validKolCoupons.filter((c: any) => {
       if (statusFilter === 'PENDING' && !['PENDING_APPROVAL', 'PENDING_ADMIN_APPROVAL'].includes(c.status)) return false;
-      if (
-        statusFilter === 'ACTIVE' &&
-        !['ACTIVE', 'PENDING_BLOCK_APPROVAL', 'PAUSED'].includes(c.status)
-      )
-        return false;
+      if (['ACTIVE','PAUSED','PENDING_BLOCK_APPROVAL'].includes(statusFilter) && c.status !== statusFilter) return false;
       if (
         statusFilter === 'HISTORY' &&
         !['EXPIRED', 'REJECTED', 'BLOCKED'].includes(c.status)
@@ -507,6 +514,16 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     });
   }, [filteredCoupons, partnerKols]);
 
+  const rows = kolGroups.flatMap(group =>
+    [...group.pendingProposals, ...group.activeCoupons, ...group.historyCoupons].map(coupon => ({group, coupon})));
+  const pageCount = Math.max(1, Math.ceil(rows.length / 10));
+  const currentPage = Math.min(pageCount, page);
+  const stats = [
+    ['Tổng mã ưu đãi', couponFilterCounts.all, Ticket, 'ALL'],
+    ['Đang hoạt động', couponFilterCounts.active, CheckCircle2, 'ACTIVE'],
+    ['Chờ duyệt', couponFilterCounts.pending, Clock, 'PENDING'],
+    ['Tổng lượt dùng', validKolCoupons.reduce((sum,c)=>sum + Number(c.usageCount || 0),0), ShoppingBag, null],
+  ] as const;
   const historyGroup = kolGroups.find(group => group.kolId === historyKolId);
 
   const openCouponDetail = (c: CreatorCoupon) => {
@@ -532,7 +549,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
     if (status === 'PAUSED') {
       return (
         <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE4D7] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#655A49]">
-          <Clock className="h-3 w-3" />
+          <Pause className="h-3 w-3" />
           Tạm ngưng
         </span>
       );
@@ -549,7 +566,7 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
           <Clock className="w-3 h-3 text-amber-600" />
-          Chờ System Manager duyệt
+          Chờ vận hành duyệt
         </span>
       );
     }
@@ -587,311 +604,403 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
 
   return (
     <div className="space-y-4 animate-in fade-in-50 duration-200">
-      {loadError && <div role="alert" className="rounded-xl border border-[#EEDFC6] bg-white p-4 text-sm text-[#DC2626]">
-        {loadError}<button type="button" disabled={isRefreshing} onClick={() => void loadData(true)} className="ml-2 inline-flex min-h-11 items-center font-semibold underline">Thử lại</button>
-      </div>}
-      {/* Sub-navigation tabs: Chuẩn 2 Trụ Cột Đãi Ngộ KOL */}
-      {!hideNavigation && <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-2">
-      <div className="w-full rounded-2xl border border-[#EAE4D7] bg-white p-2" role="group" aria-label="Chức năng đãi ngộ KOL">
-        <div className="relative grid grid-cols-2 items-stretch gap-4 before:pointer-events-none before:absolute before:bottom-2 before:left-1/2 before:top-2 before:w-px before:-translate-x-1/2 before:bg-[#EAE4D7]">
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-[#EEDFC6] bg-white p-4 text-sm text-[#DC2626]">
+          {loadError}
           <button
             type="button"
-            aria-pressed={activeSection === 'coupons'} onClick={() => setActiveSection('coupons')}
-            className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium leading-5 transition-colors ${activeSection === 'coupons' ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-transparent bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}
+            disabled={isRefreshing}
+            onClick={() => void loadData(true)}
+            className="ml-2 inline-flex min-h-11 items-center font-semibold underline"
           >
-            <Tag className={`w-3.5 h-3.5 ${activeSection === 'coupons' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
-            <span>Mã ưu đãi KOL</span>
-            <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] leading-4 text-[#7D715E] tabular-nums">
-              {validKolCoupons.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={activeSection === 'milestones'} onClick={() => setActiveSection('milestones')}
-            className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium leading-5 transition-colors ${activeSection === 'milestones' ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-transparent bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}
-          >
-            <Trophy className={`w-3.5 h-3.5 ${activeSection === 'milestones' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`} />
-            <span>Thưởng mốc tháng</span>
+            Thử lại
           </button>
         </div>
+      )}
+      {/* Sub-navigation tabs: Chuẩn 2 Trụ Cột Đãi Ngộ KOL */}
+      {!hideNavigation && (
+        <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-2">
+          <div
+            className="w-full rounded-2xl border border-[#EAE4D7] bg-white p-2"
+            role="group"
+            aria-label="Chức năng đãi ngộ KOL"
+          >
+            <div className="relative grid grid-cols-2 items-stretch gap-4 before:pointer-events-none before:absolute before:bottom-2 before:left-1/2 before:top-2 before:w-px before:-translate-x-1/2 before:bg-[#EAE4D7]">
+              <button
+                type="button"
+                aria-pressed={activeSection === 'coupons'}
+                onClick={() => setActiveSection('coupons')}
+                className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium leading-5 transition-colors ${activeSection === 'coupons' ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-transparent bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}
+              >
+                <Tag
+                  className={`w-3.5 h-3.5 ${activeSection === 'coupons' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`}
+                />
+                <span>Mã ưu đãi KOL</span>
+                <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] leading-4 text-[#7D715E] tabular-nums">
+                  {validKolCoupons.length}
+                </span>
+              </button>
 
-      </div>
-
-      </div>}
+              <button
+                type="button"
+                aria-pressed={activeSection === 'milestones'}
+                onClick={() => setActiveSection('milestones')}
+                className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium leading-5 transition-colors ${activeSection === 'milestones' ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#715126]' : 'border-transparent bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`}
+              >
+                <Trophy
+                  className={`w-3.5 h-3.5 ${activeSection === 'milestones' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`}
+                />
+                <span>Thưởng mốc tháng</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* SECTION 1: ATTRIBUTION COUPONS (GROUPED BY KOL) */}
       {activeSection === 'coupons' && (
-        <div className="space-y-4">
-          {/* Search & Status Filter Bar */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
+        <div className="shop-price-list kol-code-list space-y-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {stats.map(([label, value, Icon, filter]) => {
+              const body = (
+                <>
+                  <span className="flex items-center justify-between gap-1 text-sm font-semibold">
+                    {label}
+                    <span className="rounded-md bg-[#FBF5EB] p-2 text-[#B88E4F]">
+                      <Icon size={18} />
+                    </span>
+                  </span>
+                  <strong className="text-2xl font-semibold tabular-nums">
+                    {loading || loadError ? '—' : value.toLocaleString('vi-VN')}
+                  </strong>
+                </>
+              );
+              const style =
+                'flex min-h-[118px] flex-col justify-between gap-3 rounded-lg border border-[#EAE4D7] bg-white p-3 text-left sm:p-4';
+              return filter ? (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={statusFilter === filter}
+                  className={
+                    style + ' hover:border-[#C59B58] aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]'
+                  }
+                  onClick={() => {
+                    setPage(1);
+                    setStatusFilter(filter);
+                  }}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div key={label} className={style}>
+                  {body}
+                </div>
+              );
+            })}
+          </div>
+          <section className="min-w-0 rounded-lg border border-[#EAE4D7] bg-white">
+            <div className="flex flex-wrap items-center gap-3 p-3 sm:px-4">
+              <h2 className="mr-auto text-lg font-bold">Danh sách mã ưu đãi</h2>
+              <div className="relative w-full lg:max-w-[32%]">
+                <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                 <input
                   type="text"
-                  placeholder="Tìm theo tên KOL, email hoặc mã coupon..."
+                  placeholder="Tìm KOL, email hoặc mã ưu đãi..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setPage(1);
+                    setSearchQuery(e.target.value);
+                  }}
                   aria-label="Tìm theo mã coupon hoặc tên KOL"
                   className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white pl-9 pr-3 text-sm text-[#1A1612] outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"
                 />
               </div>
-              <div className="relative shrink-0 sm:min-w-[174px]">
+              <div className="relative w-full lg:w-[190px]">
                 <select
                   aria-label="Lọc trạng thái mã ưu đãi"
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
+                  onChange={(event) => {
+                    setPage(1);
+                    setStatusFilter(event.target.value);
+                  }}
                   className="flex h-11 w-full appearance-none items-center [&::picker-icon]:hidden rounded-xl border border-[#EAE4D7] bg-white py-0 pl-3 pr-9 text-sm leading-normal [background-image:none]!"
                 >
-                  <option value="ALL">Tất cả trạng thái ({couponFilterCounts.all})</option>
+                  <option value="ALL">Tất cả trạng thái</option>
                   <option value="PENDING">Chờ duyệt ({couponFilterCounts.pending})</option>
-                  <option value="ACTIVE">Mã hiện tại ({couponFilterCounts.active})</option>
+                  <option value="ACTIVE">Đang hoạt động ({couponFilterCounts.active})</option>
+                  <option value="PAUSED">Tạm ngưng</option>
+                  <option value="PENDING_BLOCK_APPROVAL">Chờ duyệt ngưng</option>
                   <option value="HISTORY">Lịch sử ({couponFilterCounts.history})</option>
                   <option value="EXPIRED">Hết hạn</option>
                   <option value="BLOCKED">Đã khóa / thay thế</option>
                   <option value="REJECTED">Đã từ chối</option>
                 </select>
-                <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]" />
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedKolId('');
-                  setIsIssueCouponOpen(true);
-                }}
-                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] px-4 text-xs font-bold text-[#1A1612] transition cursor-pointer shadow-2xs"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Phát hành mã cho KOL</span>
-              </button>
+              {!hideNavigation && <button onClick={() => setIsIssueCouponOpen(true)}>Phát hành mã cho KOL</button>}
             </div>
-
-          </div>
-
-          {/* KOL GROUP CARDS */}
-          {kolGroups.length > 0 ? (
-            <div aria-label="Danh sách mã ưu đãi theo KOL" className="shop-creator-coupon-list @container rounded-2xl border border-[#EAE4D7] bg-white p-2 sm:p-3">
-              <div className="shop-creator-coupon-grid">
-                {kolGroups.map((group) => {
-                  const showRealAvatar = Boolean(group.avatarUrl) && !avatarErrorByKol[group.kolId];
-
-                  return (
-                    <section
-                      key={group.kolId}
-                      className="shop-creator-coupon-card shop-creator-coupon-compact min-w-0 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white"
-                    >
-                      {/* TẦNG 1: HEADER KOL (Avatar thật + Định danh + Nhắn tin KOL + Cấp mã) */}
-                      <header className="shop-creator-coupon-header flex flex-col justify-between gap-3 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {showRealAvatar ? (
-                            <img
-                              src={group.avatarUrl}
-                              alt={group.fullName}
-                              onError={() =>
-                                setAvatarErrorByKol((prev) => ({ ...prev, [group.kolId]: true }))
-                              }
-                              className="size-10 rounded-full object-cover ring-1 ring-black/10 shrink-0 bg-white"
-                            />
-                          ) : (
-                            <div className="size-10 rounded-full bg-[#FBF5EB] border border-[#EEDFC6] text-[#8C6226] flex items-center justify-center font-bold text-base shrink-0">
-                              {group.fullName.charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="m-0 text-sm font-bold text-[#1A1612] truncate">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1050px] table-fixed text-center text-[13px] tabular-nums">
+                <thead className="bg-[#F3EFE6]">
+                  <tr className="h-[46px] [&>th]:font-semibold">
+                    <th className="w-[22%] pl-4 text-left">Nhà sáng tạo</th>
+                    <th className="w-[16%] text-left">Mã ưu đãi</th>
+                    <th className="w-[10%]">Mức giảm</th>
+                    <th className="w-[9%]">Lượt dùng</th>
+                    <th className="w-[13%]">Hạn sử dụng</th>
+                    <th className="w-[17%]">Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice((currentPage - 1) * 10, currentPage * 10).map(({ group, coupon }) => {
+                    const code = coupon.displayCode || coupon.codeNormalized;
+                    const pending = coupon.status === 'PENDING_APPROVAL';
+                    const id = 'coupon-actions-' + coupon.id;
+                    return (
+                      <tr key={coupon.id} className="h-[74px] border-b border-[#EAE4D7] hover:bg-[#FAF8F5]">
+                        <td className="px-4 text-left">
+                          <div className="flex items-center gap-3">
+                            {group.avatarUrl && !avatarErrorByKol[group.kolId] ? (
+                              <img
+                                alt=""
+                                src={group.avatarUrl}
+                                className="size-10 shrink-0 object-cover"
+                                onError={() => setAvatarErrorByKol((prev) => ({ ...prev, [group.kolId]: true }))}
+                              />
+                            ) : (
+                              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-[#FBF5EB] font-semibold text-[#93672D]">
+                                {group.fullName
+                                  .trim()
+                                  .split(/\s+/)
+                                  .slice(-2)
+                                  .map((part) => part[0])
+                                  .join('')
+                                  .toUpperCase()}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p title={group.fullName} className="truncate text-sm font-semibold">
                                 {group.fullName}
-                              </h3>
-                              {group.tier && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FBF5EB] text-[#8C6226] border border-[#EEDFC6]">
-                                  {group.tier}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#7D715E] mt-0.5 tabular-nums">
-                              {group.email && <span className="truncate">{group.email}</span>}
+                              </p>
+                              <p title={group.email} className="truncate text-xs text-[#7D715E]">
+                                {group.email}
+                              </p>
                             </div>
                           </div>
-                        </div>
-
-                        <div className="shop-creator-coupon-header-actions flex flex-wrap items-center gap-2 shrink-0">
-                          {group.historyCoupons.length > 0 && (
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            aria-label={'Sao chép mã ' + code}
+                            title={code}
+                            className="flex max-w-full items-center gap-2 font-mono font-semibold text-[#805B27]"
+                            onClick={() => handleCopy(code)}
+                          >
+                            <span className="truncate">{code}</span>
+                            {copiedCode === code ? <Check size={14} /> : <Copy className="shrink-0" size={14} />}
+                          </button>
+                        </td>
+                        <td className="font-semibold text-[#93672D]">
+                          {coupon.discountType === 'FIXED_AMOUNT'
+                            ? '−' + Number(coupon.discountValue).toLocaleString('vi-VN') + ' ₫'
+                            : '−' + coupon.discountValue + '%'}
+                        </td>
+                        <td
+                          title={
+                            coupon.usageLimitTotal ? 'Giới hạn ' + coupon.usageLimitTotal + ' lượt' : undefined
+                          }
+                        >
+                          {coupon.usageCount || 0}
+                        </td>
+                        <td>
+                          {coupon.expiresAt
+                            ? new Date(coupon.expiresAt).toLocaleDateString('vi-VN', {
+                                timeZone: 'Asia/Ho_Chi_Minh',
+                              })
+                            : 'Theo hợp đồng'}
+                        </td>
+                        <td>
+                          <span className={'code-state state-' + coupon.status}>
+                            {renderStatusBadge(coupon.status, coupon.blockedReason)}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="code-actions">
                             <button
-                              type="button"
-                              aria-haspopup="dialog"
-                              aria-label={`Lịch sử mã của ${group.fullName}`}
-                              onClick={() => setHistoryKolId(group.kolId)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#715126] hover:bg-[#FBF5EB]"
+                              title="Xem hồ sơ"
+                              aria-label={'Chi tiết mã ' + code}
+                              onClick={() => openCouponDetail(coupon)}
                             >
-                              <History aria-hidden="true" size={14} />
-                              Lịch sử ({group.historyCoupons.length})
+                              <Eye size={16} />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            aria-label={`Nhắn tin KOL ${group.fullName}`}
-                            title="Nhắn tin KOL"
-                            onClick={() =>
-                              navigate(`/merchant/kol-hub?kol=${encodeURIComponent(group.kolId)}&tab=messages`)
-                            }
-                            className="inline-flex items-center h-8 gap-1.5 px-3 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#F3EFE6] text-[#1A1612] text-xs font-semibold transition cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#B88E4F]" />
-                            <span>Nhắn tin KOL</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Cấp mã cho KOL ${group.fullName}`}
-                            title="Cấp mã cho KOL"
-                            onClick={() => {
-                              setSelectedKolId(group.kolId);
-                              setIsIssueCouponOpen(true);
-                            }}
-                            className="inline-flex items-center h-8 gap-1.5 px-3 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#715126] text-xs font-bold transition cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Cấp mã cho KOL</span>
-                          </button>
-                        </div>
-                      </header>
-
-                      {/* TẦNG 2: YÊU CẦU CHỜ DUYỆT & MÃ ĐANG HIỆU LỰC */}
-                      {(group.pendingProposals.length > 0 || group.activeCoupons.length > 0) && <div className="divide-y divide-[#EAE4D7]">
-                        {group.pendingProposals.length > 0 && (
-                          <div className="shop-coupon-pending-section">
-                            <div className="grid gap-2.5">
-                              {group.pendingProposals.map((p) => (
-                                <div
-                                  key={p.id}
-                                  className="shop-coupon-pending-card"
+                            <button
+                              title="Nhắn tin"
+                              aria-label={'Nhắn tin KOL ' + group.fullName}
+                              onClick={() =>
+                                navigate(
+                                  '/merchant/kol-hub?kol=' + encodeURIComponent(group.kolId) + '&tab=messages',
+                                )
+                              }
+                            >
+                              <MessageSquare size={16} />
+                            </button>
+                            <button
+                              title="Thao tác khác"
+                              aria-label={'Thao tác khác ' + code}
+                              popoverTarget={id}
+                              onClick={(event) => {
+                                const rect = event.currentTarget.getBoundingClientRect();
+                                const menu = document.getElementById(id)!;
+                                menu.style.left = Math.max(5, rect.right - 196) + 'px';
+                                menu.style.top =
+                                  rect.bottom + 210 < window.innerHeight ? rect.bottom + 5 + 'px' : 'auto';
+                                menu.style.bottom =
+                                  rect.bottom + 210 < window.innerHeight
+                                    ? 'auto'
+                                    : window.innerHeight - rect.top + 5 + 'px';
+                              }}
+                            >
+                              <Ellipsis size={16} />
+                            </button>
+                            <div
+                              id={id}
+                              popover="auto"
+                              className="code-menu"
+                              onClick={(event) => {
+                                if ((event.target as Element).closest('button')) event.currentTarget.hidePopover();
+                              }}
+                            >
+                              {pending && (
+                                <>
+                                  <button
+                                    onClick={() => {
+                                      setReviewingProposal(coupon);
+                                      setReviewDiscountPercent(coupon.discountValue <= 5 ? 5 : 10);
+                                    }}
+                                  >
+                                    <Check size={15} />
+                                    Duyệt và gán %
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      setRejectingProposal(coupon);
+                                      setRejectReason('');
+                                    }}
+                                  >
+                                    <X size={15} />
+                                    Từ chối
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                onClick={() => {
+                                  handleKolSelect(group.kolId);
+                                  setIsIssueCouponOpen(true);
+                                }}
+                              >
+                                <Plus size={15} />
+                                Cấp mã cho KOL
+                              </button>
+                              {group.historyCoupons.length > 0 && (
+                                <button
+                                  aria-label={'Lịch sử mã của ' + group.fullName}
+                                  onClick={() => setHistoryKolId(group.kolId)}
                                 >
-                                  <div className="shop-coupon-pending-top">
-                                    <div className="shop-coupon-pending-code">
-                                      <span className="shop-coupon-pending-icon"><Tag size={18} aria-hidden="true"/></span>
-                                      <strong>
-                                        {p.displayCode || p.codeNormalized}
-                                      </strong>
-                                      <button type="button" onClick={() => handleCopy(p.displayCode || p.codeNormalized)} aria-label="Sao chép mã chờ duyệt" className="shop-coupon-pending-copy">{copiedCode === (p.displayCode || p.codeNormalized) ? <Check size={14}/> : <Copy size={14}/>}</button>
-                                    </div>
-                                    <div className="shop-coupon-pending-status">{renderStatusBadge(p.status)}</div>
-                                  </div>
-                                  <div className="shop-coupon-pending-scope"><span>Phạm vi áp dụng</span><strong>{describeCouponScope(p)}</strong></div>
-                                  <div className="shop-coupon-pending-actions"><button type="button" onClick={() => openCouponDetail(p)}><Eye size={15}/>Xem hồ sơ</button>
-                                  {p.status === 'PENDING_APPROVAL' && <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setRejectingProposal(p);
-                                        setRejectReason('');
-                                      }}
-                                      className="px-3 py-1.5 rounded-lg border border-[#EAE4D7] text-xs font-semibold text-[#7D715E] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition cursor-pointer"
-                                    >
-                                      Từ chối
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setReviewingProposal(p);
-                                        setReviewDiscountPercent(p.discountValue <= 5 ? 5 : 10);
-                                      }}
-                                      className="px-3.5 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
-                                    >
-                                      <Check className="w-3.5 h-3.5" />
-                                      <span>Duyệt &amp; Gán %</span>
-                                    </button>
-                                  </>}
-                                  </div>
-                                </div>
-                              ))}
+                                  <History size={15} />
+                                  Lịch sử mã
+                                </button>
+                              )}
+                              <ShopCouponPauseButton
+                                storeId={currentStoreId}
+                                coupon={coupon}
+                                onUpdated={(updated) => {
+                                  const applyStatus = (item: CreatorCoupon) =>
+                                    item.id === updated.id ? { ...item, status: updated.status } : item;
+                                  setCoupons((current) => current.map(applyStatus));
+                                  setDetailCoupon((current) => (current ? applyStatus(current) : current));
+                                  if (lastCreatorIncentivesSnapshot?.currentStoreId === currentStoreId) {
+                                    lastCreatorIncentivesSnapshot.coupons =
+                                      lastCreatorIncentivesSnapshot.coupons.map(applyStatus);
+                                  }
+                                }}
+                              />
                             </div>
                           </div>
-                        )}
-
-                        {group.activeCoupons.length > 0 && (
-                          <ul className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
-                            {group.activeCoupons.map((coupon) => {
-                              const code = coupon.displayCode || coupon.codeNormalized;
-                              return (
-                                <li key={coupon.id} className="shop-creator-coupon-item space-y-3 px-4 py-3.5">
-                                  <div className="shop-creator-coupon-code flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex min-w-0 items-center gap-1.5">
-                                      <span title={code} className="min-w-0 break-all font-mono text-xs font-semibold text-[#715126]">{code}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleCopy(code)}
-                                        className="grid size-7 shrink-0 place-items-center rounded-md text-[#7D715E] transition-colors hover:bg-[#F3EFE6] hover:text-[#1A1612]"
-                                        aria-label="Sao chép mã"
-                                      >
-                                        {copiedCode === code ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                                      </button>
-                                    </div>
-                                    {renderStatusBadge(coupon.status)}
-                                  </div>
-                                  <dl className="shop-creator-coupon-terms m-0 grid grid-cols-[1fr_1fr_1.35fr] divide-x divide-[#EAE4D7] border-y border-[#EAE4D7] py-2.5 text-xs">
-                                    <div className="min-w-0 pr-2">
-                                      <dt className="text-[#7D715E]">Mức giảm</dt>
-                                      <dd className="coupon-discount-value m-0 mt-1 font-semibold tabular-nums text-[#93672D]">
-                                        {coupon.discountType === 'FIXED_AMOUNT' ? `-${Number(coupon.discountValue).toLocaleString('vi-VN')} ₫` : `-${coupon.discountValue}%`}
-                                      </dd>
-                                    </div>
-                                    <div className="min-w-0 px-2.5">
-                                      <dt className="text-[#7D715E]">Lượt dùng</dt>
-                                      <dd className="m-0 mt-1 font-semibold tabular-nums text-[#1A1612]">
-                                        {coupon.usageCount || 0}{coupon.usageLimitTotal ? `/${coupon.usageLimitTotal}` : ''} lượt
-                                      </dd>
-                                    </div>
-                                    <div className="min-w-0 pl-2.5">
-                                      <dt className="text-[#7D715E]">Thời hạn</dt>
-                                      <dd className="m-0 mt-1 font-medium tabular-nums text-[#1A1612]">
-                                        {coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Theo Hợp đồng VIP'}
-                                      </dd>
-                                    </div>
-                                  </dl>
-                                  <div className="shop-creator-coupon-footer flex flex-wrap items-center justify-end gap-2">
-                                    <ShopCouponPauseButton storeId={currentStoreId} coupon={coupon} onUpdated={updated => {
-                                      const applyStatus = (item: CreatorCoupon) => item.id === updated.id ? { ...item, status: updated.status } : item;
-                                      setCoupons(current => current.map(applyStatus));
-                                      setDetailCoupon(current => current ? applyStatus(current) : current);
-                                      if (lastCreatorIncentivesSnapshot?.currentStoreId === currentStoreId) {
-                                        lastCreatorIncentivesSnapshot.coupons = lastCreatorIncentivesSnapshot.coupons.map(applyStatus);
-                                      }
-                                    }} />
-                                    <button
-                                      type="button"
-                                      aria-label={`Chi tiết mã ${code}`}
-                                      onClick={() => openCouponDetail(coupon)}
-                                      className="min-h-8 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-semibold text-[#8C6226] transition-colors hover:bg-[#F3EFE6]"
-                                    >
-                                      <Eye size={15}/>Xem hồ sơ
-                                    </button>
-                                  </div>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </div>}
-                    </section>
-                  );
-                })}
-              </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <div className="rounded-2xl border border-[#EAE4D7] bg-white p-8 text-center text-xs text-[#7D715E]">
-              {loading
-                ? 'Đang đồng bộ danh sách mã ưu đãi KOL...'
-                : loadError
-                ? 'Chưa xác định được danh sách mã ưu đãi.'
-                : 'Chưa có mã ưu đãi định danh KOL nào phù hợp với bộ lọc.'}
-            </div>
-          )}
+            {!rows.length && (
+              <p className="p-8 text-center text-sm text-[#7D715E]">
+                {loading
+                  ? 'Đang tải mã ưu đãi…'
+                  : loadError
+                    ? 'Chưa tải được danh sách mã.'
+                    : 'Không có mã ưu đãi phù hợp.'}
+              </p>
+            )}
+            {pageCount > 1 && (
+              <nav aria-label="Phân trang mã ưu đãi" className="code-actions justify-end! p-3">
+                <button
+                  aria-label="Trang trước"
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                {Array.from(
+                  { length: Math.min(pageCount, 3) },
+                  (_, i) => Math.max(1, Math.min(currentPage - 1, pageCount - 2)) + i,
+                ).map((n) => (
+                  <button key={n} aria-current={n === currentPage ? 'page' : undefined} onClick={() => setPage(n)}>
+                    {n}
+                  </button>
+                ))}
+                <button
+                  aria-label="Trang sau"
+                  disabled={currentPage === pageCount}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </nav>
+            )}
+          </section>
         </div>
       )}
 
       {/* SECTION 2: MONTHLY MILESTONE RULES (FR-09) - CHUẨN DOANH SỐ THÁNG */}
-      {activeSection === 'milestones' && <ShopMonthlyBonusPanel storeId={currentStoreId} onChanged={onMilestonesChanged} />}
+      {activeSection === 'milestones' && (
+        <ShopMonthlyBonusPanel storeId={currentStoreId} onChanged={onMilestonesChanged} />
+      )}
 
-      {isIssueCouponOpen && <IssueKolCouponModal partners={partnerKols} selectedId={selectedKolId} code={customCode} discount={couponDiscountPercent} maxDiscount={couponMaxDiscount} minimumOrder={couponMinimum} onMinimumOrder={setCouponMinimum} expiresAt={couponExpiresAt} busy={issuingCoupon} onSelect={handleKolSelect} onCode={setCustomCode} onDiscount={handleDiscountChange} onMaxDiscount={setCouponMaxDiscount} onExpiresAt={setCouponExpiresAt} onClose={() => setIsIssueCouponOpen(false)} onSubmit={handleIssueCoupon}/>}
+      {isIssueCouponOpen && (
+        <IssueKolCouponModal
+          partners={partnerKols}
+          selectedId={selectedKolId}
+          code={customCode}
+          discount={couponDiscountPercent}
+          maxDiscount={couponMaxDiscount}
+          minimumOrder={couponMinimum}
+          onMinimumOrder={setCouponMinimum}
+          expiresAt={couponExpiresAt}
+          busy={issuingCoupon}
+          onSelect={handleKolSelect}
+          onCode={setCustomCode}
+          onDiscount={handleDiscountChange}
+          onMaxDiscount={setCouponMaxDiscount}
+          onExpiresAt={setCouponExpiresAt}
+          onClose={() => setIsIssueCouponOpen(false)}
+          onSubmit={handleIssueCoupon}
+        />
+      )}
 
       {reviewingProposal && (
         <Modal
@@ -900,14 +1009,26 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           maxWidth="2xl"
           title="Xét duyệt mã KOL"
           icon={<Ticket size={18} aria-hidden="true" />}
-          onClose={() => { if (!isApproving) setReviewingProposal(null); }}
+          onClose={() => {
+            if (!isApproving) setReviewingProposal(null);
+          }}
           bodyClassName="space-y-4"
           footer={
             <div className="flex flex-wrap justify-end gap-2.5">
-              <button type="button" disabled={isApproving} onClick={() => setReviewingProposal(null)} className="min-h-10 min-w-24 rounded-[10px] border border-[#EAE4D7] bg-white px-4 text-sm font-medium text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-50">
+              <button
+                type="button"
+                disabled={isApproving}
+                onClick={() => setReviewingProposal(null)}
+                className="min-h-10 min-w-24 rounded-[10px] border border-[#EAE4D7] bg-white px-4 text-sm font-medium text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-50"
+              >
                 Hủy
               </button>
-              <button type="button" onClick={handleConfirmApprove} disabled={isApproving} className="inline-flex min-h-10 min-w-36 items-center justify-center gap-2 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#1A1612] hover:bg-[#F3EFE6] disabled:opacity-50">
+              <button
+                type="button"
+                onClick={handleConfirmApprove}
+                disabled={isApproving}
+                className="inline-flex min-h-10 min-w-36 items-center justify-center gap-2 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-4 text-sm font-semibold text-[#1A1612] hover:bg-[#F3EFE6] disabled:opacity-50"
+              >
                 <Check size={16} aria-hidden="true" />
                 {isApproving ? 'Đang xử lý…' : 'Gửi duyệt'}
               </button>
@@ -917,33 +1038,43 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           <dl className="m-0 grid gap-3 rounded-[14px] border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 sm:grid-cols-[1fr_1.4fr_1.2fr] sm:gap-0 sm:divide-x sm:divide-[#EEDFC6] sm:px-0">
             <div className="min-w-0 sm:px-4">
               <dt className="text-xs text-[#7D715E]">Mã đề xuất</dt>
-              <dd className="m-0 mt-1 break-all font-mono text-base font-bold text-[#79592C]">{reviewingProposal.displayCode || reviewingProposal.codeNormalized}</dd>
+              <dd className="m-0 mt-1 break-all font-mono text-base font-bold text-[#79592C]">
+                {reviewingProposal.displayCode || reviewingProposal.codeNormalized}
+              </dd>
             </div>
             <div className="min-w-0 sm:px-4">
               <dt className="text-xs text-[#7D715E]">KOL đề xuất</dt>
-              <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">{reviewingProposal.collaborator?.fullName || 'KOL đối tác'}</dd>
+              <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">
+                {reviewingProposal.collaborator?.fullName || 'KOL đối tác'}
+              </dd>
             </div>
             <div className="min-w-0 sm:px-4">
               <dt className="text-xs text-[#7D715E]">Phạm vi mã</dt>
-              <dd className="m-0 mt-1 text-sm font-semibold wrap-anywhere">{describeCouponScope(reviewingProposal)}</dd>
+              <dd className="m-0 mt-1 text-sm font-semibold wrap-anywhere">
+                {describeCouponScope(reviewingProposal)}
+              </dd>
             </div>
           </dl>
 
           <fieldset disabled={isApproving} className="m-0 grid min-w-0 gap-4 border-0 p-0">
             <div className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="review-coupon-discount" className="text-sm font-semibold">Mức giảm</label>
+                <label htmlFor="review-coupon-discount" className="text-sm font-semibold">
+                  Mức giảm
+                </label>
                 <span className="text-xs text-[#7D715E]">3%–20%</span>
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                {[5, 10, 15, 20].map(pct => (
+                {[5, 10, 15, 20].map((pct) => (
                   <button
                     key={pct}
                     type="button"
                     aria-pressed={reviewDiscountPercent === pct}
                     onClick={() => setReviewDiscountPercent(pct)}
                     className="min-h-10 min-w-0 rounded-[10px] border border-[#EAE4D7] bg-white px-1 text-xs font-semibold text-[#79592C] transition-colors hover:bg-[#FAF8F5] aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]"
-                  >{pct}%</button>
+                  >
+                    {pct}%
+                  </button>
                 ))}
                 <div className="flex min-w-0 items-center gap-0.5 rounded-[10px] border border-[#EAE4D7] bg-white px-1.5 focus-within:border-[#C59B58] sm:gap-1 sm:px-2">
                   <input
@@ -952,10 +1083,12 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                     min={3}
                     max={20}
                     value={reviewDiscountPercent || ''}
-                    onChange={event => setReviewDiscountPercent(Number(event.target.value))}
+                    onChange={(event) => setReviewDiscountPercent(Number(event.target.value))}
                     className="w-full min-w-0 appearance-none bg-transparent text-center text-xs font-semibold outline-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
-                  <span aria-hidden="true" className="text-xs text-[#7D715E]">%</span>
+                  <span aria-hidden="true" className="text-xs text-[#7D715E]">
+                    %
+                  </span>
                 </div>
               </div>
             </div>
@@ -964,14 +1097,22 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
               <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
                 Giảm tối đa / đơn
                 <span className="flex min-h-11 items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#C59B58]">
-                  <VndAmountInput value={reviewMaxDiscount} onAmountChange={setReviewMaxDiscount} className="w-full min-w-0 bg-transparent tabular-nums outline-none" />
+                  <VndAmountInput
+                    value={reviewMaxDiscount}
+                    onAmountChange={setReviewMaxDiscount}
+                    className="w-full min-w-0 bg-transparent tabular-nums outline-none"
+                  />
                   <span className="text-xs font-normal text-[#7D715E]">₫</span>
                 </span>
               </label>
               <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
                 Đơn tối thiểu
                 <span className="flex min-h-11 items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#C59B58]">
-                  <VndAmountInput value={reviewMinOrder} onAmountChange={setReviewMinOrder} className="w-full min-w-0 bg-transparent tabular-nums outline-none" />
+                  <VndAmountInput
+                    value={reviewMinOrder}
+                    onAmountChange={setReviewMinOrder}
+                    className="w-full min-w-0 bg-transparent tabular-nums outline-none"
+                  />
                   <span className="text-xs font-normal text-[#7D715E]">₫</span>
                 </span>
               </label>
@@ -1027,7 +1168,8 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
 
             <div className="space-y-4">
               <p className="text-xs text-[#7D715E] m-0">
-                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do KOL <strong>{rejectingProposal.collaborator?.fullName}</strong> đề xuất.
+                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do KOL{' '}
+                <strong>{rejectingProposal.collaborator?.fullName}</strong> đề xuất.
               </p>
 
               <div>
@@ -1078,8 +1220,10 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
             <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="bg-[#FAF8F5] text-[#7D715E]">
                 <tr>
-                  {['Mã ưu đãi', 'Mức giảm', 'Lượt dùng', 'Thời hạn', 'Trạng thái', 'Thao tác'].map(label => (
-                    <th key={label} scope="col" className="px-4 py-2.5 font-semibold last:text-right">{label}</th>
+                  {['Mã ưu đãi', 'Mức giảm', 'Lượt dùng', 'Thời hạn', 'Trạng thái', 'Thao tác'].map((label) => (
+                    <th key={label} scope="col" className="px-4 py-2.5 font-semibold last:text-right">
+                      {label}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -1092,10 +1236,13 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                       </span>
                     </td>
                     <td className="w-[14%] px-4 py-2.5 font-mono text-[#7D715E] tabular-nums">
-                      {c.discountType === 'FIXED_AMOUNT' ? `-${Number(c.discountValue).toLocaleString('vi-VN')} ₫` : `-${c.discountValue}%`}
+                      {c.discountType === 'FIXED_AMOUNT'
+                        ? `-${Number(c.discountValue).toLocaleString('vi-VN')} ₫`
+                        : `-${c.discountValue}%`}
                     </td>
                     <td className="w-[12%] px-4 py-2.5 font-mono text-[#7D715E] tabular-nums">
-                      {c.usageCount || 0}{c.usageLimitTotal ? `/${c.usageLimitTotal}` : ''} lượt
+                      {c.usageCount || 0}
+                      {c.usageLimitTotal ? `/${c.usageLimitTotal}` : ''} lượt
                     </td>
                     <td className="w-[16%] px-4 py-2.5 text-[11px] text-[#7D715E] tabular-nums">
                       {c.expiresAt
@@ -1125,7 +1272,9 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
       {detailCoupon && (
         <Modal
           isOpen
-          onClose={() => { if (!isUpdatingPolicy && !isBlockingCoupon) setDetailCoupon(null); }}
+          onClose={() => {
+            if (!isUpdatingPolicy && !isBlockingCoupon) setDetailCoupon(null);
+          }}
           title={`Chi tiết mã ${detailCoupon.displayCode || detailCoupon.codeNormalized}`}
           subtitle={detailCoupon.collaborator?.fullName || 'Đối tác KOL'}
           icon={<Ticket size={19} aria-hidden="true" />}
@@ -1134,32 +1283,41 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
           overlayClassName="p-4"
           bodyClassName="kol-cooperation-dialog-body p-4 sm:p-5"
           stickyHeader
-          footer={['ACTIVE', 'PAUSED'].includes(detailCoupon.status) ? (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                aria-expanded={showBlockInput}
-                aria-controls="shop-coupon-block-form"
-                disabled={isUpdatingPolicy || isBlockingCoupon}
-                onClick={() => {
-                  if (showBlockInput) setBlockReasonInput('');
-                  setShowBlockInput(!showBlockInput);
-                }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-3.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] enabled:cursor-pointer disabled:opacity-50"
-              >
-                <XCircle size={14} aria-hidden="true" /> {showBlockInput ? 'Hủy' : 'Yêu cầu ngừng mã'}
-              </button>
-            </div>
-          ) : historyGroup ? (
-            <div className="flex justify-end">
-              <button type="button" onClick={() => setDetailCoupon(null)} className="h-10 cursor-pointer rounded-lg border border-[#EAE4D7] px-4 text-sm font-medium hover:bg-[#FAF8F5]">
-                Về lịch sử
-              </button>
-            </div>
-          ) : undefined}
+          footer={
+            ['ACTIVE', 'PAUSED'].includes(detailCoupon.status) ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  aria-expanded={showBlockInput}
+                  aria-controls="shop-coupon-block-form"
+                  disabled={isUpdatingPolicy || isBlockingCoupon}
+                  onClick={() => {
+                    if (showBlockInput) setBlockReasonInput('');
+                    setShowBlockInput(!showBlockInput);
+                  }}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-3.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] enabled:cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle size={14} aria-hidden="true" /> {showBlockInput ? 'Hủy' : 'Yêu cầu ngừng mã'}
+                </button>
+              </div>
+            ) : historyGroup ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setDetailCoupon(null)}
+                  className="h-10 cursor-pointer rounded-lg border border-[#EAE4D7] px-4 text-sm font-medium hover:bg-[#FAF8F5]"
+                >
+                  Về lịch sử
+                </button>
+              </div>
+            ) : undefined
+          }
         >
           <div className="space-y-3 text-sm">
-            <section aria-label="Thông tin mã" className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4">
+            <section
+              aria-label="Thông tin mã"
+              className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-bold text-[#1A1612]">Thông tin mã</h4>
                 {renderStatusBadge(detailCoupon.status, detailCoupon.blockedReason)}
@@ -1168,139 +1326,228 @@ export function ShopCreatorIncentivesTab({ section, hideNavigation = false, onCo
                 <div>
                   <dt>Mức giảm</dt>
                   <dd className="text-[#805920]">
-                    {detailCoupon.discountType === 'PERCENTAGE' ? `${Number(detailCoupon.discountValue)}%` : `${Number(detailCoupon.discountValue).toLocaleString('vi-VN')} ₫`}
+                    {detailCoupon.discountType === 'PERCENTAGE'
+                      ? `${Number(detailCoupon.discountValue)}%`
+                      : `${Number(detailCoupon.discountValue).toLocaleString('vi-VN')} ₫`}
                   </dd>
                 </div>
-                <div><dt>Giảm tối đa / đơn</dt><dd>{Number(detailCoupon.maximumDiscountAmount) > 0 ? `${Number(detailCoupon.maximumDiscountAmount).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}</dd></div>
-                <div><dt>Lượt dùng</dt><dd>{detailCoupon.usageCount ?? 0}{detailCoupon.usageLimitTotal ? ` / ${detailCoupon.usageLimitTotal}` : ''}</dd></div>
+                <div>
+                  <dt>Giảm tối đa / đơn</dt>
+                  <dd>
+                    {Number(detailCoupon.maximumDiscountAmount) > 0
+                      ? `${Number(detailCoupon.maximumDiscountAmount).toLocaleString('vi-VN')} ₫`
+                      : 'Không giới hạn'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Lượt dùng</dt>
+                  <dd>
+                    {detailCoupon.usageCount ?? 0}
+                    {detailCoupon.usageLimitTotal ? ` / ${detailCoupon.usageLimitTotal}` : ''}
+                  </dd>
+                </div>
                 <div>
                   <dt>Hạn dùng</dt>
-                  <dd>{detailCoupon.expiresAt ? (
-                    <time dateTime={detailCoupon.expiresAt}>
-                      <span className="block">{new Date(detailCoupon.expiresAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
-                      <span className="block text-[11px] font-medium text-[#7D715E]">{new Date(detailCoupon.expiresAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-                    </time>
-                  ) : 'Không giới hạn'}</dd>
+                  <dd>
+                    {detailCoupon.expiresAt ? (
+                      <time dateTime={detailCoupon.expiresAt}>
+                        <span className="block">
+                          {new Date(detailCoupon.expiresAt).toLocaleDateString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                          })}
+                        </span>
+                        <span className="block text-[11px] font-medium text-[#7D715E]">
+                          {new Date(detailCoupon.expiresAt).toLocaleTimeString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                            hourCycle: 'h23',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </span>
+                      </time>
+                    ) : (
+                      'Không giới hạn'
+                    )}
+                  </dd>
                 </div>
               </dl>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-flow-col sm:auto-cols-fr sm:grid-cols-none [&>div]:min-w-0 [&_dt]:text-[11px] [&_dt]:text-[#7D715E] [&_dd]:mt-0.5 [&_dd]:text-xs [&_dd]:font-semibold [&_dd]:tabular-nums">
-                <div><dt>Phạm vi</dt><dd className="wrap-anywhere">{describeCouponScope(detailCoupon)}</dd></div>
-                <div><dt>Đơn tối thiểu</dt><dd>{Number(detailCoupon.minimumOrderAmount) > 0 ? `${Number(detailCoupon.minimumOrderAmount).toLocaleString('vi-VN')} ₫` : 'Không yêu cầu'}</dd></div>
-                {detailCoupon.budgetTotal != null && <div><dt>Ngân sách</dt><dd>{Number(detailCoupon.budgetTotal).toLocaleString('vi-VN')} ₫</dd></div>}
+                <div>
+                  <dt>Phạm vi</dt>
+                  <dd className="wrap-anywhere">{describeCouponScope(detailCoupon)}</dd>
+                </div>
+                <div>
+                  <dt>Đơn tối thiểu</dt>
+                  <dd>
+                    {Number(detailCoupon.minimumOrderAmount) > 0
+                      ? `${Number(detailCoupon.minimumOrderAmount).toLocaleString('vi-VN')} ₫`
+                      : 'Không yêu cầu'}
+                  </dd>
+                </div>
+                {detailCoupon.budgetTotal != null && (
+                  <div>
+                    <dt>Ngân sách</dt>
+                    <dd>{Number(detailCoupon.budgetTotal).toLocaleString('vi-VN')} ₫</dd>
+                  </div>
+                )}
               </dl>
             </section>
 
             {(detailCoupon.rejectedReason || detailCoupon.blockedReason) && (
               <div className="rounded-xl border border-[#EEDFC6] bg-white px-3.5 py-2.5">
                 <p className="m-0 text-xs font-semibold text-[#1A1612]">Lý do xử lý</p>
-                <p className="m-0 mt-0.5 text-xs leading-relaxed wrap-anywhere text-[#7D715E]">{detailCoupon.blockedReason || detailCoupon.rejectedReason}</p>
+                <p className="m-0 mt-0.5 text-xs leading-relaxed wrap-anywhere text-[#7D715E]">
+                  {detailCoupon.blockedReason || detailCoupon.rejectedReason}
+                </p>
               </div>
             )}
             {detailCoupon.status === 'PENDING_BLOCK_APPROVAL' && (
-              <p className="rounded-lg bg-[#FBF5EB] px-3 py-2.5 text-[#805920]">Yêu cầu ngừng mã đang chờ System Manager duyệt.</p>
+              <p className="rounded-lg bg-[#FBF5EB] px-3 py-2.5 text-[#805920]">
+                Yêu cầu ngừng mã đang chờ System Manager duyệt.
+              </p>
             )}
 
             {['ACTIVE', 'PAUSED'].includes(detailCoupon.status) && (
-              <section aria-label="Hạn dùng và ngừng mã" className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4">
-                <h4 className="flex items-center gap-1.5 text-sm font-bold text-[#1A1612]"><CalendarClock size={15} className="text-[#8C6226]" aria-hidden="true" />Chỉnh sửa điều kiện</h4>
-                {detailCoupon.pendingPolicy ? <p className="text-xs text-[#79592C]">Đang chờ System Manager duyệt. Điều kiện mới tự áp dụng sau khi duyệt.</p> : <>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <label className="grid gap-1 text-xs">Mức giảm
-                    {detailCoupon.discountType === 'PERCENTAGE' ? ' (%)' : ' (₫)'}
-                    <input type="number" min={0} value={editDiscount} onChange={event => setEditDiscount(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
-                  </label>
-                  <label className="grid gap-1 text-xs">Giảm tối đa / đơn (₫)
-                    <input type="number" min={10000} value={editCap} onChange={event => setEditCap(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
-                  </label>
-                  <label className="grid gap-1 text-xs">Đơn tối thiểu (₫)
-                    <input type="number" min={0} value={editMinimum} onChange={event => setEditMinimum(event.target.value)} className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2" />
-                  </label>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <DateTimePicker
-                    compact
-                    smallCalendar
-                    disabled={isUpdatingPolicy || isBlockingCoupon}
-                    aria-label="Hạn dùng mới · Giờ Việt Nam"
-                    popoverTitle="Chọn hạn dùng mới"
-                    placeholder="Chọn hạn dùng mới"
-                    value={extendExpiresAt}
-                    onChange={setExtendExpiresAt}
-                    getCurrentDate={vietnamPickerNow}
-                    minDateTime={toVietnamDateTime(new Date(earliestExpiry))}
-                    inline
-                  />
-                  <button
-                    type="button"
-                    disabled={isUpdatingPolicy || isBlockingCoupon || !canSaveExpiry}
-                    onClick={async () => {
-                      if (!currentStoreId || !canSaveExpiry || isUpdatingPolicy || isBlockingCoupon) return;
-                      setIsUpdatingPolicy(true);
-                      try {
-                        await couponService.updatePolicy(currentStoreId, detailCoupon.id, {
-                          discountValue: Number(editDiscount),
-                          maximumDiscountAmount: Number(editCap),
-                          minimumOrderAmount: Number(editMinimum),
-                          expiresAt: new Date(selectedExpiry).toISOString(),
-                        });
-                        setDetailCoupon(null);
-                        toast.success('Đã gửi chỉnh sửa để System Manager duyệt.');
-                        await loadData(true);
-                      } catch (err: any) {
-                        toast.error(err?.response?.data?.message || 'Không thể lưu hạn dùng lúc này.');
-                      } finally {
-                        setIsUpdatingPolicy(false);
-                      }
-                    }}
-                    className="h-[42px] rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#F3EFE6] enabled:cursor-pointer disabled:opacity-50"
-                  >
-                    {isUpdatingPolicy ? 'Đang gửi…' : 'Gửi chỉnh sửa'}
-                  </button>
-                </div>
-                </>}
-                {showBlockInput && (
-                    <div id="shop-coupon-block-form" className="space-y-2 border-t border-[#EAE4D7] pt-2.5">
-                      <p className="m-0 text-[11px] text-[#7D715E]">
-                        Mã giữ trạng thái hiện tại trong lúc chờ System Manager duyệt.
-                      </p>
-                      <input
-                        type="text"
-                        aria-label="Lý do đề nghị ngừng mã"
-                        autoFocus
-                        value={blockReasonInput}
-                        onChange={(e) => setBlockReasonInput(e.target.value)}
-                        placeholder="Nhập lý do đề nghị ngừng mã (tối thiểu 5 ký tự)..."
-                        className="w-full h-9 px-2.5 rounded-xl border border-rose-200 bg-white text-xs text-[#1A1612] outline-none focus:border-rose-400"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={isBlockingCoupon || isUpdatingPolicy || blockReasonInput.trim().length < 5}
-                          onClick={async () => {
-                            if (!currentStoreId) return;
-                            setIsBlockingCoupon(true);
-                            try {
-                              await couponService.blockCoupon(currentStoreId, detailCoupon.id, blockReasonInput.trim());
-                              toast.success('Đã gửi yêu cầu ngừng mã tới Bộ phận Vận hành xét duyệt.');
-                              setDetailCoupon(null);
-                              await loadData(true);
-                            } catch (err: any) {
-                              toast.error(err?.response?.data?.message || 'Không thể gửi yêu cầu ngừng mã.');
-                            } finally {
-                              setIsBlockingCoupon(false);
-                            }
-                          }}
-                          className="px-3 py-1 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-[11px] font-bold disabled:opacity-50 cursor-pointer"
-                        >
-                          {isBlockingCoupon ? 'Đang gửi...' : 'Gửi yêu cầu ngừng'}
-                        </button>
-                      </div>
+              <section
+                aria-label="Hạn dùng và ngừng mã"
+                className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 sm:p-4"
+              >
+                <h4 className="flex items-center gap-1.5 text-sm font-bold text-[#1A1612]">
+                  <CalendarClock size={15} className="text-[#8C6226]" aria-hidden="true" />
+                  Chỉnh sửa điều kiện
+                </h4>
+                {detailCoupon.pendingPolicy ? (
+                  <p className="text-xs text-[#79592C]">
+                    Đang chờ System Manager duyệt. Điều kiện mới tự áp dụng sau khi duyệt.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <label className="grid gap-1 text-xs">
+                        Mức giảm
+                        {detailCoupon.discountType === 'PERCENTAGE' ? ' (%)' : ' (₫)'}
+                        <input
+                          type="number"
+                          min={0}
+                          value={editDiscount}
+                          onChange={(event) => setEditDiscount(event.target.value)}
+                          className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2"
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs">
+                        Giảm tối đa / đơn (₫)
+                        <input
+                          type="number"
+                          min={10000}
+                          value={editCap}
+                          onChange={(event) => setEditCap(event.target.value)}
+                          className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2"
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs">
+                        Đơn tối thiểu (₫)
+                        <input
+                          type="number"
+                          min={0}
+                          value={editMinimum}
+                          onChange={(event) => setEditMinimum(event.target.value)}
+                          className="h-10 min-w-0 rounded-lg border border-[#EAE4D7] px-2"
+                        />
+                      </label>
                     </div>
+                    <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <DateTimePicker
+                        compact
+                        smallCalendar
+                        disabled={isUpdatingPolicy || isBlockingCoupon}
+                        aria-label="Hạn dùng mới · Giờ Việt Nam"
+                        popoverTitle="Chọn hạn dùng mới"
+                        placeholder="Chọn hạn dùng mới"
+                        value={extendExpiresAt}
+                        onChange={setExtendExpiresAt}
+                        getCurrentDate={vietnamPickerNow}
+                        minDateTime={toVietnamDateTime(new Date(earliestExpiry))}
+                        inline
+                      />
+                      <button
+                        type="button"
+                        disabled={isUpdatingPolicy || isBlockingCoupon || !canSaveExpiry}
+                        onClick={async () => {
+                          if (!currentStoreId || !canSaveExpiry || isUpdatingPolicy || isBlockingCoupon) return;
+                          setIsUpdatingPolicy(true);
+                          try {
+                            await couponService.updatePolicy(currentStoreId, detailCoupon.id, {
+                              discountValue: Number(editDiscount),
+                              maximumDiscountAmount: Number(editCap),
+                              minimumOrderAmount: Number(editMinimum),
+                              expiresAt: new Date(selectedExpiry).toISOString(),
+                            });
+                            setDetailCoupon(null);
+                            toast.success('Đã gửi chỉnh sửa để System Manager duyệt.');
+                            await loadData(true);
+                          } catch (err: any) {
+                            toast.error(err?.response?.data?.message || 'Không thể lưu hạn dùng lúc này.');
+                          } finally {
+                            setIsUpdatingPolicy(false);
+                          }
+                        }}
+                        className="h-[42px] rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 text-xs font-bold text-[#231D15] hover:bg-[#F3EFE6] enabled:cursor-pointer disabled:opacity-50"
+                      >
+                        {isUpdatingPolicy ? 'Đang gửi…' : 'Gửi chỉnh sửa'}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {showBlockInput && (
+                  <div id="shop-coupon-block-form" className="space-y-2 border-t border-[#EAE4D7] pt-2.5">
+                    <p className="m-0 text-[11px] text-[#7D715E]">
+                      Mã giữ trạng thái hiện tại trong lúc chờ System Manager duyệt.
+                    </p>
+                    <input
+                      type="text"
+                      aria-label="Lý do đề nghị ngừng mã"
+                      autoFocus
+                      value={blockReasonInput}
+                      onChange={(e) => setBlockReasonInput(e.target.value)}
+                      placeholder="Nhập lý do đề nghị ngừng mã (tối thiểu 5 ký tự)..."
+                      className="w-full h-9 px-2.5 rounded-xl border border-rose-200 bg-white text-xs text-[#1A1612] outline-none focus:border-rose-400"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={isBlockingCoupon || isUpdatingPolicy || blockReasonInput.trim().length < 5}
+                        onClick={async () => {
+                          if (!currentStoreId) return;
+                          setIsBlockingCoupon(true);
+                          try {
+                            await couponService.blockCoupon(
+                              currentStoreId,
+                              detailCoupon.id,
+                              blockReasonInput.trim(),
+                            );
+                            toast.success('Đã gửi yêu cầu ngừng mã tới Bộ phận Vận hành xét duyệt.');
+                            setDetailCoupon(null);
+                            await loadData(true);
+                          } catch (err: any) {
+                            toast.error(err?.response?.data?.message || 'Không thể gửi yêu cầu ngừng mã.');
+                          } finally {
+                            setIsBlockingCoupon(false);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        {isBlockingCoupon ? 'Đang gửi...' : 'Gửi yêu cầu ngừng'}
+                      </button>
+                    </div>
+                  </div>
                 )}
               </section>
-              )}
-
-            </div>
+            )}
+          </div>
         </Modal>
       )}
     </div>

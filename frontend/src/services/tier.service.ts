@@ -5,6 +5,7 @@ export interface TierPolicy {
   name: string;
   extraBonusPercentage: number;
   minRevenueThreshold: number;
+  maintenancePercent?: number;
   maintenanceThreshold?: number;
 }
 

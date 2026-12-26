@@ -91,6 +91,7 @@ describe('CouponsService (FR-12 Unit Tests)', () => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     auditLog: {
+      findMany:jest.fn(async()=>[]),
       findFirst:jest.fn(async()=>null),
       create: jest.fn(),
     },

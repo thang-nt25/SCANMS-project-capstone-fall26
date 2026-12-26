@@ -23,7 +23,8 @@ test('sandbox submission appears in Shop pending reviews, supports revision and 
     product: { id: 'sample-product', title: 'Sample approval regression', price: 180000, storeId, store: { id: storeId, defaultCommissionRate: 10 } } };
   let approvals = 0, inboxReads = 0, releaseApproval;
   const errors = [], mutations = [];
-  const sandbox = { status: 'VIDEO_SUBMITTED', deliveryStatus: 'DELIVERED', receivedAt: '2026-11-14T10:00:00Z', deadlineAt: '2026-11-28T10:00:00Z', videoUrl: 'https://www.tiktok.com/@demo/video/123', videoRevision: 1, videoReview: null };
+  const shippingPayment = { status: 'PAID_SIMULATED', amount: 21000, paidAt: '2026-11-14T10:00:00Z', reference: 'SBX-SHIP-12345678-abcd-4321-9876-0123456789ab' };
+  const sandbox = { shippingPayment, status: 'VIDEO_SUBMITTED', deliveryStatus: 'DELIVERED', receivedAt: '2026-11-14T10:00:00Z', deadlineAt: '2026-11-28T10:00:00Z', videoUrl: 'https://www.tiktok.com/@demo/video/123', videoRevision: 1, videoReview: null };
   let rejectFails = true, markApproval;
   const approvalIntercepted = new Promise(resolve => { markApproval = resolve; });
   try {
@@ -84,12 +85,23 @@ test('sandbox submission appears in Shop pending reviews, supports revision and 
       if (!button) throw Error(`Missing button: ${text}`);
       button.click(); if (twice) button.click();
     }, { text, twice });
-    await page.waitForSelector(panel);
+    await page.waitForSelector(card);
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.waitForFunction(() => document.querySelector('[data-sample-filter="VIDEO_SUBMITTED"]')?.textContent.replace(/\s/g, '') === 'Chờduyệtvideo1');
     await page.click('[data-sample-filter="VIDEO_SUBMITTED"]');
+    await page.click(card + ' > button');
+    const reference = card + ' .sample-freight__confirmation button';
+    await page.waitForSelector(reference, {visible:true});
+    assert.equal(await page.$eval(reference, el=>el.textContent.trim()), 'SBX-SHIP...89ab');
+    await page.click(reference);
+    await page.waitForFunction((selector,code)=>document.querySelector(selector)?.textContent.trim()===code, {}, reference, shippingPayment.reference);
+    assert.ok(await page.$eval(reference+' code', el=>el.scrollHeight<=el.clientHeight+1));
+    await page.keyboard.press('Tab');
+    await page.waitForSelector(reference+'[aria-pressed=false]');
+    assert.equal(await page.$(card+' .sample-freight__note'), null);
     await page.waitForSelector(panel, { visible: true });
     assert.equal(await page.$eval(`${card} [data-sandbox-video-link]`, el => el.href), sandbox.videoUrl);
-    await click('Yêu cầu sửa (sandbox)');
+    await click('Yêu cầu sửa');
     await page.type(`${panel} textarea`, 'Please show the product and the affiliate link');
     await click('Gửi yêu cầu sửa');
     await page.waitForSelector(`${card} [role="alert"]`);
@@ -97,7 +109,9 @@ test('sandbox submission appears in Shop pending reviews, supports revision and 
     assert.equal(sandbox.status, 'VIDEO_SUBMITTED', 'failed review cannot change the inbox');
     await click('Gửi yêu cầu sửa');
     await page.waitForSelector(card, { hidden: true });
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.click('[data-sample-filter="ALL"]');
+    await page.click(card + ' > button');
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Cần sửa video'), {}, card);
     assert.ok(await page.$eval(card, el => el.textContent.includes('Please show the product and the affiliate link')));
     // Simulate the next server snapshot after KOL submits the revised post;
@@ -105,18 +119,26 @@ test('sandbox submission appears in Shop pending reviews, supports revision and 
     sandbox.status = 'VIDEO_SUBMITTED'; sandbox.videoRevision = 2; sandbox.videoReview = null;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForSelector(panel);
+    await page.click("[data-sample-back]");
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.click('[data-sample-filter="VIDEO_SUBMITTED"]');
-    await click('Nghiệm thu (sandbox)', true);
+
+    await page.click(card + ' > button');
+    await click('Nghiệm thu', true);
     await approvalIntercepted;
     await page.waitForFunction(selector => [...document.querySelectorAll(`${selector} button`)].some(b => b.textContent.includes('Đang lưu') && b.disabled), {}, card);
     assert.equal(approvals, 1);
     await releaseApproval();
     await page.waitForSelector(card, { hidden: true });
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.click('[data-sample-filter="ALL"]');
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('đã nghiệm thu'), {}, card);
+    await page.click(card + ' > button');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Đã nghiệm thu'), {}, card);
     assert.equal(await page.$(panel), null);
     await page.reload();
-    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('đã nghiệm thu'), {}, card);
+    await page.waitForSelector(card);
+    await page.click(card + ' > button');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Đã nghiệm thu'), {}, card);
     assert.equal(sample.status, 'APPROVED', 'sandbox completion cannot complete the real sample');
     assert.equal(approvals, 1);
     // Opening the existing KOL Hub also ensures its chat conversation exists.

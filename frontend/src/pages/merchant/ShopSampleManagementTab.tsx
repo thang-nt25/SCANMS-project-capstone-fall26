@@ -314,7 +314,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
               id: kolId,
               fullName: item.collaborator?.fullName || item.recipientName || 'Nhà Sáng Tạo SCANMS',
               email: item.collaborator?.email || '',
-              avatarUrl: item.collaborator?.collaboratorProfile?.avatarUrl || item.collaborator?.avatarUrl,
+              avatarUrl: item.collaborator?.avatarUrl || item.collaborator?.collaboratorProfile?.avatarUrl,
               tier: item.collaborator?.collaboratorProfile?.tier?.name || 'Mới',
             },
             productVariantName: item.productVariant?.name,

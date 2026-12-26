@@ -22,7 +22,7 @@ function ResponseCard({item}:{item:PolicyResponse}){
   const role=item.role || 'UNKNOWN';
   return <blockquote className="feedback-card">
     <div className="feedback-byline">
-      <span className="feedback-avatar" aria-hidden>{src?
+      <span className="policy-feedback-avatar" aria-hidden>{src?
         <img key={src} src={src} alt="" onError={()=>setFailed(prev=>[...prev,src])}
           onLoad={({currentTarget:img})=>{
             if(img.naturalWidth<=2||img.naturalHeight<=2)setFailed(prev=>[...prev,src]);

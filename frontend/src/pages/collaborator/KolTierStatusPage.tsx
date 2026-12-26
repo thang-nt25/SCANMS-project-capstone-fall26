@@ -29,7 +29,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
   }, [view, revision]);
   const current = status?.currentTier;
   const revenue = Number(status?.currentRevenue || 0);
-  const maintenance = Number(status?.maintenanceThreshold ?? current?.maintenanceThreshold ?? Number(current?.minRevenueThreshold || 0) * .6);
+  const maintenance = Number(status?.maintenanceThreshold ?? current?.maintenanceThreshold ?? Number(current?.minRevenueThreshold || 0) * (current?.maintenancePercent ?? 60) / 100);
   const maintained = status?.isMaintained ?? revenue >= maintenance;
   const next = status?.nextTier;
   const target = Number(next?.minRevenueThreshold || 0);
@@ -52,7 +52,7 @@ export default function KolTierStatusPage({ view = 'tiers' }: { view?: 'tiers' |
         </section>
         <section className="kol-tier-policy" aria-label="Các cấp bậc"><header><h2>Cấp bậc & quyền lợi</h2><span>{policies.length} cấp bậc</span></header><div className="kol-tier-policy-grid">{policies.map(policy => {
           const active = policy.id === current.id;
-          return <article key={policy.id} data-current={active || undefined}><header><h3>{policy.name}</h3>{active && <span><Check size={11} />Hiện tại</span>}</header><strong className="kol-tier-policy-bonus">+{Number(policy.extraBonusPercentage)}%<small>mức cộng theo bậc</small></strong><dl><div><dt>Ngưỡng lên hạng</dt><dd>{money(Number(policy.minRevenueThreshold))}</dd></div><div><dt>Ngưỡng duy trì</dt><dd>{money(Number(policy.maintenanceThreshold ?? Math.round(Number(policy.minRevenueThreshold) * .6)))}</dd></div></dl></article>;
+          return <article key={policy.id} data-current={active || undefined}><header><h3>{policy.name}</h3>{active && <span><Check size={11} />Hiện tại</span>}</header><strong className="kol-tier-policy-bonus">+{Number(policy.extraBonusPercentage)}%<small>mức cộng theo bậc</small></strong><dl><div><dt>Ngưỡng lên hạng</dt><dd>{money(Number(policy.minRevenueThreshold))}</dd></div><div><dt>Ngưỡng duy trì</dt><dd>{money(Number(policy.maintenanceThreshold ?? Math.round(Number(policy.minRevenueThreshold) * (policy.maintenancePercent ?? 60) / 100)))}</dd></div></dl></article>;
         })}</div>{policyError && <p role="alert">Chưa tải được chính sách. <button onClick={() => setRevision(v => v + 1)}>Thử lại</button></p>}</section>
       </div>}
     </>}

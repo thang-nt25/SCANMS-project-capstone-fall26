@@ -2,7 +2,7 @@
 /* Directory-style geometry for Admin product operations only. */
 #admin-product-pricing-hub{--product-admin-radius:6px;@apply gap-[12px];@apply [container-type:inline-size];@apply [container-name:product-admin]}
 #admin-product-pricing-hub .admin-workspace-tabs{@apply rounded-[6px]!;@apply p-[6px];@apply [box-shadow:none];@apply [background:#fff]}
-#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply rounded-[4px]!;@apply min-h-[44px];@apply p-[8px_12px];@apply text-[13px];@apply [font-weight:500];@apply [box-shadow:none];@apply text-[#655A49];@apply [transition:background-color_120ms,border-color_120ms]}
+#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply rounded-none!;@apply min-h-[44px];@apply p-[8px_12px];@apply text-[13px];@apply [font-weight:500];@apply [box-shadow:none];@apply text-[#655A49];@apply [transition:background-color_120ms,border-color_120ms]}
 #admin-product-pricing-hub .admin-workspace-tabs [role=tab][aria-selected=true]{@apply [background:#FBF5EB];@apply text-[#8F682E];@apply border-[#EEDFC6];@apply [font-weight:600]}
 #admin-product-pricing-hub .admin-workspace-tabs [role=tab]>span:first-child{@apply [background:none];@apply rounded-[0];@apply w-[20px];@apply h-[20px]}
 #admin-product-pricing-hub .admin-workspace-tabs [role=tab]>span:last-child:not(:nth-child(2)){@apply [background:#F3EFE6];@apply text-[#795A2D];@apply rounded-[4px];@apply text-[10px];@apply [font-weight:500];@apply p-[2px_6px];@apply [box-shadow:none]}
@@ -48,16 +48,66 @@
  #admin-product-pricing-hub :is(.admin-product-filter-bar,.admin-map-filter-bar,.admin-price-promotion-toolbar,.product-reports-toolbar){@apply p-[12px]}
 }
 
-#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply border-transparent!}
-#admin-product-pricing-hub .admin-workspace-tabs [role=tab][aria-selected=true]{@apply border-[#EEDFC6]!}
-#admin-product-pricing-hub .admin-workspace-tabs [role=tab]:focus-visible{@apply [outline:2px_solid_#B88E4F];@apply [outline-offset:1px]}
-
-#admin-product-pricing-hub .admin-workspace-tabs > [role=tablist] {
-  @apply grid;
-  @apply grid-cols-none;
-  @apply [grid-auto-flow:column];
-  @apply [grid-auto-columns:minmax(194px,1fr)];
-  @apply overflow-x-auto;
-  @apply [scrollbar-width:none];
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs > [role=tablist] {
+  display: grid;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(194px,1fr);
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px #EAE4D7;
 }
-#admin-product-pricing-hub .admin-workspace-tabs [role=tab]{@apply whitespace-nowrap;@apply px-[6px]}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tablist] > button[role=tab] {
+  width: 100% !important;
+  margin: 0 !important;
+  white-space: nowrap;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #1A1612 !important;
+  box-shadow: none !important;
+}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs button[role=tab] + button::before {
+  display: none !important;
+}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tablist] > button[role=tab] + button[role=tab] {
+  border-left: 1px solid #EAE4D7 !important;
+}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tablist] > button[role=tab]:hover {
+  background: #FBF5EB !important;
+}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tablist] > button[role=tab][aria-selected=true] {
+  background: #FBF5EB !important;
+  color: #805B27 !important;
+  box-shadow: inset 0 0 0 1px #C59B58 !important;
+}
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tab] svg { color:#B88E4F }
+#admin-product-pricing-hub .pm-navigation .admin-workspace-tabs [role=tab]:focus-visible { outline:2px solid #805B27; outline-offset:-3px }
+
+#admin-product-pricing-hub .pm-heading .policy-scope [role=tab] {
+  @apply inline-flex! items-center justify-center gap-2 h-auto! min-h-[42px] min-w-0 rounded-none! border-0! bg-white! px-2! py-1! text-xs! text-[#1A1612]! shadow-none! sm:w-[130px]! sm:px-1! sm:whitespace-nowrap sm:text-[13px]!;
+}
+#admin-product-pricing-hub .pm-heading .policy-scope [role=tab][aria-selected=true] {
+  @apply bg-[#FBF5EB]! shadow-[inset_0_0_0_1px_#C59B58]! text-[#805b27]! font-semibold!;
+}
+#admin-product-pricing-hub .pm-heading .policy-scope [role=tab][aria-selected=false]:hover { @apply bg-[#FBF5EB]!; }
+#admin-product-pricing-hub .policy-metrics button {
+  @apply min-w-0 cursor-pointer text-[14px] text-[#1A1612];
+  container-type: inline-size;
+}
+#admin-product-pricing-hub .policy-metrics button > span {
+  @apply block pr-[36px] leading-5;
+}
+#admin-product-pricing-hub .policy-metrics strong {
+  @apply tabular-nums tracking-tight;
+  font-size: clamp(14px, 13cqi, 27px);
+}
+@media (max-width: 768px) {
+  #admin-product-pricing-hub .policy-metrics button > span { @apply pr-0; }
+}
+
+#admin-product-pricing-hub .policy-scope [role=tablist] { gap:0 !important; padding:0 !important; border-radius:6px !important }
+#admin-product-pricing-hub .pm-heading .policy-scope [role=tab]+[role=tab] {border-left:1px solid #EAE4D7 !important}
+#admin-product-pricing-hub .pm-heading .policy-scope [role=tab] svg {color:#B88E4F}

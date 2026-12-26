@@ -19,7 +19,8 @@ describe('retained floor protection', () => {
     const deal: any = { storeId: 's', productId: 'p', collaboratorId: 'kol', approvedCommissionRate: 25, collaborator: profile };
     const coupon: any = { storeId: 's', collaboratorId: 'kol', displayCode: 'KOL10', scopeType: 'STORE_WIDE',
       discountType: 'PERCENTAGE', discountValue: 10, collaborator: profile, couponProducts: [], couponCategories: [] };
-    const tx: any = { store:{findUnique:jest.fn(async()=>({id:'s',categoryName:null}))}, $queryRaw: jest.fn().mockResolvedValue([]),
+    const tx: any = {
+      auditLog:{findMany:jest.fn(async()=>[])}, store:{findUnique:jest.fn(async()=>({id:'s',categoryName:null}))}, $queryRaw: jest.fn().mockResolvedValue([]),
       product: { findMany: jest.fn().mockResolvedValue([product]) },
       exclusiveDealProposal: { findMany: jest.fn().mockResolvedValue([deal]) },
       coupon: { findMany: jest.fn().mockResolvedValue([coupon]) } };

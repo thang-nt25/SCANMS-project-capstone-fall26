@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
+  Ticket, ArrowRight,
   Bell,
   CheckCheck,
   Loader2,
@@ -38,6 +38,7 @@ interface CustomerNotificationsTabProps {
 const categories = [
   { key: 'ALL', label: 'Tất cả', icon: Bell },
   { key: 'ORDER', label: 'Đơn hàng', icon: Package },
+  { key: 'PROMOTION', label: 'Ưu đãi', icon: Ticket },
   { key: 'SYSTEM', label: 'Hệ thống', icon: Bell },
 ] as const;
 const headings: Record<string, { title: string }> = {
@@ -99,7 +100,7 @@ export function CustomerNotificationsTab({
       aria-label={heading.title}
     >
       <h1 className="sr-only">Thông báo</h1>
-      <div className={`customer-notification-filters grid items-stretch gap-2 p-2 sm:gap-3 sm:p-3 border border-[#EAE4D7] rounded-2xl bg-white ${unreadCount > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      <div className={`customer-notification-filters grid items-stretch gap-2 p-2 sm:gap-3 sm:p-3 border border-[#EAE4D7] rounded-2xl bg-white ${unreadCount > 0 ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'}`}>
         <nav className="contents" aria-label="Lọc thông báo">
           {categories.map(({ key, label, icon: Icon }) => {
             const unread = key === 'ALL' ? unreadCount : categoryUnread[key];
@@ -109,7 +110,7 @@ export function CustomerNotificationsTab({
                 type="button"
                 key={key}
                 aria-pressed={isActive}
-                className={`inline-flex min-w-0 items-center justify-center gap-1 sm:gap-2 min-h-[46px] px-1 sm:px-4 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#B88E4F] focus-visible:outline-offset-2 ${
+                className={`inline-flex min-w-0 items-center justify-center gap-1 sm:gap-2 min-h-[46px] px-1 sm:px-1.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#B88E4F] focus-visible:outline-offset-2 ${
                   isActive
                     ? 'bg-[#FBF5EB] text-[#1A1612] border-[#C59B58]'
                     : 'bg-white text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5] border-[#EAE4D7]'
@@ -130,7 +131,7 @@ export function CustomerNotificationsTab({
         {unreadCount > 0 && (
           <button
             type="button"
-            className="inline-flex min-w-0 items-center justify-center gap-1 sm:gap-2 min-h-[46px] px-1 sm:px-4 py-2 border border-[#EEDFC6] rounded-xl bg-[#FBF5EB] text-[#1A1612] text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer hover:border-[#C59B58] hover:bg-[#F3EFE6] transition-colors disabled:opacity-50 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-[#B88E4F] focus-visible:outline-offset-2"
+            className="col-span-2 lg:col-span-1 inline-flex min-w-0 items-center justify-center gap-1 sm:gap-2 min-h-[46px] px-1 sm:px-1.5 py-2 border border-[#EEDFC6] rounded-xl bg-[#FBF5EB] text-[#1A1612] text-[11px] sm:text-sm font-semibold whitespace-nowrap cursor-pointer hover:border-[#C59B58] hover:bg-[#F3EFE6] transition-colors disabled:opacity-50 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-[#B88E4F] focus-visible:outline-offset-2"
             aria-label="Đánh dấu tất cả thông báo đã đọc"
             title="Đọc tất cả"
             disabled={markingAll || loading}

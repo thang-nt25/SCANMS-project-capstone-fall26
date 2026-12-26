@@ -432,7 +432,15 @@ export class SamplesService {
       orderBy: { createdAt: 'desc' },
       include: this.includeRelations(),
     });
-    return list;
+    if (!list.length) return list;
+    const unread = await this.prisma.notification.findMany({
+      where: { userId: shopOwnerId, isRead: false, type: { startsWith: 'SAMPLE_' } },
+      select: { data: true },
+    });
+    const requestIds = new Set(unread.map(({ data }) =>
+      data && typeof data === 'object' && !Array.isArray(data) ? data.sampleRequestId : null,
+    ));
+    return list.map(item => requestIds.has(item.id) ? { ...item, hasUnreadNotification: true } : item);
   }
 
   async getAdminRequests(status?: SampleRequestStatus) {

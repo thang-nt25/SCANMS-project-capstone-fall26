@@ -1,14 +1,12 @@
 import { useStoreEntryPolicy } from '../../services/product-entry-policy.service';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   ChevronUp,
   Check,
   CheckCircle2,
   Copy,
-  ExternalLink,
   Handshake,
   Loader2,
   Plus,
@@ -36,6 +34,13 @@ interface QuickKolCouponModalProps {
   onUpdated?: () => void;
 }
 
+const money = (value?: string | number | null) => `${Number(value).toLocaleString('vi-VN')} ₫`;
+const couponTime = (value: string | null | undefined, fallback: string) =>
+  value ? <time dateTime={value}>{new Date(value).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })}</time> : fallback;
+
 const defaultExpiryInput = (days = 14) => toVietnamDateTime(new Date(Date.now() + days * 86_400_000));
 const issueFieldClass = 'mt-1.5 flex h-[42px] items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3 focus-within:border-[#B88E4F] focus-within:ring-2 focus-within:ring-[#C59B58]/20 [&>input]:min-w-0 [&>input]:flex-1 [&>input]:bg-transparent [&>input]:text-xs [&>input]:font-semibold [&>input]:outline-none';
 
@@ -57,8 +62,8 @@ export function QuickKolCouponModal({
   onClose,
   onUpdated,
 }: QuickKolCouponModalProps) {
-  const navigate = useNavigate();
-  const {data:industryPolicy}=useStoreEntryPolicy(storeId,isOpen);
+  const {data:policy}=useStoreEntryPolicy(storeId,isOpen);
+  const industryPolicy = Number.isFinite(policy?.pricing?.voucherPercent) ? policy : undefined;
   const voucherMax=industryPolicy?.pricing.voucherPercent??0;
   const calendarPortalRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,9 +133,12 @@ export function QuickKolCouponModal({
   );
   const pendingProposal = coupons.find((c) => c.status === 'PENDING_APPROVAL');
   const isApprovedCoop = kol.cooperationStatus === 'APPROVED';
-  const canIssue = isApprovedCoop && !pendingProposal && (!activeCoupon
-    || Boolean(activeCoupon.expiresAt && Date.parse(activeCoupon.expiresAt) <= Date.now()));
+  const expired = Boolean(activeCoupon?.expiresAt && Date.parse(activeCoupon.expiresAt) <= Date.now());
+  const canIssue = isApprovedCoop && !pendingProposal && (!activeCoupon || expired);
+  const canSwitch = activeCoupon && canIssue && !loading && !error;
   const showIssueForm = canIssue && (issueFormOverride ?? true);
+  const showExtension = !loading && !error && !showIssueForm && activeCoupon &&
+    ['ACTIVE', 'PAUSED'].includes(activeCoupon.status);
   const expiryPickerProps = {
     compact: true,
     smallCalendar: true,
@@ -145,14 +153,6 @@ export function QuickKolCouponModal({
     void navigator.clipboard?.writeText(code);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 1800);
-  };
-
-  const handleExtendDays = (daysToAdd: number) => {
-    const baseMs = activeCoupon?.expiresAt && new Date(activeCoupon.expiresAt).getTime() > Date.now()
-      ? new Date(activeCoupon.expiresAt).getTime()
-      : Date.now();
-    const target = new Date(baseMs + daysToAdd * 86_400_000);
-    setExtendExpiresAt(toVietnamDateTime(target));
   };
 
   const handleSaveExtend = async () => {
@@ -263,7 +263,6 @@ export function QuickKolCouponModal({
     }
   };
 
-  const promotionsUrl = `/merchant/promotions?tab=creator-incentives&search=${encodeURIComponent(kol.email || kol.fullName)}`;
 
   return createPortal(
     <div
@@ -275,7 +274,7 @@ export function QuickKolCouponModal({
       onClick={onClose}
     >
       <div
-        className={`kol-cooperation-dialog ${showIssueForm ? 'kol-coupon-issue-dialog' : ''}`}
+        className={`kol-cooperation-dialog kol-voucher-panel coupon-compact ${canSwitch ? "coupon-dual-view" : ""} ${showIssueForm ? 'kol-coupon-issue-dialog' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EAE4D7] px-4 py-3.5 sm:px-5">
@@ -285,9 +284,11 @@ export function QuickKolCouponModal({
             </div>
             <div className="min-w-0">
               <h3 id="quick-kol-coupon-title" className="m-0 text-base font-bold leading-tight text-[#1A1612]">
-                {showIssueForm ? 'Đề xuất mã ưu đãi KOL' : 'Mã ưu đãi KOL'}
+                {showIssueForm && !canSwitch ? 'Đề xuất mã ưu đãi KOL' : 'Mã ưu đãi KOL'}
               </h3>
-              <p className="m-0 mt-0.5 text-xs text-[#7D715E] wrap-anywhere">{kol.fullName}</p>
+              <p className="m-0 mt-0.5 text-xs text-[#7D715E] wrap-anywhere">{kol.fullName}
+                {activeCoupon && isApprovedCoop && <span className="ml-2 inline-flex items-center gap-1 border-l border-[#EAE4D7] pl-2 text-[#79592C]"><Handshake size={13}/>Đang hợp tác</span>}
+              </p>
             </div>
           </div>
           <button
@@ -300,6 +301,14 @@ export function QuickKolCouponModal({
           </button>
         </div>
 
+        {canSwitch && <div className="coupon-view-switch" role="group" aria-label="Quản lý mã ưu đãi">
+          <button type="button" disabled={issuing || extending} aria-pressed={!showIssueForm} onClick={() => setIssueFormOverride(false)}>
+            <CalendarClock size={15}/> Mã đã hết hạn
+          </button>
+          <button type="button" disabled={issuing || extending} aria-pressed={showIssueForm} onClick={() => setIssueFormOverride(true)}>
+            <Plus size={15}/> Đề xuất mã mới
+          </button>
+        </div>}
         <div className="kol-cooperation-dialog-body space-y-3 p-4 sm:p-5">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-xs font-medium text-[#7D715E]">
@@ -321,7 +330,7 @@ export function QuickKolCouponModal({
                   <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã KOL.</p>
                 </div>
               ) : (
-                <div className={`coupon-cooperation-summary flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3 ${showIssueForm ? 'hidden' : ''}`}>
+                !activeCoupon && <div className={`coupon-cooperation-summary flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3 ${showIssueForm ? 'hidden' : ''}`}>
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-white text-[#8C6226]">
                       <Handshake size={16} aria-hidden="true" />
@@ -410,11 +419,11 @@ export function QuickKolCouponModal({
               )}
 
               {/* Active coupon section */}
-              {activeCoupon && (
-                <div className="space-y-3 rounded-2xl border border-[#EAE4D7] bg-white p-3.5 shadow-2xs sm:p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+              {activeCoupon && !showIssueForm && (
+                <div className="coupon-record">
+                  <div className="coupon-record-heading">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="wrap-anywhere font-mono text-base font-bold tracking-wide text-[#79592C]">
+                        <Ticket size={18} className="shrink-0 text-[#B88E4F]"/><span className="wrap-anywhere font-mono text-xl font-bold tracking-wide text-[#79592C]">
                           {activeCoupon.displayCode}
                         </span>
                         <button
@@ -432,8 +441,9 @@ export function QuickKolCouponModal({
                         setCoupons(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item));
                         onUpdated?.();
                       }} />
-                    <span className="shrink-0 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-0.5 text-[11px] font-bold text-[#8C6226]">
-                      {activeCoupon.status === 'ACTIVE'
+                    <span className="order-first inline-flex items-center gap-1.5 text-xs font-semibold text-[#79592C]">
+                      <span className={`size-2 rounded-full ${!expired && activeCoupon.status === 'ACTIVE' ? 'bg-[#059669]' : 'bg-[#D97706]'}`}/>
+                      {expired ? 'Đã hết hạn' : activeCoupon.status === 'ACTIVE'
                         ? 'Đang hoạt động'
                         : activeCoupon.status === 'PENDING_ADMIN_APPROVAL'
                           ? 'Chờ System Manager duyệt'
@@ -443,60 +453,33 @@ export function QuickKolCouponModal({
                     </span>
                     </div>
                   </div>
-                  <dl className="grid grid-cols-2 gap-y-2 rounded-xl bg-[#FAF8F5] px-2 py-2.5 text-center text-xs sm:grid-cols-4 [&>div]:min-w-0 [&>div]:px-1.5 [&_dd]:m-0 [&_dd]:mt-0.5 [&_dd]:font-semibold [&_dd]:text-[#1A1612] [&_dd]:tabular-nums [&_dt]:text-[11px] [&_dt]:text-[#7D715E]">
-                    <div><dt>Mức giảm</dt><dd>{Number(activeCoupon.discountValue)}%</dd></div>
-                    <div><dt>Giảm tối đa</dt><dd>{activeCoupon.maximumDiscountAmount ? `${Number(activeCoupon.maximumDiscountAmount).toLocaleString('vi-VN')} ₫` : 'Không giới hạn'}</dd></div>
-                    <div><dt>Đã dùng</dt><dd>{activeCoupon.usageCount || 0} lượt</dd></div>
-                    <div>
-                      <dt>Hạn dùng</dt>
-                      <dd>{activeCoupon.expiresAt ? (
-                        <time dateTime={activeCoupon.expiresAt}>{new Date(activeCoupon.expiresAt).toLocaleString('vi-VN', {
-                          timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
-                          hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-                        })}</time>
-                      ) : 'Không giới hạn'}</dd>
-                    </div>
+                  <dl className="coupon-record-stats">
+                    <div><dt>Mức giảm</dt><dd>{activeCoupon.discountType === 'FIXED_AMOUNT' ? money(activeCoupon.discountValue) : `${Number(activeCoupon.discountValue)}%`}</dd></div>
+                    <div><dt>Giảm tối đa</dt><dd>{Number(activeCoupon.maximumDiscountAmount) > 0 ? money(activeCoupon.maximumDiscountAmount) : 'Không giới hạn'}</dd></div>
+                    <div><dt>Đơn tối thiểu</dt><dd>{Number(activeCoupon.minimumOrderAmount) > 0 ? money(activeCoupon.minimumOrderAmount) : 'Không yêu cầu'}</dd></div>
+                    <div><dt>Phạm vi</dt><dd>{{STORE_WIDE:'Toàn cửa hàng', PRODUCTS:'Sản phẩm đã chọn', CATEGORIES:'Danh mục đã chọn', CAMPAIGN:'Theo chiến dịch'}[activeCoupon.scopeType] ?? 'Chưa xác định'}</dd></div>
+                    <div><dt>Đã sử dụng</dt><dd>{activeCoupon.usageCount ?? 0}{activeCoupon.usageLimitTotal ? ` / ${activeCoupon.usageLimitTotal}` : ''} lượt</dd></div>
+                    <div><dt>Mỗi khách</dt><dd>{activeCoupon.usageLimitPerCustomer ? `${activeCoupon.usageLimitPerCustomer} lượt` : 'Chưa xác định'}</dd></div>
+                  </dl>
+                  <dl className="coupon-record-dates">
+                    <div><dt>Bắt đầu</dt><dd>{couponTime(activeCoupon.startsAt, 'Chưa xác định')}</dd></div>
+                    <div><dt>Kết thúc</dt><dd>{couponTime(activeCoupon.expiresAt, 'Không giới hạn')}</dd></div>
                   </dl>
 
-                  {['ACTIVE', 'PAUSED'].includes(activeCoupon.status) && (
-                    <div className="space-y-2 border-t border-[#EAE4D7] pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A1612]">
-                          <CalendarClock className="h-3.5 w-3.5 text-[#B88E4F]" />
-                          Gia hạn
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {[7, 14, 30].map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              disabled={extending}
-                              onClick={() => handleExtendDays(d)}
-                              className="rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-2 py-1 text-[11px] font-semibold text-[#8C6226] hover:bg-[#FBF5EB] cursor-pointer"
-                            >
-                              +{d} ngày
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  {showExtension && (
+                    <div className="coupon-record-update">
+                      <span>Hạn dùng mới</span>
                         <DateTimePicker
                           {...expiryPickerProps}
+                          aria-label="Hạn dùng mới"
+                          popoverClassName="kol-expiry-picker"
+                          popoverWidth={238}
+                          popoverOffsetX={-40}
                           placeholder="Chọn hạn mới"
                           disabled={extending}
                           value={extendExpiresAt}
                           onChange={setExtendExpiresAt}
                         />
-                        <button
-                          type="button"
-                          disabled={extending || !extendExpiresAt}
-                          onClick={() => void handleSaveExtend()}
-                          className="inline-flex h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#C59B58] px-3.5 text-xs font-bold text-[#1A1612] hover:bg-[#B88E4F] disabled:opacity-45"
-                        >
-                          {extending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          <span>Cập nhật hạn dùng</span>
-                        </button>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -518,7 +501,6 @@ export function QuickKolCouponModal({
                       </span>
                     )}
                   </div>
-                  <div className="coupon-issue-recipient"><span>KOL nhận mã</span><strong>{kol.fullName}</strong><small>Áp dụng toàn cửa hàng</small></div>
                   <div className="coupon-issue-fields grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="min-w-0 text-xs font-bold text-[#1A1612]">
                       <span className="flex items-baseline justify-between gap-2">Mã mới <small className="text-[11px] font-normal text-[#7D715E]">4–20 ký tự</small></span>
@@ -533,7 +515,7 @@ export function QuickKolCouponModal({
                       </span>
                     </label>
                     <label className="min-w-0 text-xs font-bold text-[#1A1612]">
-                      <span className="flex items-baseline justify-between gap-2">Mức giảm <small className="text-[11px] font-normal text-[#7D715E]">3%–{voucherMax}% theo ngành</small></span>
+                      <span className="flex items-baseline justify-between gap-2">Mức giảm <small className="text-[11px] font-normal text-[#7D715E]">{!industryPolicy ? 'Chờ chính sách ngành' : voucherMax < 3 ? 'Chưa khả dụng' : `3%–${voucherMax}% theo ngành`}</small></span>
                       <span className={issueFieldClass}>
                         <input
                           type="number"
@@ -562,7 +544,7 @@ export function QuickKolCouponModal({
                     <label className="text-xs">Đơn tối thiểu (₫)<VndAmountInput value={String(newMinimum)} onAmountChange={digits => setNewMinimum(Number(digits))} className="block h-9 w-full rounded-lg border border-[#EAE4D7] px-2" /></label>
                     <DateTimePicker {...expiryPickerProps} label="Hết hạn" value={newExpiresAt} onChange={setNewExpiresAt} disabled={issuing} />
                   </div>
-                  <p className="m-0 text-xs text-[#7D715E]">Mã có hiệu lực sau khi System Manager duyệt.</p>
+                  <p className="m-0 text-xs text-[#7D715E]">Áp dụng toàn cửa hàng sau khi được duyệt.</p>
                   <div className="coupon-issue-inline-actions flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#EAE4D7] pt-3">
                     <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOL / cửa hàng</p>
                     <button
@@ -584,20 +566,18 @@ export function QuickKolCouponModal({
         <div className="coupon-dialog-footer flex shrink-0 items-center border-t border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3 sm:px-5">
           {showIssueForm ? <>
             <button type="button" className="coupon-dialog-cancel" disabled={issuing} onClick={onClose}>Hủy</button>
-            <button type="submit" form="kol-coupon-issue-form" className="coupon-dialog-submit" disabled={loading || Boolean(error) || issuing || !canIssue}>{issuing ? <><Loader2 size={15} className="animate-spin" /> Đang gửi…</> : 'Gửi duyệt mã ưu đãi'}</button>
-          </> : <>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              navigate(promotionsUrl);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-white px-3.5 py-2 text-xs font-bold text-[#8C6226] hover:bg-[#FBF5EB] cursor-pointer"
-          >
-            <span>Ưu đãi &amp; Đãi ngộ</span>
-            <ExternalLink className="h-3.5 w-3.5" />
+            <button type="submit" form="kol-coupon-issue-form" className="coupon-dialog-submit" disabled={loading || Boolean(error) || issuing || !canIssue}>{issuing ? <><Loader2 size={15} className="animate-spin" /> Đang gửi…</> : 'Gửi duyệt'}</button>
+          </> : (<>
+          <button type="button" className="coupon-dialog-cancel" disabled={extending} onClick={onClose}>
+            {showExtension ? 'Hủy' : 'Đóng'}
           </button>
-          </>}
+          {showExtension && <button type="button" className="coupon-save-expiry"
+            disabled={extending || !extendExpiresAt} onClick={() => void handleSaveExtend()}>
+            {extending ? <Loader2 size={15} className="animate-spin"/> : <CalendarClock size={15}/>}
+            Cập nhật hạn dùng
+          </button>}
+          </>
+          )}
         </div>
       </div>
     </div>,

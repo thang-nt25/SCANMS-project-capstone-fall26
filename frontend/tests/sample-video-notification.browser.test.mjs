@@ -81,7 +81,9 @@ test('shop sees sandbox video awaiting review while chatting and clears it after
     }), 'pending video label fits inside the sample tab');
     assert.equal(await page.$eval('#tab-btn-messages', e => e.getAttribute('aria-pressed')), 'true');
     await page.click('#tab-btn-samples');
-    await page.waitForFunction(() => document.querySelector('[data-sample-filter="ALL"]')?.getAttribute('aria-pressed') === 'true');
+    await page.waitForSelector('button[aria-label="Lọc yêu cầu hàng mẫu"] [role="status"]', {visible:true});
+    await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
+    await page.waitForFunction(() => document.querySelector('[data-sample-filter="ALL"]')?.closest('[role=option]')?.getAttribute('aria-selected') === 'true');
     await page.waitForSelector(`[data-sample-request-id="${sampleId}"]`);
     videoStatus = 'COMPLETED';
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));

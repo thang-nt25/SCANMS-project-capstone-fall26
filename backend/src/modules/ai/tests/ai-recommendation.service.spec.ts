@@ -218,7 +218,7 @@ describe('KOL recommendations from real attribution records', () => {
     expect(JSON.stringify(result)).not.toContain('private');
   });
 
-  it('uses the profile avatar first and falls back to the account avatar', async () => {
+  it('uses the account avatar first and falls back to the profile avatar', async () => {
     prisma.user.findMany.mockResolvedValue([
       {
         ...creator('a'),
@@ -228,7 +228,7 @@ describe('KOL recommendations from real attribution records', () => {
           avatarUrl: '/profile-a.jpg',
         },
       },
-      { ...creator('b'), avatarUrl: '/account-b.jpg' },
+      { ...creator('b'), avatarUrl: null, collaboratorProfile: { ...creator('b').collaboratorProfile, avatarUrl: '/profile-b.jpg' } },
       creator('c'),
     ]);
     const result = await service.getRecommendedKols(
@@ -238,10 +238,10 @@ describe('KOL recommendations from real attribution records', () => {
     );
     expect(
       result.recommendedKols.find((k) => k.collaboratorId === 'a')?.avatarUrl,
-    ).toBe('/profile-a.jpg');
+    ).toBe('/account-a.jpg');
     expect(
       result.recommendedKols.find((k) => k.collaboratorId === 'b')?.avatarUrl,
-    ).toBe('/account-b.jpg');
+    ).toBe('/profile-b.jpg');
     expect(
       result.recommendedKols.find((k) => k.collaboratorId === 'c')?.avatarUrl,
     ).toBeUndefined();

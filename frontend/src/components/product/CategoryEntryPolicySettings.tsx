@@ -1,5 +1,5 @@
 import {createPortal} from 'react-dom';
-import {CalendarDays, CirclePlus, Settings, SprayCan, Leaf, Shirt, Laptop, ChartColumn} from 'lucide-react';
+import {CalendarDays, Settings, SprayCan, Leaf, Shirt, Laptop, ChartColumn} from 'lucide-react';
 import VndAmountInput from '../wallet/TopUpAmountInput';
 import { CircleHelp, FileText, ShieldCheck, Medal, Gem, Layers3 } from 'lucide-react';
 import { PolicyFeedback } from './PolicyFeedback';
@@ -42,7 +42,7 @@ function PolicyVersion({version,name}:{version:NonNullable<CategoryEntryRow['cur
   }).replace(/^(\d\d:\d\d),? /,'$1 · ');
   const published=version.publishedAt||effectiveAt;
   return <>
-    {waiting ? <h3 className="schedule-heading"><CalendarDays size={19}/>Lịch áp dụng chính sách</h3> : <>
+    {waiting ? <h3 className="schedule-heading"><CalendarDays size={19}/>Lịch áp dụng thù lao theo ngành hàng</h3> : <>
     <div className="version-cell"><span><Clock3 size={16}/>Cập nhật gần nhất</span><time dateTime={published}>{format(published)}</time></div>
     <div className="version-cell"><span><UserRound size={16}/>Người cập nhật</span><b title={actor}>{actor}</b></div>
     <div className="version-cell"><span>Trạng thái</span><b aria-live="polite"><CircleCheck size={16}/>Đang áp dụng</b></div>
@@ -177,7 +177,6 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
   }, [row?.code, initialRates, pending?.id]);
   return <section className={`category-entry-settings ${historyOpen?'is-history-open':''}`} aria-label="Chính sách sản phẩm theo ngành">
     {actions&&createPortal(<>
-    <button type="button" className="pm-secondary" disabled={!row||busy} onClick={()=>{if(historyOpen){setHistoryOpen(false);return}setHistoryPage(1);setHistoryOpen(true)}}><History size={16}/>{historyOpen?'Quay lại chính sách':'Lịch sử chính sách'}</button>
     {row && draft && !pending && (
       <button type="button" className="pm-primary pm-policy-edit" disabled={busy} onClick={()=>{
         setHistoryOpen(false);
@@ -197,7 +196,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
       <PolicyVersion key={row.current?.version} version={version} name={row.name}/>
       </div>}
     </header>}
-    <div className={compact ? 'pm-industries policy-categories' : 'category-entry-selector'}>
+    <div className={compact ? 'pm-cards policy-metrics mb-0!' : 'category-entry-selector'}>
       {rows.map(item => {
         const Icon = ({COSMETICS:SprayCan, HEALTH:Leaf, FASHION:Shirt, ELECTRONICS:Laptop} as Record<string,typeof Layers3>)[item.code] ?? Layers3;
         const change = item.pending?.changes.find(entry => entry.label === 'Cơ bản');
@@ -207,12 +206,13 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
           <button key={item.code} type="button" aria-pressed={selected === item.code} disabled={busy}
             onClick={() => { if (selected !== item.code) {  setPanel(0); setHistoryPage(1); setSelected(item.code); } setMessage(''); }}>
             {compact ? <>
-              <span className="category-heading"><Icon size={18} aria-hidden="true"/>{item.name}</span>
-              {current == null ? <span className="category-empty">Chưa thiết lập</span> :
-                <strong>{percentage(current)}{changed && <><ArrowRight size={22}/><em>{percentage(change.after)}</em></>}</strong>}
-              <small>{item.pending ? <><Clock3 size={16}/>Chờ áp dụng</> : item.current ?
-                <><CircleCheck size={16}/>Cơ bản · Đang áp dụng</> :
-                <><CirclePlus size={16}/>Thiết lập chính sách</>}</small>
+              <Icon aria-hidden="true"/>
+              <span>{item.name}</span>
+              <strong>
+                {current == null ? '—' : percentage(current)}
+                {changed && <> → <em className="not-italic text-[#955B0F]">{percentage(change.after)}</em></>}
+              </strong>
+              <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Chưa thiết lập'}</small>
             </> : <>
               {item.name}
               <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Chưa thiết lập'}</small>
@@ -368,7 +368,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
           </div>
         </footer></fieldset>
       </form>}
-      {!actions&&<div className="commission-history-bar category-policy-history-bar"><div><History size={18}/><div><strong>Lịch sử chính sách ngành</strong><small>Xem các lần lưu của {row.name}</small></div></div><button type="button" onClick={()=>{setHistoryPage(1);setHistoryOpen(true);}}>Xem lịch sử<ArrowRight size={14}/></button></div>}
+      {(!actions || (!pending && row.current))&&<div className="commission-history-bar category-policy-history-bar"><div><History size={18}/><div><strong>Lịch sử chính sách ngành</strong><small>Xem các lần lưu của {row.name}</small></div></div><button type="button" onClick={()=>{setHistoryPage(1);setHistoryOpen(true);}}>Xem lịch sử<ArrowRight size={14}/></button></div>}
     </>}
     {historyOpen&&row&&<PolicyHistoryView title="Lịch sử chính sách ngành" scope={row.name} total={history?.total??0} page={historyPage} pageSize={10} onPage={page=>{setHistoryPage(page);}} onClose={()=>setHistoryOpen(false)} loading={historyBusy} error={historyError} onRetry={()=>void retryHistory()} entries={(history?.rows??[]).map(entry=>({id:entry.id,publishedAt:entry.publishedAt,effectiveAt:entry.effectiveAt??entry.publishedAt,reason:[entry.reason,entry.revoked&&('Thu hồi bởi '+entry.revoked.by+' · '+policyTime(entry.revoked.at)+' · '+entry.revoked.reason),...(entry.feedback??[]).flatMap(f=>[f,...(f.history??[])].map((v,i)=>(i?'Bản trước':'Phản ánh')+' · '+f.author+' · '+policyTime(v.at)+' · '+v.message))].filter(Boolean).join('\n'),actorName:entry.actorName,initial:entry.before===null,status:entry.revoked?'Đã thu hồi':entry.pending?'Chờ áp dụng':entry.isCurrent?'Đang áp dụng':'Đã thay thế',values:[...fields.map(([key,label])=>({label:label.replace(' (%)',''),value:entry.after[key],before:entry.before?.[key]})),...tiers.map(([key,label])=>({group:'tiers' as const,label:`Bậc ${label}`,value:Math.round(entry.after.baseRate*entry.after.tierMultipliers[key]*10)/10,before:entry.before?Math.round(entry.before.baseRate*entry.before.tierMultipliers[key]*10)/10:undefined}))]}))}/>}
 

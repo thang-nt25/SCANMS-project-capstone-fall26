@@ -1889,7 +1889,7 @@ export class OrdersService {
       const approvedExclusiveDeal = currentDealByProduct.get(prod.id);
 
       const linePolicy=resolveStoreProductCommission(commissionPolicy,productPolicyAttributes(prod as any,item.variantId?variantMap.get(item.variantId):null),productTierName);
-      productPolicyLines[lineIndex]={baseRate:linePolicy.baseRate,standardRate:linePolicy.standardRate,maxRate:linePolicy.maxRate,tierCode:linePolicy.tierCode,multiplier:linePolicy.multiplier,categoryCode:linePolicy.categoryCode,version:linePolicy.version};
+      productPolicyLines[lineIndex]={tierName:productTierName,storeVersion:commissionPolicy.storeVersion,approvalThreshold:commissionPolicy.approvalThreshold,tierBonusRate:Math.max(0,linePolicy.standardRate-linePolicy.baseRate),baseRate:linePolicy.baseRate,standardRate:linePolicy.standardRate,maxRate:linePolicy.maxRate,tierCode:linePolicy.tierCode,multiplier:linePolicy.multiplier,categoryCode:linePolicy.categoryCode,version:linePolicy.version};
       const tierBonus = Math.max(0, linePolicy.standardRate-linePolicy.baseRate);
       const dealBonus = exclusiveDealBonus(
         approvedExclusiveDeal,

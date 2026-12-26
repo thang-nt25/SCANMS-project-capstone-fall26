@@ -47,7 +47,7 @@ export class CreateShopDealOfferDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(7)
   @Max(366)
   commitmentDays: number;
 

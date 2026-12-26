@@ -848,6 +848,7 @@ export class AffiliateDealsService {
         storeId: product.storeId,
         storeName: product.store.name,
         baseRate: commissionPolicy.baseRate,
+        tierName: creator?.collaboratorProfile?.tier?.name ?? null,
         standardRate: storeStandardRate(commissionPolicy,creator?.collaboratorProfile?.tier?.name),
         maxRate: commissionPolicy.maxRate, approvalThreshold: commissionPolicy.approvalThreshold,
         maxVoucherRate: commissionPolicy.maxVoucherRate, policyVersion: commissionPolicy.version,

@@ -320,7 +320,9 @@ export function rrfBlend(
   const out = new Map<string, number>();
   if (!active.length || !ids.length) return out;
   const rankMaps = active.map((scores) => {
-    const sorted = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+    const sorted = [...scores.entries()].sort(
+      ([idA, scoreA], [idB, scoreB]) => scoreB - scoreA || (idA < idB ? -1 : idA > idB ? 1 : 0),
+    );
     return new Map(sorted.map(([id], idx) => [id, idx + 1]));
   });
   const maxPossible = active.length / (k + 1);

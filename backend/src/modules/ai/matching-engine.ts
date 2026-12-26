@@ -45,6 +45,7 @@ export async function prepareMatchingData(
   const now = new Date(),
     since = new Date(now.getTime() - 365 * 86400000);
   const creators = await prisma.user.findMany({
+    orderBy: { id: 'asc' },
     where: {
       role: UserRole.COLLABORATOR,
       isActive: true,
@@ -57,7 +58,7 @@ export async function prepareMatchingData(
         tierId: true, tier: { select: { name: true } }, avatarUrl: true, bio: true, socialLinksJson: true,
         sampleRequestsBlockedAt: true, dealViolationCount: true, dealCooldownUntil: true,
       } },
-      socialChannels: { select: {
+      socialChannels: { orderBy: { id: 'asc' }, select: {
         platformName: true, channelUrl: true, channelName: true, followerCount: true, isPrimary: true,
       } },
     },
@@ -65,6 +66,7 @@ export async function prepareMatchingData(
   const ids = creators.map((c) => c.id);
   const [orders, clicks, samples, tiers, risks] = await Promise.all([
     prisma.order.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       where: {
         status: { in: ['DELIVERED', 'COMPLETED', 'RETURNED'] },
         createdAt: { gte: since },
@@ -91,6 +93,7 @@ export async function prepareMatchingData(
           select: { id: true },
         },
         orderItems: {
+          orderBy: { id: 'asc' },
           select: {
             quantity: true,
             unitPrice: true,
@@ -112,7 +115,7 @@ export async function prepareMatchingData(
     }),
     prisma.sampleProductRequest.findMany({
       where: { collaboratorId: { in: ids }, receivedAt: { gte: since } },
-      orderBy: { receivedAt: 'desc' },
+      orderBy: [{ receivedAt: 'desc' }, { id: 'asc' }],
       select: {
         collaboratorId: true,
         deadlineAt: true,
@@ -122,7 +125,7 @@ export async function prepareMatchingData(
         videoAssets: {
           where: { status: 'APPROVED', isDeleted: false, assetType: 'VIDEO' },
           select: { title: true, caption: true },
-          orderBy: { createdAt: 'desc' }, take: 3,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 3,
         },
         status: true,
       },
@@ -488,7 +491,7 @@ export function buildMatchingRecommendation(
       collaboratorId: c.id,
       fullName: c.fullName,
       email: c.email,
-      avatarUrl: c.collaboratorProfile?.avatarUrl || c.avatarUrl || undefined,
+      avatarUrl: c.avatarUrl || c.collaboratorProfile?.avatarUrl || undefined,
       tierName,
       bio: c.collaboratorProfile?.bio || 'Chưa cập nhật giới thiệu',
       matchScore: 0,

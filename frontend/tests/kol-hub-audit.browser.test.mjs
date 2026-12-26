@@ -64,14 +64,25 @@ test('KOL hub: selected partner chat, scoped cooperation, performance ranges, li
       await page.waitForFunction(()=>document.querySelector('.chat-message-list')?.textContent.includes('Correct partner message'));
       assert.equal(await page.$eval('.shop-kol-detail',el=>el.textContent.includes('Other Creator')),false,'Do not show other creator cooperation requests');
       await page.waitForSelector('#tab-btn-profile .kol-cooperation-badge');
-      assert.equal(await page.$eval('#tab-btn-profile .kol-cooperation-badge',el=>el.textContent),'1');
-      assert.equal(await page.$('.kol-cooperation-request'),null,'Keep the request out of the chat');
+      await page.waitForSelector('.partner-strip > div > button[popovertarget] .partner-alert', {visible:true});
+      assert.equal(await page.$$eval('.partner-strip nav > button', buttons=>buttons.length),3);
+      await page.click('.partner-strip > div > button[popovertarget]');
+      await page.waitForSelector('.partner-more > button:first-child .partner-alert', {visible:true});
+      await page.waitForSelector('.partner-strip > div > button[aria-expanded=true]');
+      await page.click('.partner-more > button:first-child');
+      await page.waitForSelector('.kol-cooperation-status-popover:popover-open', {visible:true});
+      await page.waitForSelector('.partner-more > button[aria-expanded=true]');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.kol-cooperation-status-popover:popover-open', {hidden:true});
+      await page.waitForSelector('#tab-btn-profile', {visible:true});
       await page.click('#tab-btn-profile');
       await page.waitForSelector('.kol-cooperation-request button');
       assert.equal(await page.$eval('.kol-cooperation-request',el=>el.textContent.includes('Other Creator')),false);
       await page.$eval('.kol-cooperation-request button:last-child',el=>el.click());
-      await page.waitForSelector('#tab-btn-profile .kol-cooperation-badge',{hidden:true});
+      await page.waitForFunction(()=>!document.querySelector('#tab-btn-profile .kol-cooperation-badge, .partner-strip button[popovertarget] .partner-alert'));
       assert.equal(cooperationPending,false,'Approving clears the pending indicator');
+      await page.click('.partner-strip > div > button[popovertarget]');
+      await page.waitForSelector('.partner-strip > div > button[aria-expanded=true]');
       await page.click('#tab-btn-performance');
       await page.waitForSelector('.kol-performance-orders table');
       assert.ok(ranges.includes('30d'));
@@ -86,6 +97,10 @@ test('KOL hub: selected partner chat, scoped cooperation, performance ranges, li
       assert.ok(!text.includes('3.8%'));
       assert.ok((await page.$eval('.kol-performance-orders table', el => el.textContent)).includes('ORDER-1'));
       for (const tab of ['samples','profile','messages']) {
+        if (tab === 'profile') {
+          await page.click('.partner-strip > div > button[popovertarget]');
+          await page.waitForSelector('.partner-strip > div > button[aria-expanded=true]');
+        }
         await page.click('#tab-btn-'+tab);
         assert.equal(await page.$eval('#tab-btn-'+tab,el=>el.getAttribute('aria-pressed')),'true');
       }

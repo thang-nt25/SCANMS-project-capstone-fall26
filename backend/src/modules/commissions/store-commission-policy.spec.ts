@@ -1,10 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { readStoreCommissionPolicy, storeStandardRate, assertDealRate, monthlyRewardLimit, resolveStoreProductCommission } from './store-commission-policy';
+import { readStorePolicies, readStoreCommissionPolicy, storeStandardRate, assertDealRate, monthlyRewardLimit, resolveStoreProductCommission } from './store-commission-policy';
 import { ENTRY_CATEGORIES, CATEGORY_POLICY_ACTION } from './category-commission-policy';
 
 function fixture(code:string) {
  const category=ENTRY_CATEGORIES.find(row=>row.code===code)!;
- const values={...category,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}};
+ const values={...category,baseRate:Number(category.baseRate),shopApprovalMaxRate:Number(category.shopApprovalMaxRate),adminCeilingRate:Number(category.adminCeilingRate),tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}};
  const db:any={store:{findUnique:jest.fn(async()=>({id:'store',categoryName:category.name}))},$queryRaw:jest.fn(async()=>[]),
   auditLog:{findMany:jest.fn(async()=>[]),findFirst:jest.fn(async({where})=>where.action.in.includes(CATEGORY_POLICY_ACTION)?{id:'industry-v1',details:{after:values}}:null)}};
  return {db,values};
@@ -12,7 +12,7 @@ function fixture(code:string) {
 describe('shared store industry policy',()=>{
  it.each(ENTRY_CATEGORIES)('uses the published $code policy in Deal, voucher, rewards and new order calculations',async category=>{
   const {db}=fixture(category.code);const policy=await readStoreCommissionPolicy(db,'store',true);
-  expect(policy).toMatchObject({baseRate:category.baseRate,approvalThreshold:category.shopApprovalMaxRate,maxRate:category.adminCeilingRate,maxVoucherRate:category.maxVoucherRate,maxMonthlyBonusRate:category.maxMonthlyBonusRate,version:'industry-v1'});
+  expect(policy).toMatchObject({baseRate:category.baseRate,approvalThreshold:Math.min(16,category.shopApprovalMaxRate),maxRate:category.adminCeilingRate,maxVoucherRate:category.maxVoucherRate,maxMonthlyBonusRate:category.maxMonthlyBonusRate,version:'industry-v1'});
   const standard=storeStandardRate(policy,'Diamond');expect(standard).toBe(Math.round(category.baseRate*1.25*10)/10);
   expect(()=>assertDealRate(policy,standard,standard)).toThrow();
   expect(()=>assertDealRate(policy,category.adminCeilingRate+0.1,standard)).toThrow();
@@ -37,4 +37,17 @@ describe('shared store industry policy',()=>{
   const {db,values}=fixture('COSMETICS');values.adminCeilingRate=99;
   await expect(readStoreCommissionPolicy(db,'store')).rejects.toThrow();
  });
+});
+
+it('shares industry reads across 21 stores and keeps individual limits', async()=>{
+ const category=ENTRY_CATEGORIES[0];
+ const {db}=fixture(category.code);
+ const stores=Array.from({length:21},(_,i)=>({id:String(i),categoryName:category.name}));
+ const event={id:'v2',action:'DEAL_LIMITS:1',details:{after:{approval:13,ceiling:20}}};
+ db.auditLog.findMany.mockImplementation(async ({where}:any)=>
+   where.action==='DEAL_LIMITS:1'||where.action?.in?.includes(event.action)?[event]:[]);
+ const batch=await readStorePolicies(db,stores);
+ expect(db.auditLog.findFirst).toHaveBeenCalledTimes(1);
+ expect(batch[1].storeVersion).toBe('v2');
+ expect(batch).toEqual(await Promise.all(stores.map(store=>readStoreCommissionPolicy(db,store))));
 });

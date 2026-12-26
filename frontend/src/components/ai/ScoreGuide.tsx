@@ -25,7 +25,7 @@ function GuideHelp({ cold, hint }: Pick<GuideProps, 'cold' | 'hint'>) {
         <strong>Điểm phù hợp (TOPSIS thuần)</strong>
         <p>Xếp hạng bằng khoảng cách tới phương án lý tưởng (Hwang &amp; Yoon, 1981) với hai mốc neo 0 và 100. Đóng góp tuyến tính chỉ dùng để tham khảo.</p>
         <strong>Follower &amp; Hạng nội bộ</strong>
-        <p>Không tính vào điểm phù hợp. Shop Manager chủ động lọc theo <strong>Cấp bậc (Đồng–Kim Cương)</strong>, <strong>Tầng follower (Nano–Mega)</strong> và <strong>Nền tảng MXH</strong> trong Bộ lọc phụ trợ.</p>
+        <p>Không tính vào điểm phù hợp. Shop Manager chủ động lọc theo <strong>Cấp bậc (Đồng–Kim Cương)</strong>, <strong>Số người theo dõi</strong> và <strong>Nền tảng MXH</strong> trong Bộ lọc phụ trợ.</p>
         <strong>Đối chiếu hồ sơ &amp; nội dung</strong>
         <p>Kết hợp tìm kiếm từ khóa <strong>BM25</strong> và ngữ nghĩa <strong>SBERT</strong> qua <strong>RRF</strong>, cộng video mẫu đã nghiệm thu (tối đa 50% phần hồ sơ).</p>
         {!cold && <p>Với CTV cũ, doanh thu sạch cùng ngành chiếm tối đa 65% trục Ngành &amp; nội dung. Chuyển đổi dùng cận dưới <strong>Beta-Binomial 95%</strong> (không phạt kép).</p>}
@@ -59,7 +59,7 @@ export function ScoreGuide({cold,group,goal,hint,weights,scanned,onClose}: Guide
         <h4><Filter size={18}/>Bộ lọc phụ trợ (không cộng điểm)</h4>
         <div className="space-y-2 text-xs leading-relaxed text-[#594F41] rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3">
           <p><strong>Cấp bậc nội bộ:</strong> Đồng, Bạc, Vàng, Kim Cương.</p>
-          <p><strong>Tầng follower:</strong> Nano (&lt;10k), Micro (10k–100k), Mid (100k–500k), Macro (500k–1M), Mega (≥1M).</p>
+          <p><strong>Số người theo dõi:</strong> Chọn khoảng phù hợp với quy mô kênh bạn cần.</p>
           <p><strong>Nền tảng MXH:</strong> TikTok, YouTube, Facebook, Instagram, Telegram...</p>
           <p className="text-[#7D715E]">Tách khỏi điểm số để tránh thiên vị/hardcode follower tự khai và giúp Shop chọn đúng tệp theo ngân sách.</p>
         </div>

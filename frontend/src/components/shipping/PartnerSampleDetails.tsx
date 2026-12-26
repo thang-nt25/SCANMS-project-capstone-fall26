@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SampleRequestItem } from '../../pages/merchant/ShopKolHubPage';
 import { SampleSandboxWaybills } from './SampleGhnEnvironmentPicker';
-import { CalendarDays, CalendarX, ExternalLink, Truck, Play, Copy, Check } from 'lucide-react';
+import { User, ClipboardList, CalendarDays, CalendarX, ExternalLink, Truck, Play, Copy, Check } from 'lucide-react';
 import { sampleVideoLink } from '../../utils/sample-video';
 import { sampleFreightSummary, sampleFreightLabel } from '../../utils/sample-freight';
 
@@ -37,15 +37,16 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
         {!item.trackingCode && !item.shippingCharges?.some(charge=>charge.environment==='TEST') && <p className="partner-sample-muted">Chưa có vận đơn</p>}
       </section>
       <section aria-label="Người nhận mẫu">
-        <h5>Người nhận</h5>
+        <h5><User size={14}/>Người nhận</h5>
         <strong>{item.recipientName || item.collaboratorInfo?.fullName || 'Chưa có người nhận'}</strong>
         {item.recipientPhone && <p className="partner-recipient-phone">{item.recipientPhone}</p>}
         <p>{item.shippingAddress || 'Chưa có địa chỉ nhận mẫu'}</p>
+        {(item.note || item.socialPlatformSnapshot || item.socialChannel) && <h5 className="mt-3! border-t border-[#EAE4D7] pt-3"><ClipboardList size={14}/>Cam kết nội dung</h5>}
         {(item.socialPlatformSnapshot || item.socialChannel) && <div className="partner-sample-channel">
           {channelUrl?<a href={channelUrl} target="_blank" rel="noreferrer">{item.socialPlatformSnapshot || item.socialChannel?.platformName} · {item.socialChannelNameSnapshot || item.socialChannel?.channelName || 'Kênh đã chọn'}<ExternalLink size={12}/></a>:<strong>{item.socialPlatformSnapshot || item.socialChannel?.platformName} · {item.socialChannelNameSnapshot || item.socialChannel?.channelName}</strong>}
           <span>{Number(item.socialFollowerSnapshot ?? item.socialChannel?.followerCount ?? 0).toLocaleString('vi-VN')} người theo dõi</span>
         </div>}
-        {item.note && <div className="partner-content-commitment"><span className="partner-sample-muted">Cam kết nội dung</span><p>{item.note}</p></div>}
+        {item.note && <div className="partner-content-commitment"><p>{item.note}</p></div>}
       </section>
     </div>
     {videos.length>0 && <section className="partner-sample-videos" aria-label="Video đã nộp">

@@ -202,7 +202,7 @@ describe('OrdersService - Cart Validation & Multi-store Checkout', () => {
       .fn()
       .mockImplementation(async (callback: any) => {
         const txMock = {
-          auditLog:{findFirst:jest.fn(async()=>configured?{id:'industry-v2',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}}:null)},
+          auditLog:{findMany:jest.fn(async()=>[]),findFirst:jest.fn(async()=>configured?{id:'industry-v2',details:{after:{baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}}:null)},
           store: {
             findUnique: jest.fn().mockResolvedValue({
               id: storeId,
@@ -375,6 +375,7 @@ describe('OrdersService - Cart Validation & Multi-store Checkout', () => {
         transactionExecuted = true;
         let executeCount = 0;
         const txMock = {
+          auditLog:{findMany:jest.fn(async()=>[])},
           store: {
             findUnique: jest.fn().mockImplementation(({ where }: any) => {
               if (where.id === storeAId)

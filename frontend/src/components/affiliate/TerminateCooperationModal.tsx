@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleDollarSign, CheckCircle2, ChevronRight, Handshake, Info, Loader2, Package, ShieldAlert, Ticket, X } from 'lucide-react';
+import { ArrowLeft, CircleDollarSign, Check, TriangleAlert, ChevronRight, Handshake, Info, Loader2, Package, ShieldAlert, Ticket, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { toast } from '../../utils/toast';
@@ -52,6 +52,7 @@ export function TerminateCooperationModal({
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [selectedBlocker, setSelectedBlocker] = useState<TerminationBlocker['key'] | null>(null);
+  const [checklistHeight, setChecklistHeight] = useState<number>();
   const returnToChecklist = () => {
     setSelectedBlocker(null);
     void loadEligibility();
@@ -168,12 +169,13 @@ export function TerminateCooperationModal({
       onClick={() => { if (!submitting) onClose(); }}
     >
       <div
-        className="kol-cooperation-dialog"
+        className="kol-cooperation-dialog max-h-[calc(100dvh-2rem)] rounded-[9px]!"
+        style={{ height: (selectedRow || loading) && checklistHeight ? checklistHeight : 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EAE4D7] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#8A6229]">
+            <div className="grid size-10 shrink-0 place-items-center rounded-[6px]! border border-[#EEDFC6] bg-[#FBF5EB] text-[#8A6229]">
               <ShieldAlert className="size-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -196,14 +198,21 @@ export function TerminateCooperationModal({
           </button>
         </div>
 
-        <div className="kol-cooperation-dialog-body space-y-4 p-4 sm:p-5">
+        {selectedRow && (
+          <div className="flex shrink-0 justify-start px-4 pt-4 sm:px-5 sm:pt-5">
+            <button type="button" autoFocus onClick={returnToChecklist}
+              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-[6px]! border border-[#EEDFC6] bg-white px-4 py-2 text-sm font-semibold text-[#79592C] hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F]">
+              <ArrowLeft size={16} aria-hidden="true" /> Quay lại điều kiện
+            </button>
+          </div>
+        )}
+        <div className="kol-cooperation-dialog-body flex-auto! [scrollbar-gutter:auto]! space-y-4 p-4 sm:p-5">
           {selectedRow ? (
             <TerminationBlockerDetails
               key={selectedRow.key}
               endpoint={`/store-collaborators/${encodeURIComponent(targetId)}/termination-eligibility/${selectedRow.key}${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ''}`}
               title={selectedRow.label}
               showShopLinks={mode === 'shop'}
-              onBack={returnToChecklist}
             />
           ) : loading ? (
             <div className="flex items-center justify-center gap-2 py-8 text-xs font-medium text-[#7D715E]">
@@ -211,7 +220,7 @@ export function TerminateCooperationModal({
               <span role="status">Đang kiểm tra điều kiện…</span>
             </div>
           ) : error ? (
-            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#DC2626]">
+            <div className="rounded-[6px]! border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#DC2626]">
               <p className="m-0 font-semibold">{error}</p>
               <button
                 type="button"
@@ -228,48 +237,45 @@ export function TerminateCooperationModal({
                   <h4 id="terminate-coop-checklist" className="m-0 text-sm font-bold text-[#1A1612]">
                     Điều kiện chấm dứt
                   </h4>
-                  <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${blockedGroups > 0
-                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
-                    : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#79592C]'}`}>
-                    {eligibility?.canTerminate ? 'Đủ điều kiện' : blockedGroups > 0 ? `${blockedGroups} mục còn vướng` : 'Chưa đủ điều kiện'}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#895514]">
+                    {blockedGroups > 0 && <TriangleAlert size={16} aria-hidden="true" />}
+                    {eligibility?.canTerminate ? 'Đủ điều kiện' : blockedGroups > 0 ? `${blockedGroups} mục cần xử lý` : 'Chưa đủ điều kiện'}
                   </span>
                 </div>
-                <ul className="m-0 list-none divide-y divide-[#EAE4D7] rounded-xl border border-[#EAE4D7] p-0">
+                <ul className="m-0 list-none divide-y divide-[#EAE4D7] border-t border-[#EAE4D7] p-0">
                   {checklistRows.map((row) => {
                     const blocked = row.count > 0;
                     const canView = blocked;
                     const Icon = row.icon;
-                    const rowClass = 'grid min-h-14 w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-2 text-left text-sm';
+                    const rowClass = 'grid min-h-14 w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2.5 px-1 py-2.5 text-left text-sm rounded-none!';
                     const content = (
                       <>
-                        <span className={`grid size-8 place-items-center rounded-lg border ${blocked ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]' : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E]'}`}>
-                          <Icon size={15} aria-hidden="true" />
+                        <span className="grid size-8 place-items-center text-[#A36B21]">
+                          <Icon size={21} aria-hidden="true" />
                         </span>
                         <span className="min-w-0">
-                          <span className={`block font-semibold ${blocked ? 'text-[#991B1B]' : 'text-[#1A1612]'}`}>{row.label}</span>
+                          <span className="block font-semibold text-[#1A1612]">{row.label}</span>
                           <span className="mt-0.5 block text-xs leading-snug text-[#7D715E]">{row.detail}</span>
                         </span>
                         <span className="flex items-center gap-1 shrink-0">
                           <span
-                            className={`min-w-7 rounded-full border px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums ${
-                              blocked
-                                ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
-                                : 'border-transparent bg-[#FAF8F5] text-[#7D715E]'
-                            }`}
-                          >
+                            className="min-w-7 rounded-[4px] bg-[#FBF5EB] px-1.5 py-0.5 text-center text-xs font-semibold text-[#79592C] tabular-nums">
                             {row.count}
                           </span>
                           <span className="grid size-4 place-items-center">
                             {canView ? <ChevronRight size={15} className="text-[#8A6229]" aria-hidden="true" />
-                              : !blocked ? <CheckCircle2 size={13} className="text-[#059669]" aria-label="Đã hoàn tất" /> : null}
+                              : !blocked ? <Check size={17} className="text-[#059669]" aria-label="Đã hoàn tất" /> : null}
                           </span>
                         </span>
                       </>
                     );
                     return (
-                      <li key={row.key} className="first:[&>button]:rounded-t-xl last:[&>button]:rounded-b-xl">
+                      <li key={row.key}>
                         {canView ? (
-                          <button type="button" onClick={() => setSelectedBlocker(row.key)}
+                          <button type="button" onClick={event => {
+                            setChecklistHeight(event.currentTarget.closest<HTMLElement>('.kol-cooperation-dialog')?.offsetHeight);
+                            setSelectedBlocker(row.key);
+                          }}
                             className={`${rowClass} cursor-pointer hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#B88E4F]`}>
                             {content}
                           </button>
@@ -282,7 +288,7 @@ export function TerminateCooperationModal({
 
               {eligibility?.canTerminate && (
                 <>
-                  <div className="flex gap-2.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2.5">
+                  <div className="flex gap-2.5 rounded-[6px]! border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2.5">
                     <Info className="mt-0.5 size-4 shrink-0 text-[#8A6229]" aria-hidden="true" />
                     <div className="space-y-0.5 text-xs leading-5 text-[#7D715E]">
                       <p className="m-0 font-semibold text-[#1A1612]">Sau khi chấm dứt</p>
@@ -305,7 +311,7 @@ export function TerminateCooperationModal({
                       maxLength={500}
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
-                      className="block w-full resize-y rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 text-sm text-[#1A1612] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#EEDFC6]"
+                      className="block w-full resize-y rounded-[6px]! border border-[#EAE4D7] bg-white px-3 py-2.5 text-sm text-[#1A1612] outline-none focus:border-[#B88E4F] focus:ring-2 focus:ring-[#EEDFC6]"
                     />
                   </div>
                 </>
@@ -319,7 +325,7 @@ export function TerminateCooperationModal({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="min-h-10 cursor-pointer rounded-xl border border-[#EAE4D7] bg-white px-4 py-2 text-sm font-semibold text-[#7D715E] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:cursor-not-allowed"
+            className="min-h-10 cursor-pointer rounded-[6px]! border border-[#EAE4D7] bg-white px-4 py-2 text-sm font-semibold text-[#7D715E] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:cursor-not-allowed"
           >
             Hủy
           </button>
@@ -328,7 +334,7 @@ export function TerminateCooperationModal({
             id="btn-confirm-terminate-coop"
             disabled={!canConfirm}
             onClick={() => void handleConfirm()}
-            className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2 text-sm font-bold text-white enabled:hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#FBE8E6] disabled:text-[#991B1B] sm:px-4"
+            className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-[6px]! bg-[#DC2626] px-3 py-2 text-sm font-bold text-white enabled:hover:bg-[#B91C1C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#FBE8E6] disabled:text-[#991B1B] sm:px-4"
           >
             {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{submitting ? 'Đang xử lý...' : 'Xác nhận chấm dứt'}</span>

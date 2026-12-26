@@ -48,7 +48,6 @@ const ROUTE_LOADERS: Record<string, ComponentLoader> = {
 
 const ROUTE_DATA_PREFETCH: Record<string, () => Promise<any>> = {
   '/merchant/orders': () => api.get('/orders/my-store', { params: { page: 1, limit: 10 } }),
-  '/merchant/products': () => api.get('/products', { params: { page: 1, limit: 10 } }),
   '/merchant/customer-messages': () => api.get('/chat/conversations'),
   '/merchant/kol-hub': () => api.get('/sample-requests/shop'),
   '/collaborator/marketing': () => api.get('/referral-links'),

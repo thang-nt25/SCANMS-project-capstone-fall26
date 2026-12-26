@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react';
-import { ArrowRight, Bell, Check, CheckCheck, Clock3, Loader2, Package } from 'lucide-react';
+import { NotificationAvatar } from '../../components/NotificationAvatar';
+import { Ticket, ArrowRight, Bell, Check, CheckCheck, Clock3, Loader2, Package } from 'lucide-react';
 import type { AppNotification, NotificationCategory } from '../../services/notifications.service';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 
@@ -16,7 +17,7 @@ const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Min
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 const categoryInfo = {
   ORDER: { label: 'Đơn hàng', action: 'Xem đơn mua', icon: Package },
-  PROMOTION: { label: 'Hệ thống', action: 'Xem chi tiết', icon: Bell },
+  PROMOTION: { label: 'Ưu đãi', action: 'Xem chi tiết', icon: Ticket },
   SYSTEM: { label: 'Hệ thống', action: 'Xem chi tiết', icon: Bell },
 };
 
@@ -28,7 +29,7 @@ export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkR
         : item.data?.returnRequestId || item.data?.returnId ? 'Xem hồ sơ đổi trả' : categoryInfo[category].action;
   const date = new Date(item.createdAt);
   const validDate = Number.isFinite(date.getTime());
-  const productImageUrl = category === 'ORDER' && typeof item.data?.productImageUrl === 'string'
+  const productImageUrl = typeof item.data?.productImageUrl === 'string'
     ? item.data.productImageUrl.trim() : '';
   const productTitle = typeof item.data?.productTitle === 'string' ? item.data.productTitle : '';
   const references = [
@@ -45,7 +46,7 @@ export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkR
       aria-labelledby={`customer-notification-title-${item.id}`}
     >
       <div className="customer-notification-main grid grid-cols-[60px_minmax(0,1fr)] @max-[620px]:grid-cols-[48px_minmax(0,1fr)] items-start gap-3 sm:gap-4 p-3.5 sm:p-4.5 pb-1.5">
-        {productImageUrl ? (
+        {item.data?.actorName ? <NotificationAvatar data={item.data} large /> : productImageUrl ? (
           <span className="customer-notification-product-image grid place-items-center w-[60px] h-[60px] @max-[620px]:w-[48px] @max-[620px]:h-[48px] border border-[#EAE4D7] rounded-lg overflow-hidden bg-white shadow-2xs">
             <img
               src={getSafeProductImageUrl(productImageUrl, productTitle)}

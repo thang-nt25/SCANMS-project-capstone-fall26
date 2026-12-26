@@ -1176,7 +1176,7 @@ export class ChatService {
       return {
         ...u,
         collaboratorProfile: u.collaboratorProfile ? profile : null,
-        avatarUrl: u.collaboratorProfile?.avatarUrl || u.avatarUrl || null,
+        avatarUrl: u.avatarUrl || u.collaboratorProfile?.avatarUrl || null,
         collaboratorJoinedAt: joinedAt?.toISOString() || null,
       };
     });

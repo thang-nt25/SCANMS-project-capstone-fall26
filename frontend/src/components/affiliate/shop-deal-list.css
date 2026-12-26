@@ -1,0 +1,114 @@
+.shop-active-deals:has(.deal-summary) { gap: 0; container-type:inline-size; }
+.shop-active-deals > .deal-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 16px; }
+.deal-summary button {
+  display:flex; flex-direction:column; justify-content:space-between; text-align:left;
+  min-height:118px; padding:16px; background:white; border:1px solid #EAE4D7;
+  border-radius:8px!important; box-shadow:none; cursor:pointer; color:#1A1612;
+}
+.deal-summary button[aria-pressed=false]:hover { border-color:#C59B58; }
+.deal-summary button[aria-pressed=true] { background:#FBF5EB; border-color:#C59B58; }
+.deal-summary button span { display:flex; align-items:flex-start; justify-content:space-between; width:100%; font-size:14px; font-weight:600; }
+.deal-summary i { display:grid; place-items:center; width:30px; height:30px; background:#FBF5EB; border:1px solid #EEDFC6; color:#B88E4F; border-radius:7px; }
+.deal-summary strong { font-size:28px; line-height:1; font-weight:600; letter-spacing:normal; }
+.shop-active-deals > .deal-list-toolbar {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 16px;
+  background:white; border:1px solid #EAE4D7; border-radius:8px; margin:0 0 12px;
+}
+.shop-active-deals > .deal-list-toolbar:has(+ div > .deal-flat-list) { margin:0; border-radius:8px 8px 0 0; }
+.deal-list-toolbar h2 { font-size:19px; font-weight:700; margin-right:auto; }
+.deal-list-toolbar label { flex:1 1 210px; max-width:360px; }
+.deal-list-toolbar .deal-rate-filter { width:190px; }
+.deal-list-toolbar :is(input,select) { height:42px!important; border-radius:5px!important; font-size:13px; }
+.deal-list-toolbar select { padding-inline:12px; }
+.deal-flat-list { background:white; border:1px solid #EAE4D7; border-top:0; border-radius:0 0 8px 8px; }
+.shop-active-deals .deal-flat-list :is(.deal-grid-heading,.deal-product-row) {
+  display:grid; align-items:center; padding:8px 14px; gap:10px;
+  grid-template-columns:minmax(0,1.2fr) minmax(0,1.35fr) 72px minmax(134px,1fr) minmax(0,.85fr) 108px 124px;
+  text-align:center; overflow-wrap:anywhere;
+}
+.deal-flat-list .deal-grid-heading { background:#F3EFE6; min-height:42px; font-size:13px; font-weight:600; }
+.deal-flat-list .deal-grid-heading span:nth-child(-n+2), .deal-flat-list :is(.deal-person,.deal-row-product) { text-align:left; }
+.shop-active-deals .deal-flat-list .deal-product-row { min-height:72px; }
+.shop-active-deals .deal-flat-list .deal-product-row:hover { background:#FBF5EB66; }
+.shop-active-deals .deal-flat-list :is(.deal-row-kpi,.deal-row-rate,.deal-row-deadline) { text-align:center; padding:0; }
+.shop-active-deals .deal-flat-list .deal-row-product img { width:40px; height:40px; padding:1px; border-radius:6px!important; }
+.shop-active-deals .deal-flat-list .deal-row-product strong { line-height:1.25; }
+.deal-kpi-inline { display:flex; align-items:center; justify-content:center; gap:6px; font-variant-numeric:tabular-nums; }
+.deal-flat-list .deal-row-actions { justify-content:center; }
+.shop-active-deals .deal-flat-list .deal-row-actions > button,
+.shop-active-deals .deal-flat-list .deal-row-actions > details > summary {
+  width:36px!important; height:36px!important; border-radius:6px!important;
+  cursor:pointer; transition:filter .15s, box-shadow .15s;
+}
+.deal-flat-list .deal-row-actions > .deal-action-chat { background:#EFF5FC!important; border-color:#D9E6F5; color:#365F91; }
+.deal-flat-list .deal-row-actions > .deal-action-copy { background:#F5F5F5!important; border-color:#E7E5E4; color:#57534E; }
+.deal-flat-list .deal-row-actions > .deal-action-view { background:#FBF5EB!important; border-color:#EEDFC6; color:#895514; }
+.deal-flat-list .deal-row-actions > .deal-pending-review { background:#C59B58!important; border-color:#B88E4F; color:#231D15; }
+.deal-flat-list .deal-row-actions > button:hover, .deal-flat-list .deal-row-actions summary:hover {
+  filter:brightness(.96); box-shadow:0 2px 4px #231D1514;
+}
+@container (max-width: 899px) {
+  .shop-active-deals .deal-flat-list .deal-grid-heading { display:none; }
+  .shop-active-deals .deal-flat-list .deal-product-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .deal-flat-list .deal-product-row > * { grid-area:auto; }
+  .deal-flat-list .deal-mobile-label { display:block; font-size:11px; font-weight:400; color:#7D715E; }
+  .deal-flat-list .deal-product-row .deal-row-actions { grid-column:1/-1; justify-content:flex-end; }
+  .deal-list-toolbar h2 { width:100%; }
+  .deal-list-toolbar label { max-width:none; }
+}
+@container (max-width: 560px) {
+  .shop-active-deals > .deal-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .deal-summary button { min-height:80px; padding:10px 6px; }
+  .deal-summary button span { font-size:12px; }
+  .deal-summary strong { font-size:22px; }
+  .deal-summary i { display:none; }
+  .deal-list-toolbar .deal-rate-filter { width:100%; }
+  .deal-flat-list .deal-product-row :is(.deal-person,.deal-row-product) { grid-column:1/-1; }
+}
+
+.deal-proposal-review-dialog { max-width:780px; border-radius:8px!important; }
+.deal-proposal-review-dialog .modal-header { padding:14px 20px; }
+.deal-proposal-review-dialog .deal-proposal-review-body { padding:16px 20px; }
+.deal-review-commitments > div { padding-inline:clamp(6px,2vw,16px); color:#655A49; overflow-wrap:anywhere; }
+.deal-review-commitments strong { display:block; margin-top:4px; font-size:16px; font-weight:600; line-height:1.3; }
+.deal-review-commitments > div + div strong { color:#1A1612; }
+.deal-review-terms p { font-size:13px; line-height:1.5; }
+.deal-review-voucher > span { font-size:14px; font-weight:600; margin-bottom:10px; }
+.deal-review-voucher label { position:relative; min-width:0; gap:6px; color:#655A49; font-size:12px; }
+.deal-proposal-review-dialog .deal-review-voucher label input {
+  height:40px!important; min-height:40px!important; border-radius:5px!important;
+  padding:0 44px 0 10px; font-size:13px; appearance:textfield; box-shadow:none;
+}
+.deal-review-voucher input::-webkit-inner-spin-button { appearance:none; }
+.deal-review-voucher label input:focus-visible { outline:2px solid #EEDFC6; border-color:#C59B58; }
+.deal-proposal-review-dialog .deal-proposal-actions > button {
+  min-height:38px; min-width:104px; justify-content:center; gap:6px; border-radius:5px!important; box-shadow:none;
+}
+.deal-proposal-review-dialog .deal-proposal-actions > button:last-child { background:#C59B58!important; color:#231D15; }
+.deal-proposal-review-dialog .deal-proposal-actions > button:last-child:hover { background:#B88E4F!important; }
+@media (max-width:600px) {
+  .deal-proposal-review-dialog .deal-proposal-review-body { padding:12px; }
+  .deal-review-commitments strong { font-size:14px; }
+  .deal-proposal-review-dialog .deal-proposal-actions > button { flex:1; min-width:90px; padding-inline:6px; }
+}
+
+.deal-history-details-dialog { border-radius:8px!important; }
+.deal-history-details-content :is(.deal-history-details-product img,.deal-history-details-product > span,.deal-history-partner-avatar) { border-radius:5px!important; }
+.deal-history-details-content .deal-history-details-product > span { align-self:center; }
+.deal-history-details-content .deal-history-details-partner { flex-wrap:wrap; }
+.deal-history-details-partner > div { min-width:0; overflow-wrap:anywhere; }
+.deal-history-details-content .deal-history-details-metrics {
+  border-inline:0; border-radius:0; padding:10px 0; background:#FBF5EB;
+}
+.deal-history-details-content .deal-history-details-metrics > div { text-align:left; overflow-wrap:anywhere; }
+.deal-history-details-content .deal-history-details-metrics dd { font-size:16px; font-variant-numeric:tabular-nums; }
+.deal-history-details-content .deal-history-details-metrics div + div dd { color:#1A1612; }
+.deal-history-details-content .deal-history-details-section { padding:0; background:white; border:0; border-radius:0; }
+.deal-history-details-content .deal-history-details-section h4 { color:#1A1612; font-size:13px; }
+.deal-history-details-content .deal-history-details-voucher { border-top:1px solid #EAE4D7; padding-top:12px; }
+.deal-history-details-voucher > div h4 { margin:0; }
+.deal-history-details-voucher .deal-history-voucher-code { font-size:12px; color:#895514; }
+.deal-history-details-voucher dd { font-weight:600; }
+@media (min-width:601px) {
+  .deal-history-details-section:has(.deal-history-details-dates) { border-right:1px solid #EAE4D7; padding-right:12px; }
+}

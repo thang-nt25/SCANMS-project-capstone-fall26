@@ -9,7 +9,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
     currentTier,
     currentRevenue,
     nextTier,
-    maintenanceThreshold = Math.round(Number(currentTier.minRevenueThreshold) * 0.6),
+    maintenanceThreshold = Math.round(Number(currentTier.minRevenueThreshold) * (currentTier.maintenancePercent ?? 60) / 100),
     isMaintained = currentRevenue >= maintenanceThreshold,
     revenueNeededToMaintain = Math.max(0, maintenanceThreshold - currentRevenue),
     cycleStatus = isMaintained ? 'MAINTAINED' : 'GRACE_PERIOD',
@@ -52,7 +52,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
           GMV ghi nhận {period}: <strong className="font-semibold text-[#1A1612]">{money(currentRevenue)}</strong>.
           {!isBronze && (
             <>
-              {' '}Ngưỡng duy trì hạng {currentTier.name} (60% GMV thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
+              {' '}Ngưỡng duy trì hạng {currentTier.name} ({currentTier.maintenancePercent ?? 60}% GMV thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
             </>
           )}
         </p>

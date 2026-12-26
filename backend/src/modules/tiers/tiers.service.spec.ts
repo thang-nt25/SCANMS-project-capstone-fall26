@@ -21,7 +21,7 @@ describe('TiersService applied tier and previous-month progression', () => {
 
   beforeEach(() => {
     prisma = {
-      auditLog: { findMany: jest.fn().mockResolvedValue([]) },
+      auditLog: { create:jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       collaboratorTier: { findMany: jest.fn().mockResolvedValue(policies) },
       collaboratorProfile: {
         findUnique: jest.fn().mockResolvedValue({
@@ -45,7 +45,7 @@ describe('TiersService applied tier and previous-month progression', () => {
         ]),
       },
     };
-    prisma.notification = { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) };
+    prisma.notification = { createMany:jest.fn(), create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) };
     prisma.$queryRaw = jest.fn().mockResolvedValue([]);
     prisma.$transaction = jest.fn((callback) => callback(prisma));
     service = new TiersService(prisma);
@@ -285,6 +285,65 @@ describe('TiersService applied tier and previous-month progression', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('previews the step down without updating profiles or notifying KOL',async()=>{
+    prisma.collaboratorProfile.findMany.mockResolvedValue([{userId:'one',tier:diamond,user:{fullName:'An'}}]);
+    prisma.order.findMany.mockResolvedValue([]);
+    const result=await service.preview('2020-01');
+    expect(prisma.collaboratorProfile.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{user:{role:'COLLABORATOR'}}}));
+    expect(result.risks).toEqual([expect.objectContaining({name:'An',target:gold.name,missing:60000000})]);
+    expect(prisma.collaboratorProfile.updateMany).not.toHaveBeenCalled();
+    expect(prisma.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [2,true,0], [3,true,0], [9,true,0], [10,false,0], [10,true,1],
+  ] as const)('respects review and grace on day %i with automatic demotion %s',async (day,enabled,count)=>{
+    jest.useFakeTimers().setSystemTime(new Date(Date.UTC(2026,9,day,1)));
+    try {
+      prisma.auditLog.findMany.mockImplementation(async ({where}:any)=>where.action==='TIER_SCHEDULE'
+        ? [{id:'schedule',details:{after:{enabled,day:3,grace:7}}}] : []);
+      prisma.collaboratorProfile.findMany.mockResolvedValue([{id:'down',userId:'creator',tier:diamond}]);
+      prisma.order.findMany.mockResolvedValue([]);
+      await service.evaluateAllCollaborators();
+      expect(prisma.collaboratorProfile.updateMany).toHaveBeenCalledTimes(count);
+      if(count) expect(prisma.collaboratorProfile.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{user:{role:'COLLABORATOR'}}}));
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(count);
+      expect(prisma.notification.createMany).toHaveBeenCalledTimes(enabled && day>=3 && day<10?1:0);
+    } finally { jest.useRealTimers(); }
+  });
+
+  it.each([
+    ['2027-01-04',25,10,'2026-11-01'],
+    ['2027-02-28',31,0,'2027-01-01'],
+    ['2028-02-29',0,0,'2028-01-01'],
+    ['2027-03-02',31,30,'2026-12-01'],
+    ['2027-04-30',31,0,'2027-03-01'],
+  ] as const)('uses original sales period on %s',async (date,day,grace,start)=>{
+    jest.useFakeTimers().setSystemTime(new Date(date+'T00:15:00+07:00'));
+    try {
+      prisma.auditLog.findMany.mockImplementation(async ({where}:any)=>where.action==='TIER_SCHEDULE'
+        ? [{id:'schedule',details:{after:{enabled:true,day,grace}}}] : []);
+      prisma.collaboratorProfile.findMany.mockResolvedValue([{id:'down',userId:'creator',tier:diamond}]);
+      prisma.order.findMany.mockResolvedValue([]);
+      await service.evaluateAllCollaborators(true);
+      expect(prisma.collaboratorProfile.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.order.findMany.mock.calls[0][0].where.createdAt.gte).toEqual(new Date(start+'T00:00:00+07:00'));
+    } finally {jest.useRealTimers();}
+  });
+
+  it('keeps the current schedule until the selected start month',async()=>{
+    jest.useFakeTimers().setSystemTime(new Date('2027-01-02T09:00:00+07:00'));
+    try{
+      prisma.auditLog.findMany.mockImplementation(async ({where}:any)=>where.action==='TIER_SCHEDULE' ? [
+        {id:'new',details:{after:{day:15,grace:0,enabled:true,startMonth:'2027-03'}}},
+        {id:'old',details:{after:{day:10,grace:0,enabled:true,startMonth:'2026-12'}}},
+      ]:[]);
+      expect((await service.getMyTierStatus('creator')).nextEvaluationAt).toBe('2027-01-09T17:15:00.000Z');
+      jest.setSystemTime(new Date('2027-03-02T09:00:00+07:00'));
+      expect((await service.getMyTierStatus('creator')).nextEvaluationAt).toBe('2027-03-14T17:15:00.000Z');
+    }finally{jest.useRealTimers()}
   });
 
   it('evaluates the prior-month GMV and can promote and demote automatically', async () => {

@@ -5,6 +5,7 @@ import { SamplesService } from '../samples.service';
 describe('sample inbox and badge Shop scope', () => {
   const fixture = () => {
     const prisma = {
+      notification: { findMany: jest.fn().mockResolvedValue([]) },
       store: {
         findFirst: jest.fn().mockResolvedValue({ id: 'assigned-shop' }),
       },
@@ -26,6 +27,17 @@ describe('sample inbox and badge Shop scope', () => {
     }) as SamplesService;
     return { service, prisma };
   };
+
+  it('flags only the matching sample for the current user until read', async () => {
+    const { service, prisma } = fixture();
+    prisma.sampleProductRequest.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+    prisma.notification.findMany.mockResolvedValueOnce([{ data: { sampleRequestId: 'b' } }]);
+    expect(await service.getRequestsForShop('staff')).toEqual([{ id: 'a' }, { id: 'b', hasUnreadNotification: true }]);
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ userId: 'staff', isRead: false }),
+    }));
+    expect(await service.getRequestsForShop('staff')).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
 
   it.each(['getRequestsForShop', 'getShopStats'] as const)(
     '%s uses current owner/staff membership and scopes samples to the resolved Shop',

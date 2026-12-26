@@ -34,6 +34,7 @@ export const notificationsService = {
     limit = 20,
   ): Promise<NotificationResponse> {
     const res: any = await api.get('/notifications', {
+      headers: { 'x-skip-cache': 'true' },
       params: { category, page, limit },
     });
     return res?.data?.data || res?.data || res;
@@ -41,7 +42,7 @@ export const notificationsService = {
 
   async getUnreadCount(): Promise<number | null> {
     try {
-      const res: any = await api.get('/notifications/unread-count');
+      const res: any = await api.get('/notifications/unread-count', { headers: { 'x-skip-cache': 'true' } });
       const data = res?.data?.data || res?.data || res;
       return typeof data?.unreadCount === 'number' ? data.unreadCount : null;
     } catch {
@@ -58,7 +59,7 @@ export const notificationsService = {
     };
   } | null> {
     try {
-      const res: any = await api.get('/notifications/unread-count');
+      const res: any = await api.get('/notifications/unread-count', { headers: { 'x-skip-cache': 'true' } });
       const data = res?.data?.data || res?.data || res;
       if (typeof data?.unreadCount !== 'number') return null;
       return {

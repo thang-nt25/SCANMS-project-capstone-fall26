@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRound, Megaphone, CalendarCheck, Award, ClipboardCheck, BadgePercent, Crown, Bell, BellRing, CalendarDays, Check, ChevronRight, Clock3, ShieldCheck, Medal, Gem, Percent, Store, Gauge, Ticket, Gift, FileText } from 'lucide-react';
 import { Modal } from '../ui/Modal';
@@ -227,7 +228,11 @@ function NoticeDialog({notice,close,tier,role}:{notice:PolicyNotice;close:()=>vo
 }
 function ShopPolicyRibbon({items,open}:{items:PolicyNotice[];open:(id:string)=>void}) {
   const [collapsed,setCollapsed]=useState(false);
-  useEffect(()=>{
+  const {pathname}=useLocation();
+  const merchantPath=pathname.startsWith('/merchant/') ? pathname.replace(/\/$/, '') : '';
+  useLayoutEffect(()=>{
+    setCollapsed(false);
+    if(merchantPath==='/merchant/kol-hub')return;
     const positions=new WeakMap<EventTarget,number>();
     let active:EventTarget|null=null;
     let anchor=0;
@@ -257,7 +262,7 @@ function ShopPolicyRibbon({items,open}:{items:PolicyNotice[];open:(id:string)=>v
     };
     document.addEventListener('scroll',track,true);
     return ()=>document.removeEventListener('scroll',track,true);
-  },[]);
+  },[merchantPath]);
   const [index,setIndex]=useState(0);
   const [paused,setPaused]=useState(false);
   useEffect(()=>{

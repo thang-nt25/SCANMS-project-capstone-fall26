@@ -239,7 +239,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
   );
 
   return (
-    <div className="realtime-analytics-page space-y-4 pb-8">
+    <div className="realtime-analytics-page space-y-3 pb-8">
       {renderHeader ? renderHeader(controls) : (
         <div className="py-1">
           <div className="analytics-toolbar-frame w-full min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-2.5 shadow-2xs">{controls}</div>
@@ -284,7 +284,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
 
       {/* 2. Top 4 Metric KPI Cards - Exactly 4 in 1 Row, Smooth Ambient Wave Background */}
       {!overview && <div role="status" className="rounded-2xl border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">{loading ? 'Đang tải báo cáo…' : 'Chưa có báo cáo để hiển thị.'}</div>}
-      <div className={`space-y-4 ${!overview ? 'hidden' : ''}`} aria-busy={isRefreshing}>
+      <div className={`space-y-3 ${!overview ? 'hidden' : ''}`} aria-busy={isRefreshing}>
         <div className={`analytics-kpi-strip grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4 ${isAdmin ? 'admin-stat-grid' : ''}`}>
           {/* Card 1: Doanh thu thực thu */}
           <div className="relative overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white p-4 shadow-xs hover:border-[#C59B58]/60 transition-colors">

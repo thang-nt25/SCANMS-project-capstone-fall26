@@ -1,3 +1,4 @@
+import { DealDatePreview } from './DealDatePreview';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { publicShareUrl } from '@/utils/public-url';
 import { useEffect, useState, useRef } from 'react';
@@ -274,6 +275,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
         )}
         {card.isRevision && card.currentCommissionRate != null && <p className="mt-2 text-[#7D715E] text-[10px] leading-relaxed">Mức đang áp dụng <strong className="ml-1 text-[#1A1612] font-medium">{card.currentCommissionRate}%</strong></p>}
         {card.scopeType && <p className="mt-2 text-xs text-[#7D715E]">{card.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng, gồm sản phẩm mới' : card.scopeType === 'SELECTED_PRODUCTS' ? 'Nhóm sản phẩm' : 'Một sản phẩm'}</p>}
+        {(status === 'PENDING' || status === 'PENDING_ADMIN_APPROVAL') && detail.commitmentDays != null && <DealDatePreview review days={detail.commitmentDays}/>}
         <dl className="chat-deal-targets"><div><dt>{detail.targetRevenue != null ? 'Mục tiêu doanh số' : 'Mục tiêu đơn'}</dt><dd>{detail.targetRevenue != null ? `${Number(detail.targetRevenue).toLocaleString('vi-VN')} đ` : detail.targetOrders != null ? `${detail.targetOrders} đơn` : 'Chưa thiết lập'}</dd></div><div><dt>Thời hạn</dt><dd>{detail.commitmentDays != null ? `${detail.commitmentDays} ngày` : 'Chưa thiết lập'}</dd></div></dl>
         {error && <p className="mt-2 text-[11px] leading-relaxed text-[#DC2626]" role="alert">{error}</p>}
         {!stateReady && error && <button type="button" onClick={() => setReload(value => value + 1)} className="mt-2 rounded-lg border border-[#EAE4D7] px-3 py-1 text-xs">Làm mới trạng thái</button>}

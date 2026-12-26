@@ -129,7 +129,7 @@ describe('AffiliateDealsService', () => {
     tx.couponProduct.createMany = jest.fn();
     tx.referralLink.updateMany = jest.fn();
     tx.$queryRaw = jest.fn().mockResolvedValue([{ locked: 1 }]);
-    tx.auditLog = { create: jest.fn(),findFirst:jest.fn(async()=>null) };
+    tx.auditLog = { create: jest.fn(),findMany:jest.fn(async()=>[]),findFirst:jest.fn(async()=>null) };
     prisma.auditLog=tx.auditLog;
     tx.conversation.findFirst = prisma.conversation.findFirst;
     tx.conversation.create = prisma.conversation.create;
@@ -299,7 +299,7 @@ describe('AffiliateDealsService', () => {
     expect(prisma.conversation.create).not.toHaveBeenCalled();
   });
 
-  it.each([{code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:25,rate:17,expected:'APPROVED'},
+  it.each([{code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:25,rate:17,expected:'PENDING_ADMIN_APPROVAL'},
     {code:'ELECTRONICS',category:'Điện tử & Gia dụng',base:4,threshold:7,cap:10,rate:8,expected:'PENDING_ADMIN_APPROVAL'}])('routes $code approvals using the current industry threshold',async f=>{
     prisma.store.findUnique.mockResolvedValue({id:storeId,categoryName:f.category,isActive:true});
     tx.auditLog.findFirst.mockResolvedValue({id:'industry-v1',details:{after:{baseRate:f.base,shopApprovalMaxRate:f.threshold,adminCeilingRate:f.cap,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}});
@@ -536,7 +536,7 @@ describe('AffiliateDealsService', () => {
       .fn()
       .mockResolvedValue({ count: 1 });
     tx.collaboratorProfile = prisma.collaboratorProfile;
-    tx.auditLog = { create: jest.fn(),findFirst:jest.fn(async()=>null) };
+    tx.auditLog = { create: jest.fn(),findMany:jest.fn(async()=>[]),findFirst:jest.fn(async()=>null) };
     prisma.auditLog=tx.auditLog;
     jest
       .spyOn(service as any, 'appendDecisionMessage')

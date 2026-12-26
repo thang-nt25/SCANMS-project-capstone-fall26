@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Clock, Package, Ticket, ReceiptText } from 'lucide-react';
+import { handleProductImageError } from '@/utils/image-fallback.utils';
 import api from '../../services/api';
 
 type Item = { id: string };
 type BlockerPage = { hasMore: boolean } & (
-  | { kind: 'DEAL'; items: (Item & { status: string; scopeType: string; waitingFor: 'SHOP' | 'KOL' | 'ADMIN' | null; proposedCommissionRate: string; approvedCommissionRate: string | null; commitmentEndsAt: string | null; settlementEndsAt: string | null; product: { title: string } | null })[] }
+  | { kind: 'DEAL'; items: (Item & { status: string; scopeType: string; waitingFor: 'SHOP' | 'KOL' | 'ADMIN' | null; proposedCommissionRate: string; approvedCommissionRate: string | null; commitmentEndsAt: string | null; settlementEndsAt: string | null; product: { title: string; imageUrl?: string | null } | null })[] }
   | { kind: 'KPI'; items: (Item & { order: { id?: string; externalOrderSn: string }; dealBonusAmount: string | null })[] }
   | { kind: 'VOUCHER'; items: (Item & { displayCode: string; status: string; expiresAt: string | null; discountType: string; discountValue: string; maximumDiscountAmount: string | null; usageCount: number })[] }
-  | { kind: 'SAMPLE'; items: (Item & { status: string; deadlineAt: string | null; revisionDeadlineAt: string | null; product: { title: string }; productVariant: { name: string } | null })[] }
+  | { kind: 'SAMPLE'; items: (Item & { status: string; deadlineAt: string | null; revisionDeadlineAt: string | null; product: { title: string; imageUrl?: string | null }; productVariant: { name: string } | null })[] }
 );
 
-const dateLabel = (value: string | null) => value
-  ? new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh', hourCycle: 'h23' })
-  : 'Chưa đặt';
+const dateFormat = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh', hourCycle: 'h23',
+});
+const dateLabel = (value: string | null) => {
+  if (!value) return 'Chưa đặt';
+  const parts = Object.fromEntries(dateFormat.formatToParts(new Date(value)).map(part => [part.type, part.value]));
+  return `${parts.hour}:${parts.minute} · ${parts.day}/${parts.month}/${parts.year}`;
+};
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const voucherStatus: Record<string, string> = {
   ACTIVE: 'Đang hoạt động', PAUSED: 'Tạm dừng', PENDING_APPROVAL: 'Chờ shop duyệt',
@@ -29,6 +36,7 @@ function blockerRows(data: BlockerPage) {
     case 'DEAL':
       return data.items.map(item => ({
         id: item.id,
+        image: item.scopeType === 'STORE_WIDE' ? null : item.product?.imageUrl,
         title: item.scopeType === 'STORE_WIDE' ? 'Deal toàn cửa hàng'
           : item.scopeType === 'SELECTED_PRODUCTS' ? (item.product ? `Nhóm sản phẩm · ${item.product.title}` : 'Nhóm sản phẩm') : item.product?.title ?? 'Sản phẩm',
         status: item.waitingFor ? `Chờ ${{ SHOP: 'shop', KOL: 'KOL', ADMIN: 'Admin' }[item.waitingFor]} duyệt`
@@ -58,7 +66,7 @@ function blockerRows(data: BlockerPage) {
       }));
     case 'SAMPLE':
       return data.items.map(item => ({
-        id: item.id, title: item.product.title, status: sampleStatus[item.status] ?? item.status,
+        id: item.id, image: item.product.imageUrl, title: item.product.title, status: sampleStatus[item.status] ?? item.status,
         facts: [
           ...(item.productVariant ? [['Phân loại', item.productVariant.name]] : []),
           ...(item.revisionDeadlineAt ? [['Hạn sửa video', dateLabel(item.revisionDeadlineAt)]] : []),
@@ -68,11 +76,10 @@ function blockerRows(data: BlockerPage) {
   }
 }
 
-export function TerminationBlockerDetails({ endpoint, title, showShopLinks, onBack }: {
+export function TerminationBlockerDetails({ endpoint, title, showShopLinks }: {
   endpoint: string;
   title: string;
   showShopLinks: boolean;
-  onBack: () => void;
 }) {
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -99,15 +106,13 @@ export function TerminationBlockerDetails({ endpoint, title, showShopLinks, onBa
     return () => abort.abort();
   }, [endpoint, page, retry]);
 
-  const rows: Array<{ id: string; title: string; status: string; facts: string[][]; href?: string; action?: string }> = data ? blockerRows(data) : [];
-  const buttonClass = 'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAE4D7] bg-white px-2.5 text-xs font-semibold text-[#79592C] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:cursor-default disabled:opacity-50';
+  const rows: Array<{ id: string; title: string; status: string; image?: string | null; facts: string[][]; href?: string; action?: string }> = data ? blockerRows(data) : [];
+  const ItemIcon = data?.kind === 'VOUCHER' ? Ticket : data?.kind === 'KPI' ? ReceiptText : Package;
+  const buttonClass = 'inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[6px]! border border-[#EAE4D7] bg-white px-2.5 text-xs font-semibold text-[#79592C] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F] disabled:cursor-default disabled:opacity-50';
 
   return (
     <section aria-label={title} className="space-y-3">
-      <button type="button" onClick={onBack} className={buttonClass} autoFocus>
-        <ArrowLeft size={14} aria-hidden="true" /> Quay lại điều kiện
-      </button>
-      <h4 className="text-sm font-bold text-[#1A1612]">{title}</h4>
+      <h4 className="m-0 text-sm font-bold text-[#1A1612]">{title}</h4>
       {error ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-[#991B1B]">
           Chưa tải được chi tiết ràng buộc.
@@ -118,15 +123,22 @@ export function TerminationBlockerDetails({ endpoint, title, showShopLinks, onBa
       ) : rows.length === 0 ? (
         <p role="status" className="text-xs text-[#7D715E]">Không có mục nào trên trang này.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-[#EAE4D7] border-t border-[#EAE4D7]">
           {rows.map(row => (
-            <li key={row.id} className="space-y-2 rounded-xl border border-[#EAE4D7] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <strong className="min-w-0 text-sm wrap-anywhere text-[#1A1612]">{row.title}</strong>
-                <span className="rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[11px] font-semibold text-[#79592C]">{row.status}</span>
+            <li key={row.id} className="py-3 last:pb-0">
+              <div className="flex flex-wrap items-center gap-3 pb-3">
+                {row.image ? <img src={row.image} alt="" onError={handleProductImageError} className="size-12 rounded-[6px] object-cover" />
+                  : <ItemIcon size={22} className="text-[#A36B21]" aria-hidden="true" />}
+                <strong className="min-w-0 flex-[1_1_10rem] text-sm wrap-anywhere text-[#1A1612]">{row.title}</strong>
+                <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#895514]"><Clock size={15} aria-hidden="true"/>{row.status}</span>
               </div>
-              <dl className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-                {row.facts.map(([label, value]) => <div key={label}><dt className="text-[#7D715E]">{label}</dt><dd className="mt-0.5 font-semibold text-[#1A1612]">{value}</dd></div>)}
+              <dl className="divide-y divide-[#EAE4D7] border-t border-[#EAE4D7] text-sm">
+                {row.facts.map(([label, value]) => (
+                  <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2">
+                    <dt className="text-[#7D715E]">{label}</dt>
+                    <dd className="ml-auto text-right font-semibold wrap-anywhere text-[#1A1612] tabular-nums">{value}</dd>
+                  </div>
+                ))}
               </dl>
               {showShopLinks && row.href && <a className={buttonClass} href={row.href} target="_blank" rel="noopener noreferrer">{row.action}<ArrowUpRight size={13} aria-hidden="true" /></a>}
             </li>

@@ -1,0 +1,82 @@
+.kol-code-list :is(input, select) {
+  border-radius: 6px !important;
+}
+.kol-code-list .code-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.kol-code-list .code-actions > button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #eae4d7;
+  color: #805b27;
+  background: white;
+  cursor: pointer;
+}
+.kol-code-list .code-actions > button:is(:hover, [aria-current="page"]) {
+  background: #fbf5eb;
+  border-color: #c59b58;
+}
+.kol-code-list .code-actions > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.kol-code-list .code-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 196px;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 5px;
+  background: white;
+  border: 1px solid #eae4d7;
+  border-radius: 7px;
+  box-shadow: 0 6px 22px #231d151a;
+}
+.kol-code-list .code-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.kol-code-list .code-menu button:hover {
+  background: #fbf5eb;
+}
+.kol-code-list .code-state > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 9px;
+  white-space: normal;
+  border: none !important;
+  border-radius: 5px !important;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f1efeb !important;
+  color: #665e51 !important;
+}
+.kol-code-list .code-state svg {
+  color: inherit !important;
+  flex-shrink: 0;
+}
+.kol-code-list .state-ACTIVE > span {
+  background: #f7ecd7 !important;
+  color: #805218 !important;
+}
+.kol-code-list .code-state[class*="state-PENDING"] > span {
+  background: #fff3cf !important;
+  color: #995508 !important;
+}
+.kol-code-list :is(.state-PAUSED, .state-REJECTED, .state-BLOCKED) > span {
+  background: #fff0ed !important;
+  color: #ac452a !important;
+}
