@@ -156,7 +156,7 @@ function ProductReportDetail({ report, admin, onClose, onChanged }: {
                       <option value="" disabled>Chọn kết quả</option>
                       <option value="DISMISSED">Không phát hiện vi phạm</option>
                       <option value="CORRECTION_REQUESTED">Yêu cầu gian hàng chỉnh sửa</option>
-                      {!admin && <option value="ESCALATED">Chuyển Admin xem xét</option>}
+                      {!admin && <option value="ESCALATED">Chuyển Quản trị xem xét</option>}
                       {admin && <option value="HIDDEN">Ẩn sản phẩm</option>}
                     </select>
                     <ChevronDown className={arrow} aria-hidden="true" />
@@ -241,11 +241,11 @@ export default function ProductReportsPanel({ range,active = true, admin, onQueu
  {!target&&<QueueMetrics value={status} choose={key=>{setStatus(key);setPage(1)}} items={[
  ['ALL','Tất cả báo cáo',counts?.ALL,'Phản ánh sản phẩm'],
  ['PENDING','Chờ xử lý',counts?.PENDING,'Cần kiểm tra'],
- ['ESCALATED','Chờ Admin',counts?.ESCALATED,'Đã chuyển cấp'],
+ ['ESCALATED','Chờ Quản trị',counts?.ESCALATED,'Đã chuyển cấp'],
  ['RESOLVED','Đã xử lý',counts?.RESOLVED,'Đã có kết quả']
  ]}/>}
  <div className="pm-tools pm-list"><h2>Danh sách phản ánh</h2>
-          <label><Search size={17} aria-hidden="true"/><input aria-label="Tìm báo cáo sản phẩm" type="search" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} placeholder="Tìm sản phẩm, SKU, cửa hàng, nội dung báo cáo…"/></label>
+          <label><Search size={17} aria-hidden="true"/><input aria-label="Tìm báo cáo sản phẩm" type="search" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} placeholder="Tìm sản phẩm, mã hàng, cửa hàng, nội dung báo cáo…"/></label>
           <QueueFilter searchable label="Ngành hàng" value={industry}
             options={[['','Ngành hàng'], ...industries.map((name): [string,string] => [name,name])]}
             onChange={value => { setIndustry(value); setStoreId(''); setPage(1); }}/>
@@ -254,7 +254,7 @@ export default function ProductReportsPanel({ range,active = true, admin, onQueu
           {target
             ? <button type="button" className={button} onClick={clearTarget}>Xem danh sách</button>
             : <QueueFilter label="Trạng thái báo cáo" value={status}
-                options={[['ALL','Tất cả trạng thái'],['PENDING','Chờ xử lý'],['ESCALATED','Chờ Admin'],['RESOLVED','Đã xử lý']]
+                options={[['ALL','Tất cả trạng thái'],['PENDING','Chờ xử lý'],['ESCALATED','Chờ Quản trị'],['RESOLVED','Đã xử lý']]
                   .map(([key,label]) => [key, counts ? label + ' (' + counts[key] + ')' : label])}
                 onChange={value => { setStatus(value); setPage(1); }}/>}
         </div>

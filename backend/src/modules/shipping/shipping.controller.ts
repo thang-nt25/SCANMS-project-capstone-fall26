@@ -124,6 +124,12 @@ export class ShippingController {
     return this.ghnService.createSampleShippingOrder(requestId, req.user?.id || req.user?.sub, dto.environment, false, dto);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Get('simulation-status')
+  simulationStatus() {
+    return { enabled: this.ghnService.isSimulationEnabled() };
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SHOP_MANAGER, UserRole.COLLABORATOR)
   @Get('sandbox-sample/:orderCode')

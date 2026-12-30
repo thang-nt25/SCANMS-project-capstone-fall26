@@ -75,7 +75,7 @@ export default function CartPage() {
       {/* Top Header */}
       <PublicHeader />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-28">
         <div className="mb-3 lg:hidden">{backButton}</div>
         {/* Cart Contents */}
         {cart.length === 0 ? (
@@ -94,7 +94,7 @@ export default function CartPage() {
               to="/marketplace"
               className="inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-white font-bold text-sm shadow-md transition-all active:scale-95"
             >
-              <span>Khám phá Marketplace ngay</span>
+              <span>Khám phá cửa hàng ngay</span>
               <ArrowRight size={18} />
             </Link>
           </div>
@@ -183,7 +183,7 @@ export default function CartPage() {
                           to={`/shops/${group.storeSlug || group.storeId}`}
                           className="inline-flex h-9 items-center gap-1 px-3 rounded-lg text-xs font-medium text-[#7D715E] hover:bg-[#FAF8F5] hover:text-[#B88E4F] transition-colors"
                         >
-                          <span>Xem Shop</span>
+                          <span>Xem cửa hàng</span>
                           <ChevronRight size={13} />
                         </Link>
                       </div>
@@ -356,9 +356,9 @@ export default function CartPage() {
 
             </div>
             {/* Cart checkout bar */}
-            <div className="sticky bottom-2 z-20 rounded-2xl border border-[#EAE4D7] bg-white shadow-[0_-4px_24px_rgba(35,29,21,0.06)] lg:bottom-20">
+            <div className="sticky bottom-2 z-20 rounded-2xl border border-[#EAE4D7] bg-white shadow-[0_-4px_24px_rgba(35,29,21,0.06)] lg:bottom-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] px-4 py-3 sm:px-5 text-xs text-[#7D715E]">
-                <span>Mã độc quyền KOL được nhập ở bước thanh toán.</span>
+                <span>Mã độc quyền CTV được nhập ở bước thanh toán.</span>
                 <span>Phí vận chuyển tính theo địa chỉ nhận hàng.</span>
               </div>
               <div className="grid grid-cols-1 gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-6">

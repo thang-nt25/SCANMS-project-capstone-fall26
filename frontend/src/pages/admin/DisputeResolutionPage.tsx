@@ -134,13 +134,13 @@ export const DisputeResolutionPage: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FBF5EB] border border-[#EEDFC6] text-xs font-bold text-[#B88E4F] mb-2">
               <Scale className="w-3.5 h-3.5" />
-              <span>SCANMS ARBITRATION PORTAL • PHÂN XỬ ĐỘC LẬP</span>
+              <span>CỔNG PHÂN XỬ SCANMS • PHÂN XỬ ĐỘC LẬP</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-[#1A1612]">
               Cổng Phân Xử Trọng Tài Khiếu Nại Đổi Trả
             </h1>
             <p className="text-xs sm:text-sm text-[#7D715E] mt-1">
-              Thẩm định bằng chứng đối chiếu giữa Người mua và Gian hàng đối tác. Phán quyết độc lập bảo vệ quỹ tạm giữ.
+              Thẩm định bằng chứng đối chiếu giữa Người mua và Cửa hàng. Phán quyết độc lập bảo vệ quỹ tạm giữ.
             </p>
           </div>
 
@@ -168,7 +168,7 @@ export const DisputeResolutionPage: React.FC = () => {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
               <input
                 type="text"
-                placeholder="Tìm mã đơn, tên khách, shop..."
+                placeholder="Tìm mã đơn, tên khách, cửa hàng..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs text-[#1A1612] focus:outline-hidden focus:border-[#C59B58]"
@@ -310,7 +310,7 @@ export const DisputeResolutionPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-bold text-[#7D715E] uppercase flex items-center gap-1">
                       <Video className="w-3.5 h-3.5 text-[#C59B58]" />
-                      Video Mở Hàng (Unbox Video Evidence)
+                      Video mở kiện hàng
                     </label>
                     {selectedOrder.dispute?.customerProofVideoUrl ? (
                       <div className="p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl flex items-center justify-between">
@@ -379,14 +379,14 @@ export const DisputeResolutionPage: React.FC = () => {
 
                   <div className="space-y-2">
                     <label className="text-[11px] font-bold text-[#7D715E] uppercase block">
-                      Văn bản giải trình của shop
+                      Văn bản giải trình của cửa hàng
                     </label>
                     <div className="p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs text-[#1A1612] leading-relaxed font-medium min-h-[70px]">
                       {selectedOrder.dispute?.storeResponse ? (
                         `"${selectedOrder.dispute.storeResponse}"`
                       ) : (
                         <span className="text-[#D97706] italic">
-                          Gian hàng chưa gửi văn bản giải trình. Trọng tài có quyền xử vắng mặt theo quy chế sàn.
+                          Cửa hàng chưa gửi văn bản giải trình. Trọng tài có quyền xử vắng mặt theo quy chế hệ thống.
                         </span>
                       )}
                     </div>
@@ -437,7 +437,7 @@ export const DisputeResolutionPage: React.FC = () => {
                     >
                       {selectedOrder.dispute.arbitration.ruling === 'REFUND_BUYER'
                         ? 'CHẤP THUẬN HOÀN TIỀN KHÁCH HÀNG'
-                        : 'BÁC BỎ KHIẾU NẠI (BẢO VỆ SHOP)'}
+                        : 'BÁC BỎ KHIẾU NẠI (BẢO VỆ CỬA HÀNG)'}
                     </span>
                   </div>
                   <p className="text-xs text-[#1A1612] bg-white p-3 rounded-xl border border-[#EEDFC6] font-medium leading-relaxed">
@@ -501,7 +501,7 @@ export const DisputeResolutionPage: React.FC = () => {
                       ) : (
                         <XCircle className="w-4 h-4" />
                       )}
-                      <span>Bác Bỏ Khiếu Nại (Giải Ngân Cho Shop)</span>
+                      <span>Bác Bỏ Khiếu Nại (Giải Ngân Cho Cửa Hàng)</span>
                     </button>
                   </div>
                   <p className="text-[11px] text-[#7D715E] text-center">

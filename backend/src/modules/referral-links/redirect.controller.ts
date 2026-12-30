@@ -42,15 +42,34 @@ export class RedirectController {
 
   private getLocalPreviewOrigin(req: Request): string | undefined {
     const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
-    if (process.env.NODE_ENV === 'production' || req.query?.preview !== 'local' ||
-      !loopback.includes(req.socket?.remoteAddress ?? '')) return;
+    if (process.env.NODE_ENV === 'production' || !loopback.includes(req.socket?.remoteAddress ?? '')) return;
     try {
       const url = new URL(this.configService.get<string>('FRONTEND_URL') ?? '');
       if (['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
         !url.username && !url.password) return url.origin;
     } catch {
-      return;
+      // Fall back to local Vite frontend origin when FRONTEND_URL targets production.
     }
+    const rawCandidate = typeof req.headers?.origin === 'string'
+      ? req.headers.origin
+      : typeof req.headers?.referer === 'string'
+        ? req.headers.referer
+        : typeof req.headers?.['x-forwarded-host'] === 'string'
+          ? `http://${req.headers['x-forwarded-host'].split(',')[0].trim()}`
+          : '';
+    if (rawCandidate) {
+      try {
+        const parsed = new URL(rawCandidate);
+        if (['http:', 'https:'].includes(parsed.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) &&
+          !parsed.username && !parsed.password) return parsed.origin;
+      } catch {
+        // Ignore malformed header and fall through to default dev frontend port.
+      }
+    }
+    if (req.query?.preview === 'local' || !this.configService.get<string>('FRONTEND_URL')?.includes('https://')) {
+      return 'http://localhost:5173';
+    }
+    return 'http://localhost:5173';
   }
 
   private getJwtSecret(): string {

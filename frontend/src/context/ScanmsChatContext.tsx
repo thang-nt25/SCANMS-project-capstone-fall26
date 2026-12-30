@@ -146,31 +146,31 @@ function getChatMessagePreview(messageText?: string, mediaName?: string) {
     const parsed = JSON.parse(messageText);
     if (parsed.type === 'CAMPAIGN_INVITE') {
       const bonus = parsed.bonusCommissionRate ? ` (+${parsed.bonusCommissionRate}%)` : '';
-      return `🎁 Thư mời chiến dịch VIP: ${parsed.campaignName || parsed.title || 'Chiến dịch'}${bonus}`;
+      return `🎁 Thư mời chương trình ưu đãi: ${parsed.campaignName || parsed.title || 'Chương trình'}${bonus}`;
     }
     if (parsed.type === 'CAMPAIGN_ACCEPTED') {
-      return `✅ Đã tham gia chiến dịch: ${parsed.campaignName || parsed.title || 'Chiến dịch'}`;
+      return `✅ Đã tham gia chương trình: ${parsed.campaignName || parsed.title || 'Chương trình'}`;
     }
     if (parsed.type === 'CAMPAIGN_REJECTED') {
-      return `❌ Đã từ chối chiến dịch: ${parsed.campaignName || parsed.title || 'Chiến dịch'}`;
+      return `❌ Đã từ chối chương trình: ${parsed.campaignName || parsed.title || 'Chương trình'}`;
     }
     if (parsed.type === 'COUPON_PROPOSAL') {
-      return `🎟️ Đề xuất mã riêng: ${parsed.code || parsed.couponCode || 'Voucher VIP'}`;
+      return `🎟️ Đề xuất mã riêng: ${parsed.code || parsed.couponCode || 'Mã ưu đãi riêng'}`;
     }
     if (parsed.type === 'COUPON_PROPOSAL_APPROVED') {
-      return `✅ Đã kích hoạt mã riêng: ${parsed.code || parsed.couponCode || 'Voucher VIP'}`;
+      return `✅ Đã kích hoạt mã riêng: ${parsed.code || parsed.couponCode || 'Mã ưu đãi riêng'}`;
     }
     if (parsed.type === 'EXCLUSIVE_DEAL_PROPOSAL') {
-      return `🤝 Đề xuất deal độc quyền: ${parsed.productTitle || 'Sản phẩm'}`;
+      return `🤝 Đề xuất thỏa thuận độc quyền: ${parsed.productTitle || 'Sản phẩm'}`;
     }
     if (parsed.type === 'EXCLUSIVE_DEAL_DECISION') {
-      return parsed.status === 'APPROVED' ? '✅ Đã duyệt deal độc quyền' : '❌ Đã từ chối deal độc quyền';
+      return parsed.status === 'APPROVED' ? '✅ Đã duyệt thỏa thuận độc quyền' : '❌ Đã từ chối thỏa thuận độc quyền';
     }
     if (parsed.type === 'PRODUCT_INQUIRY') {
       return `🛍️ Hỏi về: ${parsed.productTitle || 'sản phẩm'}`;
     }
     if (parsed.type === 'COUPON_VOUCHER') {
-      return `🎟️ Voucher: ${parsed.couponCode || 'ưu đãi'}`;
+      return `🎟️ Mã ưu đãi: ${parsed.couponCode || 'ưu đãi'}`;
     }
     return messageText;
   } catch {}
@@ -182,8 +182,8 @@ function getChatMessagePreview(messageText?: string, mediaName?: string) {
   if (exclusiveDeal) {
     const productTitle = exclusiveDeal.productTitle || 'sản phẩm';
     return exclusiveDeal.type === 'EXCLUSIVE_DEAL_PROPOSAL'
-      ? `Đề xuất Exclusive Deal: ${productTitle} · ${exclusiveDeal.proposedCommissionRate ?? '—'}%`
-      : `Cập nhật Exclusive Deal: ${productTitle} · ${exclusiveDeal.status === 'APPROVED' ? 'đã duyệt' : 'đã từ chối'}`;
+      ? `Đề xuất thỏa thuận độc quyền: ${productTitle} · ${exclusiveDeal.proposedCommissionRate ?? '—'}%`
+      : `Cập nhật thỏa thuận độc quyền: ${productTitle} · ${exclusiveDeal.status === 'APPROVED' ? 'đã duyệt' : 'đã từ chối'}`;
   }
   return messageText;
 }
@@ -408,7 +408,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
           void api.patch(`/chat/conversations/${activeConversationId}/read`).catch(() => undefined);
         }
       })
-      .catch((error: any) => toast.error(error?.message || 'Không tải được lịch sử chat.'));
+      .catch((error: any) => toast.error(error?.message || 'Không tải được lịch sử trò chuyện.'));
     return () => {
       cancelled = true;
       socket.emit('leave_conversation', { conversationId: activeConversationId });
@@ -435,7 +435,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
   const openChat = (store?: ChatStoreInfo, product?: ChatProductInfo) => {
     const scope = getChatStorageScope();
     if (scope !== 'guest' && !scope.endsWith(':CUSTOMER') && !scope.endsWith(':COLLABORATOR')) {
-      toast.info('Chat trên cổng mua sắm dành cho khách hàng và cộng tác viên.');
+      toast.info('Hộp nhắn tin trên cổng mua sắm dành cho khách hàng và cộng tác viên.');
       return;
     }
 
@@ -497,7 +497,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
             setActiveConversationId(current => current === draftId ? conversation.id : current);
             ensureSocket();
           }).catch((error: any) => {
-            if (scope === getChatStorageScope()) toast.error(error?.message || 'Chưa mở được hội thoại với Shop. Vui lòng thử lại.');
+            if (scope === getChatStorageScope()) toast.error(error?.message || 'Chưa mở được hội thoại với cửa hàng. Vui lòng thử lại.');
           }).finally(() => {
             if (openingConversations.current.get(requestKey) === request) openingConversations.current.delete(requestKey);
           });
@@ -606,7 +606,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
 
     if (UUID_REGEX.test(activeConversation.id) && localStorage.getItem('token')) {
       const socket = ensureSocket();
-      if (!socket.connected) { toast.error('Chat đang mất kết nối. Tin nhắn được giữ lại để bạn thử lại.'); return false; }
+      if (!socket.connected) { toast.error('Kết nối nhắn tin bị gián đoạn. Tin nhắn được giữ lại để bạn thử lại.'); return false; }
       socket.emit('join_conversation', { conversationId: activeConversation.id });
       const key = `${activeConversation.id}:${replyToId || ''}:${trimmed}`;
       const messageId = pendingReplyMessages.current.get(key) || crypto.randomUUID();
@@ -642,8 +642,8 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
     const currentStoreName = activeConversation.store.name;
     setTimeout(() => {
       const replies = [
-        `Dạ ${currentStoreName} xin chào bạn! Shop đã ghi nhận tin nhắn: "${trimmed}". Shop sẽ kiểm tra và phản hồi kỹ hơn cho bạn ngay nhé!`,
-        `Dạ sản phẩm chính hãng 100% được bảo hành đổi trả trong 14 ngày ạ. Bạn cần Shop hướng dẫn cách đặt mã giảm giá không ạ?`,
+        `Dạ ${currentStoreName} xin chào bạn! Cửa hàng đã ghi nhận tin nhắn: "${trimmed}". Nhân viên sẽ kiểm tra và phản hồi kỹ hơn cho bạn ngay nhé!`,
+        `Dạ sản phẩm chính hãng 100% được bảo hành đổi trả trong 14 ngày ạ. Bạn cần cửa hàng hướng dẫn cách áp dụng mã giảm giá không ạ?`,
         `Dạ hàng có sẵn tại kho và đóng gói bàn giao đơn vị vận chuyển ngay trong ngày hôm nay bạn nhé!`,
       ];
       const randomReply = replies[Math.floor(Math.random() * replies.length)];
@@ -670,7 +670,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
   };
 
   const sendAttachment = async (file: File, type: ChatAttachmentType, caption = '', replyToId?: string) => {
-    if (!localStorage.getItem('token')) throw new Error('Vui lòng đăng nhập để gửi tệp trong chat.');
+    if (!localStorage.getItem('token')) throw new Error('Vui lòng đăng nhập để gửi tệp trong cuộc trò chuyện.');
     if (!activeConversation) throw new Error('Không tìm thấy cuộc trò chuyện.');
 
     let convId = activeConversation.id;
@@ -697,7 +697,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
     }
 
     if (!UUID_REGEX.test(convId)) {
-      throw new Error('Cuộc trò chuyện chưa kết nối với máy chủ. Hãy đóng và mở lại chat của Shop.');
+      throw new Error('Cuộc trò chuyện chưa kết nối với máy chủ. Hãy đóng và mở lại hộp tin nhắn của cửa hàng.');
     }
 
     const formData = new FormData();
@@ -817,7 +817,7 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
 
     const socket = ensureSocket();
     if (!socket.connected) {
-      toast.error('Chat đang kết nối lại. Vui lòng thử gửi sản phẩm sau ít giây.');
+      toast.error('Hệ thống nhắn tin đang kết nối lại. Vui lòng thử gửi sản phẩm sau ít giây.');
       return false;
     }
     socket.emit('join_conversation', { conversationId: activeConversation.id });
@@ -844,11 +844,11 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
           completed += 1;
           if (completed === productsToSend.length) {
             if (sent === productsToSend.length) {
-              toast.success(`Đã gửi ${sent} sản phẩm cho Shop.`);
+              toast.success(`Đã gửi ${sent} sản phẩm cho cửa hàng.`);
             } else if (sent > 0) {
               toast.error(`Đã gửi ${sent}/${productsToSend.length} sản phẩm. ${failures[0] || ''}`);
             } else {
-              toast.error(failures[0] || 'Không gửi được sản phẩm cho Shop.');
+              toast.error(failures[0] || 'Không gửi được sản phẩm cho cửa hàng.');
             }
           }
         },
@@ -860,17 +860,17 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
   const shareCouponVoucher = (coupon: ChatCouponVoucher) => {
     if (!activeConversation) return false;
     if (!localStorage.getItem('token')) {
-      toast.info('Đăng nhập để gửi mã giảm giá trực tiếp cho Shop.');
+      toast.info('Đăng nhập để gửi mã giảm giá trực tiếp cho cửa hàng.');
       return false;
     }
     if (!UUID_REGEX.test(activeConversation.id)) {
-      toast.error('Cuộc trò chuyện chưa kết nối máy chủ. Hãy mở lại chat của Shop.');
+      toast.error('Cuộc trò chuyện chưa kết nối máy chủ. Hãy mở lại hộp tin nhắn của cửa hàng.');
       return false;
     }
 
     const socket = ensureSocket();
     if (!socket.connected) {
-      toast.error('Chat đang kết nối lại. Vui lòng thử gửi mã sau ít giây.');
+      toast.error('Hệ thống nhắn tin đang kết nối lại. Vui lòng thử gửi mã sau ít giây.');
       return false;
     }
     socket.emit('join_conversation', { conversationId: activeConversation.id });

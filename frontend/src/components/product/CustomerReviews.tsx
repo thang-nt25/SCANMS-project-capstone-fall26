@@ -72,7 +72,7 @@ export function CustomerReviews({ reviews }: {
           <div className="mt-1 flex flex-wrap items-center gap-2">{stars(review.rating)}{review.isVerifiedBuyer && <span className="inline-flex items-center gap-1 text-[10px] text-[#7D715E]"><CheckCircle2 size={12} className="text-[#B88E4F]" />Đã mua hàng</span>}</div>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#1A1612]">{review.comment}</p>
           {imagesOf(review).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{imagesOf(review).map((url, index) => <button type="button" key={url} aria-label={`Xem ảnh đánh giá ${index + 1} của ${review.customerName}`} onClick={() => setPhoto(url)} className="overflow-hidden rounded-xl border border-[#EAE4D7] focus-visible:outline-2 focus-visible:outline-[#C59B58]"><img loading="lazy" src={url} alt={`Ảnh trải nghiệm ${index + 1}`} className="h-20 w-20 object-cover sm:h-24 sm:w-24" /></button>)}</div>}
-          {review.reply && <div className="mt-3 rounded-xl bg-[#FAF8F5] p-3"><strong className="text-xs text-[#8C6B32]">Phản hồi của Shop</strong><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#1A1612]">{review.reply.comment}</p></div>}
+          {review.reply && <div className="mt-3 rounded-xl bg-[#FAF8F5] p-3"><strong className="text-xs text-[#8C6B32]">Phản hồi của cửa hàng</strong><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#1A1612]">{review.reply.comment}</p></div>}
         </div></div>
     </article>)}</div>
     {!shown.length && <p className="mt-3 rounded-lg bg-[#FAF8F5] px-3 py-2.5 text-xs text-[#7D715E]">{reviews.totalReviews ? 'Chưa có đánh giá trong bộ lọc này.' : 'Chưa có đánh giá.'}</p>}

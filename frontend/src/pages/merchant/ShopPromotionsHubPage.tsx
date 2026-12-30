@@ -59,7 +59,7 @@ export default function ShopPromotionsHubPage() {
     },
     {
       id: 'creator-incentives',
-      label: 'Mã ưu đãi KOL',
+      label: 'Mã ưu đãi CTV',
       icon: Ticket,
       badge: couponCount ?? undefined,
     },
@@ -78,7 +78,7 @@ export default function ShopPromotionsHubPage() {
           <header className="flex items-center justify-between gap-2 px-3 py-3 sm:px-4">
             <h1 className="flex items-center gap-2 text-base font-bold sm:text-xl">
               <HeaderIcon className="hidden text-[#B88E4F] sm:block" size={22} />
-              {isPrice ? 'Giảm giá sản phẩm' : 'Mã ưu đãi KOL'}
+              {isPrice ? 'Giảm giá sản phẩm' : 'Mã ưu đãi CTV'}
             </h1>
             <button
               type="button"

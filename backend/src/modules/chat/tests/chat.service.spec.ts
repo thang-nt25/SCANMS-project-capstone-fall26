@@ -316,6 +316,7 @@ describe('ChatService (FR-25)', () => {
                 collaborator: { is: { role: 'CUSTOMER' } },
               },
             ],
+            store: { isDeleted: false },
           },
         }),
       );
@@ -600,17 +601,17 @@ describe('ChatService (FR-25)', () => {
         orderBy: { createdAt: 'asc' }, distinct: ['userId'],
       }));
     });
-    it('returns profile avatars with account avatar fallback for chat contacts', async () => {
+    it('returns account avatars with profile avatar fallback for chat contacts', async () => {
       prisma.user.findMany.mockResolvedValue([
         {
-          id: 'profile',
+          id: 'account',
           avatarUrl: '/account.png',
           collaboratorProfile: { avatarUrl: '/profile.png' },
         },
         {
-          id: 'account',
-          avatarUrl: '/account.png',
-          collaboratorProfile: { avatarUrl: null },
+          id: 'profile',
+          avatarUrl: null,
+          collaboratorProfile: { avatarUrl: '/profile.png' },
         },
         { id: 'empty', avatarUrl: null, collaboratorProfile: null },
       ]);
@@ -618,8 +619,8 @@ describe('ChatService (FR-25)', () => {
       const res = await service.searchCollaborators();
 
       expect(res.map((user) => user.avatarUrl)).toEqual([
-        '/profile.png',
         '/account.png',
+        '/profile.png',
         null,
       ]);
       expect(prisma.user.findMany).toHaveBeenCalledWith(

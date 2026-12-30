@@ -47,7 +47,7 @@ export default function AdminCustomerWithdrawals({ onChanged, active = true, ran
     try {
       const next = await customerWithdrawals.list(true, page, status, query, { from, to });
       if (version === requestVersion.current) { loadedScope.current = scope; setData(next); setError(''); }
-    } catch { if (version === requestVersion.current) setError('Không tải được yêu cầu rút tiền Customer.'); }
+    } catch { if (version === requestVersion.current) setError('Không tải được yêu cầu rút tiền khách hàng.'); }
     finally { if (version === requestVersion.current) setLoading(false); }
   }, [page, status, query, from, to]);
   useEffect(() => {

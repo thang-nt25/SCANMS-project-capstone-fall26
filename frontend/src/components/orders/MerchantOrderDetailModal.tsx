@@ -110,9 +110,37 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
             {order.discountAmount > 0 && <div className="flex items-baseline justify-between gap-3"><dt className="text-[#7D715E]">Giảm giá{order.couponCode ? ` (${order.couponCode})` : ''}</dt><dd className="shrink-0 font-medium tabular-nums text-[#8C6B32]">−{amount(order.discountAmount)}</dd></div>}
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-[#EEDFC6] pt-3"><dt className="text-sm font-semibold">Tổng thanh toán</dt><dd className="text-xl font-bold tracking-tight tabular-nums sm:text-2xl" data-order-detail-total>{amount(order.finalAmount)}</dd></div>
           </dl>
-          {order.isManualOrder && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && onRequestPayment && <button type="button" onClick={onRequestPayment} className="mt-3 rounded-lg border border-[#EEDFC6] bg-white px-3 py-2 text-xs font-medium hover:bg-[#F3EFE6]">Mở QR / link thanh toán PayOS</button>}
+          {order.isManualOrder && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && onRequestPayment && <button type="button" onClick={onRequestPayment} className="mt-3 rounded-lg border border-[#EEDFC6] bg-white px-3 py-2 text-xs font-medium hover:bg-[#F3EFE6]">Mở QR / liên kết PayOS</button>}
         </div>
-        <div className="order-detail-commission flex items-baseline justify-between gap-3 border-t border-[#EEDFC6] bg-white/70 px-3.5 py-3 text-[11px] sm:px-4"><span className="text-[#7D715E]">Thù lao KOL liên quan</span><strong className="shrink-0 font-semibold tabular-nums text-[#8C6B32]">{amount(order.totalCommission)}</strong></div>
+        <div className="order-detail-commission space-y-1.5 border-t border-[#EEDFC6] bg-white/70 px-3.5 py-3 text-[11px] sm:px-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[#7D715E]">
+              Thù lao CTV liên quan{order.attributedCollaborator ? ` (${order.attributedCollaborator.fullName})` : ''}
+            </span>
+            <strong className="shrink-0 font-semibold tabular-nums text-[#8C6B32]">{amount(order.totalCommission)}</strong>
+          </div>
+          {order.attributedCollaborator && (
+            <>
+              <div className="flex items-baseline justify-between gap-3 text-[#7D715E]">
+                <span>Tỷ lệ áp dụng{order.couponCode ? ` · Mã ${order.couponCode}` : ''}</span>
+                <span className="font-medium tabular-nums text-[#1A1612]">
+                  {(() => {
+                    const netGoods = Math.max(0, order.subtotalAmount - order.discountAmount);
+                    const rate = order.items?.find(i => i.appliedCommissionRate > 0)?.appliedCommissionRate
+                      ?? (netGoods > 0 && order.totalCommission > 0 ? Math.round((order.totalCommission / netGoods) * 1000) / 10 : 0);
+                    return `${rate}%`;
+                  })()}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 text-[#7D715E]">
+                <span>Doanh thu hàng sau trừ ưu đãi &amp; thù lao CTV</span>
+                <strong className="font-semibold tabular-nums text-[#1A1612]">
+                  {amount(Math.max(0, order.subtotalAmount - order.discountAmount - order.totalCommission))}
+                </strong>
+              </div>
+            </>
+          )}
+        </div>
       </section>
         </aside>
       </div>

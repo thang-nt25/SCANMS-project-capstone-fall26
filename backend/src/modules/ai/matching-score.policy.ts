@@ -1,2 +1,2 @@
-// Public scoring entry point. Continuous five-axis TOPSIS policy.
+// Public scoring entry point. Unified 4-axis WSM policy.
 export * from './matching-ranking.policy';

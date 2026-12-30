@@ -38,7 +38,7 @@ export default function CreatorProfilePage() {
     },
     {
       id: 'kyc',
-      label: 'Định danh KYC',
+      label: 'Xác minh danh tính',
       icon: ShieldCheck,
     },
     {

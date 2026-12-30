@@ -13,7 +13,7 @@
 .match-policy-dialog .mp-empty svg {@apply text-[#b88e4f];@apply mb-[6px]}
 .match-policy-dialog .mp-empty strong {@apply text-[16px];@apply text-[#1a1612]}
 .match-policy-dialog .modal-footer {@apply p-[10px_20px]}
-.match-policy-dialog nav {@apply grid;@apply grid-cols-[repeat(4,1fr)];@apply [background:#faf8f5];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply p-[3px];@apply gap-[3px]}
+.match-policy-dialog nav {@apply grid;@apply grid-cols-[repeat(3,1fr)];@apply [background:#faf8f5];@apply [border:1px_solid_#eae4d7];@apply rounded-[8px];@apply p-[3px];@apply gap-[3px]}
 .match-policy-dialog nav button,.match-policy-dialog .mp-actions button{@apply flex;@apply items-center;@apply justify-center;@apply gap-[8px];@apply p-[8px_12px];@apply min-h-[40px];@apply [border:1px_solid_transparent];@apply rounded-[5px]!;@apply [font-weight:600];@apply cursor-pointer}
 .match-policy-dialog nav button[aria-pressed=true]{@apply text-[#805923];@apply border-[#c59b58];@apply [background:#fbf5eb]}
 .match-policy-dialog fieldset{@apply min-w-[0];@apply [border:0];@apply m-[0];@apply p-[0]}

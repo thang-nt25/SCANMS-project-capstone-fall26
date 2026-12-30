@@ -27,7 +27,7 @@ export function ProductPurchaseSummary({ price, stock, inStock, needsVariantChoi
       </div>
     </div>
     {voucher && <div className="pps-voucher mt-2.5 border-t border-[#EEDFC6] pt-2.5 [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:justify-between [&>div]:gap-x-3 [&>div]:gap-y-[5px] [&>div>span]:text-[11px] [&>div>span]:text-[#7D715E] [&_strong]:whitespace-nowrap [&_strong]:text-xl [&_strong]:font-bold [&_strong]:leading-[1.3] [&_strong]:text-[#8A642C] [&_p]:mt-[5px] [&_p]:mb-0 [&_p]:flex [&_p]:items-center [&_p]:gap-1.5 [&_p]:text-[11px] [&_p]:text-[#8A642C] [&_p]:[overflow-wrap:anywhere] [&_p_svg]:shrink-0 [&_small]:mt-[5px] [&_small]:block [&_small]:text-[10px] [&_small]:leading-[1.6] [&_small]:text-[#7D715E]" data-product-voucher-total aria-live="polite">
-      <div><span>Tạm tính sau voucher · {quantity} sản phẩm</span><strong>{money(voucher.total)}</strong></div>
+      <div><span>Tạm tính sau ưu đãi · {quantity} sản phẩm</span><strong>{money(voucher.total)}</strong></div>
       <p><Ticket size={13} /><span>{voucher.code} · Giảm {money(voucher.discount)}</span></p>
       <small>Mã được kiểm tra khi thanh toán. Chưa gồm phí giao hàng.</small>
     </div>}

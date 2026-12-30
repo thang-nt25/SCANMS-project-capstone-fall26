@@ -23,7 +23,7 @@ import { formatMoney } from "@/utils/marketplace.utils";
 import { couponDetailsQuery, CouponOversightDetails, couponDate, couponExpiry, couponLimit, couponScope } from "./CouponOversightDetails";
 
 const labels: Record<string, string> = {
-  PENDING_APPROVAL: "Chờ Shop thiết lập",
+  PENDING_APPROVAL: "Chờ Cửa hàng thiết lập",
   PENDING_ADMIN_APPROVAL: "Chờ duyệt mã",
   PENDING_BLOCK_APPROVAL: "Chờ duyệt ngừng mã",
   ACTIVE: "Đang áp dụng",
@@ -215,7 +215,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
             Number(terms.minimumOrderAmount) <= 0 ||
             Number(terms.discountValue) / Number(terms.minimumOrderAmount) > voucherMax/100)
         )
-          throw new Error(`Voucher cố định tối thiểu 10.000₫ và không vượt ${voucherMax}% đơn tối thiểu.`);
+          throw new Error(`Mã ưu đãi cố định tối thiểu 10.000₫ và không vượt ${voucherMax}% đơn tối thiểu.`);
         const maxDiscount = Number(terms.maximumDiscountAmount);
         const body: ApproveCouponPayload = {
           discountType: terms.discountType as "PERCENTAGE" | "FIXED_AMOUNT",
@@ -326,7 +326,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                   className={button}
                   onClick={() => open({ item, kind: "POLICY" })}
                 >
-                  Sửa chính sách mã KOL
+                  Sửa chính sách mã CTV
                 </button>
               )}
               {["ACTIVE", "PAUSED"].includes(item.status) && (
@@ -382,7 +382,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
   </>;
 
   return (
-    <main className="space-y-5 text-[#1A1612]">
+    <section aria-label="Quản lý mã ưu đãi CTV" className="space-y-5 text-[#1A1612]">
       {actions && createPortal(<>
         <button type="button" onClick={() => setHistory(true)}><History/>Lịch sử duyệt</button>
         <button type="button" aria-pressed={status === 'PENDING_BLOCK_APPROVAL'} onClick={() => {
@@ -393,12 +393,12 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
       {needsMetrics && legacyMetrics.isError && <button onClick={() => void legacyMetrics.refetch()}>Chưa tải được thống kê. Thử lại</button>}
       {history && actions && <MarketingHistory scope="coupons" onClose={() => setHistory(false)}/>}
       {!shop && <OversightMetrics busy={!summary} items={[
-        ['Tổng mã',summary?.total,Tag,'Mã độc quyền của KOL'],
+        ['Tổng mã',summary?.total,Tag,'Mã độc quyền của CTV'],
         ['Đang áp dụng',summary?.active,CirclePlay,'Còn hiệu lực'],
         ['Chờ duyệt',summary?.pending,Clock3,'Cấp, sửa hoặc ngừng mã'],
         ['Lượt sử dụng',summary?.uses,ChartColumn,'Trên các đơn đã ghi nhận'],
       ]}/>}
-      <section aria-label="Bộ lọc mã ưu đãi KOL" className={`kol-coupon-filters coupon-filter-toolbar grid w-full grid-cols-1 items-stretch gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3 ${shop ? 'sm:grid-cols-3' : 'sm:grid-cols-[minmax(0,1fr)_275px]'}`}>
+      <section aria-label="Bộ lọc mã ưu đãi CTV" className={`kol-coupon-filters coupon-filter-toolbar grid w-full grid-cols-1 items-stretch gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-3 ${shop ? 'sm:grid-cols-3' : 'sm:grid-cols-[minmax(0,1fr)_275px]'}`}>
         {!shop && <h2>Danh sách mã ưu đãi</h2>}
         {shop && (
           <select
@@ -420,9 +420,9 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
         <div className="relative min-w-0">
         <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7D715E]"/>
         <input
-          aria-label="Tìm mã KOL"
+          aria-label="Tìm mã CTV"
           className={input + " coupon-search-input h-[52px] min-w-0 !pl-10 outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"}
-          placeholder="Tìm mã, KOL, cửa hàng…"
+          placeholder="Tìm mã, CTV, cửa hàng…"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -458,15 +458,15 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
         </p>
       )}
       {(list.isLoading || (shop && stores.isLoading)) && (
-        <p role="status">Đang tải mã KOL…</p>
+        <p role="status">Đang tải mã CTV…</p>
       )}
       {list.isSuccess && !rows.length && (
         <p className="rounded-2xl border border-[#EAE4D7] bg-white p-8 text-[#7D715E]">
-          Chưa có mã KOL trong danh sách này.
+          Chưa có mã CTV trong danh sách này.
         </p>
       )}
       <section className="kol-coupon-card-grid">
-        {!shop && !!rows.length && <div className="marketing-coupon-heading"><span>Mã ưu đãi</span><span>KOL / Cửa hàng</span><span>Mức giảm</span><span>Hiệu lực</span><span>Lượt dùng</span><span>Đã chi</span><span>Trạng thái</span><span>Thao tác</span></div>}
+        {!shop && !!rows.length && <div className="marketing-coupon-heading"><span>Mã ưu đãi</span><span>CTV / Cửa hàng</span><span>Mức giảm</span><span>Hiệu lực</span><span>Lượt dùng</span><span>Đã chi</span><span>Trạng thái</span><span>Thao tác</span></div>}
         {rows.map((item) => (
           <article key={item.id} className="kol-coupon-card" data-stop-pending={!shop && item.status === "PENDING_BLOCK_APPROVAL" || undefined}>
             <header className="kol-coupon-card-header">
@@ -480,10 +480,10 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
               {!shop && <span className="coupon-initial" aria-hidden="true">{item.collaborator?.fullName?.trim().charAt(0).toUpperCase() || '–'}
                 {item.collaborator?.collaboratorProfile?.avatarUrl && <img alt="" src={item.collaborator.collaboratorProfile.avatarUrl} onError={e=>{e.currentTarget.hidden=true}}/>}
               </span>}
-              <strong>{item.collaborator?.fullName || 'Chưa có thông tin KOL'}</strong>
+              <strong>{item.collaborator?.fullName || 'Chưa có thông tin CTV'}</strong>
               {!shop && <span><Store size={13} aria-hidden="true"/>{item.store?.name || 'Chưa có thông tin cửa hàng'}</span>}
             </div>
-            {!shop && item.status==='PENDING_APPROVAL' && <p className="coupon-pending-shop">Shop thiết lập mức giảm và điều kiện, sau đó chuyển System Manager duyệt mã.</p>}
+            {!shop && item.status==='PENDING_APPROVAL' && <p className="coupon-pending-shop">Cửa hàng thiết lập mức giảm và điều kiện, sau đó chuyển Quản lý vận hành duyệt mã.</p>}
             {shop && item.status === "PENDING_BLOCK_APPROVAL" && (
               <details className="coupon-card-request">
                 <summary><Clock3 size={14} aria-hidden="true"/><span>Đang chờ duyệt hủy</span><ChevronRight size={14} aria-hidden="true"/></summary>
@@ -567,16 +567,16 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                   <span className="coupon-oversight-icon"><ShieldAlert size={20} aria-hidden="true"/></span>
                   <div className="min-w-0">
                     <h2 id="kol-coupon-dialog">Xét yêu cầu hủy mã</h2>
-                    <span>Chờ System Manager quyết định</span>
+                    <span>Chờ Quản lý vận hành quyết định</span>
                   </div>
                 </div>
               ) : action.kind === "DETAIL" ? <div className="coupon-inspection-title">
                 <span className="coupon-oversight-icon"><Tag size={22} aria-hidden="true"/></span>
-                <h2 id="kol-coupon-dialog">Chi tiết mã ưu đãi KOL</h2>
+                <h2 id="kol-coupon-dialog">Chi tiết mã ưu đãi CTV</h2>
                 <span className="coupon-inspection-status">{labels[action.item.status] || action.item.status}</span>
               </div> : ["ADMIN_APPROVE", "POLICY_APPROVE", "POLICY_REJECT"].includes(action.kind) ? <div className="coupon-confirm-title">
                 <span><Tag size={23} aria-hidden="true"/></span>
-                <div><h2 id="kol-coupon-dialog">{action.kind === "ADMIN_APPROVE" ? "Duyệt mã ưu đãi KOL" : action.kind === "POLICY_REJECT" ? "Từ chối điều chỉnh mã" : "Duyệt điều chỉnh mã"}</h2><p>{action.item.displayCode}</p></div>
+                <div><h2 id="kol-coupon-dialog">{action.kind === "ADMIN_APPROVE" ? "Duyệt mã ưu đãi CTV" : action.kind === "POLICY_REJECT" ? "Từ chối điều chỉnh mã" : "Duyệt điều chỉnh mã"}</h2><p>{action.item.displayCode}</p></div>
               </div> : <h2 id="kol-coupon-dialog" className="font-bold">
                 Xác nhận cập nhật mã{" "}
                 · {action.item.displayCode}
@@ -607,7 +607,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                     </div>
                     <dl className="coupon-cancel-parties">
                       <div><span className="coupon-party-icon"><Store size={17} aria-hidden="true"/></span><div><dt>Cửa hàng</dt><dd>{action.item.store?.name || "—"}</dd></div></div>
-                      <div><span className="coupon-party-icon"><UserRound size={17} aria-hidden="true"/></span><div><dt>KOL</dt><dd>{action.item.collaborator?.fullName || "—"}</dd></div></div>
+                      <div><span className="coupon-party-icon"><UserRound size={17} aria-hidden="true"/></span><div><dt>Cộng tác viên</dt><dd>{action.item.collaborator?.fullName || "—"}</dd></div></div>
                     </dl>
                     <dl className="coupon-cancel-terms">
                       <div><dt>Mức giảm</dt><dd>{action.item.discountType === "PERCENTAGE" ? `${Number(action.item.discountValue)}%` : formatMoney(Number(action.item.discountValue))}</dd></div>
@@ -624,7 +624,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                     </div>
                   </div>
                   <label className="coupon-cancel-feedback">
-                    <span>Phản hồi cho Shop và KOL <small>Tùy chọn</small></span>
+                    <span>Phản hồi cho Cửa hàng và CTV <small>Tùy chọn</small></span>
                     <textarea
                       rows={3}
                       className={input}
@@ -753,7 +753,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                   const expiry = change?.expiresAt ?? action.item.expiresAt;
                   return <div className="coupon-confirm-content">
                     <dl className="coupon-confirm-parties">
-                      <div><dt><UserRound size={15} aria-hidden="true"/> KOL</dt><dd>{action.item.collaborator?.fullName || "Chưa có thông tin"}</dd></div>
+                      <div><dt><UserRound size={15} aria-hidden="true"/> Cộng tác viên</dt><dd>{action.item.collaborator?.fullName || "Chưa có thông tin"}</dd></div>
                       <div><dt><Store size={15} aria-hidden="true"/> Cửa hàng</dt><dd>{action.item.store?.name || "Chưa có thông tin"}</dd></div>
                     </dl>
                     <h3>Điều kiện áp dụng</h3>
@@ -765,7 +765,7 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
                     <div><dt>Bắt đầu</dt><dd>{action.item.startsAt ? new Date(action.item.startsAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Không ấn định"}</dd></div>
                     <div><dt>Hạn dùng</dt><dd>{expiry ? new Date(expiry).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Không giới hạn"}</dd></div>
                     </dl>
-                    <p className="coupon-confirm-note">Giờ Việt Nam · Shop chịu chi phí ưu đãi.</p>
+                    <p className="coupon-confirm-note">Giờ Việt Nam · Cửa hàng chịu chi phí ưu đãi · Giá thực thu sau mã và hoa hồng được hệ thống đối chiếu giá sàn trước khi kích hoạt.</p>
                   </div>;
                 })()}
                 {error && (
@@ -788,6 +788,6 @@ export function KolCouponManagement({ shop, actions }: { shop: boolean; actions?
           </section>
         </div>
       )}
-    </main>
+    </section>
   );
 }

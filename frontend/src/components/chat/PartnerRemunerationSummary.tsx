@@ -56,7 +56,7 @@ export function PartnerRemunerationSummary({ storeId, collaboratorId, tier, role
   const base = tierRemuneration(tier);
   const scopedDeal = deals.filter(deal => deal.scopeType === 'STORE_WIDE' || (productId && (deal.scopeType === 'SELECTED_PRODUCTS' ? deal.scopeProducts?.some(item => item.productId === productId) : deal.productId === productId))).sort((a, b) => Number(b.approvedCommissionRate) - Number(a.approvedCommissionRate))[0];
   const rate = scopedDeal?.approvedCommissionRate == null ? undefined : Number(scopedDeal.approvedCommissionRate);
-  const vip = !storeId || !collaboratorId ? 'Chưa xác định gian hàng' : status === 'error' ? 'Chưa đồng bộ VIP' : status === 'loading' ? 'Đang đồng bộ VIP…' : Number.isFinite(rate) ? `VIP ${rate}% ${scopedDeal?.scopeType === 'STORE_WIDE' ? 'toàn gian hàng' : 'cho sản phẩm đang trao đổi'}` : deals.length ? `${deals.length} thỏa thuận VIP theo phạm vi` : 'Chưa có thỏa thuận VIP';
+  const vip = !storeId || !collaboratorId ? 'Chưa xác định gian hàng' : status === 'error' ? 'Chưa đồng bộ thỏa thuận riêng' : status === 'loading' ? 'Đang đồng bộ thỏa thuận riêng…' : Number.isFinite(rate) ? `Ưu đãi riêng ${rate}% ${scopedDeal?.scopeType === 'STORE_WIDE' ? 'toàn gian hàng' : 'cho sản phẩm đang trao đổi'}` : deals.length ? `${deals.length} thỏa thuận riêng theo phạm vi` : 'Chưa có thỏa thuận riêng';
   return <span data-partner-remuneration className="text-[10px] leading-relaxed text-[#7D715E]">
     {base == null ? 'Chưa có cấp bậc' : `Theo cấp bậc: ${base}%`} · {vip}
   </span>;

@@ -18,7 +18,6 @@ import {
   Maximize2,
   Tag,
   X,
-  Sparkles,
   BadgeCheck,
   AlertCircle,
   Subtitles,
@@ -329,29 +328,29 @@ export default function ProductDetailPage() {
 
   const handleRequestSample = () => {
     if (!currentUser) {
-      toast.info('Đăng nhập bằng tài khoản KOL để đăng ký nhận sản phẩm mẫu.');
+      toast.info('Đăng nhập bằng tài khoản CTV để đăng ký nhận sản phẩm mẫu.');
       navigate(`/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
       return;
     }
     if (!isKolUser) {
-      toast.info('Chức năng nhận sản phẩm mẫu dành cho KOL / Creator.');
+      toast.info('Chức năng nhận sản phẩm mẫu dành cho cộng tác viên (CTV).');
       return;
     }
     if (!data?.product || !data.store?.id) {
-      toast.error('Không tìm thấy thông tin sản phẩm hoặc gian hàng.');
+      toast.error('Không tìm thấy thông tin sản phẩm hoặc cửa hàng.');
       return;
     }
     if (!sampleFeatureEnabled || !sampleQuotaAvailable) {
-      toast.info('Shop hiện chưa nhận đăng ký mẫu hoặc đã cấp hết hạn mức cho sản phẩm này.');
+      toast.info('Cửa hàng hiện chưa nhận đăng ký mẫu hoặc đã cấp hết hạn mức cho sản phẩm này.');
       return;
     }
     if (sampleEligibility && !sampleEligibility.canRequest) {
-      toast.info(sampleEligibility.blockReason || 'Hãy hoàn tất điều kiện KOL trước khi xin mẫu.');
+      toast.info(sampleEligibility.blockReason || 'Hãy hoàn tất điều kiện CTV trước khi xin mẫu.');
       navigate('/collaborator/profile?tab=kyc');
       return;
     }
     if (sampleRequestStatus?.status === 'COMPLETED') {
-      toast.info('Bạn đã từng nhận sản phẩm mẫu này và hoàn tất video review. Mỗi Creator chỉ được tài trợ 1 suất mẫu cho mỗi dòng sản phẩm.');
+      toast.info('Bạn đã từng nhận sản phẩm mẫu này và hoàn tất video đánh giá. Mỗi CTV chỉ được tài trợ 1 suất mẫu cho mỗi dòng sản phẩm.');
       return;
     }
     if (sampleRequestStatus && !['REJECTED', 'CANCELLED'].includes(sampleRequestStatus.status)) {
@@ -380,12 +379,12 @@ export default function ProductDetailPage() {
 
   const handleProposeCollaboration = () => {
     if (!currentUser) {
-      toast.info('Vui lòng đăng nhập tài khoản KOL để gửi đề xuất hợp tác.');
+      toast.info('Vui lòng đăng nhập tài khoản CTV để gửi đề xuất hợp tác.');
       navigate(`/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
       return;
     }
     if (!isKolUser) {
-      toast.info('Chức năng đề xuất hợp tác dành cho Nhà sáng tạo (KOL / Creator).');
+      toast.info('Chức năng đề xuất hợp tác dành cho cộng tác viên (CTV).');
       return;
     }
     if (!data?.store?.id) {
@@ -412,7 +411,7 @@ export default function ProductDetailPage() {
     ? 'Đang kiểm tra trạng thái hợp tác…'
     : sampleCooperations.isError
       ? 'Chưa kiểm tra được trạng thái hợp tác. Vui lòng tải lại.'
-      : 'Cần được Shop duyệt hợp tác trước khi xin mẫu.';
+      : 'Cần được cửa hàng duyệt hợp tác trước khi xin mẫu.';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -685,7 +684,7 @@ export default function ProductDetailPage() {
               )
               .map((video: any) => ({
                 id: video.id,
-                title: video.title || 'Video review từ KOL',
+                title: video.title || 'Video đánh giá từ CTV',
                 videoUrl: video.videoUrl?.startsWith('./assets/')
                   ? `/reference/${video.videoUrl.slice(2)}`
                   : video.videoUrl,
@@ -698,7 +697,7 @@ export default function ProductDetailPage() {
                   name: video.collaborator?.fullName || 'Trần Văn Nhật',
                   avatarUrl: null,
                   isVerified: true,
-                  badgeLabel: 'KOL đã xác minh',
+                  badgeLabel: 'CTV đã xác minh',
                   disclosure: 'Nội dung có liên kết tiếp thị',
                 },
                 isFeatured: Boolean(video.isFeatured),
@@ -1268,7 +1267,7 @@ export default function ProductDetailPage() {
       <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-6 text-center">
         <div className="w-12 h-12 border-4 border-[#C59B58] border-t-transparent rounded-full animate-spin mb-4" />
         <h2 className="text-lg font-bold text-[#1A1612]">
-          Đang tải sản phẩm & video review...
+          Đang tải sản phẩm & video đánh giá...
         </h2>
         <p className="text-sm text-[#7D715E] mt-1">
           Kết nối hệ thống tiếp thị liên kết SCANMS
@@ -1553,16 +1552,16 @@ export default function ProductDetailPage() {
                     title="Xem tất cả sản phẩm của gian hàng"
                   >
                     <Store className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
-                    <span>Xem Shop</span>
+                    <span>Xem cửa hàng</span>
                   </Link>
                   <button
                     type="button"
                     onClick={handleOpenChat}
                     className="h-10 min-w-0 px-2.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#8C6226] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-[#C59B58]"
-                    title={`Chat với gian hàng ${store.name}`}
+                    title={`Nhắn tin với cửa hàng ${store.name}`}
                   >
                     <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                    <span>Chat với shop</span>
+                    <span>Nhắn cửa hàng</span>
                   </button>
                 </div>
             </div>
@@ -1623,11 +1622,11 @@ export default function ProductDetailPage() {
 
               {/* Ưu Đãi Độc Quyền KOL */}
               <div className="space-y-2">
-              <section aria-label="Ưu đãi KOL" className="space-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-3.5">
+              <section aria-label="Ưu đãi CTV" className="space-y-2 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2.5 sm:px-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#1A1612]">
                       <Tag size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
-                      Ưu đãi KOL
+                      Ưu đãi CTV
                     </span>
 
                     {/* Nút toggle nhập mã Creator */}
@@ -1671,8 +1670,8 @@ export default function ProductDetailPage() {
                         <Tag className="w-3.5 h-3.5 text-[#7D715E] absolute left-2.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
-                          aria-label="Mã ưu đãi KOL"
-                          placeholder="Mã KOL"
+                          aria-label="Mã ưu đãi CTV"
+                          placeholder="Mã CTV"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                           className="min-h-9 w-full rounded-lg border border-[#EAE4D7] bg-white pr-2 pl-8 font-mono text-xs text-[#1A1612] uppercase placeholder:text-[#7D715E] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"
@@ -2035,7 +2034,7 @@ export default function ProductDetailPage() {
                       (sampleEligibility && !sampleEligibility.canRequest)
                     ))}
                     className="col-span-2 h-12 px-5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] disabled:opacity-60 disabled:cursor-not-allowed text-[#8C6226] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition"
-                    title="Đăng ký nhận mẫu và cam kết nộp link video trong 14 ngày sau khi nhận hàng"
+                    title="Đăng ký nhận mẫu và cam kết nộp liên kết video trong 14 ngày sau khi nhận hàng"
                   >
                     <Package className="w-4 h-4" />
                     <span>
@@ -2043,6 +2042,8 @@ export default function ProductDetailPage() {
                         ? 'Đã nhận & hoàn tất mẫu'
                         : sampleRequestStatus && !['REJECTED', 'CANCELLED'].includes(sampleRequestStatus.status)
                         ? 'Yêu cầu mẫu đang được xử lý'
+                        : !sampleFeatureEnabled
+                        ? 'Chưa bật cấp mẫu'
                         : !sampleQuotaAvailable
                         ? 'Đã hết suất mẫu'
                         : `Đăng ký nhận mẫu ${(selectedVariantIsReal ? selectedVariant?.sampleQuotaRemaining : data?.product?.sampleQuotaRemaining) != null ? `(Còn ${selectedVariantIsReal ? selectedVariant?.sampleQuotaRemaining : data?.product?.sampleQuotaRemaining} suất)` : ''}`}
@@ -2050,15 +2051,20 @@ export default function ProductDetailPage() {
                   </button>
                 )}
                 {isKolUser && (
-                  <button
-                    type="button"
-                    onClick={handleProposeCollaboration}
-                    className="col-span-2 h-11 px-4 rounded-xl border border-[#C59B58] bg-white hover:bg-[#FBF5EB] text-[#8C6226] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs"
-                    title="Đề xuất hợp tác tiếp thị / đàm phán thù lao trực tiếp với Brand Manager"
-                  >
-                    <Handshake className="w-4 h-4 text-[#B88E4F]" />
-                    <span>Đề xuất hợp tác tiếp thị</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleProposeCollaboration}
+                      className="col-span-2 h-11 px-4 rounded-xl border border-[#C59B58] bg-white hover:bg-[#FBF5EB] text-[#8C6226] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition shadow-2xs"
+                      title="Đề xuất hợp tác tiếp thị / đàm phán thù lao trực tiếp với Brand Manager"
+                    >
+                      <Handshake className="w-4 h-4 text-[#B88E4F]" />
+                      <span>Đề xuất hợp tác tiếp thị</span>
+                    </button>
+                    <p className="col-span-2 m-0 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-[11px] leading-snug text-[#715126]">
+                      <strong>Lưu ý chống tự mua:</strong> Tài khoản CTV tự đặt hàng qua liên kết hoặc mã của chính mình sẽ không được ghi nhận hoa hồng (0 ₫) và có thể kích hoạt cảnh báo an ninh.
+                    </p>
+                  </>
                 )}
 
                 {/* Button 1: Thêm Vào Giỏ Hàng (SCANMS UI Reference Outline Soft Style) */}
@@ -2101,19 +2107,19 @@ export default function ProductDetailPage() {
                   {loadingSampleStatus ? (
                     'Đang kiểm tra điều kiện và trạng thái yêu cầu mẫu…'
                   ) : sampleRequestStatus?.status === 'COMPLETED' ? (
-                    <span className="text-[#059669] font-medium">Bạn đã nhận mẫu sản phẩm này và hoàn tất video đánh giá (Mỗi Creator nhận tối đa 1 suất).</span>
+                    <span className="text-[#059669] font-medium">Bạn đã nhận mẫu sản phẩm này và hoàn tất video đánh giá (Mỗi CTV nhận tối đa 1 suất).</span>
                   ) : sampleRequestStatus && !['REJECTED', 'CANCELLED'].includes(sampleRequestStatus.status) ? (
                     <>Yêu cầu mẫu của bạn: <strong className="text-[#8C6226]">{sampleRequestStatus.status}</strong>. <Link to="/collaborator/collaboration?tab=samples" className="underline text-[#8C6226]">Xem tiến độ</Link></>
                   ) : !sampleFeatureEnabled ? (
-                    'Shop hiện chưa bật cấp mẫu cho sản phẩm này.'
+                    'Cửa hàng hiện chưa bật cấp mẫu cho sản phẩm này.'
                   ) : !sampleQuotaAvailable ? (
-                    'Sản phẩm đã hết suất mẫu được Shop cấp.'
+                    'Sản phẩm đã hết suất mẫu được cửa hàng cấp.'
                   ) : !samplePartnerApproved ? (
                     sampleCooperationHint
                   ) : sampleEligibility && !sampleEligibility.canRequest ? (
-                    sampleEligibility.blockReason || 'Hoàn tất xác minh KYC và liên kết kênh mạng xã hội để xin mẫu.'
+                    sampleEligibility.blockReason || 'Hoàn tất xác minh danh tính và liên kết kênh mạng xã hội để xin mẫu.'
                   ) : (
-                    `Shop mở cấp mẫu dùng thử (Còn ${(selectedVariantIsReal ? selectedVariant?.sampleQuotaRemaining : data?.product?.sampleQuotaRemaining) ?? 0} suất). Cam kết trả video review trong 14 ngày sau khi nhận.`
+                    `Cửa hàng mở cấp mẫu dùng thử (Còn ${(selectedVariantIsReal ? selectedVariant?.sampleQuotaRemaining : data?.product?.sampleQuotaRemaining) ?? 0} suất). Cam kết trả video đánh giá trong 14 ngày sau khi nhận.`
                   )}
                 </div>
               )}
@@ -2146,7 +2152,7 @@ export default function ProductDetailPage() {
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2">
                   <strong className="min-w-0 text-xs font-semibold text-[#715126]">{selectedVariant.name}</strong>
                   <span className="min-w-0 wrap-anywhere font-mono text-[11px] text-[#7D715E]">
-                    SKU {selectedVariant.sku}
+                    Mã hàng {selectedVariant.sku}
                   </span>
                 </div>
               )}
@@ -2161,7 +2167,7 @@ export default function ProductDetailPage() {
                   </div>
 
                   <div className="grid grid-cols-3 p-3 bg-white">
-                    <span className="text-[#7D715E] font-medium">Thương hiệu / Shop:</span>
+                    <span className="text-[#7D715E] font-medium">Thương hiệu / Cửa hàng:</span>
                     <span className="col-span-2 font-bold text-[#8C6226]">{store.name}</span>
                   </div>
 
@@ -2300,7 +2306,7 @@ export default function ProductDetailPage() {
                   >
                     <span>Video #{vIdx + 1}</span>
                     {vid.isReferredKol && (
-                      <span className="w-2 h-2 rounded-full bg-white" title="KOL bạn đang theo dõi" />
+                      <span className="w-2 h-2 rounded-full bg-white" title="CTV bạn đang theo dõi" />
                     )}
                   </button>
                 ))}
@@ -2316,7 +2322,7 @@ export default function ProductDetailPage() {
                   {parsedVideo.type === 'youtube' ? (
                     <iframe
                       src={parsedVideo.embedUrl}
-                      title={activeVideo.title || 'Video review sản phẩm từ nhà sáng tạo'}
+                      title={activeVideo.title || 'Video đánh giá sản phẩm từ CTV'}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
                       className="w-full h-full border-0"
@@ -2324,7 +2330,7 @@ export default function ProductDetailPage() {
                   ) : parsedVideo.type === 'tiktok' ? (
                     <iframe
                       src={parsedVideo.embedUrl}
-                      title={activeVideo.title || 'TikTok Video review'}
+                      title={activeVideo.title || 'Video đánh giá TikTok'}
                       allow="encrypted-media;"
                       allowFullScreen
                       className="w-full h-full border-0 bg-black"
@@ -2362,11 +2368,11 @@ export default function ProductDetailPage() {
                           <div className="flex items-center gap-1.5">
                             {activeVideo.isReferredKol && (
                               <span className="bg-[#C59B58] text-[#1A1612] px-2 py-0.5 rounded text-[10px] font-bold shadow-xs">
-                                KOL Giới Thiệu
+                                CTV giới thiệu
                               </span>
                             )}
                             <span className="bg-[#B88E4F] text-white px-2 py-0.5 rounded text-[10px] font-bold">
-                              Đã duyệt bởi Shop
+                              Cửa hàng đã duyệt
                             </span>
                           </div>
                         </div>
@@ -2454,7 +2460,7 @@ export default function ProductDetailPage() {
                           rel="noopener noreferrer"
                           className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition shadow-md"
                         >
-                          <span>Mở xem video trên kênh Creator</span>
+                          <span>Mở xem video trên kênh CTV</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </a>
                       )}
@@ -2488,16 +2494,16 @@ export default function ProductDetailPage() {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-[#FBF5EB] rounded-xl border border-[#EAE4D7] text-xs text-[#7D715E] leading-relaxed">
-                    <div className="font-bold text-[#B88E4F] mb-1 flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
+                  <div className="p-3 bg-[#FBF5EB] rounded-[8px] border border-[#EAE4D7] text-xs text-[#7D715E] leading-relaxed">
+                    <div className="font-bold text-[#8C6226] mb-1 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#B88E4F]" strokeWidth={2} />
                       Minh bạch tiếp thị
                     </div>
                     {activeVideo.kol.disclosure}. Video đánh giá trải nghiệm thực tế sau khi sử dụng mẫu thử từ gian hàng đối tác.
                   </div>
 
                   <div className="pt-2">
-                    <div className="text-xs text-[#7D715E] mb-2 font-medium">Bạn thích video review này?</div>
+                    <div className="text-xs text-[#7D715E] mb-2 font-medium">Bạn thích video đánh giá này?</div>
                     <button
                       type="button"
                       onClick={() => handleBuyNow('video_card')}
@@ -2606,8 +2612,8 @@ export default function ProductDetailPage() {
         <button
           type="button"
           onClick={handleOpenChat}
-          aria-label="Chat với shop"
-          title="Chat với shop"
+          aria-label="Nhắn với cửa hàng"
+          title="Nhắn với cửa hàng"
           className="grid h-10 w-10 place-items-center rounded-xl border border-[#EAE4D7] bg-white text-[#8C6226] hover:bg-[#FBF5EB]"
         >
           <MessageSquare className="h-4 w-4" />

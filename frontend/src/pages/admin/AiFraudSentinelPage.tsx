@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback } from "react";
 import {
   ShieldCheck,
   AlertTriangle,
-  Flame,
   Search,
   RefreshCw,
   Lock,
@@ -39,7 +38,7 @@ import {
 } from "@/utils/marketplace.utils";
 
 export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement | null}) {
-  const [timeframe, setTimeframe] = useState<SecurityPeriod>('24h');
+  const [timeframe, setTimeframe] = useState<SecurityPeriod>('all');
   const [summary, setSummary] = useState<FraudScanSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,7 +65,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
   );
   const actionLabels: Record<FraudMitigationAction, string> = {
     FREEZE_COMMISSION: "Giữ thù lao chờ đối soát",
-    PAUSE_LINK: "Tạm ngưng link",
+    PAUSE_LINK: "Tạm ngưng liên kết",
     DISMISS: "Không xác nhận bất thường",
     RESOLVE: "Đánh dấu đã xử lý",
   };
@@ -233,7 +232,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
         };
       case "SELF_REFERRAL":
         return {
-          label: "Trùng thông tin KOL",
+          label: "Trùng thông tin CTV",
           color: "border-[#EAE4D7] bg-[#F3EFE6] text-[#5F5547]",
         };
       default:
@@ -254,11 +253,11 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
     return {
       ...evidence,
       metric: legacySelfReferral
-        ? "Trùng thông tin người mua và KOL"
+        ? "Trùng thông tin người mua và CTV"
         : evidence.metric,
       value: evidence.value.replace("đơn hàng vi phạm", "đơn có dấu hiệu"),
       description: legacySelfReferral
-        ? "Có đơn qua link trùng thông tin tài khoản, email hoặc số điện thoại với KOL. Cần đối chiếu trước khi kết luận."
+        ? "Có đơn qua liên kết trùng thông tin tài khoản, email hoặc số điện thoại với CTV. Cần đối chiếu trước khi kết luận."
         : evidence.description,
     };
   };
@@ -308,12 +307,12 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
           title="Cảnh báo đáng ngờ"
           value={metrics ? (metrics.criticalCount + metrics.suspiciousCount).toLocaleString('vi-VN') : '—'}
           note={metrics && `${metrics.criticalCount} nguy cơ cao · ${metrics.suspiciousCount} cần lưu ý`}
-          icon={<Flame className="w-4 h-4" />}
+          icon={<AlertTriangle className="w-4 h-4" />}
         />
         <StatCard
           title="Thù lao cần rà soát"
           value={metrics ? metrics.potentialSavedAmount.toLocaleString('vi-VN') + ' ₫' : '—'}
-          note="KOL có điểm rủi ro từ 70 trở lên"
+          note="CTV có điểm rủi ro từ 70 trở lên"
           icon={<Shield className="w-4 h-4" />}
         />
         <StatCard
@@ -332,7 +331,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                 id="search-incident-input"
                 aria-label="Tìm sự vụ gian lận"
                 type="text"
-                placeholder="Tìm sự vụ, KOL…"
+                placeholder="Tìm sự vụ, CTV…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-9 w-full rounded-lg border border-[#EAE4D7] bg-white pl-9 pr-3 text-xs text-[#1A1612] outline-none transition placeholder:text-[#7D715E] focus:border-[#C59B58]"
@@ -351,8 +350,8 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
             </colgroup>
             <thead>
               <tr>
-                <th>Sản phẩm &amp; Link</th>
-                <th>Đối tác KOL</th>
+                <th>Sản phẩm &amp; Liên kết</th>
+                <th>Đối tác CTV</th>
                 <th>Mã vụ việc</th>
                 <th className="text-center">Nhấp / Đơn</th>
                 <th className="text-center">Rủi ro / Dấu hiệu</th>
@@ -369,7 +368,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                   >
                     <div className="flex flex-col items-center gap-2">
                       <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#C59B58] border-t-transparent" />
-                      <span>Đang quét phân tích dữ liệu AI...</span>
+                      <span>Đang phân tích dữ liệu...</span>
                     </div>
                   </td>
                 </tr>
@@ -429,7 +428,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                       className="group cursor-pointer transition-colors hover:bg-[#FBF5EB]/55"
                       onClick={() => setActiveIncident(inc)}
                     >
-                      <td data-label="Sản phẩm & Link" className="px-3 py-3">
+                      <td data-label="Sản phẩm & Liên kết" className="px-3 py-3">
                         <div className="flex min-w-0 items-center gap-2 [&>img]:h-9 [&>img]:w-9 [&>img]:shrink-0 [&>img]:rounded-lg [&>img]:object-contain [&>div]:min-w-0">
                           <img
                             src={getSafeProductImageUrl(inc.productImageUrl)}
@@ -441,17 +440,17 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                               {inc.productName}
                             </div>
                             <div className="flex items-center gap-1 text-[12px] text-[#7D715E]">
-                              <span className="truncate" title={inc.referralLinkCode}>{inc.referralLinkCode || "Chưa có mã link"}</span>
+                              <span className="truncate" title={inc.referralLinkCode}>{inc.referralLinkCode || "Chưa có mã liên kết"}</span>
                               {inc.referralLinkCode && (
                                 <button
                                   type="button"
-                                  className="shrink-0 p-1 hover:text-[#805b27]" aria-label="Sao chép mã link"
+                                  className="shrink-0 p-1 hover:text-[#805b27]" aria-label="Sao chép mã liên kết"
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void navigator.clipboard
                                       .writeText(inc.referralLinkCode!)
                                       .then(() =>
-                                        toast.success("Đã sao chép mã link"),
+                                        toast.success("Đã sao chép mã liên kết"),
                                       )
                                       .catch(() =>
                                         toast.error("Không sao chép được mã"),
@@ -466,7 +465,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                         </div>
                       </td>
 
-                      <td data-label="Đối tác KOL" className="px-3 py-3">
+                      <td data-label="Đối tác CTV" className="px-3 py-3">
                         <div className="flex items-center gap-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-bold text-[#8A642C]">
                             {inc.collaboratorAvatar ? (
@@ -510,7 +509,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                       <td data-label="Rủi ro / Dấu hiệu" className="text-center">
                         {getRiskBadge(inc.riskLevel, inc.riskScore)}
                         <div className="mt-1 text-[11px] leading-4 text-[#7D715E]">
-                          {inc.anomalyTypes.length ? inc.anomalyTypes.map(type => getAnomalyLabel(type).label).join(' · ') : 'Chưa ghi nhận dấu hiệu'}
+                          {inc.anomalyTypes.length ? [...new Set(inc.anomalyTypes.map(type => getAnomalyLabel(type).label))].join(' · ') : 'Chưa ghi nhận dấu hiệu'}
                         </div>
                       </td>
                       <td
@@ -523,7 +522,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                             {inc.actionHistory?.[0]?.action ===
                             "FREEZE_COMMISSION"
                               ? "Đang giữ thù lao"
-                              : "Link tạm ngưng"}
+                              : "Liên kết tạm ngưng"}
                           </span>
                         )}
                         {inc.status === "DISMISSED" && (
@@ -654,18 +653,18 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                       </strong>
                       <div className="mt-1 flex items-center gap-2 text-xs text-[#7D715E]">
                         <span className="break-all">
-                          {activeIncident.referralLinkCode || "Chưa có mã link"}
+                          {activeIncident.referralLinkCode || "Chưa có mã liên kết"}
                         </span>
                         {activeIncident.referralLinkCode && (
                           <button
                             type="button"
-                            aria-label="Sao chép mã link"
+                            aria-label="Sao chép mã liên kết"
                             className="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-[#FBF5EB]"
                             onClick={() =>
                               void navigator.clipboard
                                 .writeText(activeIncident.referralLinkCode!)
                                 .then(() =>
-                                  toast.success("Đã sao chép mã link"),
+                                  toast.success("Đã sao chép mã liên kết"),
                                 )
                                 .catch(() =>
                                   toast.error("Không sao chép được mã"),
@@ -756,7 +755,7 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                     </div>
                     <div className="flex items-center justify-between gap-3 text-xs">
                       <span className="text-[#7D715E]">
-                        Thù lao chờ của KOL
+                        Thù lao chờ của CTV
                       </span>
                       <strong className="text-base tabular-nums text-[#8A642C]">
                         {activeIncident.pendingCommissionAmount.toLocaleString(
@@ -810,12 +809,12 @@ export default function AiFraudSentinelPage({actions}: {actions: HTMLDivElement 
                     {actionChoice && (
                       <p className="border-l-2 border-[#EEDFC6] pl-3 text-xs leading-5 text-[#7D715E]">
                         {actionChoice === "FREEZE_COMMISSION"
-                          ? "Tạm ngưng link; giữ thù lao PENDING của KOL tại Shop này đến 90 ngày kể từ lúc xử lý để đối soát."
+                          ? "Tạm ngưng liên kết; giữ thù lao chờ đối soát của CTV tại cửa hàng này đến 90 ngày kể từ lúc xử lý để đối soát."
                           : actionChoice === "DISMISS"
-                            ? "Mở lại link và bỏ cảnh báo. Khoản thù lao đã giữ không tự mở khóa."
+                            ? "Mở lại liên kết và bỏ cảnh báo. Khoản thù lao đã giữ không tự mở khóa."
                             : actionChoice === "PAUSE_LINK"
-                              ? "Chỉ tạm ngưng link này; không giữ thêm thù lao."
-                              : "Đóng cảnh báo; không tự mở lại link hoặc giải ngân thù lao."}
+                              ? "Chỉ tạm ngưng liên kết này; không giữ thêm thù lao."
+                              : "Đóng cảnh báo; không tự mở lại liên kết hoặc giải ngân thù lao."}
                       </p>
                     )}
                     <div>

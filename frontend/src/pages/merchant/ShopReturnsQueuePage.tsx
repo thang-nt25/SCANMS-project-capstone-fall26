@@ -24,7 +24,7 @@ const shortStatus: Partial<Record<ReturnStatus,string>> = {
 };
 const filters: Array<{ label: string; status?: ReturnStatus }> = [
   { label: 'Tất cả' },
-  { label: 'Chờ Shop', status: 'REQUESTED' },
+  { label: 'Chờ cửa hàng', status: 'REQUESTED' },
   { label: 'Đang kiểm tra', status: 'INSPECTING' },
   { label: 'Khiếu nại', status: 'DISPUTED' },
   { label: 'Chờ hoàn tiền', status: 'REFUND_PENDING' },
@@ -162,16 +162,17 @@ export default function ShopReturnsQueuePage() {
   const count = (value: ReturnStatus) => counts?.[value] ?? 0;
   const allCount = counts ? Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0) : undefined;
   const completed = count('COMPLETED') + count('REFUNDED');
-  const processing = (allCount ?? 0) - count('REQUESTED') - completed
-    - count('SHOP_REJECTED') - count('INSPECTION_REJECTED') - count('EXPIRED') - count('CLOSED');
+  const closedOrRejected = count('SHOP_REJECTED') + count('INSPECTION_REJECTED') + count('EXPIRED') + count('CLOSED');
+  const processing = Math.max(0, (allCount ?? 0) - count('REQUESTED') - completed - closedOrRejected);
   const statistics = [
     { label: 'Tổng yêu cầu', value: allCount, icon: Files },
-    { label: 'Chờ Shop', value: counts ? count('REQUESTED') : undefined, icon: Clock3 },
+    { label: 'Chờ cửa hàng', value: counts ? count('REQUESTED') : undefined, icon: Clock3 },
     { label: 'Đang xử lý', value: counts ? processing : undefined, icon: PackageSearch },
     { label: 'Đã hoàn tất', value: counts ? completed : undefined, icon: CheckCircle2 },
+    ...(closedOrRejected > 0 ? [{ label: 'Từ chối / Đóng', value: closedOrRejected, icon: X }] : []),
   ];
 
-  return <main className="shop-returns-queue" aria-label="Hồ sơ đổi trả của Shop">
+  return <section className="shop-returns-queue" aria-label="Hồ sơ đổi trả của cửa hàng">
     <div className="shop-returns-content">
       <header className="merchant-report-head flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#EAE4D7] bg-white px-4 py-3">
         <h1 className="flex items-center gap-2 text-xl font-bold"><PackageOpen className="text-[#B88E4F]" size={22}/>Hồ sơ đổi trả</h1>
@@ -192,7 +193,7 @@ export default function ShopReturnsQueuePage() {
         <dl className="grid gap-3 sm:grid-cols-2">
           {[
             {icon: Clock3, label:'Khách gửi yêu cầu', time:'14 ngày', since:'Từ khi giao hàng thành công'},
-            {icon: PackageSearch, label:'Shop kiểm tra hàng trả', time:'48 giờ', since:'Từ khi shop nhận lại hàng'},
+            {icon: PackageSearch, label:'Cửa hàng kiểm tra hàng trả', time:'48 giờ', since:'Từ khi cửa hàng nhận lại hàng'},
           ].map(({icon: Icon,label,time,since})=>(
             <div key={label} className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3">
               <dt className="flex items-center gap-2 text-sm font-semibold"><Icon size={17} color="#B88E4F"/>{label}</dt>
@@ -206,7 +207,7 @@ export default function ShopReturnsQueuePage() {
           {[
             ['Kiểm tra hồ sơ','Đối chiếu sản phẩm, số lượng, lý do và bằng chứng khách gửi với đơn hàng.'],
             ['Phản hồi khách hàng','Xem yêu cầu đổi sản phẩm hoặc trả hàng để hoàn tiền. Nếu từ chối, ghi rõ lý do.'],
-            ['Kiểm tra hàng nhận lại','Ghi nhận tình trạng hàng và cập nhật kết quả trong hồ sơ. Nếu quá 48 giờ mà shop chưa kiểm tra xong, khách có thể khiếu nại.'],
+            ['Kiểm tra hàng nhận lại','Ghi nhận tình trạng hàng và cập nhật kết quả trong hồ sơ. Nếu quá 48 giờ mà cửa hàng chưa kiểm tra xong, khách có thể khiếu nại.'],
           ].map(([title,description],i)=>(
             <li key={title} className="flex items-start gap-3 py-3">
               <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-[#FBF5EB] text-sm font-bold text-[#79592C]">{i+1}</span>
@@ -289,5 +290,5 @@ export default function ShopReturnsQueuePage() {
         </nav>}
       </section>}
     </div>
-  </main>;
+  </section>;
 }

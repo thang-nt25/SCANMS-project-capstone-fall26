@@ -124,24 +124,25 @@
   }
 }
 .kol-ledger table {
-  @apply min-w-[1080px];
+  @apply min-w-[880px];
+  @apply w-full;
   @apply [table-layout:fixed];
   @apply [border-collapse:collapse];
   @apply [font-variant-numeric:tabular-nums];
 }
 .kol-ledger th, .kol-ledger td {
-  @apply p-[7px_10px];
+  @apply p-[7px_8px];
   @apply align-middle;
-  @apply text-[13px];
-  @apply [line-height:20px];
+  @apply text-[12px];
+  @apply [line-height:18px];
   @apply text-[#1a1612];
 }
 .kol-ledger th { @apply h-[var(--payout-head)]; @apply [background:#f3efe6]; @apply [font-weight:600]; @apply whitespace-nowrap; }
 .kol-ledger th:nth-child(1) {@apply w-[18%]}
 .kol-ledger th:nth-child(2) {@apply w-[20%]}
-.kol-ledger th:nth-child(3) {@apply w-[22%]}
+.kol-ledger th:nth-child(3) {@apply w-[21%]}
 .kol-ledger th:nth-child(4) {@apply w-[12%]}
-.kol-ledger th:nth-child(5) {@apply w-[13%]}
+.kol-ledger th:nth-child(5) {@apply w-[14%]}
 .kol-ledger th:nth-child(6) {@apply w-[15%]}
 .kol-ledger td { @apply [line-height:1.5]; @apply h-[var(--payout-row)]; @apply [border-top:1px_solid_#eae4d7]; }
 .kol-ledger .payout-request-code {@apply flex;@apply items-center;@apply gap-[5px];@apply whitespace-nowrap;@apply text-[13px];@apply [font-weight:700]}
@@ -206,7 +207,7 @@
 :is(.kol-ledger,.cost-list) .kol-view {
   @apply [line-height:18px];
   @apply w-full;
-  @apply min-w-[112px];
+  @apply min-w-[92px];
   @apply max-w-[155px];
   @apply h-[36px];
   @apply rounded-[5px];

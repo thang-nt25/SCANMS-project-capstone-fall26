@@ -13,8 +13,10 @@ describe('continuous matching policy',()=>{
   it.each([1,21,71])('explains a rounded score of %i', score => {
     const w = resolveMatchingWeights('BALANCED',{semantic:1,conversion:0,priceFit:0,social:0,trust:0});
     const [row] = rankMatchingCohort([{...vector(score),trustAndReliabilityScore:100}],w);
-    const {rawScore,distanceToBest,distanceToWorst} = row.calculation;
-    expect(rawScore).toBeCloseTo(100*distanceToWorst/(distanceToWorst+distanceToBest));
+    const {rawScore,weighted} = row.calculation;
+    expect(rawScore).toBeCloseTo(score);
+    expect(weighted).toBeCloseTo(score);
+    expect(row.contributions.categoryScore).toBeCloseTo(score);
     expect(row.score).toBe(score);
   });
   it('validates finite complete normalized weights',()=>{
@@ -22,15 +24,15 @@ describe('continuous matching policy',()=>{
     expect(()=>resolveMatchingWeights('BALANCED',{semantic:NaN,conversion:0,priceFit:0,social:0,trust:0})).toThrow();
     expect(Object.values(resolveMatchingWeights()).reduce((a,b)=>a+b,0)).toBeCloseTo(1);
   });
-  it('has no artificial price floor and penalizes down-selling slightly less than up-selling',()=>{
+  it('has no artificial price floor and is symmetric in log-space',()=>{
     expect(gaussianPriceFit(100,100)).toBe(100);
     expect(gaussianPriceFit(100,500)).toBeLessThan(20);
-    expect(gaussianPriceFit(100,500)).toBeGreaterThan(gaussianPriceFit(500,100));
+    expect(gaussianPriceFit(100,500)).toBeCloseTo(gaussianPriceFit(500,100));
   });
   it('does not rank one lucky order above established conversions',()=>{
     expect(bayesianConversion(1,2,.03).score).toBeLessThan(bayesianConversion(100,1500,.03).score);
-    expect(bayesianConversion(0,0,.03).score).toBeGreaterThan(0);
-    expect(bayesianConversion(0,0,.03).score).toBeLessThan(10);
+    expect(bayesianConversion(0,0,.03).score).toBe(0);
+    expect(bayesianConversion(0,10,.03)).toMatchObject({ adjusted: 0, conservativeRate: 0, marginOfError: null, score: 0 });
     expect(bayesianConversion(20,2,.03).adjusted).toBeLessThanOrEqual(1);
   });
   it('decays revenue by half every 45 days',()=>{
@@ -46,12 +48,12 @@ describe('continuous matching policy',()=>{
       if(scores.length===2) expect(scores[0].score).toBe(scores[1].score);
     }
   });
-  it('rewards dominance and applies an observable trust penalty',()=>{
-    const rows=[vector(90),vector(60),{...vector(90),trustAndReliabilityScore:20}];
+  it('rewards dominance across active 3-axis weights accurately',()=>{
+    const rows=[vector(90),vector(60),{...vector(90),priceFitScore:20}];
     const ranked=rankMatchingCohort(rows,resolveMatchingWeights());
     expect(ranked[0].score).toBeGreaterThan(ranked[1].score);
     expect(ranked[2].score).toBeLessThan(ranked[0].score);
-    expect(ranked[2].calculation.rawScore).toBeCloseTo(ranked[2].topsisScore, 2);
-    expect(ranked[0].contributions.categoryScore).toBe(27);
+    expect(ranked[2].calculation.rawScore).toBeCloseTo(ranked[2].calculation.weighted, 1);
+    expect(ranked[0].contributions.categoryScore).toBe(36);
   });
 });

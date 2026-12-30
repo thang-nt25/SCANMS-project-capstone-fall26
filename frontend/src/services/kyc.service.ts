@@ -177,7 +177,7 @@ export const kycService = {
   async submitKyc(data: {
     birthDate?: string;
     idCardNumber: string;
-    taxCode: string;
+    taxCode?: string;
     bankName: string;
     bankAccountNumber: string;
     bankAccountName: string;

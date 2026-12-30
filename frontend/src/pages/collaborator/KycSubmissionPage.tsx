@@ -141,7 +141,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
       return;
     }
     void loadProfile().catch((err: unknown) => {
-      toast.error(err instanceof Error ? err.message : 'Không thể tải hồ sơ KYC.');
+      toast.error(err instanceof Error ? err.message : 'Không thể tải hồ sơ xác minh.');
     });
     return () => { loadSequence.current++; };
   }, [loadedData]);
@@ -176,12 +176,12 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
         socialService.getMyChannels({ forceRefresh }),
       ]);
       if (sequence !== loadSequence.current) return;
-      if (!p || !Array.isArray(channels)) throw new Error('Dữ liệu hồ sơ KYC không hợp lệ.');
+      if (!p || !Array.isArray(channels)) throw new Error('Dữ liệu hồ sơ xác minh không hợp lệ.');
       applyProfileData(p, channels);
       onProfileSaved?.({ profile: p, channels });
     } catch (err: unknown) {
       if (sequence === loadSequence.current) {
-        setLoadError(err instanceof Error ? err.message : 'Không thể tải hồ sơ KYC.');
+        setLoadError(err instanceof Error ? err.message : 'Không thể tải hồ sơ xác minh.');
       }
       throw err;
     } finally {
@@ -278,7 +278,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
     }
     if (!channelUrl.trim()) {
       revealSection('channel');
-      toast.error('Vui lòng nhập đường link kênh mạng xã hội');
+      toast.error('Vui lòng nhập đường dẫn kênh mạng xã hội');
       return;
     }
     if (channelLinkError) {
@@ -288,11 +288,6 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
     if (!identityNumberPattern.test(idCardNumber)) {
       revealSection('identity');
       toast.error(identityNumberError);
-      return;
-    }
-    if (!taxCode.trim()) {
-      revealSection('identity');
-      toast.error('Vui lòng nhập Mã số thuế cá nhân (MST) để hoàn tất hồ sơ');
       return;
     }
     if (!bankName?.trim()) {
@@ -316,7 +311,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
       await kycService.submitKyc({
         ...(policy.data?.age?{birthDate}:{}),
         idCardNumber: idCardNumber.trim(),
-        taxCode: taxCode.trim(),
+        ...(taxCode.trim() ? { taxCode: taxCode.trim() } : {}),
         bankName,
         bankAccountNumber: bankAccountNumber.trim(),
         bankAccountName: bankAccountName.trim().toUpperCase(),
@@ -331,7 +326,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
       });
 
       await loadProfile(true);
-      toast.success('Đã gửi hồ sơ KYC để thẩm định.');
+      toast.success('Đã gửi hồ sơ xác minh để thẩm định.');
       await authService.getMe();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err.message || 'Không thể lưu hồ sơ, vui lòng thử lại');
@@ -357,14 +352,14 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
     });
   };
   const channelComplete = Boolean(channelName.trim() && channelUrl.trim() && !channelLinkError && followerCount !== '');
-  const identityComplete = Boolean(identityNumberPattern.test(idCardNumber) && taxCode.trim() && frontCardUrl && backCardUrl);
+  const identityComplete = Boolean(identityNumberPattern.test(idCardNumber) && frontCardUrl && backCardUrl);
   const bankComplete = Boolean(bankName.trim() && bankAccountNumber.trim() && bankAccountName.trim());
 
   if (loading && !profile) {
     return (
       <section className="flex items-center gap-2 p-3 sm:px-3.5 border border-[#EAE4D7] rounded-xl bg-white text-[#7D715E] text-xs" role="status" aria-busy="true">
         <Loader2 size={16} className="animate-spin text-[#B88E4F] shrink-0" aria-hidden="true" />
-        <span>Đang tải dữ liệu hồ sơ KYC…</span>
+        <span>Đang tải dữ liệu hồ sơ xác minh…</span>
       </section>
     );
   }
@@ -388,6 +383,11 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
   return (
     <div className="kyc-page flex flex-col gap-3.5 w-full text-left" aria-busy={loading || isRefreshing}>
       <ApplicantPolicy rules={policy.data} value={birthDate} onChange={setBirthDate}/>
+      {isVerified && (
+        <div role="note" className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3.5 py-2.5 text-xs leading-relaxed text-[#715126]">
+          <strong>Lưu ý kiểm duyệt (Maker-Checker):</strong> Hồ sơ của bạn đã xác thực. Mọi thay đổi đối với Số CCCD, ảnh định danh, mã số thuế hoặc tài khoản ngân hàng thụ hưởng sẽ kích hoạt thẩm định lại bởi bộ phận Vận hành và có thể tạm giữ chi trả cho đến khi được duyệt.
+        </div>
+      )}
       {searchParams.get('required') && <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#715126]">
         <strong className="font-medium">Hồ sơ cần kiểm tra để xử lý rút tiền</strong>
         <div className="mt-2 flex flex-wrap gap-2">{[
@@ -399,7 +399,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
       {loading && (
         <section className="flex items-center gap-2 p-3 sm:px-3.5 border border-[#EAE4D7] rounded-xl bg-white text-[#7D715E] text-xs" role="status">
           <Loader2 size={16} className="animate-spin text-[#B88E4F] shrink-0" aria-hidden="true" />
-          <span>Đang tải dữ liệu hồ sơ KYC…</span>
+          <span>Đang tải dữ liệu hồ sơ xác minh…</span>
         </section>
       )}
       <div className="kyc-step-header rounded-2xl border border-[#EAE4D7] bg-white p-3">
@@ -425,7 +425,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
             {reviewBadge}<span className="wrap-anywhere">{reviewNote}</span>
           </div>
         )}
-        <div className="kyc-step-tabs grid grid-cols-3 gap-2 [&>button]:flex [&>button]:min-h-12 [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-xl [&>button]:border [&>button]:border-[#EAE4D7] [&>button]:bg-white [&>button]:px-2 [&>button]:py-2 [&>button]:text-xs [&>button]:font-semibold [&>button]:text-[#7D715E] [&>button]:cursor-pointer [&>button[aria-pressed=true]]:bg-[#FBF5EB] [&>button[aria-pressed=true]]:border-[#C59B58] [&>button[aria-pressed=true]]:text-[#1A1612] [&>button>span]:grid [&>button>span]:size-6 [&>button>span]:place-items-center [&>button>span]:rounded-full [&>button>span]:border [&>button>span]:border-[#EEDFC6] max-sm:[&>button]:flex-col" role="group" aria-label="Các phần hồ sơ KYC">
+        <div className="kyc-step-tabs grid grid-cols-3 gap-2 [&>button]:flex [&>button]:min-h-12 [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-xl [&>button]:border [&>button]:border-[#EAE4D7] [&>button]:bg-white [&>button]:px-2 [&>button]:py-2 [&>button]:text-xs [&>button]:font-semibold [&>button]:text-[#7D715E] [&>button]:cursor-pointer [&>button[aria-pressed=true]]:bg-[#FBF5EB] [&>button[aria-pressed=true]]:border-[#C59B58] [&>button[aria-pressed=true]]:text-[#1A1612] [&>button>span]:grid [&>button>span]:size-6 [&>button>span]:place-items-center [&>button>span]:rounded-full [&>button>span]:border [&>button>span]:border-[#EEDFC6] max-sm:[&>button]:flex-col" role="group" aria-label="Các phần hồ sơ xác minh">
           {([
             { id: 'channel', label: 'Kênh truyền thông' },
             { id: 'identity', label: 'Định danh CCCD' },
@@ -496,7 +496,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
               <input
                 id="kyc-channel-name"
                 type="text"
-                placeholder="VD: Thành Thắng Reviews"
+                placeholder="VD: Thành Thắng Đánh giá"
                 value={channelName}
                 onChange={(e) => setChannelName(e.target.value)}
                 required
@@ -711,7 +711,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
         <section className={stepPanelClass} data-profile-section="identity" inert={activeSection !== 'identity'}>
           <header className={sectionHeadingClass}>
             <span className={sectionHeadingIconClass}><UserCheck size={18} aria-hidden="true" /></span>
-            <h2 className="flex-1 text-base font-semibold text-[#1A1612]">Định danh & mã số thuế</h2>
+            <h2 className="flex-1 text-base font-semibold text-[#1A1612]">Thông tin định danh</h2>
             <span className={sectionStatusClass}>
               {identityComplete && <Check size={13} aria-hidden="true" />}
               {identityComplete ? 'Đã điền' : 'Cần bổ sung'}
@@ -738,12 +738,12 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 <span id="kyc-id-number-hint" className="sr-only">{identityNumberError}</span>
               </div>
               <div className="min-w-0 pt-2">
-                <label htmlFor="kyc-tax-code" className="mb-1.5 block text-xs font-semibold">Mã số thuế cá nhân *</label>
+                <label htmlFor="kyc-tax-code" className="mb-1.5 block text-xs font-semibold">Mã số thuế cá nhân <span className="font-normal text-[#7D715E]">(Tùy chọn)</span></label>
                 <input
                   id="kyc-tax-code"
                   type="text"
                   inputMode="numeric"
-                  placeholder="Nhập mã số thuế"
+                  placeholder="Nhập mã số thuế (nếu có)"
                   value={taxCode}
                   onChange={event => setTaxCode(event.target.value.replace(/\D/g, '').slice(0, 14))}
                   className={`${fieldClass} tabular-nums`}
@@ -884,7 +884,7 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
                 ? 'Đang lưu hồ sơ...'
                 : isVerified
                 ? 'Lưu hồ sơ'
-                : 'Gửi hồ sơ KYC'}
+                : 'Gửi hồ sơ xác minh'}
             </span>
           </button>
         </div>
@@ -897,8 +897,8 @@ const KycSubmissionPage = forwardRef<{ refresh: () => Promise<void> }, KycSubmis
         onClose={() => !isDeletingChannel && setChannelToDelete(null)}
         onConfirm={handleConfirmDeleteChannel}
         isLoading={isDeletingChannel}
-        title="Xóa kênh khỏi hồ sơ KYC"
-        message={`Bạn có chắc chắn muốn xóa kênh "${channelToDelete?.channelName || 'này'}" khỏi hồ sơ định danh KYC?`}
+        title="Xóa kênh khỏi hồ sơ"
+        message={`Bạn có chắc chắn muốn xóa kênh "${channelToDelete?.channelName || 'này'}" khỏi hồ sơ xác minh danh tính?`}
         confirmText="Xác nhận xóa"
         variant="danger"
       />

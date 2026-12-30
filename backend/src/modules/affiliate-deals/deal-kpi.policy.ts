@@ -44,6 +44,8 @@ export interface KpiDeal {
   collaboratorId: string;
   status: string;
   targetOrders?: number | null;
+  commitmentDays?: number | null;
+  proposedCommissionRate?: number | Prisma.Decimal | null;
   commitmentStartedAt?: Date | null;
   commitmentEndsAt?: Date | null;
   settlementEndsAt?: Date | null;
@@ -228,6 +230,7 @@ export function evaluateDealKpi(
   const vipRebateEscrow = Math.round(validSales * (rebateBonusRate / 100));
 
   return {
+    kpiType: 'ORDERS' as const,
     state,
     targetOrders: deal.targetOrders || null,
     completedOrders,
@@ -236,6 +239,7 @@ export function evaluateDealKpi(
     percent: deal.targetOrders
       ? Math.min(100, Math.floor((completedOrders / deal.targetOrders) * 100))
       : 0,
+    commitmentDays: deal.commitmentDays ?? null,
     startsAt: deal.commitmentStartedAt || null,
     endsAt: deal.commitmentEndsAt || null,
     settlementEndsAt: effectiveSettlementEndsAt || null,
@@ -243,6 +247,10 @@ export function evaluateDealKpi(
     canTerminate: state === 'REVIEW_REQUIRED',
     validSales,
     baseRate: tierBaseRate,
+    proposedRate:
+      deal.proposedCommissionRate != null
+        ? Number(deal.proposedCommissionRate)
+        : null,
     approvedRate,
     rebateBonusRate,
     baseCommissionEarned,

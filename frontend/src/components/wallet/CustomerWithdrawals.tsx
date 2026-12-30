@@ -136,7 +136,7 @@ export default function CustomerWithdrawals({ balance, onChanged, onSubmitted }:
         <ol className="m-0 grid flex-1 list-none content-center gap-5 p-0">
           {[
             { icon: Clock, title: 'Gửi yêu cầu', detail: 'Số tiền được giữ lại, tạm thời không dùng mua hàng.' },
-            { icon: CheckCircle2, title: 'Xác nhận chuyển khoản', detail: 'Manager/Admin duyệt sau khi chuyển tiền thủ công.' },
+            { icon: CheckCircle2, title: 'Xác nhận chuyển khoản', detail: 'Quản lý hoặc Quản trị duyệt sau khi chuyển tiền thủ công.' },
             { icon: ArrowUpRight, title: 'Theo dõi kết quả', detail: 'Xem tại Lịch sử ví → Yêu cầu rút tiền. Nếu bị từ chối, tiền trở về ví.' },
           ].map(({ icon: Icon, title, detail }, index) => <li key={title} className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-white text-[#B88E4F]"><Icon size={19}/></span>

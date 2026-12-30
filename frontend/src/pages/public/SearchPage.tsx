@@ -172,12 +172,12 @@ export default function SearchPage() {
 
   const handleContactShopFromCard = (product: Product) => {
     if (!currentUser) {
-      toast.info('Vui lòng đăng nhập tài khoản KOL để trao đổi hợp tác cùng Shop');
+      toast.info('Vui lòng đăng nhập tài khoản CTV để trao đổi hợp tác cùng cửa hàng');
       navigate(`/login?redirect=/products/${product.sku || product.id}`);
       return;
     }
     if (!isKolUser) {
-      toast.info('Tính năng liên hệ shop trực tiếp dành riêng cho tài khoản KOL/Creator.');
+      toast.info('Tính năng liên hệ cửa hàng trực tiếp dành riêng cho tài khoản CTV.');
       return;
     }
     const storeId = product.storeId || 'a7e7bd20-bebc-44c9-a98b-004de44cf773';
@@ -648,7 +648,7 @@ export default function SearchPage() {
             setOnlyHasCommission(event.target.checked);
             updateUrlParams({ commission: event.target.checked ? 'true' : null });
           }} className="h-4 w-4 shrink-0 accent-[#C59B58] focus-visible:outline-[#C59B58]" />
-          <span >Có thù lao CTV/KOL</span>
+          <span >Có thù lao CTV</span>
         </label>}
       </div>}
 
@@ -1023,10 +1023,10 @@ export default function SearchPage() {
                               handleContactShopFromCard(p);
                             }}
                             className="w-full py-1 px-2 rounded-md bg-[#FBF5EB] hover:bg-[#F3EFE6] border border-[#EEDFC6] text-[10px] font-bold text-[#B88E4F] flex items-center justify-center gap-1 transition cursor-pointer shadow-2xs active:scale-98"
-                            title="Nhắn tin trực tiếp với Shop về mẫu thử và chính sách thù lao"
+                            title="Nhắn tin trực tiếp với cửa hàng về mẫu thử và chính sách thù lao"
                           >
                             <MessageSquare className="w-3 h-3 text-[#B88E4F]" />
-                            <span>Liên hệ Shop</span>
+                            <span>Liên hệ cửa hàng</span>
                           </button>
                         </div>
                       )}

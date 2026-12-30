@@ -177,7 +177,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
       setStoreInvitations((items) => items.filter((item) => item.id !== id));
       if (accept) handleRetry();
     } catch (error: any) {
-      setErrorMessage(error?.message || 'Không thể xử lý lời mời của Shop');
+      setErrorMessage(error?.message || 'Không thể xử lý lời mời của cửa hàng');
     } finally {
       setInvitationLoading(null);
     }
@@ -367,8 +367,8 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
           color: '#9A3412',
           border: '#FDBA74',
           icon: <AlertCircle size={16} color="#9A3412" />,
-          label: 'Chờ Shop chốt thưởng',
-          desc: 'Kỳ tháng đã kết thúc. Đang chờ Chủ Shop rà soát và tạo bản chốt thưởng.',
+          label: 'Chờ cửa hàng chốt thưởng',
+          desc: 'Kỳ tháng đã kết thúc. Đang chờ Quản lý cửa hàng rà soát và tạo bản chốt thưởng.',
         };
       case 'PENDING':
         return {
@@ -377,7 +377,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
           border: '#C59B58',
           icon: <Clock size={16} color="#B88E4F" />,
           label: 'Chờ duyệt chi trả',
-          desc: 'Shop đã chốt bảng thưởng tháng. Đang chờ kế toán/chủ shop duyệt phê duyệt.',
+          desc: 'Cửa hàng đã chốt bảng thưởng tháng. Đang chờ kế toán hoặc quản lý cửa hàng phê duyệt.',
         };
       case 'APPROVED':
         return {
@@ -447,7 +447,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
             <span className="grid place-items-center shrink-0 w-[38px] h-[38px] border border-[#EEDFC6] rounded-[10px] bg-[#FBF5EB] text-[#B88E4F]"><Store size={19} aria-hidden="true" /></span>
             <div className="flex-1 min-w-0 [&_strong]:text-[13px] [&_strong]:leading-snug [&_strong]:font-semibold [&>div]:mt-0.75 [&>div]:text-[11px] [&>div]:leading-relaxed">
               <strong className="text-sm sm:text-base font-bold text-[#1A1612]">{invitation.store?.name} mời bạn vào đội ngũ CTV</strong>
-              <div className="mt-0.5 text-xs text-[#7D715E]">Chấp nhận để xem mốc thưởng và tạo link tiếp thị cho Shop này.</div>
+              <div className="mt-0.5 text-xs text-[#7D715E]">Chấp nhận để xem mốc thưởng và tạo liên kết tiếp thị cho cửa hàng này.</div>
             </div>
             <div className="flex items-center gap-2 shrink-0 [&>button]:min-h-[34px] [&>button]:px-3 [&>button]:py-1.75 [&>button]:border [&>button]:border-[#EAE4D7] [&>button]:rounded-lg [&>button]:bg-white [&>button]:text-[#1A1612] [&>button]:text-[11px] [&>button]:font-medium [&>button:last-child]:border-[#EEDFC6] [&>button:last-child]:bg-[#FBF5EB] [&>button:last-child]:font-semibold hover:[&>button:last-child]:bg-[#F3EFE6] [&>button:disabled]:opacity-55 [&>button:disabled]:cursor-wait">
               <button type="button" disabled={invitationLoading === invitation.id} onClick={() => respondToStoreInvitation(invitation.id, false)} className="px-3 py-1.5 rounded-lg border border-[#D8C6A8] bg-white font-semibold text-xs text-[#1A1612] hover:bg-[#FAF8F5] cursor-pointer">Từ chối</button>
@@ -511,7 +511,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
               className="w-48 text-xs font-medium"
             >
               {stores.length === 0 ? (
-                <option value="">Chưa có Shop liên kết</option>
+                <option value="">Chưa có cửa hàng liên kết</option>
               ) : (
                 stores.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -624,7 +624,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
 
                 <article className="flex flex-col gap-2 p-3 sm:p-4 rounded-xl border border-[#EAE4D7] bg-white">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-xs font-medium text-[#7D715E]">Thưởng KPI &amp; phần vượt</h2>
+                    <h2 className="text-xs font-medium text-[#7D715E]">Thưởng chỉ tiêu &amp; phần vượt</h2>
                     <span className="grid place-items-center w-6 h-6 rounded-md bg-[#FBF5EB] text-[#B88E4F] shrink-0"><BadgePercent size={14} aria-hidden="true" /></span>
                   </div>
                   <div className="flex items-baseline flex-wrap gap-1 text-xs text-[#7D715E]">
@@ -632,7 +632,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
                     <span>+</span>
                     <strong className="text-base sm:text-lg font-bold text-[#1A1612] tabular-nums">{formatVnd(parseFloat(data?.estimatedTotalBonus || '0') - parseFloat(data?.achievementBonus || '0'))}</strong>
                   </div>
-                  <p className="text-[11px] text-[#7D715E] mt-auto">KPI cố định + phần vượt</p>
+                  <p className="text-[11px] text-[#7D715E] mt-auto">Chỉ tiêu cố định + phần vượt</p>
                 </article>
 
                 <article className="flex flex-col gap-2 p-3 sm:p-4 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]">
@@ -684,7 +684,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
                     <span className="block text-[11px] font-medium text-[#7D715E]">Quyền lợi tại mốc {data.nextMilestone.name}</span>
                     <dl className="grid grid-cols-2 gap-2 mt-2">
                       <div>
-                        <dt className="text-[10px] text-[#7D715E]">Thưởng KPI</dt>
+                        <dt className="text-[10px] text-[#7D715E]">Thưởng chỉ tiêu</dt>
                         <dd className="text-sm font-bold text-[#1A1612] mt-0.5">{formatVnd(data.nextMilestone.achievementBonus)}</dd>
                       </div>
                       <div>
@@ -765,7 +765,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
                           <dd className="font-semibold text-[#1A1612] tabular-nums mt-0.5">{formatVnd(m.minMonthlyRevenue)}</dd>
                         </div>
                         <div>
-                          <dt className="text-[10px] text-[#7D715E]">Thưởng KPI</dt>
+                          <dt className="text-[10px] text-[#7D715E]">Thưởng chỉ tiêu</dt>
                           <dd className="font-semibold text-[#1A1612] tabular-nums mt-0.5">{formatVnd(m.achievementBonus)}</dd>
                         </div>
                         <div>
@@ -789,7 +789,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
               </div>
               <details className="p-3 border-t border-[#EAE4D7] bg-[#FAF8F5] text-xs text-[#7D715E] [&::-webkit-details-marker]:hidden">
                 <summary className="font-medium text-[#1A1612] cursor-pointer">Cách tính thưởng lũy tiến</summary>
-                <p className="mt-1.5 leading-relaxed">Khi vượt qua ngưỡng doanh số, bạn được nhận <strong>tiền thưởng đạt KPI</strong> của mốc cao nhất đạt được, cộng thêm <strong>% thưởng phần vượt</strong> tính trên số tiền vượt mốc. Tiền thưởng sẽ được chủ gian hàng phê duyệt và chuyển vào ví sau khi kết thúc kỳ đối soát tháng.</p>
+                <p className="mt-1.5 leading-relaxed">Khi vượt qua ngưỡng doanh số, bạn được nhận <strong>tiền thưởng đạt chỉ tiêu</strong> của mốc cao nhất đạt được, cộng thêm <strong>% thưởng phần vượt</strong> tính trên số tiền vượt mốc. Tiền thưởng sẽ được quản lý cửa hàng phê duyệt và chuyển vào ví sau khi kết thúc kỳ đối soát tháng.</p>
               </details>
             </details>
           </>
@@ -839,7 +839,7 @@ export const KolBonusProgressPage: React.FC<{ embedded?: boolean }> = ({ embedde
                     <th scope="col" className="p-3 font-medium">Gian hàng</th>
                     <th scope="col" className="p-3 font-medium text-right">Doanh số hợp lệ</th>
                     <th scope="col" className="p-3 font-medium">Mốc áp dụng</th>
-                    <th scope="col" className="p-3 font-medium text-right">Thưởng KPI</th>
+                    <th scope="col" className="p-3 font-medium text-right">Thưởng chỉ tiêu</th>
                     <th scope="col" className="p-3 font-medium text-right">Tổng thưởng</th>
                     <th scope="col" className="p-3 font-medium">Trạng thái</th>
                     <th scope="col" className="p-3 font-medium">Thời gian</th>

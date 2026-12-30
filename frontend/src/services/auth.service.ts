@@ -205,20 +205,20 @@ const nextProfile = JSON.stringify(user);
     if (isKol) {
       workspaces.push({
         key: 'kol',
-        label: 'KOL Tiếp Thị',
-        badge: 'Affiliate',
+        label: 'CTV Tiếp Thị',
+        badge: 'CTV',
         route: '/collaborator/dashboard',
-        description: 'Tạo link tiếp thị, xem hoa hồng, chiến dịch & đối soát',
+        description: 'Tạo liên kết tiếp thị, xem thù lao, thỏa thuận & đối soát',
       });
     }
 
     if (isShop) {
       workspaces.push({
         key: 'shop',
-        label: 'Chủ Gian Hàng',
-        badge: 'Merchant',
+        label: 'Quản Lý Cửa Hàng',
+        badge: 'Cửa hàng',
         route: '/merchant/dashboard',
-        description: 'Quản lý sản phẩm, tồn kho, đơn hàng shop & chiến dịch affiliate',
+        description: 'Quản lý sản phẩm, tồn kho, đơn hàng cửa hàng & mạng lưới CTV',
       });
     }
 
@@ -226,12 +226,12 @@ const nextProfile = JSON.stringify(user);
       const isSuperAdmin = u.role === 'SYSTEM_ADMIN';
       workspaces.push({
         key: 'admin',
-        label: isSuperAdmin ? 'Ban Quản Trị Tối Cao' : 'Vận Hành & Tuân Thủ',
-        badge: isSuperAdmin ? 'SuperAdmin' : 'Operations',
+        label: isSuperAdmin ? 'Quản Trị Tối Cao' : 'Vận Hành & Tuân Thủ',
+        badge: isSuperAdmin ? 'Quản trị' : 'Vận hành',
         route: isSuperAdmin ? '/admin/analytics' : '/admin/users',
         description: isSuperAdmin
-          ? 'Quản trị dòng tiền toàn sàn, chính sách, phân quyền & nhật ký kiểm toán'
-          : 'Thẩm định hồ sơ KYC, kiểm duyệt sản phẩm & AI giám sát gian lận',
+          ? 'Quản trị dòng tiền toàn hệ thống, chính sách, phân quyền & nhật ký kiểm toán'
+          : 'Thẩm định hồ sơ xác minh, kiểm duyệt sản phẩm & AI giám sát gian lận',
       });
     }
 

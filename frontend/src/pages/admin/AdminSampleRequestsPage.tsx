@@ -45,14 +45,14 @@ interface StatusConfig {
 
 const STATUS_CONFIGS: Record<string, StatusConfig> = {
   PENDING: {
-    label: 'Chờ Shop duyệt',
+    label: 'Chờ cửa hàng duyệt',
     badgeBg: 'bg-[#FFFBEB]',
     badgeText: 'text-[#D97706]',
     badgeBorder: 'border-[#FDE68A]',
     icon: Clock3,
   },
   APPROVED: {
-    label: 'Shop đã duyệt',
+    label: 'Cửa hàng đã duyệt',
     badgeBg: 'bg-[#FBF5EB]',
     badgeText: 'text-[#8C6226]',
     badgeBorder: 'border-[#EEDFC6]',
@@ -115,7 +115,7 @@ const STATUS_CONFIGS: Record<string, StatusConfig> = {
     icon: CheckCircle2,
   },
   REJECTED: {
-    label: 'Shop từ chối',
+    label: 'Cửa hàng từ chối',
     badgeBg: 'bg-[#FBF5EB]',
     badgeText: 'text-[#8C6226]',
     badgeBorder: 'border-[#EEDFC6]',
@@ -342,12 +342,12 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
       await api.patch(`/sample-requests/admin/${unblockingCreator.id}/unblock`, {
         reason: unblockReason.trim(),
       });
-      toast.success(`Đã mở khóa quyền nhận mẫu cho KOL ${unblockingCreator.fullName || ''}!`);
+      toast.success(`Đã mở khóa quyền nhận mẫu cho CTV ${unblockingCreator.fullName || ''}!`);
       setUnblockingCreator(null);
       setUnblockReason('');
       await loadData();
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || error?.message || 'Không thể mở khóa KOL.');
+      toast.error(error?.response?.data?.message || error?.message || 'Không thể mở khóa CTV.');
     } finally {
       setUnblockSubmitting(false);
     }
@@ -359,11 +359,11 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
       : resolution?.action === 'CANCEL_OBLIGATION'
       ? 'Miễn nộp video cho yêu cầu mẫu'
       : resolution?.action === 'BLOCK_SAMPLE_REQUESTS'
-      ? 'Khóa quyền nhận mẫu của KOL'
+      ? 'Khóa quyền nhận mẫu của CTV'
       : resolution?.action === 'DISMISS_REPORT'
       ? 'Không chấp nhận đề nghị khóa'
       : resolution?.action === 'FORCE_COMPLETE'
-      ? 'Trọng tài: Chấp nhận video (Bảo vệ KOL)'
+      ? 'Trọng tài: Chấp nhận video (Bảo vệ CTV)'
       : resolution?.action === 'UPHOLD_REVISION'
       ? 'Trọng tài: Giữ nguyên yêu cầu chỉnh sửa'
       : resolution?.action === 'CONFIRM_VIOLATION'
@@ -385,11 +385,11 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
         <section className="arb-samples">
         <div className={blocked?"arb-tools arb-blocked-tools":"arb-tools arb-sample-tools"}>
           <h2>{blocked?'Hạn chế nhận mẫu':history?'Lịch sử xử lý':statusFilter==='ALL'?'Yêu cầu hàng mẫu':'Danh sách vi phạm'}</h2>
-          {blocked ? <button className="arb-back" type="button" onClick={()=>choose(previous)}>Quay lại danh sách</button> : <>
-            <label><Search size={16}/><input aria-label="Tìm yêu cầu mẫu" placeholder="Tìm KOL, sản phẩm, SKU…" value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);setPage(1)}}/></label>
+          {blocked ? <div className="flex items-center gap-3"><span className="text-xs text-[#7D715E]">Danh sách hạn chế nhận mẫu</span><button type="button" className="pm-secondary whitespace-nowrap" onClick={()=>choose(previous)}>Quay lại danh sách</button></div> : <>
+            <label><Search size={16}/><input aria-label="Tìm yêu cầu mẫu" placeholder="Tìm CTV, sản phẩm, mã hàng…" value={searchQuery} onChange={e=>{setSearchQuery(e.target.value);setPage(1)}}/></label>
             <FinancePeriod hint="Theo ngày yêu cầu mẫu" value={period} onChange={value=>{setPeriod(value);setPage(1)}}/>
             <FilterMenu searchable label="Cửa hàng" value={store} options={[['','Tất cả cửa hàng'],...stores]} onChange={value=>{setStore(value);setPage(1)}}/>
-            {history ? <button className="arb-back" type="button" onClick={()=>choose(previous)}>Quay lại danh sách</button>
+            {history ? <span className="text-xs text-[#7D715E]">Hiển thị theo bộ lọc</span>
               : <FilterMenu label="Nhóm hàng mẫu" value={statusFilter} options={options} onChange={choose}/>}
           </>}
         </div>
@@ -397,7 +397,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
         {loadFailed ? <div role="alert" className="p-8 text-center">Không tải được dữ liệu hàng mẫu. <button type="button" className="underline" onClick={()=>void loadData()}>Thử lại</button></div> : loading ? (
           <div className="rounded-2xl border border-[#EAE4D7] bg-white p-16 text-center text-sm text-[#7D715E] flex flex-col items-center justify-center gap-3">
             <RefreshCw className="w-8 h-8 text-[#C59B58] animate-spin" />
-            <span className="font-semibold">Đang tổng hợp dữ liệu hàng mẫu và cam kết KOL...</span>
+            <span className="font-semibold">Đang tổng hợp dữ liệu hàng mẫu và cam kết CTV...</span>
           </div>
         ) : blocked ? (
           /* BLOCKED CREATORS VIEW */
@@ -405,7 +405,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
             {blockedCreators.length === 0 ? (
               <div className="sample-blocked-empty">
                 <ShieldCheck size={28}/>
-                <h3>Không có KOL nào bị hạn chế nhận mẫu</h3>
+                <h3>Không có CTV nào bị hạn chế nhận mẫu</h3>
               </div>
             ) : (
               blockedCreators.map((entry) => {
@@ -474,7 +474,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
         ) : (
           <>
           <div className="arb-scroll"><table className="arb-table">
-            <thead><tr><th>KOL / Sản phẩm</th><th>Cửa hàng</th><th>{history?'Quyết định':'Vấn đề'}</th><th>Thời hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th>CTV / Sản phẩm</th><th>Cửa hàng</th><th>{history?'Quyết định':'Vấn đề'}</th><th>Thời hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>
             {filteredRequests.slice((currentPage-1)*10,currentPage*10).map((request) => {
               const statusCfg = STATUS_CONFIGS[request.status] || {
@@ -500,11 +500,11 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
 
 
               const kolProfile = request.collaborator?.collaboratorProfile;
-              const tierName = kolProfile?.tier?.name || 'KOL Tiếp thị';
+              const tierName = kolProfile?.tier?.name || 'CTV Tiếp thị';
 
               const late=hasSampleDeadlineViolation(request);
               const open=expanded===request.id;
-              const issue=pendingReport?'Báo cáo từ Shop':late?'Trễ hạn video':request.status==='APPEALED'?'Khiếu nại':request.status==='REVISION_REQUIRED'?'Cần sửa video':request.status==='DELIVERY_ISSUE'?'Sự cố giao nhận':'—';
+              const issue=pendingReport?'Báo cáo từ cửa hàng':late?'Trễ hạn video':request.status==='APPEALED'?'Khiếu nại':request.status==='REVISION_REQUIRED'?'Cần sửa video':request.status==='DELIVERY_ISSUE'?'Sự cố giao nhận':'—';
               return (
                 <Fragment key={request.id}>
                 <tr>
@@ -524,7 +524,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                       <code className="text-[10px] text-[#7D715E]" title={request.id}>#{request.id.slice(0,8).toUpperCase()}</code>
                     </div>
                   </div>
-                  {pendingReport && <div className="sample-report-summary"><ShieldAlert size={15} /><div><strong>Shop đề nghị xử lý · Chờ Admin xét duyệt</strong><p>{pendingReport.details?.reason || 'Chưa có lý do'}</p><small>{new Date(pendingReport.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small></div></div>}
+                  {pendingReport && <div className="sample-report-summary"><ShieldAlert size={15} /><div><strong>Cửa hàng đề nghị xử lý · Chờ Quản trị xét duyệt</strong><p>{pendingReport.details?.reason || 'Chưa có lý do'}</p><small>{new Date(pendingReport.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</small></div></div>}
                   <div className="sample-card-body mt-3 grid min-w-0 grid-cols-1 gap-4 border-t border-[#EAE4D7] pt-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
                     <div className="sample-product flex min-w-0 items-start gap-3">
                       <div className="sample-product-image relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EAE4D7] bg-white"><img src={prodImage} alt={request.product?.title || 'Sản phẩm mẫu'} className="relative h-full w-full object-contain" onError={handleProductImageError} /></div>
@@ -535,7 +535,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                       <div className="sample-creator-identity">
                         <span className="sample-creator-avatar" aria-hidden="true">{(request.collaborator?.fullName || 'K')[0].toUpperCase()}{(kolProfile?.avatarUrl || request.collaborator?.avatarUrl) && <img src={kolProfile?.avatarUrl || request.collaborator.avatarUrl} alt="" onError={event=>{event.currentTarget.style.display='none';}}/>}</span>
                         <div className="min-w-0">
-                          <p className="sample-creator-name">{request.collaborator?.fullName || 'KOL tiếp thị'}</p>
+                          <p className="sample-creator-name">{request.collaborator?.fullName || 'CTV tiếp thị'}</p>
                           <p className="sample-creator-email" title={request.collaborator?.email}>{request.collaborator?.email || 'Chưa có email'}</p><span className="sample-creator-tier">{tierName}</span>
                         </div>
                       </div>
@@ -575,7 +575,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                               type="button"
                               onClick={() => openResolution(request, 'EXTEND_DEADLINE')}
                               className="px-2.5 py-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-xs font-bold text-[#8C6226] flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-2xs"
-                              title="Gia hạn thời hạn nộp video cho KOL"
+                              title="Gia hạn thời hạn nộp video cho CTV"
                             >
                               <CalendarClock className="w-3.5 h-3.5" />
                               <span>Gia hạn</span>
@@ -590,7 +590,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                                 className="px-2.5 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-xs font-bold flex items-center gap-1 transition cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Nghiệm thu (Bảo vệ KOL)</span>
+                                <span>Nghiệm thu (Bảo vệ CTV)</span>
                               </button>
                               <button
                                 type="button"
@@ -613,7 +613,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                               type="button"
                               onClick={() => openResolution(request, 'RESOLVE_DELIVERY_ISSUE')}
                               className="px-2.5 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-xs font-bold flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-2xs"
-                              title="Giải quyết sự cố giao hàng và mở lại cho Shop gửi bù"
+                              title="Giải quyết sự cố giao hàng và mở lại cho cửa hàng gửi bù"
                             >
                               <Truck className="w-3.5 h-3.5" />
                               <span>Mở gửi bù</span>
@@ -682,7 +682,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                 <div>
                   <h2 className="text-sm font-semibold text-[#1A1612] m-0">{resolutionTitle}</h2>
                   <p className="text-xs text-[#7D715E] mt-0.5 m-0">
-                    {resolution.action === 'CANCEL_OBLIGATION' ? 'Quyết định được lưu vào nhật ký và thông báo cho KOL.' : 'Quyết định can thiệp sẽ được lưu vết kiểm toán.'}
+                    {resolution.action === 'CANCEL_OBLIGATION' ? 'Quyết định được lưu vào nhật ký và thông báo cho CTV.' : 'Quyết định can thiệp sẽ được lưu vết kiểm toán.'}
                   </p>
                 </div>
               </div>
@@ -699,22 +699,22 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
 
             <dl className="sample-resolution-context">
               <div><dt>Sản phẩm</dt><dd>{resolution.request.product?.title || 'Chưa có thông tin'}</dd></div>
-              <div><dt>KOL tiếp thị</dt><dd>{resolution.request.collaborator?.fullName}<small>{resolution.request.collaborator?.email}</small></dd></div>
-              <div><dt>Gian hàng</dt><dd>{resolution.request.product?.store?.name || 'Chưa có thông tin'}</dd></div>
+              <div><dt>CTV tiếp thị</dt><dd>{resolution.request.collaborator?.fullName}<small>{resolution.request.collaborator?.email}</small></dd></div>
+              <div><dt>Cửa hàng</dt><dd>{resolution.request.product?.store?.name || 'Chưa có thông tin'}</dd></div>
             </dl>
             {(resolution.action === 'BLOCK_SAMPLE_REQUESTS' || resolution.action === 'DISMISS_REPORT') && <div className="sample-waiver-summary">
               <div><span>Yêu cầu mẫu</span><strong>#{resolution.request.id.slice(0, 8).toUpperCase()}</strong></div>
               <div><span>Trạng thái</span><strong>{STATUS_CONFIGS[resolution.request.status]?.label || resolution.request.status}</strong></div>
               {(resolution.request.revisionDeadlineAt || resolution.request.deadlineAt) && <div><span>Hạn video</span><strong>{new Date(resolution.request.revisionDeadlineAt || resolution.request.deadlineAt).toLocaleString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' })}</strong></div>}
-              {getPendingSampleReport(resolution.request) && <p><span><strong>Báo cáo từ Shop:</strong> {getPendingSampleReport(resolution.request)?.details?.reason}</span></p>}
-              <p><ShieldAlert size={15} /><span>{resolution.action === 'BLOCK_SAMPLE_REQUESTS' ? 'KOL sẽ không thể xin hoặc được cấp mẫu mới trên toàn hệ thống. KOL vẫn được nộp video cho các yêu cầu hiện có. Chỉ Admin được mở khóa.' : 'Báo cáo được đóng và quyền nhận mẫu của KOL giữ nguyên. Lý do quyết định được gửi cho Shop và KOL.'}</span></p>
+              {getPendingSampleReport(resolution.request) && <p><span><strong>Báo cáo từ cửa hàng:</strong> {getPendingSampleReport(resolution.request)?.details?.reason}</span></p>}
+              <p><ShieldAlert size={15} /><span>{resolution.action === 'BLOCK_SAMPLE_REQUESTS' ? 'CTV sẽ không thể xin hoặc được cấp mẫu mới trên toàn hệ thống. CTV vẫn được nộp video cho các yêu cầu hiện có. Chỉ Quản trị được mở khóa.' : 'Báo cáo được đóng và quyền nhận mẫu của CTV giữ nguyên. Lý do quyết định được gửi cho cửa hàng và CTV.'}</span></p>
             </div>}
             {resolution.action === 'CANCEL_OBLIGATION' && (
               <div className="sample-waiver-summary">
                 <div><span>Yêu cầu mẫu</span><strong title={resolution.request.id}>#{resolution.request.id.slice(0, 8).toUpperCase()}</strong></div>
                 <div><span>Trạng thái hiện tại</span><strong>{STATUS_CONFIGS[resolution.request.status]?.label || resolution.request.status}</strong></div>
                 {(resolution.request.revisionDeadlineAt || resolution.request.deadlineAt) && <div><span>Hạn nộp hiện tại</span><strong>{new Date(resolution.request.status === 'REVISION_REQUIRED' ? resolution.request.revisionDeadlineAt || resolution.request.deadlineAt : resolution.request.deadlineAt || resolution.request.revisionDeadlineAt).toLocaleDateString('vi-VN', { timeZone:'Asia/Ho_Chi_Minh' })}</strong></div>}
-                <p><ShieldCheck size={15} aria-hidden="true" /><span>Sau khi lưu, yêu cầu chuyển sang <strong>Đã hủy</strong> và KOL được miễn nộp video cho yêu cầu này.</span></p>
+                <p><ShieldCheck size={15} aria-hidden="true" /><span>Sau khi lưu, yêu cầu chuyển sang <strong>Đã hủy</strong> và CTV được miễn nộp video cho yêu cầu này.</span></p>
               </div>
             )}
 
@@ -817,7 +817,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
             </div>
 
             <p className="text-xs text-[#7D715E] leading-relaxed">
-              Sau khi mở khóa, KOL sẽ được khôi phục quyền gửi yêu cầu xin sản phẩm mẫu tới các cửa hàng trực thuộc hệ thống SCANMS.
+              Sau khi mở khóa, CTV sẽ được khôi phục quyền gửi yêu cầu xin sản phẩm mẫu tới các cửa hàng trực thuộc hệ thống SCANMS.
             </p>
 
             <div>
@@ -831,7 +831,7 @@ export default function AdminSampleRequestsPage({actions}:{actions?:HTMLDivEleme
                 required
                 rows={3}
                 className="w-full rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3 text-xs text-[#1A1612] outline-none focus:border-[#C59B58] transition resize-none font-medium"
-                placeholder="VD: KOL đã bổ sung video giải trình hợp lệ / Đã thanh toán bồi hoàn chi phí mẫu..."
+                placeholder="VD: CTV đã bổ sung video giải trình hợp lệ / Đã thanh toán bồi hoàn chi phí mẫu..."
               />
             </div>
 

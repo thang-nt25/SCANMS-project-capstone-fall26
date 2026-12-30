@@ -23,11 +23,15 @@ const PRODUCT_PRICING_TABS = ['moderation', 'pricing', 'promotions', 'reports', 
 type ProductPricingTab = (typeof PRODUCT_PRICING_TABS)[number];
 
 export default function AdminProductPricingHubPage() {
+  const user = authService.getCurrentUser();
+  const isSystemAdmin = user?.role === 'SYSTEM_ADMIN';
+  const validTabs = isSystemAdmin
+    ? PRODUCT_PRICING_TABS
+    : (PRODUCT_PRICING_TABS.filter((tab) => tab !== 'commission-policy') as readonly ProductPricingTab[]);
   const { activeTab, setActiveTab, visitedTabs } = useControlledTab<ProductPricingTab>({
     defaultTab: 'moderation',
-    validTabs: PRODUCT_PRICING_TABS,
+    validTabs,
   });
-  const user = authService.getCurrentUser();
   const queryClient = useQueryClient();
   useEffect(() => {
     if (user?.role === 'SYSTEM_ADMIN') {

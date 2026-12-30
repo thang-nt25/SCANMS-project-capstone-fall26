@@ -5,7 +5,7 @@ import { getCategoryEntryPolicies, type PolicyResponse } from '../../services/pr
 import './policy-feedback.css';
 
 const roles:Record<string,string> = {
-  SHOP_MANAGER:'Chủ shop', COLLABORATOR:'KOL', SYSTEM_MANAGER:'Quản lý hệ thống',
+  SHOP_MANAGER:'Quản lý cửa hàng', COLLABORATOR:'CTV', SYSTEM_MANAGER:'Quản lý hệ thống',
   SYSTEM_ADMIN:'Quản trị viên', UNKNOWN:'Chưa rõ vai trò',
 };
 const fold=(text:string)=>text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d');

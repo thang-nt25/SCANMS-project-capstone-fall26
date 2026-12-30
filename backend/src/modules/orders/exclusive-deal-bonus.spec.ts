@@ -14,7 +14,11 @@ describe('VIP entitlement independent of attribution link type', () => {
   it('does not grant VIP without an approved deal', () => {
     expect(exclusiveDealBonus(undefined, 'product', 'kol', 'shop')).toBe(0);
   });
-  it.each([[11, 1], [12, 2], [13, 3], [45, 15], [10, 0], [NaN, 0]])('caps legacy rate %s to bonus %s', (rate, bonus) => {
+  it.each([[11, 1], [12, 2], [13, 3], [30, 20], [55, 40], [10, 0], [NaN, 0]])('calculates rate %s up to default 50% ceiling as bonus %s', (rate, bonus) => {
     expect(exclusiveDealBonus({ ...deal, approvedCommissionRate: rate }, 'product', 'kol', 'shop')).toBe(bonus);
+  });
+  it('honors per-category maxRate ceiling above and below 25%', () => {
+    expect(exclusiveDealBonus({ ...deal, approvedCommissionRate: 30 }, 'product', 'kol', 'shop', 10, 25)).toBe(15);
+    expect(exclusiveDealBonus({ ...deal, approvedCommissionRate: 30 }, 'product', 'kol', 'shop', 12, 30)).toBe(18);
   });
 });

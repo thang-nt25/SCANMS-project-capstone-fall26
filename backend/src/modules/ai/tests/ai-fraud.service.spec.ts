@@ -165,4 +165,16 @@ describe('Fraud scan evidence and tenant isolation', () => {
       ),
     ).rejects.toThrow('audit unavailable');
   });
+
+  it('computes unbounded Beta-Binomial 95% lower risk signal without hardcoded 0.8 or +50 caps', async () => {
+    prisma.clickTrafficLog = {
+      groupBy: jest.fn().mockResolvedValue([
+        { collaboratorId: 'clean-kol', isValid: true, _count: { _all: 100 } },
+        { collaboratorId: 'bot-kol', isValid: false, _count: { _all: 100 } },
+      ]),
+    };
+    const signals = await service.matchingRiskSignals(['clean-kol', 'bot-kol'], new Date(0));
+    expect(signals.get('clean-kol')).toBe(0);
+    expect(signals.get('bot-kol')).toBeGreaterThan(0.95);
+  });
 });

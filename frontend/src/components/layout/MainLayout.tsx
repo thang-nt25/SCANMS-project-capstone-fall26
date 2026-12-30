@@ -102,7 +102,7 @@ export default function MainLayout() {
           onClick={() => setMobileMenuOpen(open => !open)}
           className="flex min-h-11 w-full items-center justify-between rounded-xl border border-[#EAE4D7] bg-white px-4 text-sm font-semibold text-[#795A2D] shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
           <span className="flex items-center gap-2">{mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />} {mobileMenuOpen ? 'Đóng menu chức năng' : 'Mở menu chức năng'}</span>
-          <span className="text-xs font-normal text-[#7D715E]">{currentUser?.role === 'SHOP_MANAGER' ? 'Gian hàng' : currentUser?.role === 'COLLABORATOR' ? 'KOL' : 'Quản lý'}</span>
+          <span className="text-xs font-normal text-[#7D715E]">{currentUser?.role === 'SHOP_MANAGER' ? 'Cửa hàng' : currentUser?.role === 'COLLABORATOR' ? 'CTV' : 'Quản lý'}</span>
         </button>
       </div>
 

@@ -17,6 +17,8 @@ import {
 import { Prisma, type CollaboratorTier } from '@prisma/client';
 import { Cron } from '@nestjs/schedule';
 import { tierBonusByName } from '../commissions/commission-policy';
+import { ENTRY_CATEGORIES, defaultEntryPolicy, entryCategory, entryTierRates } from '../commissions/category-commission-policy';
+import { categoryState } from '../commissions/category-notice';
 import { goodsDiscount } from '../coupons/voucher-pricing';
 
 @Injectable()
@@ -90,7 +92,8 @@ export class TiersService implements OnApplicationBootstrap {
         const p=policies[i];
         return {kind:'store',id:store.id,name:store.name,logoUrl:store.logoUrl,categoryName:store.categoryName,version:p.storeVersion,
           first:p.limits?.approval ?? p.approvalThreshold,second:p.limits?.ceiling ?? p.maxRate,
-          approval:p.approvalThreshold,ceiling:p.maxRate,base:p.baseRate};
+          approval:p.approvalThreshold,ceiling:p.maxRate,base:p.baseRate,
+          industryApproval:p.industryApproval,industryMax:p.industryMax};
       })};
   }
 
@@ -107,8 +110,8 @@ export class TiersService implements OnApplicationBootstrap {
         if(!store || store.isDeleted) throw new NotFoundException('Không tìm thấy cửa hàng.');
         const policy=await readStoreCommissionPolicy(tx,store,true);
         if(version!==policy.storeVersion) throw new ConflictException('Chính sách đã đổi. Hãy tải lại.');
-        if(first>16 || second>25 || first>second || second<policy.baseRate)
-          throw new BadRequestException('Ngưỡng tự duyệt tối đa 16%. Trần phải từ mức cơ bản đến 25% và không dưới ngưỡng tự duyệt.');
+        if(first>policy.industryApproval || second>policy.industryMax || first>second || second<policy.baseRate)
+          throw new BadRequestException(`Ngưỡng tự duyệt tối đa ${policy.industryApproval}%. Trần phải từ mức cơ bản (${policy.baseRate}%) đến ${policy.industryMax}% và không dưới ngưỡng tự duyệt.`);
         name=store.name;
         action='DEAL_LIMITS:'+id;
         before={first:policy.limits?.approval ?? policy.approvalThreshold,second:policy.limits?.ceiling ?? policy.maxRate};
@@ -560,8 +563,59 @@ export class TiersService implements OnApplicationBootstrap {
       }
     }
 
+    const canReadCategoryState = typeof this.prisma.auditLog?.findFirst === 'function';
+    const industryTierRates = await Promise.all(
+      ENTRY_CATEGORIES.map(async (cat) => {
+        const state = canReadCategoryState
+          ? await categoryState(this.prisma, cat.code).catch(() => ({
+              current: null,
+              pending: null,
+            }))
+          : { current: null, pending: null };
+        const effective = state.current ?? defaultEntryPolicy(cat.code)!;
+        const rates = entryTierRates(effective);
+        return {
+          code: cat.code,
+          name: cat.name,
+          baseRate: effective.baseRate,
+          shopApprovalMaxRate: effective.shopApprovalMaxRate,
+          adminCeilingRate: effective.adminCeilingRate,
+          isDefault: !state.current,
+          tierRates: {
+            bronze: rates.bronze,
+            silver: rates.silver,
+            gold: rates.gold,
+            diamond: rates.diamond,
+          },
+        };
+      }),
+    );
+
+    let defaultIndustryCode: string = ENTRY_CATEGORIES[0].code;
+    if (typeof (this.prisma as any).storeCollaborator?.findMany === 'function') {
+      try {
+        const approvedStores = await (this.prisma as any).storeCollaborator.findMany({
+          where: { collaboratorId: userId, status: 'APPROVED' },
+          select: { store: { select: { categoryName: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 5,
+        });
+        for (const rel of approvedStores) {
+          const matched = entryCategory(rel?.store?.categoryName || '');
+          if (matched) {
+            defaultIndustryCode = matched;
+            break;
+          }
+        }
+      } catch {
+        defaultIndustryCode = ENTRY_CATEGORIES[0].code;
+      }
+    }
+
     return {
       commissionPolicy,
+      industryTierRates,
+      defaultIndustryCode,
       currentTier: {
         id: currentTier.id,
         name: currentTier.name,

@@ -1,4 +1,5 @@
 import { readCommissionSettings } from '../commissions/commission-settings';
+import { readStorePolicies, storeStandardRate } from '../commissions/store-commission-policy';
 import { tierBonusByName } from '../commissions/commission-policy';
 import { activeDealMap } from '../affiliate-deals/deal-scope.policy';
 import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -1385,17 +1386,34 @@ export class DashboardService {
             imageUrl: true,
             price: true,
             store: {
-              select: { id: true, name: true, slug: true, logoUrl: true },
+              select: { id: true, name: true, slug: true, logoUrl: true, categoryName: true },
             },
           },
         },
       },
     });
 
+    const uniqueStores = [
+      ...new Map(
+        orderItems
+          .filter((item) => item.product?.store?.id)
+          .map((item) => [
+            item.product.store.id,
+            { id: item.product.store.id, categoryName: item.product.store.categoryName },
+          ]),
+      ).values(),
+    ];
+    const storePolicies = new Map(
+      typeof this.prisma.auditLog?.findMany === 'function' && uniqueStores.length > 0
+        ? (await readStorePolicies(this.prisma, uniqueStores)).map((p) => [p.storeId, p])
+        : [],
+    );
+
     const resolvedDeals = await activeDealMap(this.prisma, orderItems.map(item => ({ collaboratorId, productId: item.productId, storeId: item.product.store.id })));
     const dealRateByProduct = new Map(orderItems.map(item => [item.productId, Number(resolvedDeals.get(collaboratorId + ':' + item.productId)?.approvedCommissionRate || 0)]));
     const productMap = new Map<string, {
       productId: string;
+      storeId: string;
       productTitle: string;
       productImage: string | null;
       productPrice: number;
@@ -1412,6 +1430,7 @@ export class DashboardService {
       if (!productMap.has(pid)) {
         productMap.set(pid, {
           productId: pid,
+          storeId: item.product?.store?.id || '',
           productTitle: item.product?.title || 'Sản phẩm',
           productImage: item.product?.imageUrl || null,
           productPrice: Number(item.unitPrice || item.product?.price || 0),
@@ -1435,15 +1454,17 @@ export class DashboardService {
     }
 
     const items = Array.from(productMap.values()).map((p) => {
+      const storePolicy = p.storeId ? storePolicies.get(p.storeId) : undefined;
+      const baseRate = storePolicy ? storePolicy.baseRate : commissionPolicy.baseRate;
+      const standardRate = storePolicy ? storeStandardRate(storePolicy, tierName) : (baseRate + tierBonus);
+      const effectiveTierBonus = Math.max(0, Math.round((standardRate - baseRate) * 100) / 100);
       const avgRate = p.appliedRates.length > 0
-        ? Math.round(p.appliedRates.reduce((a, b) => a + b, 0) / p.appliedRates.length)
-        : 10;
+        ? Math.round((p.appliedRates.reduce((a, b) => a + b, 0) / p.appliedRates.length) * 10) / 10
+        : standardRate;
       
       const dealRate = dealRateByProduct.get(p.productId);
-      const baseRate = commissionPolicy.baseRate;
-      const standardRate = baseRate + tierBonus;
-      // C-06: Non-stacking rule: dealBonus is the KPI differential rate (Deal% - (10% + Tier%))
-      const dealBonus = dealRate ? Math.max(0, dealRate - standardRate) : 0;
+      // C-06: Non-stacking rule: dealBonus is the KPI differential rate (Deal% - Industry Standard%)
+      const dealBonus = dealRate ? Math.max(0, Math.round((dealRate - standardRate) * 100) / 100) : 0;
       const finalRate = Math.max(avgRate, dealRate || standardRate);
 
       return {
@@ -1458,7 +1479,7 @@ export class DashboardService {
         commissionEarned: p.commissionEarned,
         rateBreakdown: {
           baseRate,
-          tierBonus,
+          tierBonus: effectiveTierBonus,
           tierName,
           dealBonus,
           hasExclusiveDeal: Boolean(dealRate),

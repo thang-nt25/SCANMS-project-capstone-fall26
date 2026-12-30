@@ -42,29 +42,29 @@ export function ProductPriceEstimate({ price, floor, policy, name, onUse }: {
             <div className="price-estimate-formula">
               <span>Giá bán</span>
               <span>− Hoa hồng tối đa</span>
-              <span>− Voucher tối đa</span>
+              <span>− Mã ưu đãi tối đa</span>
               <span>− Ngân sách thưởng tháng</span>
               <strong>= Còn lại dự kiến</strong>
             </div>
             <strong>Lưu ý</strong>
             <ul>
-              <li>Các tỷ lệ tính trên giá bán trước voucher.</li>
+              <li>Các tỷ lệ tính trên giá bán trước mã ưu đãi.</li>
               <li>Thưởng tháng chỉ là dự phòng, không tự trừ hoặc trả trên đơn.</li>
-              <li>Đơn thực tế dùng voucher và thù lao áp dụng.</li>
+              <li>Đơn thực tế dùng mã ưu đãi và thù lao áp dụng.</li>
               <li>Chưa trừ giá vốn, thuế và chi phí khác. Giá sàn khác giá vốn.</li>
             </ul>
           </ProductHelp>
-          <span>Trên giá bán trước voucher</span>
+          <span>Trên giá bán trước mã ưu đãi</span>
         </h4>
         <dl className="product-pricing-breakdown">
           <div><dt>Giá bán</dt><dd>{money(price)}</dd></div>
           <div><dt>Hoa hồng tối đa <span className="price-estimate-rate">{policy.commissionPercent}%</span></dt><dd>−{money(commission)}</dd></div>
-          <div><dt>Voucher tối đa <span className="price-estimate-rate">{policy.voucherPercent}%</span></dt><dd>−{money(voucher)}</dd></div>
+          <div><dt>Mã ưu đãi tối đa <span className="price-estimate-rate">{policy.voucherPercent}%</span></dt><dd>−{money(voucher)}</dd></div>
           <div><dt>Ngân sách thưởng tháng <span className="price-estimate-rate">{policy.monthlyBonusPercent ?? 0}%</span></dt><dd>{monthlyBonus > 0 && '−'}{money(monthlyBonus)}</dd></div>
         </dl>
       </section>
       {hardError && <p role="alert" className="price-estimate-notice" data-error="true"><AlertTriangle size={14}/>Giá bán thấp hơn giá sàn. Cần điều chỉnh trước khi tiếp tục.</p>}
-      <div className="price-estimate-suggested"><div><span>Giá bán gợi ý từ</span><strong>{money(suggested)}</strong></div><p>Đủ giữ giá sàn sau voucher<br/>và các khoản dự phòng.</p></div>
+      <div className="price-estimate-suggested"><div><span>Giá bán gợi ý từ</span><strong>{money(suggested)}</strong></div><p>Đủ giữ giá sàn sau mã ưu đãi<br/>và các khoản dự phòng.</p></div>
     </Modal>, document.body)}
   </>;
 }

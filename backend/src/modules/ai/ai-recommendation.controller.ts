@@ -83,6 +83,16 @@ export class AiRecommendationController {
     );
   }
 
+  @Get('my-discoverability')
+  @Roles(UserRole.COLLABORATOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Lấy trạng thái thực tế giúp CTV tối ưu khả năng xuất hiện trên bảng đề xuất',
+  })
+  getMyDiscoverability(@CurrentUser() user: { id: string }) {
+    return this.aiRecommendationService.getMyDiscoverability(user.id);
+  }
+
   // ─── 1. Gợi ý Top KOLs theo sản phẩm cụ thể ───────────────────────────
   @Get('recommend-kols/:productId')
   @Roles(
@@ -95,7 +105,7 @@ export class AiRecommendationController {
   @ApiOperation({
     summary: 'AI Gợi ý Top KOLs phù hợp nhất cho 1 sản phẩm cụ thể',
     description:
-      'Đối sánh năm tiêu chí bằng embedding, Bayes/Wilson, Gaussian và TOPSIS; điểm 0–100 không phải xác suất bán hàng.',
+      'Đối sánh ba tiêu chí WSM thống nhất bằng embedding/BM25 (RRF + IMDb smoothing), Beta-Binomial 95% + Net GMV và Gaussian Weber–Fechner, kèm cảnh báo vận hành/rủi ro trực quan; điểm 0–100 chỉ để tham khảo.',
   })
   @ApiParam({
     name: 'productId',
@@ -167,7 +177,7 @@ export class AiRecommendationController {
     summary:
       'Phân tích chi tiết mức độ tương thích giữa 1 Sản phẩm và 1 KOL cụ thể',
     description:
-      'Trả về năm tiêu chí, độ tin cậy dữ liệu và căn cứ xếp hạng cho cửa hàng.',
+      'Trả về ba tiêu chí WSM, cảnh báo vận hành/rủi ro và căn cứ xếp hạng cho cửa hàng.',
   })
   analyzeMatch(@Body() dto: MatchAnalysisRequestDto, @CurrentUser() user: any) {
     return this.aiRecommendationService.analyzeMatch(dto, user.id, user.role);

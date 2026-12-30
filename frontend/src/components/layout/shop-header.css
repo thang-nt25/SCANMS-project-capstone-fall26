@@ -65,7 +65,7 @@
 .shop-news-rate b {@apply text-[14px]}
 .shop-news svg {@apply w-[16px];@apply h-[16px];@apply flex-none}
 .shop-news-link {@apply [font-weight:600]}
-.shop-news-next {@apply ml-[12px]}
+.shop-news-next {@apply ml-[12px] text-[#fff8ed] bg-transparent;}
 .shop-news-open:hover .shop-news-link {@apply text-[white]}
 .shop-news button:focus-visible {@apply [outline:2px_solid_#e3ba74];@apply [outline-offset:-2px]}
 @media(prefers-reduced-motion:no-preference){

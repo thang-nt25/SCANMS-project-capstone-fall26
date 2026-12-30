@@ -232,14 +232,13 @@ export const ScanMSLogo: React.FC<ScanMSLogoProps> = ({
             >
               MS
             </span>
-            <span className={`text-xs ml-1 font-serif font-bold animate-pulse ${darkMode ? "text-white" : "text-[#C59B58]"}`}>✦</span>
           </div>
 
           {showSubtitle && (
             <span
               className={`scanms-logo-subtitle ${darkMode ? "text-[#C5BBAA]" : "text-[#2A2012]"} font-bold uppercase tracking-widest mt-1 ${iconDimensions.textSub}`}
             >
-              Affiliate Commerce Network
+              Mạng lưới tiếp thị liên kết
             </span>
           )}
         </div>

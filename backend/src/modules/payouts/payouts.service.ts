@@ -58,7 +58,7 @@ export class PayoutsService {
     const amount = new Prisma.Decimal(dto.amount);
     const storeId = dto.storeId?.trim() || null;
     if (storeId !== null && !isUUID(storeId, 'all')) {
-      throw new BadRequestException('Mã shop không hợp lệ');
+      throw new BadRequestException('Mã cửa hàng không hợp lệ');
     }
     this.taxService.calculateTax(amount);
     if (amount.lessThan(this.policy.minimumAmount)) {
@@ -82,7 +82,7 @@ export class PayoutsService {
             store.owner.isDeleted
           ) {
             throw new BadRequestException(
-              'Shop không tồn tại hoặc không hoạt động',
+              'Cửa hàng không tồn tại hoặc không hoạt động',
             );
           }
           validatedStoreId = store.id;

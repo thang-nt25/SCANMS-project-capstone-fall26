@@ -20,7 +20,6 @@ import {
   ClipboardList,
   PackageCheck,
   RotateCcw,
-  Sparkles,
   Store,
   Tag,
   Star,
@@ -281,7 +280,7 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
       {/* 1. TOP HEADER - SCANMS OFFICIAL TRACKING HEADER */}
       {!embedded && <PublicHeader />}
 
-      <section className={`w-full ${embedded ? "p-4" : "mx-auto max-w-6xl px-4 pb-4 pt-5 sm:px-6 sm:pt-7"}`}>
+      <main className={`w-full ${embedded ? "p-4" : "mx-auto max-w-6xl px-4 pb-4 pt-5 sm:px-6 sm:pt-7"}`}>
         {!embedded && <nav aria-label="Điều hướng" className="mb-3">
             <Link to="/marketplace" className="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-[#EAE4D7] bg-white px-3.5 text-sm font-semibold text-ink transition-colors hover:border-[#C59B58] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]">
               <ArrowLeft aria-hidden="true" className="size-4 text-[#795A2D]" />
@@ -305,7 +304,7 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
                 aria-label="Số điện thoại nhận hàng cần tra cứu"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder="Số điện thoại: 0933888999"
+                placeholder="SĐT: 0933888999"
                 className={trackingFieldClass}
               />
             </div>
@@ -316,7 +315,7 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
                 type="text"
                 value={orderSnInput}
                 onChange={(e) => setOrderSnInput(e.target.value.toUpperCase())}
-                placeholder="Mã đơn: DH-2026-XXXXXXXX"
+                placeholder="Mã: DH-2026-..."
                 aria-label="Mã đơn hàng cần tra cứu"
                 className={trackingFieldClass}
               />
@@ -351,10 +350,9 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
             </Link>
           )}
         </div>
-      </section>
 
 
-      {(hasSearched || errorMessage) && <main aria-busy={loading} className={`mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pb-6 ${embedded ? "" : "sm:px-6"}`}>
+      {(hasSearched || errorMessage) && <section aria-busy={loading} className={`mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pb-6 ${embedded ? "" : "sm:px-6"}`}>
         {errorMessage && (
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-3">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
@@ -505,7 +503,7 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
                                 {item.productTitle}
                               </Link>
                               <span className="break-words text-xs text-muted">
-                                {item.sku && `${item.sku} · `}SL ${item.quantity}
+                                {item.sku && `${item.sku} · `}SL {item.quantity}
                               </span>
                             </div>
                             <div className="text-right shrink-0">
@@ -599,8 +597,8 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
 
 
                   {order.hasCollaboratorDiscount && order.attributedCollaborator && (
-                    <div className="p-3 rounded-2xl bg-[#FBF5EB] border border-[#EAE4D7] flex items-center gap-2.5 text-xs text-[#B88E4F]">
-                      <Sparkles className="w-4 h-4 text-[#B88E4F] shrink-0" />
+                    <div className="p-3 rounded-[8px] bg-[#FBF5EB] border border-[#EAE4D7] flex items-center gap-2.5 text-xs text-[#8C6226]">
+                      <Tag className="w-4 h-4 text-[#B88E4F] shrink-0" strokeWidth={2} />
                       <span>
                         Ưu đãi từ đối tác{" "}
                         <strong className="text-[#1A1612]">
@@ -676,7 +674,8 @@ export default function OrderTrackingPage({ embedded = false }: { embedded?: boo
             </Card>
           );
         })}
-      </main>}
+      </section>}
+      </main>
 
       {reviewTarget && (
         <ProductReviewModal

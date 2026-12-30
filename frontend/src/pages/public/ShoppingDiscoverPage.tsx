@@ -45,24 +45,24 @@ export default function ShoppingDiscoverPage() {
               aria-label="Tìm gian hàng"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Tìm tên shop, ngành hàng…"
+              placeholder="Tìm tên cửa hàng, ngành hàng…"
               className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"
             />
           </label>
         </header>
         {isPending ? (
           <p role="status" className="p-4 text-sm text-[#7D715E]">
-            Đang tải gian hàng…
+            Đang tải cửa hàng…
           </p>
         ) : isError ? (
           <div role="alert" className="rounded-xl border border-[#EAE4D7] bg-white p-4 text-sm">
-            Chưa tải được gian hàng.{' '}
+            Chưa tải được cửa hàng.{' '}
             <button onClick={() => void refetch()} className="ml-2 min-h-11 px-3 font-semibold text-[#8C6226]">
               Thử lại
             </button>
           </div>
         ) : (
-          <section className="grid gap-3 sm:grid-cols-2" aria-label="Các shop để mua sắm">
+          <section className="grid gap-3 sm:grid-cols-2" aria-label="Các cửa hàng để mua sắm">
             {filtered.map((store) => (
               <Link
                 key={store.id}

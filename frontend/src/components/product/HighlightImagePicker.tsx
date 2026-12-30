@@ -58,8 +58,11 @@ export function HighlightImagePicker({images,presets,onSelect}:{
         job.signal.removeEventListener('abort',stop);
         if(!job.signal.aborted)stop();
       }
-    } catch {
-      if(!job.signal.aborted)setMessage('Không đọc được ảnh. Thử lại hoặc nhập tay.');
+    } catch (err) {
+      if(!job.signal.aborted) {
+        const corsLike = err instanceof TypeError;
+        setMessage(corsLike ? 'Ảnh ngoài không cho phép đọc tự động; hãy tải về rồi dùng "Nhập từ ảnh nhãn".' : 'Không đọc được ảnh. Thử lại hoặc nhập tay.');
+      }
     } finally {
       if(!job.signal.aborted)setBusy(false);
     }

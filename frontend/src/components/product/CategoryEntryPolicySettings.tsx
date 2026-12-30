@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { NoticeSummary, RateComparison, policyTime } from './PolicyAlerts';
 import { respondToPolicy } from '../../services/product-entry-policy.service';
 import { toast } from '../../utils/toast';
-import { Clock3, UserRound, RotateCcw, ChevronRight, CircleCheck, History, ArrowRight } from 'lucide-react';
+import { Clock3, UserRound, RotateCcw, ChevronRight, CircleCheck, History, ArrowRight, Check, CalendarClock } from 'lucide-react';
 import { PolicyHistoryView } from './PolicyHistoryView';
 import { DateTimePicker } from '../common/DateTimePicker';
 import './product-workspace.css';
@@ -18,7 +18,7 @@ import './policy-editor.css';
 import './industry-policy.css';
 import { useEffect, useRef, useState } from 'react';
 import { adminPolicyQuery, getCategoryPolicyHistory, saveCategoryEntryPolicy, type CategoryEntryRow, type CategoryEntryValues } from '../../services/product-entry-policy.service';
-const fields:[keyof Omit<CategoryEntryValues,'tierMultipliers'>,string][]=[['baseRate','Hoa hồng cơ bản (%)'],['shopApprovalMaxRate','Ngưỡng cửa hàng tự duyệt (%)'],['adminCeilingRate','Hoa hồng tối đa (%)'],['maxVoucherRate','Voucher tối đa (%)'],['maxMonthlyBonusRate','Ngân sách thưởng tháng (%)']];
+const fields:[keyof Omit<CategoryEntryValues,'tierMultipliers'>,string][]=[['baseRate','Hoa hồng cơ bản (%)'],['shopApprovalMaxRate','Tối đa Shop & Vận hành tự duyệt (%)'],['adminCeilingRate','Trần tối đa Admin duyệt — KOL quan trọng (%)'],['maxVoucherRate','Mã ưu đãi tối đa (%)'],['maxMonthlyBonusRate','Ngân sách thưởng tháng (%)']];
 const tiers=[['bronze','Đồng'],['silver','Bạc'],['gold','Vàng'],['diamond','Kim Cương']] as const;
 function PolicyHelp({title, children}: {title:string; children:React.ReactNode}) {
   const [open,setOpen]=useState(false);
@@ -71,7 +71,7 @@ function RateInput({before,value,label,onChange,min=0,max=99.99,step=0.01}:{
   return <>
     <span className="editor-before">{percentage(before)}</span>
     <span className="editor-input" data-direction={direction}>
-      <input type="number" aria-label={label} required min={min} max={max} step={step}
+      <input type="number" aria-label={label} required min={Number.isFinite(min)?min:undefined} max={Number.isFinite(max)?max:undefined} step={step}
         value={Number.isFinite(value)?value:''} onChange={e=>onChange(e.target.valueAsNumber)}/>
       <span aria-hidden>%</span>
     </span>
@@ -86,6 +86,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
   const calendarPortal=useRef(typeof document === 'undefined' ? null : document.body);
   const [withdraw,setWithdraw]=useState('');
   const [confirming,setConfirming]=useState(false);
+  const [applyImmediately,setApplyImmediately]=useState(true);
   const { data: rows = [], isPending, isError, refetch } = useQuery(
     adminPolicyQuery(authService.getCurrentUser()?.id),
   );
@@ -134,20 +135,42 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
     void query.invalidateQueries({queryKey:['category-policy-history',authService.getCurrentUser()?.id,selected],refetchType:'none'});
     await load();
     void query.invalidateQueries({queryKey:['category-notices']});
+    void query.invalidateQueries({queryKey:['store-entry-policy']});
+    void query.invalidateQueries({queryKey:['commission-policy']});
+    void query.invalidateQueries({queryKey:['admin-partner-rules']});
+    void query.invalidateQueries({queryKey:['exception-category-rules']});
   }
   async function revoke(){
     if(!pending||busy)return;
     setBusy(true);setError('');
-    try{await respondToPolicy(pending,withdraw.trim(),true);await refresh();setMessage('Đã thu hồi. Lần công bố tiếp theo phải chờ đủ một tháng.');}
+    try{await respondToPolicy(pending,withdraw.trim(),true);await refresh();setMessage('Đã thu hồi. Lần công bố tiếp theo phải chờ đủ một tháng hoặc chọn áp dụng ngay.');}
     catch{setError('Không thể thu hồi. Kiểm tra lại thời điểm áp dụng và tải lại.');}
     finally{setBusy(false);}
+  }
+  async function applyPendingNow(){
+    if(!row||!pending?.after||busy)return;
+    setBusy(true);setError('');setMessage('');
+    const reasonText=pending.reason?.trim().length>=10?pending.reason.trim():`${pending.reason?.trim()||'Điều chỉnh khung ngành hàng'} — Áp dụng ngay bởi Admin`;
+    try{
+      await saveCategoryEntryPolicy(row.code,pending.after,row.current?.version??'unconfigured',reasonText,undefined,true);
+      toast.success('Đã áp dụng chính sách ngành ngay',{id:`category-policy-save-${row.code}`,description:`${row.name} · Có hiệu lực ngay cho sản phẩm và thỏa thuận mới.`,duration:6000});
+      await refresh();
+      setMessage('Đã áp dụng chính sách ngay lập tức và thay thế lịch chờ trước đó.');
+    }catch(e:any){
+      const msg=e?.response?.data?.message;
+      const detail=Array.isArray(msg)?msg.join(', '):msg||'Không thể áp dụng ngay chính sách đang chờ.';
+      setError(detail);
+      toast.error('Chưa áp dụng được chính sách',{id:`category-policy-save-${row.code}`,description:detail,duration:7000});
+    }finally{setBusy(false);}
   }
   const tierRates=tiers.map(([key])=>draft?Math.round(draft.baseRate*draft.tierMultipliers[key]*10)/10:NaN);
   const tierLimit=draft&&Number.isFinite(draft.adminCeilingRate)&&Number.isFinite(draft.baseRate)?Math.min(draft.adminCeilingRate,draft.baseRate*2):undefined;
   const tierMinimum=draft&&Number.isFinite(draft.baseRate)?draft.baseRate:undefined;
   const validTiers=!!draft&&tierLimit!=null&&tierRates.every((rate,index)=>Number.isFinite(rate)&&rate>=draft.baseRate&&rate<=tierLimit&&(!index||rate>=tierRates[index-1]));
-  const blocked = !minimum ? 'Chưa có ngày áp dụng hợp lệ.'
+  const blocked = (!applyImmediately && !minimum) ? 'Chưa có ngày áp dụng hợp lệ.'
     : !validTiers ? 'Kiểm tra lại hoa hồng theo bậc.'
+    : (draft && draft.shopApprovalMaxRate > draft.adminCeilingRate) ? 'Mức Shop & Vận hành tự duyệt không được vượt trần Admin.'
+    : (draft && draft.adminCeilingRate > 50) ? 'Trần Admin duyệt tối đa 50%.'
     : row?.current && !changes.length ? 'Chưa thay đổi tỷ lệ nào. Hãy chỉnh ít nhất một mức so với chính sách hiện tại.'
     : '';
   const cannotPublish=!!blocked||reason.trim().length<10;
@@ -174,6 +197,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
     setDate('');
     setWithdraw('');
     setConfirming(false);
+    setApplyImmediately(true);
   }, [row?.code, initialRates, pending?.id]);
   return <section className={`category-entry-settings ${historyOpen?'is-history-open':''}`} aria-label="Chính sách sản phẩm theo ngành">
     {actions&&createPortal(<>
@@ -189,7 +213,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
       </button>
     )}
     </>,actions)}
-    {!compact&&<header><h3>Chính sách sản phẩm theo ngành</h3><p>Áp dụng khi thêm hoặc lưu lại sản phẩm. Giữ nguyên đơn cũ và các Deal đã ký.</p></header>}
+    {!compact&&<header><h3>Chính sách sản phẩm theo ngành</h3><p>Áp dụng khi thêm hoặc lưu lại sản phẩm. Giữ nguyên đơn cũ và các thỏa thuận đã ký.</p></header>}
     {!historyOpen&&!pending&&version&&<header className="industry-policy-heading">
       {compact&&<h2 className="flex items-center gap-2 font-semibold"><Layers3 size={18} className="text-[#B88E4F]" aria-hidden="true"/>Theo ngành hàng</h2>}
       {row&&version&&<div className="category-entry-context active-version">
@@ -199,8 +223,8 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
     <div className={compact ? 'pm-cards policy-metrics mb-0!' : 'category-entry-selector'}>
       {rows.map(item => {
         const Icon = ({COSMETICS:SprayCan, HEALTH:Leaf, FASHION:Shirt, ELECTRONICS:Laptop} as Record<string,typeof Layers3>)[item.code] ?? Layers3;
-        const change = item.pending?.changes.find(entry => entry.label === 'Cơ bản');
-        const current = item.current?.baseRate ?? change?.before;
+        const change = item.pending?.changes.find(entry => entry.label === 'Cơ bản' || entry.label === 'Đồng');
+        const current = change && item.pending ? change.before : (item.current?.baseRate ?? item.baseline?.baseRate ?? change?.before);
         const changed = change && change.after !== current;
         return (
           <button key={item.code} type="button" aria-pressed={selected === item.code} disabled={busy}
@@ -212,10 +236,10 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
                 {current == null ? '—' : percentage(current)}
                 {changed && <> → <em className="not-italic text-[#955B0F]">{percentage(change.after)}</em></>}
               </strong>
-              <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Chưa thiết lập'}</small>
+              <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Mặc định ngành'}</small>
             </> : <>
               {item.name}
-              <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Chưa thiết lập'}</small>
+              <small>{item.pending ? 'Chờ áp dụng' : item.current ? 'Đang áp dụng' : 'Mặc định ngành'}</small>
             </>}
           </button>
         );
@@ -247,7 +271,7 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
         <div className="pending-rights"><ShieldCheck size={16}/>Quyền lợi hiện hành
   
         </div>
-        <p>Mức hiện tại được giữ đến ngày áp dụng. Đơn hàng cũ và Deal đã ký giữ nguyên quyền lợi.</p>
+        <p>Mức hiện tại được giữ đến ngày áp dụng. Đơn hàng cũ và thỏa thuận đã ký giữ nguyên quyền lợi.</p>
         </div>}
         {panel===1 && <PolicyFeedback key={pending.id} policyId={pending.id} items={row.feedback??[]} refresh={refresh} disabled={busy||confirming}/>}
         {showLog && <div className="industry-log">
@@ -261,9 +285,11 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
         </div>}
         </div>
         <div className="pending-revoke">
-          {!confirming && <div className="policy-schedule">
+          {!confirming && <><div className="policy-schedule flex flex-wrap gap-2">
+            <button type="button" disabled={busy||!pending.after} onClick={applyPendingNow} className="product-primary flex-1 min-w-[170px] justify-center gap-1.5"><Check size={15}/>Áp dụng ngay bây giờ</button>
             <button type="button" disabled={busy} onClick={()=>setConfirming(true)} className="industry-withdraw"><RotateCcw size={15}/>Thu hồi quyết định</button>
-          </div>}
+          </div>
+          <p className="m-0 mt-1.5 text-[11px] text-[#7D715E]">Muốn chỉnh bộ tỷ lệ mới? Thu hồi lịch chờ này hoặc áp dụng ngay rồi cập nhật phiên bản tiếp theo.</p></>}
           <div className="pending-revoke-form" aria-hidden={!confirming}>
             <textarea className="notice-message" disabled={!confirming} value={withdraw} onChange={e=>setWithdraw(e.target.value)} maxLength={1000} placeholder="Lý do thu hồi (ít nhất 5 ký tự)" aria-label="Lý do thu hồi"/>
             <div className="policy-schedule">
@@ -274,22 +300,22 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
         </div>
         </div></div>
       </section>}
-      {!pending&&draft&&<form onSubmit={async event=>{event.preventDefault();if(busy||cannotPublish)return;setBusy(true);setError('');setMessage('');try{await saveCategoryEntryPolicy(row.code,draft,row.current?.version??'unconfigured',reason,date||undefined);toast.success('Đã công bố chính sách ngành',{id:`category-policy-save-${row.code}`,description:`${row.name} · Đã lên lịch áp dụng. Đơn cũ và Deal đã ký giữ nguyên.`,duration:6000});await refresh();setMessage('Đã công bố và gửi thông báo. Mức hiện hành vẫn được giữ trong thời gian chờ.');}catch(e:any){const message=e?.response?.data?.message;const detail=Array.isArray(message)?message.join(', '):message||'Hãy kiểm tra tỷ lệ và tải lại nếu chính sách vừa thay đổi.';setError(detail);toast.error('Chưa lưu được chính sách ngành',{id:`category-policy-save-${row.code}`,description:detail,duration:7000});}finally{setBusy(false);}}}>
+      {!pending&&draft&&<form onSubmit={async event=>{event.preventDefault();if(busy||cannotPublish)return;setBusy(true);setError('');setMessage('');try{await saveCategoryEntryPolicy(row.code,draft,row.current?.version??'unconfigured',reason,applyImmediately?undefined:(date||undefined),applyImmediately);toast.success(applyImmediately?'Đã áp dụng chính sách ngành ngay':'Đã công bố chính sách ngành',{id:`category-policy-save-${row.code}`,description:`${row.name} · ${applyImmediately?'Có hiệu lực ngay cho sản phẩm và thỏa thuận mới.':'Đã lên lịch áp dụng.'} Đơn cũ và thỏa thuận đã ký giữ nguyên.`,duration:6000});await refresh();setMessage(applyImmediately?'Đã lưu và áp dụng ngay cho các sản phẩm và thỏa thuận mới.':'Đã công bố và gửi thông báo. Mức hiện hành vẫn được giữ trong thời gian chờ.');}catch(e:any){const message=e?.response?.data?.message;const detail=Array.isArray(message)?message.join(', '):message||'Hãy kiểm tra tỷ lệ và tải lại nếu chính sách vừa thay đổi.';setError(detail);toast.error('Chưa lưu được chính sách ngành',{id:`category-policy-save-${row.code}`,description:detail,duration:7000});}finally{setBusy(false);}}}>
         <fieldset disabled={busy} className="policy-editor"><div ref={editor} className="category-entry-editor">
           <section className="category-entry-rates">
-            <h4>Mức hoa hồng & ngân sách<PolicyHelp title="Mức hoa hồng & ngân sách"><p>Tổng khoản tính trước gồm hoa hồng tối đa, voucher tối đa và ngân sách thưởng tháng.</p><p>Thưởng vượt ngân sách cần Admin duyệt. Hệ thống không tự tạo voucher hay trả thưởng.</p></PolicyHelp></h4>
+            <h4>Mức hoa hồng & ngân sách<PolicyHelp title="Mức hoa hồng & ngân sách"><p><b>2 mốc phê duyệt độc lập:</b> Mốc 1 là tỷ lệ tối đa <b>Shop & Vận hành tự duyệt</b>. Mốc 2 là trần tối đa <b>Admin duyệt cho KOL quan trọng</b> (25% là mức gợi ý cơ bản; Admin có thể nâng lên như 30% cho ngành đặc biệt, tối đa 50%).</p><p>Tổng khoản tính trước gồm trần Admin, mã ưu đãi tối đa và ngân sách thưởng tháng.</p></PolicyHelp></h4>
             <div className="edit-line edit-heading"><span>Thiết lập</span><span>Hiện tại</span><span>Mức mới</span></div>
             <div className="category-entry-fields">
               {fields.map(([key,label],i)=>key==='baseRate'?null:<div className="edit-line category-rate-row" key={key}>
                 <span>{label.replace(' (%)','')}</span>
-                <RateInput label={label} before={currentRates[i]} value={draft[key]} onChange={value=>setDraft({...draft,[key]:value})}/>
+                <RateInput label={label} before={currentRates[i]} value={draft[key]} max={key==='shopApprovalMaxRate'?draft.adminCeilingRate:key==='adminCeilingRate'?50:key==='maxVoucherRate'?20:99.99} onChange={value=>setDraft({...draft,[key]:value})}/>
               </div>)}
             </div>
             <div className="edit-line edit-total"><span>Tổng khoản tính trước</span><span>{old?reserve(old):'—'}</span><b>{reserve(draft)}</b></div>
           </section>
           <section className="category-entry-tiers">
-            <h4>Hoa hồng của từng bậc KOL<PolicyHelp title="Hoa hồng của từng bậc KOL"><p>Nhập từ {tierMinimum??'—'}% đến {tierLimit??'—'}%. Bậc sau không được thấp hơn bậc trước. Đổi mức cơ bản sẽ tính lại các bậc.</p><p>Ví dụ, với mức 13%, KOL nhận 13.000đ trên 100.000đ doanh số.</p><p>Deal là mức thỏa thuận riêng, không cộng thêm hoa hồng theo bậc.</p></PolicyHelp></h4>
-            <div className="edit-line edit-heading"><span>Bậc KOL</span><span>Hiện tại</span><span>Mức mới</span><span>Thù lao dự kiến</span></div>
+            <h4>Hoa hồng của từng bậc CTV<PolicyHelp title="Hoa hồng của từng bậc CTV"><p>Nhập từ {tierMinimum??'—'}% đến {tierLimit??'—'}%. Bậc sau không được thấp hơn bậc trước. Đổi mức cơ bản sẽ tính lại các bậc.</p><p>Ví dụ, với mức 13%, CTV nhận 13.000đ trên 100.000đ doanh số.</p><p>Thỏa thuận độc quyền là mức riêng, không cộng thêm hoa hồng theo bậc.</p></PolicyHelp></h4>
+            <div className="edit-line edit-heading"><span>Bậc CTV</span><span>Hiện tại</span><span>Mức mới</span><span>Thù lao dự kiến</span></div>
             <div className="category-entry-fields">
               {tiers.map(([key,label],i)=>{
                 const Icon=key==='diamond'?Gem:Medal;
@@ -322,13 +348,13 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
                       }
                     }}
                   />
-                  <strong>{amount&&Number.isFinite(tierRates[i])?Math.round(Number(amount)*Math.round(tierRates[i]*10)/1000).toLocaleString('vi-VN')+'đ':'—'}</strong>
+                  <strong>{amount&&Number.isFinite(tierRates[i])?Math.round(Number(amount)*Math.round(tierRates[i]*10)/1000).toLocaleString('vi-VN')+' ₫':'—'}</strong>
                 </div>;
               })}
             </div>
             <label className="simulation">Giá trị đơn hàng mô phỏng
               <VndAmountInput aria-label="Giá trị đơn hàng mô phỏng" value={amount} digitLimit={12} onAmountChange={setAmount}
-                onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>đ
+                onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/> ₫
             </label>
             {!validTiers&&<p className="category-tier-error" role="alert">Kiểm tra giới hạn và thứ tự tỷ lệ các bậc.</p>}
           </section>
@@ -349,13 +375,21 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
         <div className="edit-publication">
         <div className="policy-schedule policy-effective-date">
           <div className="policy-date-field">
-            <div className="edit-notice">Ngày áp dụng <PolicyHelp title="Ngày áp dụng"><p>Phải công bố trước ít nhất 1 tháng theo lịch. Chính sách có hiệu lực vào ngày đã chọn, cùng giờ công bố theo giờ Việt Nam.</p></PolicyHelp></div>
-            <DateTimePicker mode="date" compact required earliestShortcut
-              popoverPortalRef={calendarPortal}
-              aria-label="Ngày áp dụng" popoverTitle="Chọn ngày áp dụng"
-              popoverClassName="policy-calendar" placeholder="Chọn ngày"
-              disabled={busy || !minimum} minDateTime={minimum}
-              value={date || minimum} onChange={setDate} />
+            <div className="edit-notice">Thời điểm áp dụng <PolicyHelp title="Thời điểm áp dụng"><p>Chọn <b>Áp dụng ngay</b> để khung thù lao mới có hiệu lực lập tức cho sản phẩm và thỏa thuận mới, hoặc <b>Lên lịch (≥ 1 tháng)</b> để thông báo trước ít nhất 1 tháng cho đội ngũ CTV & Shop.</p></PolicyHelp></div>
+            <div className="commission-schedule-mode mb-1.5" role="group" aria-label="Cách áp dụng chính sách ngành">
+              <button type="button" aria-pressed={applyImmediately} disabled={busy} onClick={() => setApplyImmediately(true)}><Check size={15}/>Áp dụng ngay</button>
+              <button type="button" aria-pressed={!applyImmediately} disabled={busy} onClick={() => setApplyImmediately(false)}><CalendarClock size={15}/>Lên lịch</button>
+            </div>
+            {applyImmediately ? (
+              <p className="text-[11px] leading-relaxed text-[#795A2D] m-0">Có hiệu lực ngay sau khi lưu cho sản phẩm và thỏa thuận mới.</p>
+            ) : (
+              <DateTimePicker mode="date" compact required earliestShortcut
+                popoverPortalRef={calendarPortal}
+                aria-label="Ngày áp dụng" popoverTitle="Chọn ngày áp dụng"
+                popoverClassName="policy-calendar" placeholder="Chọn ngày"
+                disabled={busy || !minimum} minDateTime={minimum}
+                value={date || minimum} onChange={setDate} />
+            )}
           </div>
         </div>
         <div className="category-entry-publish"><label><span>Lý do điều chỉnh <b>*</b></span><textarea required minLength={10} maxLength={1000} value={reason} onChange={event=>setReason(event.target.value)} placeholder="Ví dụ: Điều chỉnh hoa hồng ngành mỹ phẩm cho quý mới…"/></label><small>{reason.length}/1000 · Tối thiểu 10 ký tự</small></div>
@@ -363,8 +397,8 @@ export function CategoryEntryPolicySettings({ actions,compact = false,onHistoryT
         <footer className="category-entry-save">
           <span role="status" id="policy-publish-status">{blocked}</span>
           <div className="policy-publish-actions">
-            <button type="submit" className="product-primary" aria-describedby="policy-publish-status" disabled={cannotPublish}>{busy?'Đang công bố…':'Công bố và thông báo'}</button>
-            <PolicyHelp title="Công bố và thông báo"><p>Đơn cũ và Deal đã ký giữ nguyên quyền lợi. Để sửa chính sách đang chờ áp dụng, hãy thu hồi rồi công bố lại. Thời hạn báo trước ít nhất 1 tháng được tính từ lần công bố mới.</p></PolicyHelp>
+            <button type="submit" className="product-primary" aria-describedby="policy-publish-status" disabled={cannotPublish}>{busy?(applyImmediately?'Đang áp dụng…':'Đang công bố…'):(applyImmediately?'Áp dụng ngay':'Công bố và thông báo')}</button>
+            <PolicyHelp title="Áp dụng & thông báo"><p>Đơn cũ và thỏa thuận đã ký luôn giữ nguyên tỷ lệ đã chốt. Chọn <b>Áp dụng ngay</b> để hiệu lực tức thì hoặc <b>Lên lịch</b> nếu cần báo trước tối thiểu 1 tháng.</p></PolicyHelp>
           </div>
         </footer></fieldset>
       </form>}

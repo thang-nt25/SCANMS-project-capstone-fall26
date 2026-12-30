@@ -12,7 +12,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import {
-  Gift, Tag, RotateCcw, Zap,
+  Gift, Tag, RotateCcw, Activity,
   TrendingUp,
   Coins,
   ShoppingCart,
@@ -36,6 +36,7 @@ import {
 import { productService, type Product } from '../../services/product.service';
 import { orderService, type StoreOrderRecord } from '../../services/order.service';
 import { downloadReport, vietnamDateRange } from '../../utils/report-export';
+import { Modal } from '../../components/ui/Modal';
 
 function KOCAvatar({ src, name }: { src?: string; name: string }) {
   const [hasError, setHasError] = useState(false);
@@ -93,6 +94,8 @@ export default function ShopDashboardPage() {
   const [detailTab, setDetailTab] = useState<'orders' | 'products' | 'kols'>('orders');
   const [activeChartTab, setActiveChartTab] = useState<'revenue' | 'commission'>('revenue');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [compactNumbers, setCompactNumbers] = useState<boolean>(true);
+  const [showCommissionModal, setShowCommissionModal] = useState<boolean>(false);
   const requestSequence = useRef(0);
   const currentStoreRef = useRef<StoreSettings | null>(null);
   currentStoreRef.current = currentStore;
@@ -126,6 +129,8 @@ export default function ShopDashboardPage() {
     }
     return formatCurrency(num);
   };
+
+  const displayMoney = (num: number) => (compactNumbers ? formatMillionShort(num) : formatCurrency(num));
 
   const loadData = useCallback(async (showIndicator = false) => {
     const request = ++requestSequence.current;
@@ -269,11 +274,11 @@ export default function ShopDashboardPage() {
   };
 
   const sales = activeChartTab === 'revenue';
-  const reportTitle = sales ? 'Doanh số' : 'Thù lao KOL';
+  const reportTitle = sales ? 'Doanh số' : 'Thù lao CTV';
   const ReportIcon = sales ? TrendingUp : Coins;
   const handleExportCsv = () => {
     if (!timeSeries.length || loading || error) return;
-    downloadReport(`SCANMS_${currentStore?.slug || 'Store'}_${sales ? 'DoanhSo' : 'ThuLaoKOL'}_${range}_${new Date().toISOString().slice(0, 10)}.csv`, [
+    downloadReport(`SCANMS_${currentStore?.slug || 'Store'}_${sales ? 'DoanhSo' : 'ThuLaoCTV'}_${range}_${new Date().toISOString().slice(0, 10)}.csv`, [
       ['Thời gian', reportTitle + ' (VNĐ)', 'Số đơn hàng', 'Lượt nhấp', 'Chuyển đổi (%)'],
       ...timeSeries.map(point => [point.label || point.date || '', point[activeChartTab], point.orders, point.clicks, point.conversionRate]),
     ]);
@@ -315,6 +320,14 @@ export default function ShopDashboardPage() {
             onOpenCustom={() => setIsCustomOpen(true)}
           />
           <button
+            type="button"
+            onClick={() => setCompactNumbers(prev => !prev)}
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#EAE4D7] bg-white px-3 text-xs font-semibold text-[#1A1612] hover:bg-[#FAF8F5] transition cursor-pointer"
+            title="Chuyển định dạng số liệu thu gọn hoặc đầy đủ"
+          >
+            {compactNumbers ? 'Thu gọn · Xem đầy đủ' : 'Đầy đủ · Thu gọn'}
+          </button>
+          <button
             onClick={handleExportCsv}
             disabled={loading || !timeSeries.length}
             className="shop-report-export inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap border px-3 font-semibold cursor-pointer disabled:opacity-50"
@@ -327,7 +340,7 @@ export default function ShopDashboardPage() {
           <div className="shop-report-tabs" role="group" aria-label="Chỉ số biểu đồ">
             {([
               { value: 'revenue', label: 'Doanh số', Icon: TrendingUp },
-              { value: 'commission', label: 'Thù lao KOL', Icon: Coins },
+              { value: 'commission', label: 'Thù lao CTV', Icon: Coins },
             ] as const).map(({value,label,Icon}) => (
               <button type="button" key={value} aria-pressed={activeChartTab === value} onClick={()=>setActiveChartTab(value)}>
                 <Icon size={14}/>{label}
@@ -369,7 +382,7 @@ export default function ShopDashboardPage() {
 
       {/* 2. Top 4 Metric KPI Cards - Ambient Sparklines */}
       {!overview && (
-        <div role="status" className="rounded-none border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">
+        <div role="status" className="rounded-xl border border-dashed border-[#EEDFC6] bg-white p-8 text-center text-sm text-[#7D715E]">
           {loading ? 'Đang nạp báo cáo nhãn hàng…' : 'Chưa có dữ liệu để hiển thị.'}
         </div>
       )}
@@ -377,19 +390,19 @@ export default function ShopDashboardPage() {
       <div className={`space-y-4 ${!overview ? 'hidden' : ''}`} aria-busy={isRefreshing}>
         <div className="shop-dashboard-kpis">
           {/* Card 1: Doanh số đã giao (GMV) */}
-          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <TrendingUp className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Doanh số đã giao</span>
             </div>
             <div className="relative z-10">
-              <p className="text-2xl font-black text-[#1A1612] tracking-tight" title={formatCurrency(grossRevenue)}>
-                {formatMillionShort(grossRevenue)}
+              <p className="text-2xl font-black text-[#1A1612] tracking-tight tabular-nums" title={formatCurrency(grossRevenue)}>
+                {displayMoney(grossRevenue)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className={`inline-flex items-center text-[11px] font-bold ${Number(metrics?.growthRevenue)<0 ? "text-red-600" : "text-[#805b27]"} px-2 py-0.5 rounded-none`}>
+                <span className={`inline-flex items-center text-[11px] font-bold ${Number(metrics?.growthRevenue)<0 ? "text-red-600" : "text-[#805b27]"} px-2 py-0.5 rounded-md`}>
                   {Number.isFinite(metrics?.growthRevenue) ? `${Number(metrics?.growthRevenue) > 0 ? '+' : ''}${Number(metrics?.growthRevenue).toLocaleString('vi-VN')}%` : '—'}
                 </span>
                 <span className="text-[11px] text-[#7D715E]">so với kỳ trước</span>
@@ -397,41 +410,48 @@ export default function ShopDashboardPage() {
             </div>
           </div>
 
-          {/* Card 2: Thù lao KOL đã cam kết */}
-          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
-            <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
-                <Coins className="w-4 h-4" />
+          {/* Card 2: Thù lao CTV đã ghi nhận (Clickable Breakdown) */}
+          <button
+            type="button"
+            onClick={() => setShowCommissionModal(true)}
+            className="relative overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-4.5 text-left shadow-xs hover:border-[#C59B58] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+                  <Coins className="w-4 h-4" />
+                </div>
+                <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Thù lao ghi nhận</span>
               </div>
-              <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Thù lao ghi nhận</span>
+              <span className="text-[11px] font-semibold text-[#895514]">Chi tiết ↗</span>
             </div>
             <div className="relative z-10">
-              <p className="text-2xl font-black text-[#1A1612] tracking-tight" title={formatCurrency(totalCommission)}>
-                {formatMillionShort(totalCommission)}
+              <p className="text-2xl font-black text-[#1A1612] tracking-tight tabular-nums" title={formatCurrency(totalCommission)}>
+                {displayMoney(totalCommission)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-[#8C6226] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-none">
+                <span className="inline-flex items-center text-[11px] font-bold text-[#8C6226] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-md">
                   {commissionRatio}% doanh số
                 </span>
-                <span className="text-[11px] text-[#7D715E]"></span>
+                <span className="text-[11px] text-[#7D715E]">{storeKols.length} CTV</span>
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Card 3: Doanh thu thuần */}
-          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <ShoppingCart className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Sau thù lao</span>
             </div>
             <div className="relative z-10">
-              <p className="text-2xl font-black text-[#1A1612] tracking-tight" title={formatCurrency(netRevenue)}>
-                {formatMillionShort(netRevenue)}
+              <p className="text-2xl font-black text-[#1A1612] tracking-tight tabular-nums" title={formatCurrency(netRevenue)}>
+                {displayMoney(netRevenue)}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-none">
+                <span className="inline-flex items-center text-[11px] font-bold text-[#805b27] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-md">
                   {netRatio}% sau trừ thù lao
                 </span>
               </div>
@@ -439,19 +459,19 @@ export default function ShopDashboardPage() {
           </div>
 
           {/* Card 4: Tỷ lệ hoàn tất đơn hàng */}
-          <div className="relative overflow-hidden rounded-none border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
+          <div className="relative overflow-hidden rounded-xl border border-[#EAE4D7] bg-white p-4.5 shadow-xs hover:border-[#C59B58]/60 transition-colors">
             <div className="flex items-center gap-2 mb-2 relative z-10">
-              <div className="w-8 h-8 rounded-none bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-[#7D715E] whitespace-nowrap">Đơn giao thành công</span>
             </div>
             <div className="relative z-10">
-              <p className="text-2xl font-black text-[#1A1612] tracking-tight">
+              <p className="text-2xl font-black text-[#1A1612] tracking-tight tabular-nums">
                 {formatNumber(completedOrders)} <span className="text-sm font-semibold text-[#7D715E]">/ {formatNumber(totalOrders)}</span>
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-none">
+                <span className="inline-flex items-center text-[11px] font-bold text-[#805b27] bg-[#FBF5EB] border border-[#EEDFC6] px-2 py-0.5 rounded-md">
                   {completionRate}% tỷ lệ hoàn tất
                 </span>
               </div>
@@ -462,7 +482,7 @@ export default function ShopDashboardPage() {
         {/* 3. Middle Section: Revenue Chart (Left 65%) & Operations To-Do Sentinel (Right 35%) */}
         <div className="shop-dashboard-middle">
           {/* Revenue & Remuneration Curve */}
-          <div className="space-y-4 rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
+          <div className="space-y-4 rounded-xl border border-[#EAE4D7] bg-white p-5 shadow-xs lg:col-span-2">
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <ReportIcon className="w-4 h-4 text-[#B88E4F]" />
@@ -536,7 +556,7 @@ export default function ShopDashboardPage() {
                         key="area-shop-com"
                         type="monotone"
                         dataKey="commission"
-                        name="Thù lao KOL"
+                        name="Thù lao CTV"
                         stroke="#D97706"
                         strokeWidth={2.5}
                         fillOpacity={1}
@@ -552,10 +572,10 @@ export default function ShopDashboardPage() {
           </div>
 
           {/* Actionable To-Do Sentinel Card */}
-          <div className="rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          <div className="rounded-xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <Zap size={19} color="#B88E4F"/>
+                <Activity size={19} color="#B88E4F"/>
                 <h3 className="text-base font-bold text-[#1A1612]">Cần xử lý</h3>
                 {pendingOrdersCount !== null && <b className="bg-[#FBF5EB] px-2 text-[#805b27]">{pendingOrdersCount+pendingDealsCount+pendingSamplesCount+pendingReturnsCount}</b>}
               </div>
@@ -563,7 +583,7 @@ export default function ShopDashboardPage() {
               <div className="dashboard-tasks">
                 {[
                   {to:'/merchant/orders?status=PENDING',icon:Box,label:'Đơn chờ xử lý',count:pendingOrdersCount,unit:'đơn'},
-                  {to:'/merchant/kol-hub?tab=deals',icon:Tag,label:'Đề xuất Deal',count:pendingDealsCount,unit:'đề xuất'},
+                  {to:'/merchant/kol-hub?tab=deals',icon:Tag,label:'Đề xuất thỏa thuận',count:pendingDealsCount,unit:'đề xuất'},
                   {to:'/merchant/returns',icon:RotateCcw,label:'Yêu cầu đổi trả',count:pendingReturnsCount,unit:'yêu cầu'},
                   {to:'/merchant/kol-hub?tab=samples',icon:Gift,label:'Hàng mẫu chờ duyệt',count:pendingSamplesCount,unit:'yêu cầu'},
                 ].map(({to,icon:Icon,label,count,unit})=>(
@@ -582,7 +602,7 @@ export default function ShopDashboardPage() {
 
         <section className="shop-dashboard-details" aria-label="Chi tiết hoạt động cửa hàng">
           <div className="shop-dashboard-detail-tabs" role="tablist" aria-label="Danh sách tổng quan">
-            {([{id:'orders',label:'Đơn gần đây',icon:ShoppingCart},{id:'products',label:'Sản phẩm',icon:Box},{id:'kols',label:'KOL hợp tác',icon:Users}] as const).map(tab => <button type="button" role="tab" key={tab.id} id={`shop-detail-tab-${tab.id}`} aria-controls={`shop-detail-panel-${tab.id}`} aria-selected={detailTab===tab.id} onClick={()=>setDetailTab(tab.id)}><tab.icon size={16}/>{tab.label}</button>)}
+            {([{id:'orders',label:'Đơn gần đây',icon:ShoppingCart},{id:'products',label:'Sản phẩm',icon:Box},{id:'kols',label:'CTV hợp tác',icon:Users}] as const).map(tab => <button type="button" role="tab" key={tab.id} id={`shop-detail-tab-${tab.id}`} aria-controls={`shop-detail-panel-${tab.id}`} aria-selected={detailTab===tab.id} onClick={()=>setDetailTab(tab.id)}><tab.icon size={16}/>{tab.label}</button>)}
           </div>
           {detailTab === 'orders' && <div role="tabpanel" id="shop-detail-panel-orders" aria-labelledby="shop-detail-tab-orders"><div className="shop-dashboard-detail-content border border-[#EAE4D7] bg-white p-5 shadow-xs">
           <div className="dashboard-section-heading flex items-center justify-between mb-4">
@@ -632,14 +652,14 @@ export default function ShopDashboardPage() {
                       </td>
                       <td className="py-3 text-center">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-[10px] font-bold border shadow-2xs ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold border shadow-2xs ${
                             order.status === 'COMPLETED' || order.status === 'DELIVERED'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              ? 'bg-[#FBF5EB] text-[#805b27] border-[#EEDFC6]'
                               : order.status === 'SHIPPING'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                ? 'bg-[#F3EFE6] text-[#231D15] border-[#EAE4D7]'
                                 : order.status === 'CANCELLED' || order.status === 'RETURNED'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                                  : 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]'
                           }`}
                         >
                           {order.status === 'COMPLETED'
@@ -670,7 +690,7 @@ export default function ShopDashboardPage() {
             </div>
           )}
         </div></div>}
-          {detailTab === 'products' && <div role="tabpanel" id="shop-detail-panel-products" aria-labelledby="shop-detail-tab-products"><div className="shop-dashboard-detail-content rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          {detailTab === 'products' && <div role="tabpanel" id="shop-detail-panel-products" aria-labelledby="shop-detail-tab-products"><div className="shop-dashboard-detail-content rounded-xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -731,7 +751,7 @@ export default function ShopDashboardPage() {
                                   {p.title}
                                 </strong>
                                 <span className="font-mono text-[10px] text-[#7D715E] block">
-                                  {p.sku || 'Mã SKU'}
+                                  {p.sku || 'Mã hàng'}
                                 </span>
                               </div>
                             </div>
@@ -769,12 +789,12 @@ export default function ShopDashboardPage() {
               </span>
             </div>
           </div></div>}
-          {detailTab === 'kols' && <div role="tabpanel" id="shop-detail-panel-kols" aria-labelledby="shop-detail-tab-kols"><div className="shop-dashboard-detail-content rounded-none border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
+          {detailTab === 'kols' && <div role="tabpanel" id="shop-detail-panel-kols" aria-labelledby="shop-detail-tab-kols"><div className="shop-dashboard-detail-content rounded-xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="dashboard-section-heading flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#B88E4F]" />
-                  <h3 className="text-base font-bold text-[#1A1612]">KOL hợp tác</h3>
+                  <h3 className="text-base font-bold text-[#1A1612]">CTV hợp tác</h3>
                 </div>
                 <div className="dashboard-section-actions">
                 <Link
@@ -788,7 +808,7 @@ export default function ShopDashboardPage() {
                   to="/merchant/kol-hub?tab=radar"
                   className="dashboard-action-link dashboard-action-primary"
                 >
-                  <span>Tìm KOL phù hợp</span>
+                  <span>Tìm CTV phù hợp</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 </div>
@@ -796,7 +816,7 @@ export default function ShopDashboardPage() {
 
               {storeKols.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#7D715E]">
-                  Chưa có đối tác KOL nào phát sinh doanh số cho nhãn hàng.
+                  Chưa có đối tác CTV nào phát sinh doanh số cho nhãn hàng.
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -815,12 +835,12 @@ export default function ShopDashboardPage() {
                           <div className="relative shrink-0">
                             <KOCAvatar
                               src={collab?.avatarUrl || collab?.collaboratorProfile?.avatarUrl}
-                              name={collab?.fullName || 'KOL'}
+                              name={collab?.fullName || 'CTV'}
                             />
                             {collab?.collaboratorProfile?.kycStatus === 'VERIFIED' && (
                               <span
                                 className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#059669] text-white flex items-center justify-center text-[7px] font-black border-2 border-white"
-                                title="Đã xác thực eKYC"
+                                title="Đã xác minh danh tính"
                               >
                                 ✓
                               </span>
@@ -829,7 +849,7 @@ export default function ShopDashboardPage() {
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <strong className="text-xs font-bold text-[#1A1612] truncate block group-hover:text-[#B88E4F] transition-colors">
-                                {collab?.fullName || 'Đối tác KOL'}
+                                {collab?.fullName || 'Đối tác CTV'}
                               </strong>
                               <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${tierInfo.color}`}>
                                 {tierInfo.label}
@@ -842,13 +862,13 @@ export default function ShopDashboardPage() {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <strong className="text-xs font-bold text-[#1A1612]">
-                            {formatMillionShort(revenue)}
+                          <strong className="text-xs font-bold text-[#1A1612] tabular-nums">
+                            {displayMoney(revenue)}
                           </strong>
                           <Link
                             to={`/merchant/kol-hub?kol=${collab?.id}&tab=messages`}
-                            className="w-7 h-7 rounded-none border border-[#EAE4D7] bg-white flex items-center justify-center text-[#7D715E] hover:text-[#B88E4F] hover:border-[#B88E4F] transition-colors"
-                            title="Nhắn tin với KOL"
+                            className="w-7 h-7 rounded-lg border border-[#EAE4D7] bg-white flex items-center justify-center text-[#7D715E] hover:text-[#B88E4F] hover:border-[#B88E4F] transition-colors"
+                            title="Nhắn tin với CTV"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                           </Link>
@@ -862,12 +882,67 @@ export default function ShopDashboardPage() {
 
             <div className="pt-3 border-t border-[#EAE4D7]/60 flex items-center justify-between">
               <span className="text-[11px] text-[#7D715E]">
-                Đội ngũ: {storeKols.length} KOL đang hợp tác
+                Đội ngũ: {storeKols.length} CTV đang hợp tác
               </span>
             </div>
           </div></div>}
         </section>
       </div>
+      {showCommissionModal && (
+        <Modal
+          isOpen={showCommissionModal}
+          onClose={() => setShowCommissionModal(false)}
+          title="Chi tiết thù lao CTV theo đối tác"
+          subtitle={`Tổng thù lao ghi nhận kỳ hiện tại: ${formatCurrency(totalCommission)} (${commissionRatio}% doanh số)`}
+          maxWidth="2xl"
+          stickyHeader
+          footer={
+            <div className="flex items-center justify-between gap-3">
+              <Link to="/merchant/kol-hub?tab=leaderboard" className="text-xs font-semibold text-[#895514] hover:underline" onClick={() => setShowCommissionModal(false)}>
+                Mở Xếp hạng CTV ↗
+              </Link>
+              <button type="button" onClick={() => setShowCommissionModal(false)} className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-2 text-xs font-semibold text-[#1A1612]">
+                Đóng
+              </button>
+            </div>
+          }
+        >
+          {storeKols.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#7D715E]">Chưa ghi nhận doanh số đối tác CTV trong cửa hàng.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs tabular-nums">
+                <thead className="border-b border-[#EAE4D7] text-[#7D715E]">
+                  <tr>
+                    <th className="py-2 pr-3 font-semibold">Cộng tác viên</th>
+                    <th className="py-2 pr-3 font-semibold text-center">Bậc</th>
+                    <th className="py-2 pr-3 font-semibold text-center">Đơn</th>
+                    <th className="py-2 pr-3 font-semibold text-right">Doanh số</th>
+                    <th className="py-2 font-semibold text-right">Thù lao CTV</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EAE4D7]/60">
+                  {storeKols.map((member: any) => {
+                    const collab = member.collaborator;
+                    const tierInfo = getTierLabel(collab?.collaboratorProfile?.tier?.name);
+                    const revenue = Number(member.stats?.totalRevenue || 0);
+                    const comm = Number(member.stats?.accruedCommission ?? member.stats?.totalCommission ?? 0);
+                    return (
+                      <tr key={member.id}>
+                        <td className="py-2.5 pr-3 font-semibold text-[#1A1612]">{collab?.fullName || 'CTV'}</td>
+                        <td className="py-2.5 pr-3 text-center"><span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tierInfo.color}`}>{tierInfo.label}</span></td>
+                        <td className="py-2.5 pr-3 text-center">{member.stats?.totalOrders || 0}</td>
+                        <td className="py-2.5 pr-3 text-right">{formatCurrency(revenue)}</td>
+                        <td className="py-2.5 text-right font-semibold text-[#895514]">{comm > 0 ? formatCurrency(comm) : 'Theo đơn'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

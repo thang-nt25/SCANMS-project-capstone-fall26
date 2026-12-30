@@ -114,7 +114,7 @@ export function QuickKolCouponModal({
       }
       setNewCode(suggestCodeForKol(kol.fullName, 10));
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không tải được dữ liệu mã ưu đãi của KOL.');
+      setError(err?.response?.data?.message || err?.message || 'Không tải được dữ liệu mã ưu đãi của CTV.');
     } finally {
       setLoading(false);
     }
@@ -167,7 +167,7 @@ export function QuickKolCouponModal({
       await couponService.updatePolicy(storeId, activeCoupon.id, {
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success('Đã gửi hạn dùng mới để System Manager duyệt.');
+      toast.success('Đã gửi hạn dùng mới để Quản lý vận hành duyệt.');
       await loadState();
       onUpdated?.();
     } catch (err: any) {
@@ -196,7 +196,7 @@ export function QuickKolCouponModal({
         minimumOrderAmount: approveMinimum,
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success('Đã gửi điều kiện mã để System Manager duyệt.');
+      toast.success('Đã gửi điều kiện mã để Quản lý vận hành duyệt.');
       await loadState();
       onUpdated?.();
     } catch (err: any) {
@@ -209,7 +209,7 @@ export function QuickKolCouponModal({
   const handleQuickReject = async (proposal: CouponItem) => {
     setApprovingId(proposal.id);
     try {
-      await couponService.rejectCoupon(storeId, proposal.id, 'Shop chưa phù hợp điều kiện mã này trong giai đoạn hiện tại.');
+      await couponService.rejectCoupon(storeId, proposal.id, 'Cửa hàng chưa phù hợp điều kiện mã này trong giai đoạn hiện tại.');
       toast.success(`Đã từ chối đề xuất "${proposal.displayCode}".`);
       await loadState();
       onUpdated?.();
@@ -222,8 +222,8 @@ export function QuickKolCouponModal({
 
   const handleIssueOrReplace = async (e: React.FormEvent) => {
     e.preventDefault();
-    if(!industryPolicy){toast.error('Chờ tải chính sách ngành trước khi phát hành voucher.');return;}
-    if(newDiscount<3||newDiscount>voucherMax){toast.error(`Voucher cần từ 3% đến ${voucherMax}% theo ngành.`);return;}
+    if(!industryPolicy){toast.error('Chờ tải chính sách ngành trước khi phát hành mã ưu đãi.');return;}
+    if(newDiscount<3||newDiscount>voucherMax){toast.error(`Mã ưu đãi cần từ 3% đến ${voucherMax}% theo ngành.`);return;}
     const clean = newCode.trim().toUpperCase();
     if (!clean || clean.length < 4) {
       toast.error('Mã ưu đãi phải từ 4–20 ký tự chữ/số và có ít nhất 1 chữ cái.');
@@ -252,7 +252,7 @@ export function QuickKolCouponModal({
         scopeType: 'STORE_WIDE',
         benefitType: 'GOODS',
       } as any);
-      toast.success(`Mã "${clean}" đang chờ System Manager duyệt.`);
+      toast.success(`Mã "${clean}" đang chờ Quản lý vận hành duyệt.`);
       setIssueFormOverride(null);
       await loadState();
       onUpdated?.();
@@ -284,7 +284,7 @@ export function QuickKolCouponModal({
             </div>
             <div className="min-w-0">
               <h3 id="quick-kol-coupon-title" className="m-0 text-base font-bold leading-tight text-[#1A1612]">
-                {showIssueForm && !canSwitch ? 'Đề xuất mã ưu đãi KOL' : 'Mã ưu đãi KOL'}
+                {showIssueForm && !canSwitch ? 'Đề xuất mã ưu đãi CTV' : 'Mã ưu đãi CTV'}
               </h3>
               <p className="m-0 mt-0.5 text-xs text-[#7D715E] wrap-anywhere">{kol.fullName}
                 {activeCoupon && isApprovedCoop && <span className="ml-2 inline-flex items-center gap-1 border-l border-[#EAE4D7] pl-2 text-[#79592C]"><Handshake size={13}/>Đang hợp tác</span>}
@@ -327,7 +327,7 @@ export function QuickKolCouponModal({
               {!isApprovedCoop ? (
                 <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-4">
                   <h4 className="m-0 text-sm font-semibold text-[#1A1612]">Chưa xác nhận hợp tác</h4>
-                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã KOL.</p>
+                  <p className="m-0 mt-1 text-sm text-[#7D715E]">Xác nhận hợp tác để đề xuất mã CTV.</p>
                 </div>
               ) : (
                 !activeCoupon && <div className={`coupon-cooperation-summary flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/65 p-3 ${showIssueForm ? 'hidden' : ''}`}>
@@ -363,14 +363,14 @@ export function QuickKolCouponModal({
                   <header className="coupon-proposal-review__header">
                     <span className="coupon-proposal-review__icon"><Ticket size={20} aria-hidden="true" /></span>
                     <div className="min-w-0 flex-1">
-                      <span className="coupon-proposal-review__eyebrow">Đề xuất từ KOL</span>
+                      <span className="coupon-proposal-review__eyebrow">Đề xuất từ CTV</span>
                       <h4>{pendingProposal.displayCode}</h4>
                     </div>
-                    <span className="coupon-proposal-review__status">Chờ Shop thiết lập</span>
+                    <span className="coupon-proposal-review__status">Chờ Cửa hàng thiết lập</span>
                   </header>
                   <div className="coupon-proposal-review__scope">
                     <span>{pendingProposal.scopeType === 'PRODUCTS' ? 'Sản phẩm chỉ định' : 'Toàn gian hàng'}</span>
-                    <span>Shop thiết lập → Manager duyệt</span>
+                    <span>Cửa hàng thiết lập → Quản lý duyệt</span>
                   </div>
                   {pendingProposal.scopeType === 'PRODUCTS' && <p className="m-0 text-xs text-[#7D715E] break-words">
                     {pendingProposal.couponProducts?.map(row => row.product.title).join(', ')}
@@ -412,7 +412,7 @@ export function QuickKolCouponModal({
                     <button type="button" disabled={Boolean(approvingId)} onClick={() => void handleQuickApprove(pendingProposal)}
                       className="coupon-proposal-review__submit">
                       {approvingId === pendingProposal.id ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                      <span>{approvingId === pendingProposal.id ? 'Đang gửi…' : 'Gửi Manager duyệt'}</span>
+                      <span>{approvingId === pendingProposal.id ? 'Đang gửi…' : 'Gửi Quản lý duyệt'}</span>
                     </button>
                   </footer>
                 </section>
@@ -446,7 +446,7 @@ export function QuickKolCouponModal({
                       {expired ? 'Đã hết hạn' : activeCoupon.status === 'ACTIVE'
                         ? 'Đang hoạt động'
                         : activeCoupon.status === 'PENDING_ADMIN_APPROVAL'
-                          ? 'Chờ System Manager duyệt'
+                          ? 'Chờ Quản lý vận hành duyệt'
                           : activeCoupon.status === 'PENDING_BLOCK_APPROVAL'
                             ? 'Chờ duyệt ngừng'
                             : 'Tạm dừng'}
@@ -546,7 +546,7 @@ export function QuickKolCouponModal({
                   </div>
                   <p className="m-0 text-xs text-[#7D715E]">Áp dụng toàn cửa hàng sau khi được duyệt.</p>
                   <div className="coupon-issue-inline-actions flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[#EAE4D7] pt-3">
-                    <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / KOL / cửa hàng</p>
+                    <p className="m-0 text-[11px] text-[#7D715E]">1 mã hoạt động / CTV / cửa hàng</p>
                     <button
                       type="submit"
                       disabled={issuing || !canIssue}

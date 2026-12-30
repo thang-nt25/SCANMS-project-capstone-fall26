@@ -19,13 +19,13 @@
 
 | Tên file | Dùng ở bước nào khi demo |
 | :--- | :--- |
-| [00_logo_cua_hang_vela_botanicals.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/00_logo_cua_hang_vela_botanicals.png) | **Tạo Cửa hàng mới (`+ Thêm Cửa Hàng`):** Tải lên ô *Ảnh đại diện / Logo nhãn hàng* cho **Vela Botanicals** |
-| [01_avatar_kol_quynhne.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-1/01_avatar_kol_quynhne.jpg) | Ảnh đại diện mẫu khi chỉnh sửa hồ sơ KOL mới (`@quynhne6288`) |
-| [02_tiktok_profile_50k_proof_desktop.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02_tiktok_profile_50k_proof_desktop.png) | **Form eKYC KOL (Bước 1):** Tải lên ô *Ảnh chụp trang quản trị kênh* (`52.8K` followers) |
-| [03_tiktok_profile_50k_proof_compact.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/03_tiktok_profile_50k_proof_compact.png) | Ảnh dự phòng trang quản trị kênh |
-| [04_cccd_mat_truoc_demo.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/04_cccd_mat_truoc_demo.png) | **Form eKYC KOL (Bước 2):** Tải lên *Ảnh CCCD mặt trước* (`079302015849`) |
-| [05_cccd_mat_sau_demo.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/05_cccd_mat_sau_demo.png) | **Form eKYC KOL (Bước 2):** Tải lên *Ảnh CCCD mặt sau* |
-| [HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md](file:///c:/HW/CAPSTONE/demo-assets/flow-1/HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md) | Bảng copy-paste nhanh toàn bộ thông tin nhập liệu form eKYC KOL |
+| [00_logo_cua_hang_vela_botanicals.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/01-cua-hang-logo/00_logo_cua_hang_vela_botanicals.png) | **Tạo Cửa hàng mới (`+ Thêm Cửa Hàng`):** Tải lên ô *Ảnh đại diện / Logo nhãn hàng* cho **Vela Botanicals** |
+| [01_avatar_kol_quynhne.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/01_avatar_kol_quynhne.jpg) | Ảnh đại diện mẫu khi chỉnh sửa hồ sơ KOL mới (`@quynhne6288`) |
+| [02_tiktok_profile_50k_proof_desktop.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/02_tiktok_profile_50k_proof_desktop.png) | **Form eKYC KOL (Bước 1):** Tải lên ô *Ảnh chụp trang quản trị kênh* (`52.8K` followers) |
+| [03_tiktok_profile_50k_proof_compact.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/03_tiktok_profile_50k_proof_compact.png) | Ảnh dự phòng trang quản trị kênh |
+| [04_cccd_mat_truoc_demo.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/04_cccd_mat_truoc_demo.png) | **Form eKYC KOL (Bước 2):** Tải lên *Ảnh CCCD mặt trước* (`079302015849`) |
+| [05_cccd_mat_sau_demo.png](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/05_cccd_mat_sau_demo.png) | **Form eKYC KOL (Bước 2):** Tải lên *Ảnh CCCD mặt sau* |
+| [HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md) | Bảng copy-paste nhanh toàn bộ thông tin nhập liệu form eKYC KOL |
 
 ---
 
@@ -54,7 +54,7 @@
 ### Phần B — Tạo / Đăng ký KOL mới & Nộp hồ sơ eKYC (`CUSTOMER`)
 1. Đăng ký tài khoản Khách hàng mới tại `/register` (hoặc dùng `customer.an@scanms.vn`), sau đó vào `/customer/upgrade/kol`.
    *(Lưu ý: Nếu thử truy cập `/customer/upgrade/shop` sẽ bị chặn và redirect về `/customer/upgrade` vì hệ thống không cho tự mở Shop ngoài).*
-2. Điền **Bước 1 (`Hồ sơ sáng tạo`)** và **Bước 2 (`Định danh & Thanh toán`)** theo bảng copy-paste tại [HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md](file:///c:/HW/CAPSTONE/demo-assets/flow-1/HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md), nhớ chọn **Ngành hàng thế mạnh** là **`Mỹ phẩm & Chăm sóc da chuyên sâu`** (mục đầu tiên, khớp với cửa hàng **Vela Botanicals**).
+2. Điền **Bước 1 (`Hồ sơ sáng tạo`)** và **Bước 2 (`Định danh & Thanh toán`)** theo bảng copy-paste tại [HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md](file:///c:/HW/CAPSTONE/demo-assets/flow-1/02-ekyc-ctv/HUONG_DAN_NHAP_LIEU_EKYC_COLLABORATOR.md), nhớ chọn **Ngành hàng thế mạnh** là **`Mỹ phẩm & Chăm sóc da chuyên sâu`** (mục đầu tiên, khớp với cửa hàng **Vela Botanicals**).
 3. Bấm **Gửi hồ sơ** → Hồ sơ chuyển sang `PENDING_REVIEW`.
 
 ### Phần C — Thẩm định eKYC Maker-Checker (`SYSTEM_MANAGER`)

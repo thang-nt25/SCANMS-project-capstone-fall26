@@ -77,7 +77,7 @@ export function CouponOversightDetails({ item, shop }: { item: CouponItem; shop:
     <div className="coupon-identity">
       <div><span>Mã ưu đãi</span><strong>{coupon.displayCode || item.displayCode}</strong></div>
       <div><span>Mức giảm</span><strong>{discount}</strong></div>
-      <div><span><UserRound/>KOL</span><strong>{coupon.collaborator?.fullName || 'Chưa có thông tin'}</strong></div>
+      <div><span><UserRound/>CTV</span><strong>{coupon.collaborator?.fullName || 'Chưa có thông tin'}</strong></div>
       <div><span><Store/>Cửa hàng</span><strong>{coupon.store?.name || 'Chưa có thông tin'}</strong></div>
     </div>
     <div className="coupon-views" role="group" aria-label="Nội dung mã ưu đãi">

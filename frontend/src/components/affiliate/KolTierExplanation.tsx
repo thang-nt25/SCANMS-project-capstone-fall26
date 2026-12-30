@@ -21,7 +21,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
   const period = status.assessmentPeriod ? `tháng ${month(status.assessmentPeriod.startsAt)}` : 'tháng trước';
 
   return (
-    <section className="mb-4 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 text-xs leading-relaxed" aria-label="Căn cứ xếp hạng KOL">
+    <section className="mb-4 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 text-xs leading-relaxed" aria-label="Căn cứ xếp hạng CTV">
       <div className="flex items-center justify-between gap-2 font-semibold text-[#1A1612]">
         <div className="flex items-center gap-2">
           {cycleStatus === 'GRACE_PERIOD' ? (
@@ -49,10 +49,10 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
 
       <div className="mt-2.5 space-y-1.5 text-[#7D715E]">
         <p>
-          GMV ghi nhận {period}: <strong className="font-semibold text-[#1A1612]">{money(currentRevenue)}</strong>.
+          Doanh số ghi nhận {period}: <strong className="font-semibold text-[#1A1612]">{money(currentRevenue)}</strong>.
           {!isBronze && (
             <>
-              {' '}Ngưỡng duy trì hạng {currentTier.name} ({currentTier.maintenancePercent ?? 60}% GMV thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
+              {' '}Ngưỡng duy trì hạng {currentTier.name} ({currentTier.maintenancePercent ?? 60}% doanh số thăng hạng): <strong className="font-semibold text-[#1A1612]">{money(maintenanceThreshold)}</strong>.
             </>
           )}
         </p>
@@ -85,7 +85,7 @@ export function KolTierExplanation({ status }: { status: TierStatus }) {
           <p className="flex items-start gap-1.5 pt-1 text-[#7D715E]">
             <ArrowUpRight size={15} className="mt-0.5 shrink-0 text-[#B88E4F]" />
             <span>
-              Mục tiêu thăng hạng tiếp theo <strong>{nextTier.name} (+{nextTier.extraBonusPercentage}%)</strong>: cần tối thiểu {money(nextTier.minRevenueThreshold)} GMV trong một kỳ đánh giá (còn thiếu {money(Math.max(0, Number(nextTier.minRevenueThreshold) - Number(currentRevenue)))}).
+              Mục tiêu thăng hạng tiếp theo <strong>{nextTier.name} (+{nextTier.extraBonusPercentage}%)</strong>: cần tối thiểu {money(nextTier.minRevenueThreshold)} doanh số trong một kỳ đánh giá (còn thiếu {money(Math.max(0, Number(nextTier.minRevenueThreshold) - Number(currentRevenue)))}).
             </span>
           </p>
         )}

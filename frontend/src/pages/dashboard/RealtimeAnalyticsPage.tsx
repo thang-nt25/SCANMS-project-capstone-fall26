@@ -25,6 +25,8 @@ import {
   ChevronDown,
   ArrowRight,
   Trophy,
+  Activity,
+  Bell,
 } from 'lucide-react';
 import { analyticsService } from '../../services/analytics.service';
 import api from '../../services/api';
@@ -35,7 +37,7 @@ import type {
 import { authService } from '../../services/auth.service';
 import { downloadReport, vietnamDateRange } from '@/utils/report-export';
 
-const chartMetricLabels = { revenue: 'Doanh thu', commission: 'Thù lao KOL' } as const;
+const chartMetricLabels = { revenue: 'Doanh thu', commission: 'Thù lao CTV' } as const;
 const chartMetrics = ['revenue', 'commission'] as const;
 
 // Ambient Golden Smooth Sparkline for KPI Cards
@@ -139,12 +141,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
     return new Intl.NumberFormat('vi-VN').format(num);
   };
 
-  const formatMillionShort = (num: number) => {
-    if (num >= 1_000_000) {
-      return `${(num / 1_000_000).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} triệu đ`;
-    }
-    return formatCurrency(num);
-  };
+  const formatMillionShort = (num: number) => formatCurrency(num);
 
   const handleApplyCustomRange = () => {
     try {
@@ -383,7 +380,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                 ) : (
                   <>
                     <Coins className="w-4 h-4 text-[#D97706]" />
-                    <h3 className="text-base font-bold text-[#1A1612]">Biến động thù lao KOL</h3>
+                    <h3 className="text-base font-bold text-[#1A1612]">Biến động thù lao CTV</h3>
                   </>
                 )}
               </div>
@@ -474,7 +471,8 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                         strokeWidth={2.5}
                         fillOpacity={1}
                         fill="url(#revGrad)"
-                        dot={false}
+                        isAnimationActive={false}
+                        dot={{ r: 2, fill: '#C59B58', strokeWidth: 0 }}
                         activeDot={{ r: 5, fill: '#C59B58', stroke: '#FFFFFF', strokeWidth: 2 }}
                       />
                     ) : (
@@ -487,7 +485,8 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                         strokeWidth={2.5}
                         fillOpacity={1}
                         fill="url(#comGrad)"
-                        dot={false}
+                        isAnimationActive={false}
+                        dot={{ r: 2, fill: '#D97706', strokeWidth: 0 }}
                         activeDot={{ r: 5, fill: '#D97706', stroke: '#FFFFFF', strokeWidth: 2 }}
                       />
                     )}
@@ -501,7 +500,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
           <div className="analytics-operations-panel rounded-2xl border border-[#EAE4D7] bg-white p-5 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <span className="text-amber-500 font-bold">⚡</span>
+                <Activity size={16} className="text-[#B88E4F]" aria-hidden="true" />
                 <h3 className="text-base font-bold text-[#1A1612]">Tình trạng vận hành</h3>
               </div>
 
@@ -541,7 +540,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-[#4A3F33] font-medium">
                     <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                    <span>Đối soát cần duyệt</span>
+                    <span>Đổi trả đang xử lý</span>
                   </span>
                   <strong className="text-sm font-bold text-[#1A1612]">{activeDisputesCount}</strong>
                 </div>
@@ -627,13 +626,31 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                 </tbody>
               </table>
             </div>
-            {storePerformanceList.length > 5 && <div className="analytics-store-footer">
-              <span aria-live="polite">Hiển thị {visibleStores.length} / {storePerformanceList.length} cửa hàng</span>
-              <button type="button" aria-expanded={showAllStores} aria-controls="analytics-store-rows" onClick={() => setShowAllStores(value => !value)}>
-                {showAllStores ? 'Thu gọn' : `Xem tất cả ${storePerformanceList.length} cửa hàng`}
-                <ChevronDown size={14} aria-hidden="true" className={showAllStores ? 'rotate-180' : ''}/>
-              </button>
-            </div>}
+            {(() => {
+              const liveOrders = storePerformanceList.reduce((acc, st) => acc + st.orders, 0);
+              const liveRev = storePerformanceList.reduce((acc, st) => acc + st.revenue, 0);
+              const archivedOrders = Math.max(0, completedOrders - liveOrders);
+              const archivedRev = Math.max(0, grossRevenue - liveRev);
+              if (archivedOrders <= 0 && storePerformanceList.length <= 5) return null;
+              return (
+                <div className="analytics-store-footer">
+                  {archivedOrders > 0 && (
+                    <span className="text-[11px] text-[#7D715E]">
+                      Cộng thêm {formatNumber(archivedOrders)} đơn ({formatCurrency(archivedRev)}) từ cửa hàng đã lưu trữ để khớp tổng kỳ ({formatNumber(completedOrders)} đơn · {formatCurrency(grossRevenue)}).
+                    </span>
+                  )}
+                  {storePerformanceList.length > 5 && (
+                    <>
+                      <span aria-live="polite">Hiển thị {visibleStores.length} / {storePerformanceList.length} cửa hàng</span>
+                      <button type="button" aria-expanded={showAllStores} aria-controls="analytics-store-rows" onClick={() => setShowAllStores(value => !value)}>
+                        {showAllStores ? 'Thu gọn' : `Xem tất cả ${storePerformanceList.length} cửa hàng`}
+                        <ChevronDown size={14} aria-hidden="true" className={showAllStores ? 'rotate-180' : ''}/>
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Actionable Alerts Card — 100% Real Live Database Status */}
@@ -641,7 +658,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
             <div>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <span className="text-amber-500 font-bold">🔔</span>
+                  <Bell size={16} className="text-[#B88E4F]" aria-hidden="true" />
                   <h3 className="text-base font-bold text-[#1A1612]">Hoạt động cần chú ý</h3>
                 </div>
                 <Link to="/admin/payouts" className="text-xs text-[#B88E4F] hover:underline font-semibold flex items-center gap-1">
@@ -653,7 +670,7 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
               <div className="space-y-3">
                 {/* Alert 1: Yêu cầu duyệt đối soát & khiếu nại */}
                 <Link
-                  to="/admin/payouts"
+                  to={activeDisputesCount > 0 ? '/admin/arbitration?tab=returns' : '/admin/payouts'}
                   className="flex items-center justify-between p-2.5 rounded-xl border border-[#EAE4D7]/70 bg-[#FAF8F5] hover:bg-[#F3EFE6] transition-colors cursor-pointer group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -662,10 +679,10 @@ export const RealtimeAnalyticsPage: React.FC<RealtimeAnalyticsPageProps> = ({ re
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#1A1612] truncate">
-                        {activeDisputesCount > 0 ? `${activeDisputesCount} yêu cầu duyệt đối soát` : 'Không có tranh chấp đối soát'}
+                        {activeDisputesCount > 0 ? `${activeDisputesCount} yêu cầu đổi trả đang xử lý` : 'Không có đổi trả chờ xử lý'}
                       </p>
                       <p className="text-[10px] text-[#7D715E]">
-                        {activeDisputesCount > 0 ? 'Khiếu nại đổi trả cần trọng tài xử lý' : 'Quy trình đổi trả và bảo chứng ổn định'}
+                        {activeDisputesCount > 0 ? 'Đơn hoàn / đổi hàng đang chờ duyệt hoặc xử lý' : 'Quy trình đổi trả và bảo chứng ổn định'}
                       </p>
                     </div>
                   </div>

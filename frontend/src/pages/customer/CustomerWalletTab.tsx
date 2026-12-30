@@ -136,7 +136,7 @@ export const CustomerWalletTab: React.FC = () => {
     }
     if (entry.referenceType === 'TOPUP_DEMO') {
       return {
-        label: 'Nạp tiền thử nghiệm (Sandbox)',
+        label: 'Nạp tiền thử nghiệm',
         badgeClass: 'bg-[#FBF5EB] text-[#7D715E] border-[#EEDFC6]',
         sign: '+',
         colorClass: 'text-[#1A1612] font-bold',
@@ -319,7 +319,7 @@ export const CustomerWalletTab: React.FC = () => {
                         onClick={() => handleTopUp(sandboxAmount)}
                       >
                         {topUpLoading ? <RefreshCw size={15} className="animate-spin" /> : <Plus size={15} />}
-                        <span>{topUpLoading ? 'Đang xử lý...' : 'Nạp tiền Sandbox'}</span>
+                        <span>{topUpLoading ? 'Đang xử lý...' : 'Nạp tiền thử nghiệm'}</span>
                       </button>
                     </div>
                   </div>

@@ -76,7 +76,7 @@ describe('KOL recommendations from real attribution records', () => {
     expect(JSON.stringify(result)).not.toContain('Serum dưỡng da');
   });
 
-  it('uses declared specialty separately from text similarity and excludes missing sales axes', async () => {
+  it('uses declared specialty separately from text similarity under unified 3-axis WSM scoring', async () => {
     const kol = creator('focus', 'Đồng');
     prisma.user.findMany.mockResolvedValue([{...kol, collaboratorProfile:{...kol.collaboratorProfile,
       socialLinksJson:{specialtyCategories:['Mỹ phẩm & Làm đẹp']}}}]);
@@ -85,19 +85,20 @@ describe('KOL recommendations from real attribution records', () => {
     const row = result.recommendedKols[0];
     expect(row.evidence).toMatchObject({specialtyMatch:'EXACT',industryWeight:0});
     expect(row.scoreBreakdown.categoryScore).toBeGreaterThanOrEqual(68);
-    expect(row.scoringWeights).toMatchObject({categoryScore:.75,conversionRateScore:0,priceFitScore:0,tierAndSocialScore:0,trustAndReliabilityScore:.25});
-    expect(row.contributionBreakdown?.conversionRateScore).toBe(0);
+    expect(row.scoringWeights).toMatchObject({categoryScore:.4,conversionRateScore:.45,priceFitScore:.15,tierAndSocialScore:0,trustAndReliabilityScore:0});
+    expect(row.isRisingStar).toBe(true);
   });
 
-  it('keeps the score at four orders independent of another creator with five orders', async () => {
+  it('scores creators with four and five orders uniformly under continuous 3-axis WSM', async () => {
     const orders = (id:string,n:number) => Array.from({length:n},(_,i)=>({
       id:id+i,createdAt:new Date(),status:'COMPLETED',orderItems:[item(id,350000)],
     }));
     prisma.order.findMany.mockResolvedValue([...orders('a',4), ...orders('b',5)]);
     const scan = () => service.getRecommendedKols({productId:'product'},'admin',UserRole.SYSTEM_ADMIN,undefined,true);
     const both = await scan();
-    expect(both.summaryCounts).toEqual({performanceCount:1,coldStartCount:1});
-    expect(both.recommendedKols.find(k=>k.collaboratorId==='b')?.scoringWeights?.conversionRateScore).toBe(.25);
+    expect(both.summaryCounts).toEqual({performanceCount:2,coldStartCount:0});
+    expect(both.recommendedKols.find(k=>k.collaboratorId==='a')?.scoringWeights?.conversionRateScore).toBe(.45);
+    expect(both.recommendedKols.find(k=>k.collaboratorId==='b')?.scoringWeights?.conversionRateScore).toBe(.45);
     prisma.user.findMany.mockResolvedValue([creator('a')]);
     const alone = await scan();
     expect(alone.recommendedKols.map(k=>k.collaboratorId)).toEqual(['a']);
@@ -116,7 +117,7 @@ describe('KOL recommendations from real attribution records', () => {
     );
   });
 
-  it('penalizes refunded orders, late samples and observed traffic risks without N+1 reads', async () => {
+  it('surfaces refunded orders, late samples and observed traffic risks as warnings without a synthetic trust score', async () => {
     const now = new Date();
     prisma.order.findMany.mockResolvedValue([
       {id:'clean',createdAt:now,status:'COMPLETED',refunds:[],returnRequests:[],attributedCollaboratorId:'a',orderItems:[item('a',350000)]},
@@ -130,10 +131,13 @@ describe('KOL recommendations from real attribution records', () => {
     const a=result.recommendedKols.find(row=>row.collaboratorId==='a')!;
     const b=result.recommendedKols.find(row=>row.collaboratorId==='b')!;
     expect(a.evidence).toMatchObject({returnRate:.5,fraudPenalty:.2,sampleSla:.5});
-    expect(a.scoreBreakdown.trustAndReliabilityScore).toBeCloseTo(32);
+    expect(a.scoreBreakdown.trustAndReliabilityScore).toBe(0);
+    expect(b.scoreBreakdown.trustAndReliabilityScore).toBe(0);
+    expect(a.trustMultiplier).toBe(1);
     expect(a.lifetimeStats).toMatchObject({totalOrders:1,grossRevenue:350000});
-    expect(b.scoreBreakdown.trustAndReliabilityScore).toBeGreaterThan(a.scoreBreakdown.trustAndReliabilityScore);
-    expect(a.matchScore).toBeLessThan(b.matchScore);
+    expect(a.evidence?.warnings.join(' ')).toContain('1/2 đơn bị hoàn trả');
+    expect(a.evidence?.warnings.join(' ')).toContain('trễ hạn 1/1 video mẫu (hạn 14 ngày)');
+    expect(a.evidence?.warnings.join(' ')).toContain('lưu lượng truy cập bất thường');
     expect(prisma.order.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.sampleProductRequest.findMany).toHaveBeenCalledTimes(1);
     expect(fraud.matchingRiskSignals).toHaveBeenCalledTimes(1);
@@ -256,19 +260,18 @@ describe('KOL recommendations from real attribution records', () => {
     const kol = result.recommendedKols[0];
     expect(kol.scoreBreakdown).toMatchObject({
       categoryScore: expect.any(Number),
-      priceFitScore: 50,
+      priceFitScore: 0,
     });
-    expect(kol.scoringWeights?.conversionRateScore).toBe(0);
-    expect(kol.contributionBreakdown?.conversionRateScore).toBe(0);
+    expect(kol.scoringWeights?.conversionRateScore).toBe(0.45);
     expect(kol.isRisingStar).toBe(true);
-    expect(kol.matchLevel).toBe(kol.matchScore >= 78 ? 'Tiềm năng cao' : kol.matchScore >= 65 ? 'Có tiềm năng' : 'Cần kiểm chứng');
+    expect(kol.matchLevel).toBe('Cần cân nhắc');
     expect(kol.lifetimeStats).toMatchObject({
       totalOrders: 0,
       grossRevenue: 0,
       conversionRate: 0,
       totalClicks: 0,
     });
-    expect(kol.aiReasoning).toContain('chưa đủ dữ liệu');
+    expect(kol.aiReasoning).toContain('chưa có đơn');
     expect(result.targetProduct?.commissionRate).toBe(0);
     expect(kol.categoryMatchSource).toBe('PROFILE');
     expect(kol.dataConfidence).toBe('LOW');
@@ -296,10 +299,12 @@ describe('KOL recommendations from real attribution records', () => {
       'owner',
       UserRole.SHOP_MANAGER,
     );
-    expect(result.recommendedKols.map((k) => k.collaboratorId)).toEqual([
-      'beauty',
-      'tech',
-    ]);
+    const beautyRow = result.recommendedKols.find((k) => k.collaboratorId === 'beauty')!;
+    const techRow = result.recommendedKols.find((k) => k.collaboratorId === 'tech')!;
+    expect(result.recommendedKols).toHaveLength(2);
+    expect(beautyRow.scoreBreakdown.categoryScore).toBeGreaterThan(
+      techRow.scoreBreakdown.categoryScore,
+    );
   });
 
   it('matches skincare sales to the broader beauty catalog category', async () => {
@@ -678,5 +683,186 @@ describe('KOL recommendations from real attribution records', () => {
       expect(initial.recommendedKols).toHaveLength(2);
       expect(filtered.recommendedKols).toEqual([]);
     });
+  });
+
+  it('distinguishes high Net GMV volume vs small volume and rewards achieved Exclusive Deal KPIs', async () => {
+    const now = new Date();
+    const kolA = creator('high-gmv', 'Vàng');
+    const kolB = creator('low-gmv', 'Đồng');
+    prisma.user.findMany.mockResolvedValue([kolA, kolB]);
+    const orderDate = new Date(now.getTime() - 2 * 86400000);
+    prisma.order.findMany.mockResolvedValue([
+      ...Array.from({ length: 20 }, (_, i) => ({
+        id: `a-${i}`,
+        storeId: 'store',
+        createdAt: orderDate,
+        status: 'COMPLETED',
+        refunds: [],
+        returnRequests: [],
+        attributedCollaboratorId: 'high-gmv',
+        orderItems: [{ productId: 'product', ...item('high-gmv', 1_000_000) }],
+      })),
+      ...Array.from({ length: 2 }, (_, i) => ({
+        id: `b-${i}`,
+        storeId: 'store',
+        createdAt: orderDate,
+        status: 'COMPLETED',
+        refunds: [],
+        returnRequests: [],
+        attributedCollaboratorId: 'low-gmv',
+        orderItems: [{ productId: 'product', ...item('low-gmv', 250_000) }],
+      })),
+    ]);
+    prisma.clickTrafficLog.groupBy.mockResolvedValue([
+      { collaboratorId: 'high-gmv', _count: { _all: 40 } },
+      { collaboratorId: 'low-gmv', _count: { _all: 4 } },
+    ]);
+    prisma.exclusiveDealProposal = {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'deal-1',
+          collaboratorId: 'high-gmv',
+          storeId: 'store',
+          productId: 'product',
+          scopeType: 'SINGLE_PRODUCT',
+          targetOrders: 10,
+          targetRevenue: null,
+          commitmentStartedAt: new Date(now.getTime() - 10 * 86400000),
+          commitmentEndsAt: new Date(now.getTime() - 1000),
+          closedAt: new Date(now.getTime() - 1000),
+          scopeProducts: [],
+        },
+        {
+          id: 'deal-2',
+          collaboratorId: 'low-gmv',
+          storeId: 'store',
+          productId: 'product',
+          scopeType: 'SINGLE_PRODUCT',
+          targetOrders: 10,
+          targetRevenue: null,
+          commitmentStartedAt: new Date(now.getTime() - 10 * 86400000),
+          commitmentEndsAt: new Date(now.getTime() - 1000),
+          closedAt: new Date(now.getTime() - 1000),
+          scopeProducts: [],
+        },
+      ]),
+    };
+
+    const result = await service.getRecommendedKols({ productId: 'product' }, 'owner', UserRole.SHOP_MANAGER);
+    const high = result.recommendedKols.find((k) => k.collaboratorId === 'high-gmv')!;
+    const low = result.recommendedKols.find((k) => k.collaboratorId === 'low-gmv')!;
+    expect(high.scoreBreakdown.conversionRateScore).toBeGreaterThan(low.scoreBreakdown.conversionRateScore);
+    expect(high.evidence?.dealAchievedCount).toBe(1);
+    expect(low.evidence?.dealFailedCount).toBe(1);
+    expect(high.evidence?.industryWeight).toBeGreaterThan(0.5);
+  });
+
+  it('filters minConversionRate using link clicks + voucher saves and removes the 5-order cliff on matchLevel', async () => {
+    const now = new Date();
+    const voucherKol = {
+      ...creator('voucher-kol'),
+      collaboratorProfile: {
+        tier: { name: 'Vàng' },
+        kycStatus: 'VERIFIED',
+        bio: 'Chuyên mỹ phẩm & skincare',
+        socialLinksJson: { specialtyCategories: ['Mỹ phẩm & Làm đẹp'] },
+      },
+    };
+    const nonMatch = (id: string) => ({
+      ...creator(id),
+      collaboratorProfile: { tier: { name: 'Đồng' }, kycStatus: 'VERIFIED', bio: 'Chuyên đồ gia dụng & bếp' },
+    });
+    prisma.user.findMany.mockResolvedValue([voucherKol, nonMatch('other-1'), nonMatch('other-2'), nonMatch('other-3')]);
+    prisma.order.findMany.mockResolvedValue([
+      ...Array.from({ length: 3 }, (_, i) => ({
+        id: `vk-${i}`,
+        storeId: 'store',
+        createdAt: now,
+        status: 'COMPLETED',
+        refunds: [],
+        returnRequests: [],
+        attributedCollaboratorId: 'voucher-kol',
+        orderItems: [{ productId: 'product', ...item('voucher-kol', 350_000) }],
+      })),
+    ]);
+    prisma.customerSavedCoupon = {
+      findMany: jest.fn().mockResolvedValue(
+        Array.from({ length: 20 }, (_, i) => ({
+          userId: `u-${i}`,
+          coupon: { collaboratorId: 'voucher-kol' },
+        })),
+      ),
+    };
+    const res = await service.getRecommendedKols(
+      { productId: 'product', minConversionRate: 5, weights: { semantic: 1, conversion: 0, priceFit: 0, social: 0, trust: 0 } },
+      'owner',
+      UserRole.SHOP_MANAGER,
+    );
+    expect(res.recommendedKols.map((k) => k.collaboratorId)).toContain('voucher-kol');
+    const vk = res.recommendedKols.find((k) => k.collaboratorId === 'voucher-kol')!;
+    expect(vk.lifetimeStats.totalOrders).toBe(3);
+    expect(vk.lifetimeStats.conversionRate).toBeCloseTo(15, 1);
+    expect(vk.matchScore).toBeGreaterThanOrEqual(70);
+    expect(vk.matchLevel).toBe('Rất phù hợp');
+  });
+
+  it('re-normalizes weights cleanly to performance in NO_TARGET mode without false 0-order price warning', async () => {
+    const now = new Date();
+    prisma.order.findMany.mockResolvedValue([
+      {
+        id: 'o-1',
+        storeId: 'store',
+        createdAt: now,
+        status: 'COMPLETED',
+        refunds: [],
+        returnRequests: [],
+        attributedCollaboratorId: 'a',
+        orderItems: [{ productId: 'product', ...item('a', 350_000) }],
+      },
+    ]);
+    const res = await service.getRecommendedKols({}, 'owner', UserRole.SHOP_MANAGER);
+    const kolA = res.recommendedKols.find((k) => k.collaboratorId === 'a')!;
+    expect(kolA.scoringWeights?.categoryScore).toBe(0);
+    expect(kolA.scoringWeights?.priceFitScore).toBe(0);
+    expect(kolA.scoringWeights?.trustAndReliabilityScore).toBe(0);
+    expect(kolA.scoringWeights?.conversionRateScore).toBeCloseTo(1, 5);
+    expect(kolA.evidence?.warnings.join(' ')).not.toContain('Chưa có đơn hàng thành công');
+  });
+
+  it('never invents 2.5 CR points or 50 trust points for 0-order creators, and surfaces SLA failures purely as warnings', async () => {
+    const now = new Date();
+    prisma.user.findMany.mockResolvedValue([creator('clean-new'), creator('late-new')]);
+    prisma.clickTrafficLog.groupBy.mockResolvedValue([
+      { collaboratorId: 'clean-new', _count: { _all: 10 } },
+      { collaboratorId: 'late-new', _count: { _all: 10 } },
+    ]);
+    prisma.sampleProductRequest.findMany.mockResolvedValue([
+      {
+        collaboratorId: 'late-new',
+        deadlineAt: new Date(now.getTime() - 86400000),
+        videoSubmittedAt: null,
+        status: 'OVERDUE',
+      },
+    ]);
+    const res = await service.getRecommendedKols(
+      { productId: 'product', campaignGoal: 'COLD_START' },
+      'owner',
+      UserRole.SHOP_MANAGER,
+    );
+    const clean = res.recommendedKols.find((k) => k.collaboratorId === 'clean-new')!;
+    const late = res.recommendedKols.find((k) => k.collaboratorId === 'late-new')!;
+    expect(clean.scoreBreakdown.conversionRateScore).toBe(0);
+    expect(clean.scoreBreakdown.trustAndReliabilityScore).toBe(0);
+    expect(clean.evidence?.conversionMarginOfError).toBeUndefined();
+    expect(clean.evidence?.axisAvailability).toEqual({
+      categoryScore: true,
+      conversionRateScore: false,
+      priceFitScore: false,
+    });
+    expect(clean.matchScore).toBe(Math.round(clean.scoreBreakdown.categoryScore));
+    expect(late.scoreBreakdown.trustAndReliabilityScore).toBe(0);
+    expect(late.trustMultiplier).toBe(1);
+    expect(late.evidence?.warnings.join(' ')).toContain('trễ hạn 1/1 video mẫu (hạn 14 ngày)');
+    expect(late.matchScore).toBe(Math.round(late.scoreBreakdown.categoryScore));
   });
 });

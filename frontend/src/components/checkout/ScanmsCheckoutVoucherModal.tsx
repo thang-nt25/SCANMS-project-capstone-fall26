@@ -64,7 +64,7 @@ export function ScanmsCheckoutVoucherModal({
       });
       const result = response?.data?.data ?? response?.data ?? response;
       if (!result.valid || !Number.isFinite(Number(result.discountAmount)))
-        throw new Error("Không xác nhận được mã KOL.");
+        throw new Error("Không xác nhận được mã CTV.");
       onApplyShopCoupon(target.store.id, {
         code: result.code,
         discountAmount: Number(result.discountAmount),
@@ -91,7 +91,7 @@ export function ScanmsCheckoutVoucherModal({
       >
         <header className="flex items-center justify-between">
           <h2 id="manual-kol-code" className="font-bold">
-            Nhập mã ưu đãi KOL
+            Nhập mã ưu đãi CTV
           </h2>
           <button
             type="button"
@@ -103,8 +103,8 @@ export function ScanmsCheckoutVoucherModal({
           </button>
         </header>
         <p className="text-sm text-[#7D715E]">
-          Tự nhập mã đã sao chép từ KOL. Không lưu mã vào tài khoản hoặc cộng
-          dồn voucher Shop/Sàn.
+          Tự nhập mã đã sao chép từ CTV. Không lưu mã vào tài khoản hoặc cộng
+          dồn ưu đãi khác.
         </p>
         <form
           className="space-y-4"
@@ -129,7 +129,7 @@ export function ScanmsCheckoutVoucherModal({
             </select>
           </label>
           <label className="block text-sm">
-            Mã KOL
+            Mã CTV
             <input
               value={code}
               disabled={busy}

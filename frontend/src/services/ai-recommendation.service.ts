@@ -29,7 +29,6 @@ export interface KolLifetimeStatsSummary {
 export interface KolMatchResult {
   dataConfidence?: 'HIGH' | 'MEDIUM' | 'LOW';
   contributionBreakdown?: ScoreBreakdown;
-  topsisScore?: number;
   trustMultiplier?: number;
   calculation?: {
     norms: ScoreBreakdown;
@@ -39,13 +38,38 @@ export interface KolMatchResult {
     distanceToWorst: number;
   };
   evidence?: {
-    reachBands?: [number, number][];
+    axisAvailability?: {
+      categoryScore: boolean;
+      conversionRateScore: boolean;
+      priceFitScore: boolean;
+    };
+    trustPriorRate?: number;
     followers?: number;
     followerTier?: 'NANO' | 'MICRO' | 'MID' | 'MACRO' | 'MEGA';
     rubricStatus?: 'EKYC_VERIFIED' | 'EKYC_PENDING' | 'EKYC_FLAGGED';
     engagementTier?: 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN';
     tierScore?: number | null;
     specialtyScore?: number;
+    specialtyShare?: number;
+    baseProfileScore?: number;
+    bm25Score?: number;
+    bm25Rank?: number;
+    bm25PoolSize?: number;
+    sbertScore?: number;
+    sbertRank?: number;
+    sbertPoolSize?: number;
+    rrfActiveSources?: number;
+    recentRevenue?: number;
+    effectiveOrders?: number;
+    smoothingOrdersSource?: 'DATA_DRIVEN' | 'CONFIG_FALLBACK';
+    benchmarkPrice?: number;
+    smoothingOrders?: number;
+    industryWeightCap?: number;
+    netGmvDecay?: number;
+    gmvScale?: number;
+    crScore?: number;
+    gmvScore?: number;
+    priorSource?: 'DATA_DRIVEN' | 'LAPLACE_FALLBACK';
     contentCount?: number;
     contentMatches?: string[];
     contentSimilarity?: number;
@@ -53,8 +77,16 @@ export interface KolMatchResult {
     hasCategory?: boolean;
     targetPrice?: number;
     averagePrice?: number;
+    priceSigma?: number;
+    priceSigmaSource?: 'DATA_DRIVEN' | 'CONFIG_FALLBACK';
+    linkClicks?: number;
+    voucherSaves?: number;
+    priorClicks?: number;
+    conversionScale?: number;
+    conversionScaleSource?: 'DATA_DRIVEN' | 'CONFIG_FALLBACK';
     priorRate?: number;
     conservativeRate?: number;
+    conversionMarginOfError?: number;
     specialtyMatch?: 'EXACT' | 'RELATED' | 'PROFILE' | 'NONE';
     semanticSimilarity?: number;
     industryShare?: number;
@@ -63,6 +95,12 @@ export interface KolMatchResult {
     sampleOnTime?: number;
     refundedOrders?: number;
     deliveredOrders?: number;
+    goodTrustWeight?: number;
+    badTrustWeight?: number;
+    dealViolations?: number;
+    dealAchievedCount?: number;
+    dealFailedCount?: number;
+    halfLifeDays?: number;
     returnRate: number; fraudPenalty: number; sampleSla: number; sampleCount: number; adjustedConversionRate: number; semanticSource: string; warnings: string[] };
   scoringMode?: 'COLD_START' | 'PERFORMANCE';
   scoringWeights?: { [K in keyof ScoreBreakdown]: number };
@@ -128,7 +166,23 @@ export type MatchingWeights = { semantic: number; conversion: number; priceFit: 
 // The first CPU inference on the production VPS can take longer while loading the model.
 const MATCHING_REQUEST_TIMEOUT = 45_000;
 
+export interface KolDiscoverabilityStatus {
+  kycApproved: boolean;
+  channelCount: number;
+  hasBio: boolean;
+  hasSpecialty: boolean;
+  completedSamples: number;
+  cleanOrders: number;
+  approvedDealsCount: number;
+  achievedDealsCount: number;
+}
+
 export const aiRecommendationService = {
+  getMyDiscoverability: async (): Promise<KolDiscoverabilityStatus> => {
+    const res = await api.get('/ai/my-discoverability', { headers: { 'x-skip-cache': 'true' } });
+    return res.data?.data || res.data || res;
+  },
+
   // Gợi ý Top KOLs cho 1 sản phẩm cụ thể
   getRecommendationsForProduct: async (
     productId: string,

@@ -35,7 +35,7 @@ export function SampleRequestSummary({ request, storeName, statusLabel, deadline
       <div><span><Video size={14}/>Hạn nộp video</span><strong>{deadline ? date(deadline) : '14 ngày từ khi nhận hàng'}</strong></div>
     </div>
     <div className="sample-detail-columns">
-      <section><h4><Video size={16}/>Nội dung review</h4><dl>
+      <section><h4><Video size={16}/>Nội dung đánh giá</h4><dl>
         <div><dt>Kênh đăng</dt><dd>{channelUrl ? <a href={channelUrl} target="_blank" rel="noreferrer">{channel} ↗</a> : channel}</dd></div>
         {followers != null && <div><dt>Người theo dõi lúc đăng ký</dt><dd>{Number(followers).toLocaleString('vi-VN')}</dd></div>}
         <div><dt>Định dạng</dt><dd>{request.contentType || 'Chưa ghi nhận'}</dd></div>

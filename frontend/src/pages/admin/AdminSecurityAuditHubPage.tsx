@@ -35,7 +35,7 @@ export default function AdminSecurityAuditHubPage() {
   const tabs: HubTabItem[] = [
     {
       id: 'fraud',
-      label: 'An ninh Traffic AI',
+      label: 'Giám sát lưu lượng & Gian lận',
       icon: ShieldAlert,
     },
     {

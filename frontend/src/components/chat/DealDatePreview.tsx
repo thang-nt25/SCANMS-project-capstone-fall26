@@ -73,7 +73,7 @@ export function DealDatePreview({ days, review = false, compact }: { days: unkno
           <strong className="block tabular-nums">
             Dự kiến từ {vietnamDate.format(now)} đến {vietnamDate.format(now + Number(days) * 86400000)} · {Number(days)} ngày
           </strong>
-          Deal bắt đầu khi được duyệt lần cuối. Nếu duyệt muộn hơn, ngày kết thúc sẽ lùi tương ứng.
+          Thỏa thuận bắt đầu khi được duyệt lần cuối. Nếu duyệt muộn hơn, ngày kết thúc sẽ lùi tương ứng.
         </>
       ) : 'Chọn thời hạn từ 7 đến 366 ngày.'}
     </div>

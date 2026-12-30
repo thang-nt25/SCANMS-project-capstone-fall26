@@ -76,7 +76,6 @@ import {
   ChevronRight,
   Loader2,
   FileText,
-  Zap,
   Layers,
   LockKeyhole,
 } from 'lucide-react';
@@ -299,9 +298,9 @@ function ProductEvidenceEditor({
         {!uploading && <Plus size={17}/>}
       </button>}
       {failures.map(job=><div className="product-proof-file product-proof-failed" key={job.id}><FileImage size={22}/><div><strong>{job.file.name}</strong><small>{Math.ceil(job.file.size/1024)} KB · {job.error}</small></div><button type="button" disabled={disabled} onClick={()=>onRetry(job)}>Thử lại</button><button type="button" disabled={disabled} onClick={()=>onDiscard(job.id)} aria-label="Gỡ ảnh lỗi"><X size={16}/></button></div>)}
-      {links.map((link, index) => <div key={`${inputId}-link-${index}`} className="product-evidence-link-row"><Link2 size={16}/><input type="url" aria-label={`${title} — link ${index + 1}`} value={link} maxLength={2048} onChange={event => onLinksChange(links.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="Dán link https://..."/><button type="button" onClick={() => onLinksChange(links.filter((_, itemIndex) => itemIndex !== index))} aria-label="Xóa link minh chứng"><X size={16}/></button></div>)}
+      {links.map((link, index) => <div key={`${inputId}-link-${index}`} className="product-evidence-link-row"><Link2 size={16}/><input type="url" aria-label={`${title} — liên kết ${index + 1}`} value={link} maxLength={2048} onChange={event => onLinksChange(links.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="Dán liên kết https://..."/><button type="button" onClick={() => onLinksChange(links.filter((_, itemIndex) => itemIndex !== index))} aria-label="Xóa liên kết minh chứng"><X size={16}/></button></div>)}
 
-    </div>{required && <span className="sr-only">Thêm ít nhất một ảnh hoặc link trong một trong hai nhóm minh chứng.</span>}
+    </div>{required && <span className="sr-only">Thêm ít nhất một ảnh hoặc liên kết trong một trong hai nhóm minh chứng.</span>}
   </section>;
 
 }
@@ -582,6 +581,12 @@ export default function ProductManagementPage() {
     } catch { if(request===entryPolicyLoad.current){setEntryPolicy(null);setPricingPolicy(null); setPricingPolicyError(true);} }
   };
   useVisibleRefresh(loadPricingPolicy, showModal, true);
+  useEffect(() => {
+    if (shopCatalog && (currentStoreId || editorStore?.id)) {
+      void loadPricingPolicy();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shopCatalog, currentStoreId, editorStore?.id]);
   const [costProduct, setCostProduct] = useState<Product | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
@@ -616,7 +621,7 @@ export default function ProductManagementPage() {
     try {
       await productService.moderateProduct(product.id, 'APPROVED');
       toast.success(`Đã phê duyệt sản phẩm "${product.title || product.name}"!`, {
-        description: 'Sản phẩm đã được mở bán công khai trên hệ thống SCANMS cho khách và KOL.',
+        description: 'Sản phẩm đã được mở bán công khai trên hệ thống SCANMS cho khách hàng và CTV.',
       });
       setProducts((prev) =>
         prev.map((item) =>
@@ -650,7 +655,7 @@ export default function ProductManagementPage() {
     try {
       await productService.moderateProduct(moderatingProduct.id, 'REJECTED', moderationReason.trim());
       toast.error(`Đã từ chối kiểm duyệt "${moderatingProduct.title || moderatingProduct.name}"`, {
-        description: `Lý do: "${moderationReason.trim()}". Shop sẽ nhận được thông báo phản hồi.`,
+        description: `Lý do: "${moderationReason.trim()}". Cửa hàng sẽ nhận được thông báo phản hồi.`,
       });
       setProducts((prev) =>
         prev.map((item) =>
@@ -930,7 +935,7 @@ export default function ProductManagementPage() {
     const errors: string[] = [];
     if (!formTitle.trim()) errors.push('Vui lòng nhập tên sản phẩm.');
     if (wrongCategory) errors.push(categoryPreview.result!.message);
-    if (!formSku.trim()) errors.push('Chưa tạo được mã SKU. Vui lòng mở lại biểu mẫu.');
+    if (!formSku.trim()) errors.push('Chưa tạo được mã sản phẩm. Vui lòng mở lại biểu mẫu.');
     if (!formCategory.trim()) {
       errors.push('Vui lòng chọn ngành hàng sản phẩm.');
     }
@@ -939,7 +944,7 @@ export default function ProductManagementPage() {
     }
     if (!formImage.trim()) errors.push('Vui lòng tải ảnh bìa chính.');
     if (!formDescription.trim()) errors.push('Vui lòng nhập mô tả chi tiết sản phẩm.');
-    if (formTitle.trim().length > 255 || formSku.trim().length > 100) errors.push('Tên sản phẩm tối đa 255 ký tự và SKU tối đa 100 ký tự.');
+    if (formTitle.trim().length > 255 || formSku.trim().length > 100) errors.push('Tên sản phẩm tối đa 255 ký tự và mã sản phẩm tối đa 100 ký tự.');
     if (formSubImages.length > MAX_PRODUCT_GALLERY_IMAGES) errors.push('Sản phẩm có tối đa 4 ảnh phụ.');
     return { valid: errors.length === 0, errors };
   };
@@ -960,7 +965,7 @@ export default function ProductManagementPage() {
     formVariants.forEach((v, idx) => {
       const vLabel = formVariants.length === 1 ? 'Phân loại hàng' : `Phân loại #${idx + 1} (${v.name || 'chưa đặt tên'})`;
       if (!v.name.trim()) errors.push(`${vLabel}: Vui lòng nhập tên phân loại.`);
-      if (!v.sku.trim()) errors.push(`${vLabel}: Vui lòng nhập mã SKU.`);
+      if (!v.sku.trim()) errors.push(`${vLabel}: Vui lòng nhập mã phân loại.`);
       if (v.floorPrice === '' || v.floorPrice === undefined || Number(v.floorPrice) <= 0) {
         errors.push(`${vLabel}: Nhập giá sàn bảo vệ biên lợi nhuận > 0.`);
       }
@@ -969,7 +974,7 @@ export default function ProductManagementPage() {
       }
       if (Number(v.floorPrice) > 0 && Number(v.price) > 0) {
         if (Number(v.price) < Number(v.floorPrice)) {
-          errors.push(`${vLabel}: Giá bán (${Number(v.price).toLocaleString('vi-VN')}₫) không được thấp hơn giá sàn (${Number(v.floorPrice).toLocaleString('vi-VN')}₫).`);
+          errors.push(`${vLabel}: Giá bán (${Number(v.price).toLocaleString('vi-VN')} ₫) không được thấp hơn giá sàn (${Number(v.floorPrice).toLocaleString('vi-VN')} ₫).`);
         }
       }
       if(pricingPolicy&&Number(v.price)>0&&Number(v.floorPrice)>0) {
@@ -979,14 +984,14 @@ export default function ProductManagementPage() {
       if (v.stockQuantity === '' || v.stockQuantity === undefined || Number(v.stockQuantity) < 0 || !Number.isInteger(Number(v.stockQuantity))) {
         errors.push(`${vLabel}: Nhập tồn kho mở bán là số nguyên >= 0.`);
       }
-      if (v.name.trim().length > 150 || v.sku.trim().length > 100) errors.push(`${vLabel}: tên tối đa 150 ký tự, SKU tối đa 100 ký tự.`);
+      if (v.name.trim().length > 150 || v.sku.trim().length > 100) errors.push(`${vLabel}: tên tối đa 150 ký tự, mã phân loại tối đa 100 ký tự.`);
       if (!Number.isFinite(Number(v.price)) || !Number.isFinite(Number(v.floorPrice))) errors.push(`${vLabel}: Giá không hợp lệ.`);
       if (!useCommonShipping) errors.push(...parcelIssues(v as unknown as Record<string, unknown>, `${vLabel} · Đóng gói GHN`));
     });
 
     const skus = formVariants.map((v) => v.sku.trim().toUpperCase()).filter(Boolean);
     if (new Set(skus).size !== skus.length) {
-      errors.push('Mã SKU giữa các phân loại không được trùng nhau.');
+      errors.push('Mã phân loại không được trùng nhau.');
     }
 
     // Thông số kỹ thuật sản phẩm (cấp sản phẩm)
@@ -1014,11 +1019,11 @@ export default function ProductManagementPage() {
       errors.push('Thêm ít nhất một ảnh nhãn, tài liệu sản phẩm hoặc liên kết hồ sơ nội bộ.');
     }
     if (missingSampleQuota) {
-      errors.push('Nhập số suất mẫu là số nguyên từ 1 trở lên hoặc tắt Hàng mẫu KOL.');
+      errors.push('Nhập số suất mẫu là số nguyên từ 1 trở lên hoặc tắt Hàng mẫu CTV.');
     }
     if (formNotificationNumber.length > 100) errors.push('Số công bố tối đa 100 ký tự.');
     const proofLinks = [...formOriginProofLinks, ...formLabelProofLinks].filter(url => url.trim());
-    if (proofLinks.some(url => {try {return !['http:', 'https:'].includes(new URL(url).protocol);} catch {return true;}})) errors.push('Link minh chứng cần bắt đầu bằng http:// hoặc https://.');
+    if (proofLinks.some(url => {try {return !['http:', 'https:'].includes(new URL(url).protocol);} catch {return true;}})) errors.push('Liên kết minh chứng cần bắt đầu bằng http:// hoặc https://.');
     if (labelReadImage && !formLabelProofImages.includes(labelReadImage)) errors.push('Ảnh nguồn đọc nhãn đã bị xóa. Thêm lại ảnh hoặc đọc một ảnh nhãn khác.');
     if (labelDifferences.length && !labelReviewNote.trim()) errors.push('Có thông tin khác ảnh nhãn: bổ sung giải thích đối chiếu trước khi gửi.');
     if (labelReviewNote.length > 2000) errors.push('Giải thích đối chiếu tối đa 2.000 ký tự.');
@@ -1286,7 +1291,7 @@ export default function ProductManagementPage() {
       });
       setProductVideos(scope ? merged.filter(v=>(v.productId || v.product?.id) === scope.id) : merged);
     } catch (err) {
-      setVideoLoadError(err instanceof Error ? err.message : 'Không tải được video KOL.');
+      setVideoLoadError(err instanceof Error ? err.message : 'Không tải được video CTV.');
     } finally {
       setLoadingVideos(false);
     }
@@ -1301,8 +1306,8 @@ export default function ProductManagementPage() {
       });
       showToast(
         isFeatured
-          ? 'Đã duyệt và ghim video làm nổi bật Landing!'
-          : 'Đã phê duyệt video review thành công!',
+          ? 'Đã duyệt và ghim video làm nổi bật trang sản phẩm!'
+          : 'Đã phê duyệt video đánh giá thành công!',
       );
       setProductVideos((prev) =>
         prev.map((v) => {
@@ -1338,7 +1343,7 @@ export default function ProductManagementPage() {
   const handleConfirmRejection = async () => {
     if (!rejectionModalMedia) return;
     if (!rejectionReasonInput.trim()) {
-      toast.warning('Bắt buộc phải nhập lý do khi từ chối hoặc ẩn video review!');
+      toast.warning('Bắt buộc phải nhập lý do khi từ chối hoặc ẩn video đánh giá!');
       return;
     }
 
@@ -1351,8 +1356,8 @@ export default function ProductManagementPage() {
       });
       showToast(
         rejectionActionType === 'REJECTED'
-          ? 'Đã từ chối video review và lưu lý do kiểm duyệt.'
-          : 'Đã ẩn video khỏi Landing Page thành công.',
+          ? 'Đã từ chối video đánh giá và lưu lý do kiểm duyệt.'
+          : 'Đã ẩn video khỏi trang sản phẩm thành công.',
       );
       setProductVideos((prev) =>
         prev.map((v) =>
@@ -2276,7 +2281,7 @@ export default function ProductManagementPage() {
     }
 
     if (!formSku.trim()) {
-      const message = 'Chưa tạo được mã SKU. Vui lòng mở lại biểu mẫu.';
+      const message = 'Chưa tạo được mã sản phẩm. Vui lòng mở lại biểu mẫu.';
       setSaveError(message);
       return;
     }
@@ -2291,7 +2296,7 @@ export default function ProductManagementPage() {
     if (formVariants.length > 0) {
       const hasInvalidStock = formVariants.some((v) => v.stockQuantity === '' || v.stockQuantity === undefined || v.stockQuantity === null || Number(v.stockQuantity) < 0 || isNaN(Number(v.stockQuantity)));
       if (hasInvalidStock) {
-        const message = 'Vui lòng nhập số lượng tồn kho hợp lệ (≥ 0) cho tất cả các phân loại SKU.';
+        const message = 'Vui lòng nhập số lượng tồn kho hợp lệ (≥ 0) cho tất cả các phân loại.';
         setSaveError(message);
         return;
       }
@@ -2302,12 +2307,12 @@ export default function ProductManagementPage() {
     }
 
     if (formVariants.some((variant) => !variant.name.trim() || !variant.sku.trim() || (!variant.imageUrl?.trim() && !formImage))) {
-      const message = 'Mỗi phân loại cần có tên và mã SKU riêng (ảnh phân loại tự kế thừa từ ảnh bìa).';
+      const message = 'Mỗi phân loại cần có tên và mã riêng (ảnh phân loại tự kế thừa từ ảnh bìa).';
       setSaveError(message);
       return;
     }
     if (formVariants.some((variant) => variant.name.trim().length > 150 || variant.sku.trim().length > 100)) {
-      const message = 'Tên phân loại tối đa 150 ký tự và SKU tối đa 100 ký tự.';
+      const message = 'Tên phân loại tối đa 150 ký tự và mã phân loại tối đa 100 ký tự.';
       setSaveError(message); return;
     }
     if (normalizedVariants.some((variant) => !variant.id && !fields.some((field) => variant.attributes[field.key]?.trim()))) {
@@ -2319,7 +2324,7 @@ export default function ProductManagementPage() {
       .map((field) => variant.attributes[field.key]?.trim().toLocaleLowerCase('vi-VN') || '').join('|'));
     const filledKeys = optionKeys.filter((key) => key.replace(/\|/g, '').trim());
     if (new Set(filledKeys).size !== filledKeys.length) {
-      const message = 'Có phân loại trùng tổ hợp thuộc tính. Hãy nhập màu, size hoặc quy cách khác nhau cho từng SKU.';
+      const message = 'Có phân loại trùng tổ hợp thuộc tính. Hãy nhập màu, size hoặc quy cách khác nhau cho từng phân loại.';
       setModalStep(2); setConfigurationTab('variants');
       setSaveError(message); return;
     }
@@ -2329,7 +2334,7 @@ export default function ProductManagementPage() {
       try { return !['http:', 'https:'].includes(new URL(url).protocol); }
       catch { return true; }
     })) {
-      const message = 'Link minh chứng cần là địa chỉ bắt đầu bằng http:// hoặc https://.';
+      const message = 'Liên kết minh chứng cần là địa chỉ bắt đầu bằng http:// hoặc https://.';
       setSaveError(message); return;
     }
 
@@ -2480,11 +2485,11 @@ export default function ProductManagementPage() {
   const pageProducts = filtered.slice((currentProductPage - 1) * 10, currentProductPage * 10);
   const policyExplanation = entryPolicy && (
             <div className="space-y-3 text-sm leading-relaxed text-[#7D715E]">
-              <p className="text-[#1A1612]">Hoa hồng tính trên giá bán trước voucher. Khi đặt đơn, hệ thống áp dụng mức theo bậc KOL hoặc mức Deal đã ký. Hai mức này không cộng dồn.</p>
+              <p className="text-[#1A1612]">Hoa hồng tính trên giá bán trước mã ưu đãi. Khi đặt đơn, hệ thống áp dụng mức theo bậc CTV hoặc mức thỏa thuận đã ký. Hai mức này không cộng dồn.</p>
               <p>{entryPolicy.note}</p>
               <p>{entryPolicy.categoryPolicy
                 ? 'Hoa hồng theo bậc bằng hoa hồng cơ bản nhân với hệ số bậc, làm tròn đến một chữ số thập phân và không vượt mức tối đa của ngành.'
-                : 'Cửa hàng đang áp dụng chính sách chung. Hoa hồng theo bậc gồm hoa hồng cơ bản và phần cộng theo bậc KOL.'}</p>
+                : 'Cửa hàng đang áp dụng chính sách chung. Hoa hồng theo bậc gồm hoa hồng cơ bản và phần cộng theo bậc CTV.'}</p>
               <p>Giá sàn là số tiền cần giữ lại sau các khoản dự phòng, khác với giá vốn và giá niêm yết. Hệ thống chỉ thay giá bán khi bạn chọn áp dụng giá gợi ý.</p>
             </div>
   );
@@ -2498,10 +2503,10 @@ export default function ProductManagementPage() {
         </div>
         <dl className="commission-limits">
           <div><dt>Hoa hồng cơ bản</dt><dd>{entryPolicy.actual.baseRate}%</dd></div>
-          <div><dt>Ngưỡng cửa hàng tự duyệt</dt><dd>{entryPolicy.actual.approvalThreshold}%</dd></div>
-          <div><dt>Hoa hồng tối đa</dt><dd>{entryPolicy.actual.maxRate}%</dd></div>
+          <div><dt>Shop &amp; Vận hành tự duyệt</dt><dd>{entryPolicy.actual.approvalThreshold}%</dd></div>
+          <div><dt>Trần Admin duyệt tối đa</dt><dd>{entryPolicy.actual.maxRate}%</dd></div>
         </dl>
-        <table><thead><tr><th>Bậc KOL</th><th>{entryPolicy.categoryPolicy?'Hệ số ngành':'Phần cộng theo bậc'}</th><th>Hoa hồng áp dụng</th></tr></thead><tbody>{(['bronze','silver','gold','diamond'] as const).map((tier,index)=><tr key={tier}><th>{['Đồng','Bạc','Vàng','Kim Cương'][index]}</th><td>{entryPolicy.categoryPolicy?`× ${entryPolicy.categoryPolicy.tierMultipliers[tier]}`:`+ ${Math.round((entryPolicy.actual.tierRates[tier]-entryPolicy.actual.baseRate)*100)/100}%`}</td><td>{entryPolicy.actual.tierRates[tier]}%</td></tr>)}</tbody></table>
+        <table><thead><tr><th>Bậc CTV</th><th>{entryPolicy.categoryPolicy?'Hệ số ngành':'Phần cộng theo bậc'}</th><th>Hoa hồng áp dụng</th></tr></thead><tbody>{(['bronze','silver','gold','diamond'] as const).map((tier,index)=><tr key={tier}><th>{['Đồng','Bạc','Vàng','Kim Cương'][index]}</th><td>{entryPolicy.categoryPolicy?`× ${entryPolicy.categoryPolicy.tierMultipliers[tier]}`:`+ ${Math.round((entryPolicy.actual.tierRates[tier]-entryPolicy.actual.baseRate)*100)/100}%`}</td><td>{entryPolicy.actual.tierRates[tier]}%</td></tr>)}</tbody></table>
   </>;
 
   return (
@@ -2567,8 +2572,8 @@ export default function ProductManagementPage() {
               <Search className="w-3.5 h-3.5 text-[#7D715E] shrink-0" />
               <input
                 type="text"
-                aria-label="Tìm tên hoặc SKU sản phẩm"
-                placeholder="Tìm tên hoặc SKU sản phẩm..."
+                aria-label="Tìm tên hoặc mã sản phẩm"
+                placeholder="Tìm tên hoặc mã sản phẩm..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full min-w-0 bg-transparent border-none outline-none text-base sm:text-sm text-[#1A1612] placeholder-[#7D715E]/60"
@@ -2627,10 +2632,10 @@ export default function ProductManagementPage() {
                   type="button"
                   onClick={()=>void openAllVideoModeration()}
                   className="flex items-center justify-center w-full min-w-0 min-h-10 p-2 border border-[#EEDFC6] rounded-lg bg-[#FBF5EB] hover:bg-[#F3EFE6] hover:border-[#C59B58] text-[#1A1612] text-xs font-semibold leading-[1.4] transition cursor-pointer gap-1.5"
-                  title="Duyệt video nghiệm thu từ KOL"
+                  title="Duyệt video nghiệm thu từ CTV"
                 >
                   <Video className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
-                  <span>Video KOL</span>
+                  <span>Video CTV</span>
                   {pendingKolVideoCount > 0 && (
                     <span className="min-w-4.5 h-4.5 px-1 rounded-full bg-[#FAF0DD] border border-[#E8D4B0] text-[#B88E4F] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">
                       {pendingKolVideoCount}
@@ -2656,7 +2661,7 @@ export default function ProductManagementPage() {
                 className="flex items-center justify-center w-full min-w-0 min-h-10 p-2 border border-[#C59B58] rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-semibold leading-[1.4] transition cursor-pointer gap-1.5 shadow-2xs"
               >
                 <PlusCircle className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>Tạo link tiếp thị</span>
+                <span>Tạo liên kết tiếp thị</span>
               </button>
             )}
           </div>
@@ -2709,8 +2714,8 @@ export default function ProductManagementPage() {
               <Search className="w-3.5 h-3.5 text-[#7D715E] shrink-0" />
               <input
                 type="text"
-                aria-label="Tìm tên hoặc SKU sản phẩm"
-                placeholder="Tìm tên hoặc SKU sản phẩm..."
+                aria-label="Tìm tên hoặc mã sản phẩm"
+                placeholder="Tìm tên hoặc mã sản phẩm..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full min-w-0 bg-transparent border-none outline-none text-base sm:text-sm text-[#1A1612] placeholder-[#7D715E]/60"
@@ -2731,12 +2736,12 @@ export default function ProductManagementPage() {
         <Table className="product-table">
           <colgroup>
             <col style={{width:'4%'}}/>
-            <col style={{width:'44%'}}/>
-            <col style={{width:'11%'}}/>
-            <col style={{width:'14%'}}/>
-            <col style={{width:'8%'}}/>
+            <col style={{width:'28%'}}/>
+            <col style={{width:'15%'}}/>
             <col style={{width:'13%'}}/>
-            <col style={{width:'6%'}}/>
+            <col style={{width:'9%'}}/>
+            <col style={{width:'14%'}}/>
+            <col style={{width:'17%'}}/>
           </colgroup>
           <TableHeader>
             <TableRow>
@@ -2761,7 +2766,7 @@ export default function ProductManagementPage() {
           <TableBody>
             {pageProducts.map((p: any) => {
               const title = p.title || p.name;
-              const sku = p.sku || 'SKU';
+              const sku = p.sku || 'Chưa có mã';
               const price = p.price || 0;
               const rate = Number(p.customCommissionRate ?? currentBaseRate ?? 0);
               const stock = p.stockQuantity ?? p.stock ?? 0;
@@ -2798,7 +2803,7 @@ export default function ProductManagementPage() {
                           {title}
                         </strong>
                         <span className="product-row-sku text-[11px] text-slate-500 block mt-0.5">
-                          SKU: {sku}
+                          Mã SP: {sku}
                         </span>
                         {Array.isArray(p.variants) && p.variants.length > 0 && <span className="block mt-1 text-[11px] text-[#7D715E]">{p.variants.length} phân loại</span>}
                       </div>
@@ -2809,9 +2814,23 @@ export default function ProductManagementPage() {
                       {Number(price).toLocaleString('vi-VN')} ₫
                     </div>
                     {p.floorPrice && Number(p.floorPrice) > 0 ? (
-                      <div className="text-[10px] text-[#7D715E] flex items-center gap-1 mt-0.5">
-                        <span className="text-[#8C6226] font-medium">Giá sàn:</span>
-                        <span className="font-mono">{Number(p.floorPrice).toLocaleString('vi-VN')} ₫</span>
+                      <div className="text-[10px] text-[#7D715E] space-y-0.5 mt-0.5">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[#8C6226] font-medium">Giá sàn:</span>
+                          <span className="font-mono">{Number(p.floorPrice).toLocaleString('vi-VN')} ₫</span>
+                        </div>
+                        {(() => {
+                          const reserve = Number(entryPolicy?.pricing?.commissionPercent ?? 0) + Number(entryPolicy?.pricing?.voucherPercent ?? 0) + Number(entryPolicy?.pricing?.monthlyBonusPercent ?? 0);
+                          const safeMin = reserve > 0 && reserve < 100 ? Math.ceil(Number(p.floorPrice) / (1 - reserve / 100)) : 0;
+                          if (!safeMin) return null;
+                          const below = Number(price) < safeMin;
+                          return (
+                            <div className={`flex items-center gap-1 ${below ? 'text-[#B45309] font-semibold' : 'text-[#7D715E]'}`} title={`Tính theo tổng dự phòng trần ngành ${reserve}% (hoa hồng tối đa + mã tối đa + thưởng tháng)`}>
+                              <span>An toàn (trần {reserve}%):</span>
+                              <span className="font-mono">{safeMin.toLocaleString('vi-VN')} ₫</span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     ) : (
                       <div className="text-[10px] text-[#A79B89] mt-0.5">
@@ -2869,7 +2888,7 @@ export default function ProductManagementPage() {
                           icon={<Link2 className="w-3.5 h-3.5" />}
                           onClick={() => navigate('/collaborator/links')}
                         >
-                          Lấy Link
+                          Lấy liên kết
                         </Button>
                         <Button
                           variant="outline"
@@ -2895,7 +2914,7 @@ export default function ProductManagementPage() {
                                   }}
                                   disabled={moderationSubmitting || isOwnProductSubmission(moderatingProduct, currentUser?.id)}
                                   className="h-8 px-2.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-[#231D15] text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
-                                  title="Phê duyệt sản phẩm lên sàn ngay"
+                                  title="Phê duyệt mở bán sản phẩm ngay"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Duyệt</span>
@@ -3154,7 +3173,7 @@ export default function ProductManagementPage() {
                     <div className="sm:col-span-6">
                       <div className="product-identity-label flex items-center justify-between mb-1">
                         <label htmlFor="product-main-sku" className="text-xs font-bold text-[#1A1612]">
-                          Mã SKU chính
+                          Mã sản phẩm chính
                         </label>
 
                       </div>
@@ -3566,9 +3585,9 @@ export default function ProductManagementPage() {
 
                 {/* TẦNG 2: THANH ÁP DỤNG HÀNG LOẠT (BATCH FILL BAR) */}
                 <details open className="product-batch-tools">
-                  <summary className="product-batch-heading"><Zap size={15} /><span title="Giá bán: giá trước voucher. Giá sàn: số tiền doanh nghiệp cần giữ sau voucher và hoa hồng; không phải giá vốn.">Áp dụng giá & tồn kho cho tất cả phân loại</span>
+                  <summary className="product-batch-heading"><SlidersHorizontal size={15} /><span title="Giá bán: giá trước mã ưu đãi. Giá sàn: số tiền doanh nghiệp cần giữ sau mã ưu đãi và hoa hồng; không phải giá vốn.">Áp dụng giá & tồn kho cho tất cả phân loại</span>
                     <span className="product-pricing-policy-note" title="Bấm biểu tượng máy tính/cảnh báo ở ô giá bán để xem cách tính và dùng giá gợi ý.">
-                      {pricingPolicy ? `Hoa hồng tối đa ${pricingPolicy.commissionPercent}% · Voucher tối đa ${pricingPolicy.voucherPercent}% · Ngân sách thưởng tháng ${pricingPolicy.monthlyBonusPercent ?? 0}%` : <>{pricingPolicyError ? 'Chưa tải được chính sách giá.' : 'Đang tải…'} <button type="button" onClick={event => { event.preventDefault(); event.stopPropagation(); void loadPricingPolicy(); }}>Thử lại</button></>}
+                      {pricingPolicy ? `Hoa hồng tối đa ${pricingPolicy.commissionPercent}% · Mã ưu đãi tối đa ${pricingPolicy.voucherPercent}% · Ngân sách thưởng tháng ${pricingPolicy.monthlyBonusPercent ?? 0}%` : <>{pricingPolicyError ? 'Chưa tải được chính sách giá.' : 'Đang tải…'} <button type="button" onClick={event => { event.preventDefault(); event.stopPropagation(); void loadPricingPolicy(); }}>Thử lại</button></>}
                     </span></summary>
 
                   <div className="product-batch-grid">
@@ -3590,7 +3609,7 @@ export default function ProductManagementPage() {
                       onValueChange={setBatchPrice}
                       placeholder="Giá bán..."
                       className="h-8 w-28 rounded-lg border border-[#EAE4D7] bg-white px-2.5 text-xs font-bold tabular-nums text-[#1A1612] outline-none focus:border-[#C59B58] transition"
-                      title="Nhập giá bán trước voucher để áp dụng cho mọi phân loại"
+                      title="Nhập giá bán trước mã ưu đãi để áp dụng cho mọi phân loại"
                     /></label>
                     <label className="product-batch-field"><span>Tồn kho</span><input
                       type="number"
@@ -3607,7 +3626,7 @@ export default function ProductManagementPage() {
                       onClick={applyBatchValues}
                       className="product-batch-apply inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition cursor-pointer"
                     >
-                      <Zap size={13} />
+                      <SlidersHorizontal size={13} />
                       <span>Áp dụng</span>
                     </button>
 
@@ -3615,7 +3634,7 @@ export default function ProductManagementPage() {
                 </details>
 
                     <details className="product-safe-price-tools">
-                      <summary className="product-safe-price-label">Gợi ý giá an toàn <InfoTooltip title="Các mức gợi ý giá" text={`Nhập giá sàn trước khi chọn. ${pricingPolicy ? `Hoa hồng tối đa ${pricingPolicy.commissionPercent}%, Voucher tối đa ${pricingPolicy.voucherPercent}% và Ngân sách thưởng tháng ${pricingPolicy.monthlyBonusPercent ?? 0}% đều tính trên giá bán trước voucher.` : 'Chưa tải được chính sách giá.'} Chỉ thay giá khi bạn bấm áp dụng.`} /></summary>
+                      <summary className="product-safe-price-label">Gợi ý giá an toàn <InfoTooltip title="Các mức gợi ý giá" text={`Nhập giá sàn trước khi chọn. ${pricingPolicy ? `Hoa hồng tối đa ${pricingPolicy.commissionPercent}%, Mã ưu đãi tối đa ${pricingPolicy.voucherPercent}% và Ngân sách thưởng tháng ${pricingPolicy.monthlyBonusPercent ?? 0}% đều tính trên giá bán trước mã ưu đãi.` : 'Chưa tải được chính sách giá.'} Chỉ thay giá khi bạn bấm áp dụng.`} /></summary>
                       <div className="flex items-center gap-1">
                       {[0, 0.2, 0.3].map((reserve) => (
                         <button
@@ -3648,7 +3667,7 @@ export default function ProductManagementPage() {
                         ) : (
                           <th className="py-2.5 px-2.5 min-w-[150px]">Phân loại</th>
                         )}
-                        <th className="py-2.5 px-2.5 min-w-[110px]">SKU</th>
+                        <th className="py-2.5 px-2.5 min-w-[110px]">Mã hàng</th>
                         <th className="py-2.5 px-2.5 min-w-[115px]">
                           <span className="inline-flex items-center gap-1">
                             Giá sàn (₫)
@@ -3765,7 +3784,7 @@ export default function ProductManagementPage() {
                                   aria-label={`Giá sàn phân loại ${index + 1}`}
                                   placeholder="100.000"
                                   className="h-8.5 w-full rounded-lg border border-[#EEDFC6] bg-[#FAF8F5] px-2 text-xs font-bold tabular-nums text-[#8C6226] outline-none focus:border-[#C59B58] focus:ring-1 focus:ring-[#C59B58]/20 transition"
-                                  title="Giá sàn tối thiểu bảo vệ biên lợi nhuận của Shop (bắt buộc > 0 và <= Giá bán)"
+                                  title="Giá sàn tối thiểu bảo vệ biên lợi nhuận của cửa hàng (bắt buộc > 0 và <= Giá bán)"
                                 />
                               </td>
 
@@ -3794,8 +3813,8 @@ export default function ProductManagementPage() {
                                     isBelowHardFloor
                                       ? 'Giá bán không được thấp hơn giá sàn!'
                                       : isBelowSafeMargin
-                                      ? `Cảnh báo dự phòng: Giá thấp hơn ngưỡng gợi ý (${minSafePrice.toLocaleString('vi-VN')}₫). Bấm biểu tượng để xem số tiền còn lại và mức thiếu sàn.`
-                                      : 'Giá bán trước voucher'
+                                      ? `Cảnh báo dự phòng trần ngành: Giá thấp hơn ngưỡng gợi ý (${minSafePrice.toLocaleString('vi-VN')} ₫). Bấm biểu tượng để xem số tiền còn lại và mức thiếu sàn.`
+                                      : 'Giá bán trước mã ưu đãi'
                                   }
                                 />
                                 {isBelowHardFloor && <span id={`variant-price-error-${index}`} className="product-floor-error" role="alert">Giá bán phải ≥ giá sàn</span>}
@@ -3997,8 +4016,8 @@ export default function ProductManagementPage() {
                     <header className="product-rate-heading">
                       <span><Coins size={16} />Hoa hồng cơ bản</span>
                       <small className="product-standard-rate-note">{productTierRates
-                        ? `(Theo bậc KOL: ${Math.min(...Object.values(productTierRates))}%–${Math.max(...Object.values(productTierRates))}%)`
-                        : 'Đang tải mức theo bậc KOL'}</small>
+                        ? `(Theo bậc CTV: ${Math.min(...Object.values(productTierRates))}%–${Math.max(...Object.values(productTierRates))}%)`
+                        : 'Đang tải mức theo bậc CTV'}</small>
                     </header>
                     <div className="product-affiliate-value">
                       <strong>{productBaseRate != null ? `${productBaseRate}%` : 'Đang tải tỷ lệ'} · {variantPriceRange.min > 0 && productBaseRate != null ? `${variantPriceRange.isRange ? 'từ ' : ''}${Math.round(variantPriceRange.min * (productBaseRate ?? 0) / 100).toLocaleString('vi-VN')} ₫ / sản phẩm` : 'Chưa có giá'}</strong>
@@ -4012,12 +4031,12 @@ export default function ProductManagementPage() {
                   </section>
                   <section className="product-affiliate-setting product-sample-setting">
                     <header>
-                      <span><Package size={16} />Hàng mẫu KOL
+                      <span><Package size={16} />Hàng mẫu CTV
                         <label htmlFor="product-sample-quota" className="sr-only">Số suất mẫu</label>
                         {missingSampleQuota&&<small id="sample-quota-hint" role="status">{formSampleQuota===''?' · Chưa nhập số suất':' · Cần số nguyên ≥ 1'}</small>}
                       </span>
                       <label className="product-sample-switch">
-                        <input type="checkbox" role="switch" aria-label="Cấp hàng mẫu cho KOL" checked={formSampleEnabled} onChange={(event) => setFormSampleEnabled(event.target.checked)} />
+                        <input type="checkbox" role="switch" aria-label="Cấp hàng mẫu cho CTV" checked={formSampleEnabled} onChange={(event) => setFormSampleEnabled(event.target.checked)} />
                         <span aria-hidden="true" />
                       </label>
                     </header>
@@ -4137,7 +4156,7 @@ export default function ProductManagementPage() {
                   <span>{variantPriceRange.min.toLocaleString('vi-VN')} ₫{variantPriceRange.isRange ? ` – ${variantPriceRange.max.toLocaleString('vi-VN')} ₫` : ''}</span>
                   <span className="product-review-stock">Tồn kho: {(formVariants.length ? totalVariantStock : Number(formStock || 0)).toLocaleString('vi-VN')}</span>
                   <span className="product-review-samples" aria-live="polite" aria-atomic="true">
-                    Hàng mẫu KOL: {!formSampleEnabled ? 'Tắt' : missingSampleQuota
+                    Hàng mẫu CTV: {!formSampleEnabled ? 'Tắt' : missingSampleQuota
                       ? (formSampleQuota === '' ? 'Chưa nhập' : 'Không hợp lệ')
                       : `${formSampleQuota.toLocaleString('vi-VN')} suất`}
                   </span>
@@ -4226,7 +4245,7 @@ export default function ProductManagementPage() {
           onClose={() => setDiscountModalProduct(null)}
           onSuccess={() => {
             setDiscountModalProduct(null);
-            showToast('Đã gửi đề xuất giảm giá thành công. Yêu cầu đang chờ thẩm định Maker-Checker!');
+            showToast('Đã gửi đề xuất giảm giá thành công. Yêu cầu đang chờ thẩm định hai cấp!');
           }}
         />
       )}
@@ -4241,7 +4260,7 @@ export default function ProductManagementPage() {
           onSuccess={() => {
             setBulkDiscountProducts(null);
             setSelectedIds([]);
-            showToast('Đã gửi đề xuất giảm giá hàng loạt thành công. Yêu cầu đang chờ thẩm định Maker-Checker!');
+            showToast('Đã gửi đề xuất giảm giá hàng loạt thành công. Yêu cầu đang chờ thẩm định hai cấp!');
           }}
         />
       )}
@@ -4255,19 +4274,19 @@ export default function ProductManagementPage() {
                 <CheckCircle2 className="w-5 h-5 text-[#059669]" />
               </div>
               <div>
-                <h3 className="text-base font-extrabold text-[#1A1612] m-0">Phê duyệt sản phẩm lên sàn</h3>
+                <h3 className="text-base font-extrabold text-[#1A1612] m-0">Phê duyệt mở bán sản phẩm</h3>
                 <p className="text-xs text-[#7D715E] m-0 mt-0.5">Sản phẩm sẽ được hiển thị công khai trên SCANMS</p>
               </div>
             </div>
 
             <div className="bg-[#FAF8F5] p-3 rounded-xl border border-[#EAE4D7] text-xs text-[#7D715E] space-y-1 mb-4">
               <div className="truncate">• <strong>Sản phẩm:</strong> <span className="text-[#1A1612] font-semibold">{moderatingProduct.title || moderatingProduct.name}</span></div>
-              <div>• <strong>Mã SKU:</strong> <span className="font-mono font-bold text-[#B88E4F]">{moderatingProduct.sku}</span></div>
+              <div>• <strong>Mã sản phẩm:</strong> <span className="font-mono font-bold text-[#B88E4F]">{moderatingProduct.sku}</span></div>
               <div>• <strong>Giá bán:</strong> <span className="font-bold text-[#1A1612]">{Number(moderatingProduct.price || 0).toLocaleString('vi-VN')} ₫</span></div>
             </div>
 
             <p className="text-xs text-[#7D715E] leading-relaxed mb-4">
-              Sau khi phê duyệt, sản phẩm sẽ được mở bán chính thức trên hệ thống SCANMS, khách hàng có thể đặt mua và KOL có thể lấy link tiếp thị liên kết để nhận hoa hồng.
+              Sau khi phê duyệt, sản phẩm sẽ được mở bán chính thức trên hệ thống SCANMS, khách hàng có thể đặt mua và CTV có thể lấy liên kết tiếp thị để nhận hoa hồng.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#EAE4D7]">
@@ -4314,13 +4333,13 @@ export default function ProductManagementPage() {
               </div>
               <div>
                 <h3 className="text-base font-extrabold text-[#1A1612] m-0">Từ chối kiểm duyệt sản phẩm</h3>
-                <p className="text-xs text-[#7D715E] m-0 mt-0.5">Sản phẩm sẽ bị chặn bán và gửi lý do cho Shop</p>
+                <p className="text-xs text-[#7D715E] m-0 mt-0.5">Sản phẩm sẽ bị chặn bán và gửi lý do cho cửa hàng</p>
               </div>
             </div>
 
             <div className="bg-[#FAF8F5] p-3 rounded-xl border border-[#EAE4D7] text-xs text-[#7D715E] space-y-1 mb-3.5">
               <div className="truncate">• <strong>Sản phẩm:</strong> <span className="text-[#1A1612] font-semibold">{moderatingProduct.title || moderatingProduct.name}</span></div>
-              <div>• <strong>Mã SKU:</strong> <span className="font-mono font-bold text-[#B88E4F]">{moderatingProduct.sku}</span></div>
+              <div>• <strong>Mã sản phẩm:</strong> <span className="font-mono font-bold text-[#B88E4F]">{moderatingProduct.sku}</span></div>
             </div>
 
             <div className="space-y-2 mb-4">
@@ -4350,7 +4369,7 @@ export default function ProductManagementPage() {
               <textarea
                 value={moderationReason}
                 onChange={(e) => setModerationReason(e.target.value)}
-                placeholder="Nhập lý do cụ thể để Shop nắm rõ và khắc phục..."
+                placeholder="Nhập lý do cụ thể để cửa hàng nắm rõ và khắc phục..."
                 rows={3}
                 className="w-full bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl p-2.5 text-xs text-[#1A1612] outline-none focus:border-[#DC2626] focus:ring-2 focus:ring-[#DC2626]/20 transition resize-none font-medium"
               />
@@ -4410,7 +4429,7 @@ export default function ProductManagementPage() {
                 </div>
                 <div className="min-w-0">
                   <h3 id="kol-video-review-title" className="text-base font-semibold text-[#1A1612] m-0 flex flex-wrap items-center gap-2">
-                    Video KOL
+                    Video CTV
                     <span className="kol-video-scope border border-[#EAE4D7] rounded-md px-1.5 py-0.5 text-[#7D715E] bg-white text-[10px] font-medium tracking-normal">{selectedVideoProduct.id === '__ALL__' ? 'Tất cả sản phẩm' : selectedVideoProduct.sku}</span>
                   </h3><p className="product-video-subtitle">Quản lý nội dung theo sản phẩm</p>
                 </div>
@@ -4426,7 +4445,7 @@ export default function ProductManagementPage() {
             </div>
 
             {productVideos.length > 0 && <div className="kol-video-review-tools kol-video-tools-compact">
-              <label className="kol-video-search-field"><Search size={16} aria-hidden="true"/><input value={videoSearch} onChange={event=>setVideoSearch(event.target.value)} placeholder="Tìm KOL, video…" aria-label="Tìm video KOL"/></label>
+              <label className="kol-video-search-field"><Search size={16} aria-hidden="true"/><input value={videoSearch} onChange={event=>setVideoSearch(event.target.value)} placeholder="Tìm CTV, video…" aria-label="Tìm video CTV"/></label>
               {!shopCatalog && <Select value={videoProductFilter} onChange={event=>setVideoProductFilter(event.target.value)} searchable={false} portal aria-label="Lọc video theo sản phẩm" options={[{value:'ALL',label:'Tất cả sản phẩm'},...videoProducts.map(item=>({value:item.id,label:item.title}))]}/>}
               <Select value={videoFilter} onChange={event=>setVideoFilter(event.target.value)} searchable={false} portal aria-label="Lọc trạng thái video" options={[
                 {value:'ALL',label:`Tất cả trạng thái (${productVideos.length})`},
@@ -4436,9 +4455,9 @@ export default function ProductManagementPage() {
             <div className="kol-video-review-list flex-1 overflow-y-auto p-3 sm:p-[14px_16px] space-y-3 overscroll-contain [scrollbar-color:#EEDFC6_#FFFFFF]">
               {loadingVideos ? (
                 <div className="text-center py-10 text-xs text-[#7D715E]">
-                  Đang tải danh sách video review từ máy chủ...
+                  Đang tải danh sách video đánh giá từ máy chủ...
                 </div>
-              ) : videoLoadError ? <div role="alert" className="kol-video-empty"><strong>Không tải được video KOL.</strong><button type="button" onClick={()=>void openAllVideoModeration(shopCatalog ? selectedVideoProduct : undefined)}>Thử lại</button></div> : shownVideos.length === 0 ? (
+              ) : videoLoadError ? <div role="alert" className="kol-video-empty"><strong>Không tải được video CTV.</strong><button type="button" onClick={()=>void openAllVideoModeration(shopCatalog ? selectedVideoProduct : undefined)}>Thử lại</button></div> : shownVideos.length === 0 ? (
                 <div className="kol-video-empty"><Video size={28} aria-hidden="true"/><strong>Chưa có video trong mục này</strong></div>
               ) : (
                 <div className="kol-video-workspace">
@@ -4447,7 +4466,7 @@ export default function ProductManagementPage() {
                     {pagedVideos.map((video: any, index: number) => (
                       <button key={video.id} type="button" className="kol-video-picker-item" data-status={video.status} aria-pressed={activeReviewVideo?.id === video.id} onClick={() => setActiveVideoId(video.id)}>
                         <span className="kol-video-picker-thumb">{video.posterUrl || video.product?.imageUrl ? <img src={video.posterUrl || video.product.imageUrl} onError={handleProductImageError} alt="" /> : <Video size={18} />}<span>{index + 1}</span></span>
-                        <span className="kol-video-picker-text"><strong>{video.title || 'Video review sản phẩm'}</strong><span>{video.collaborator?.fullName || 'Nhà sáng tạo'}</span><small>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn', SAMPLE_RECORD:'Đã nộp qua hàng mẫu' } as Record<string, string>)[video.status] || video.status}{video.isFeatured ? ' · Đã ghim' : ''}</small></span>
+                        <span className="kol-video-picker-text"><strong>{video.title || 'Video đánh giá sản phẩm'}</strong><span>{video.collaborator?.fullName || 'Cộng tác viên'}</span><small>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn', SAMPLE_RECORD:'Đã nộp qua hàng mẫu' } as Record<string, string>)[video.status] || video.status}{video.isFeatured ? ' · Đã ghim' : ''}</small></span>
                       </button>
                     ))}
                     {videoPickerPages>1 && <div className="kol-video-pages" aria-label="Chuyển trang video"><button type="button" aria-label="Trang video trước" disabled={visibleVideoPage===0} onClick={()=>changeVideoPage(visibleVideoPage-1)}>‹</button><span>{visibleVideoPage+1} / {videoPickerPages}</span><button type="button" aria-label="Trang video sau" disabled={visibleVideoPage===videoPickerPages-1} onClick={()=>changeVideoPage(visibleVideoPage+1)}>›</button></div>}
@@ -4466,7 +4485,7 @@ export default function ProductManagementPage() {
                     >
                       <div className="kol-video-review-layout grid grid-cols-1 sm:grid-cols-[224px_minmax(0,1fr)] gap-3 sm:gap-4 items-start">
                         <div className="kol-video-player overflow-hidden border border-[#EAE4D7] rounded-[10px] bg-[#FAF8F5] max-sm:w-full max-sm:max-w-[280px] max-sm:justify-self-center">
-                          <KolReviewPlayer key={v.id} url={v.urlOrContent} poster={v.posterUrl || v.product?.imageUrl} title={v.title || 'của KOL'}/>
+                          <KolReviewPlayer key={v.id} url={v.urlOrContent} poster={v.posterUrl || v.product?.imageUrl} title={v.title || 'của CTV'}/>
 
                         </div>
 
@@ -4474,7 +4493,7 @@ export default function ProductManagementPage() {
                       <div className="space-y-2 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <strong className="kol-video-title text-sm font-semibold text-[#1A1612]" title={v.title}>
-                            {v.title || 'Video review sản phẩm'}
+                            {v.title || 'Video đánh giá sản phẩm'}
                           </strong>
                           {isPending && <Badge variant="neutral" className="kol-video-status"><Clock3 className="h-3 w-3 text-[#B88E4F]" />Chờ duyệt</Badge>}
                           {isApproved && <Badge variant="neutral" className="kol-video-status"><CheckCircle2 className="h-3 w-3 text-[#059669]" />Đã duyệt</Badge>}
@@ -4490,8 +4509,8 @@ export default function ProductManagementPage() {
 
                         <section className="kol-video-details" aria-label="Thông tin video và sản phẩm">
                         <div className="kol-video-metadata text-[11px] text-[#7D715E]">
-                          <p>Tiêu đề: <strong>{v.title || 'Video review sản phẩm'}</strong></p>
-                          <p>KOL: <strong>{v.collaborator?.fullName || 'Nhà sáng tạo'}</strong></p>
+                          <p>Tiêu đề: <strong>{v.title || 'Video đánh giá sản phẩm'}</strong></p>
+                          <p>CTV: <strong>{v.collaborator?.fullName || 'Cộng tác viên'}</strong></p>
                           <p>
                             Sản phẩm:{' '}
                             <strong className="text-[#1A1612]">
@@ -4553,7 +4572,7 @@ export default function ProductManagementPage() {
                               disabled={reviewingMediaId === v.id}
                               onClick={() => handleApproveVideo(v.id, true)}
                               className="px-2.5 py-1.5 rounded-lg bg-[#FBF5EB] border border-[#EAE4D7] text-[#B88E4F] font-bold text-xs hover:bg-[#F3EFE6] transition cursor-pointer disabled:opacity-50"
-                              title="Duyệt và đặt làm video nổi bật nhất trên Landing"
+                              title="Duyệt và đặt làm video nổi bật nhất trên trang chính"
                             >
                               <Star className="h-3.5 w-3.5" /> Duyệt &amp; ghim
                             </button>
@@ -4610,10 +4629,10 @@ export default function ProductManagementPage() {
 
       {rejectionModalMedia && <Modal isOpen stickyHeader maxWidth="2xl" overlayClassName="!z-[70]" className="product-video-decision product-dialog-v2"
         onClose={() => { if (!reviewingMediaId) setRejectionModalMedia(null); }}
-        title={rejectionActionType === 'REJECTED' ? 'Từ chối video KOL' : 'Ẩn video KOL'}
-        subtitle="Lý do được lưu lại để KOL và cửa hàng đối chiếu"
+        title={rejectionActionType === 'REJECTED' ? 'Từ chối video CTV' : 'Ẩn video CTV'}
+        subtitle="Lý do được lưu lại để CTV và cửa hàng đối chiếu"
         footer={<div className="product-dialog-buttons"><button type="button" disabled={Boolean(reviewingMediaId)} onClick={() => setRejectionModalMedia(null)}>Hủy bỏ</button><button type="button" className="product-primary" onClick={handleConfirmRejection} disabled={!rejectionReasonInput.trim() || Boolean(reviewingMediaId)}>{reviewingMediaId ? 'Đang xử lý…' : rejectionActionType === 'REJECTED' ? 'Xác nhận từ chối' : 'Xác nhận ẩn'}</button></div>}>
-        <div className="product-pause-identity"><img src={getSafeProductImageUrl(rejectionModalMedia.posterUrl || rejectionModalMedia.product?.imageUrl)} onError={handleProductImageError} alt=""/><div><strong>{rejectionModalMedia.title || 'Video review sản phẩm'}</strong><p>{rejectionModalMedia.collaborator?.fullName || 'KOL'} · {rejectionModalMedia.product?.title || selectedVideoProduct?.title}</p></div></div>
+        <div className="product-pause-identity"><img src={getSafeProductImageUrl(rejectionModalMedia.posterUrl || rejectionModalMedia.product?.imageUrl)} onError={handleProductImageError} alt=""/><div><strong>{rejectionModalMedia.title || 'Video đánh giá sản phẩm'}</strong><p>{rejectionModalMedia.collaborator?.fullName || 'CTV'} · {rejectionModalMedia.product?.title || selectedVideoProduct?.title}</p></div></div>
         <label className="product-video-decision-reason">Lý do {rejectionActionType === 'REJECTED' ? 'từ chối' : 'ẩn video'} <span>*</span><textarea autoFocus value={rejectionReasonInput} onChange={event => setRejectionReasonInput(event.target.value)} maxLength={2000} rows={4} placeholder="Mô tả cụ thể nội dung cần điều chỉnh hoặc căn cứ xử lý…"/></label>
         <p className="product-video-decision-help">{rejectionReasonInput.length} / 2.000 ký tự</p>
       </Modal>}

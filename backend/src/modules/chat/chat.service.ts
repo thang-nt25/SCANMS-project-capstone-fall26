@@ -315,7 +315,10 @@ export class ChatService {
           ],
         };
     const conversations = await this.prisma.conversation.findMany({
-      where: conversationWhere,
+      where: {
+        ...conversationWhere,
+        store: { isDeleted: false },
+      },
       include: {
         _count: {
           select: {

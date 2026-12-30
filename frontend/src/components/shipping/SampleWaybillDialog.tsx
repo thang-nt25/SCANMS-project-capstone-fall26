@@ -204,7 +204,7 @@ export function SampleWaybillDialog({ sample, manualTracking, busy, error, onAdd
                   <Check size={15} className="sample-waybill-choice-check" aria-hidden="true"/>
                 </div>
                 <dl className="sample-waybill-create-costs">
-                  <div><dt>KOL trả khi nhận hàng</dt><dd>0 ₫<small>Không thu hộ (COD)</small></dd></div>
+                  <div><dt>CTV trả khi nhận hàng</dt><dd>0 ₫<small>Không thu hộ</small></dd></div>
                   <div><dt>Cước vận chuyển</dt><dd>Chỉ thử nghiệm<small>Không tính vào phí thực tế</small></dd></div>
                 </dl>
               </>

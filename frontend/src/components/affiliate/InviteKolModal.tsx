@@ -45,7 +45,7 @@ export function InviteKolModal({ onClose, store }: { onClose: () => void; store?
       });
       const result = response?.data || response;
       if (!result?.invitation?.id) throw new Error('Máy chủ chưa xác nhận lời mời. Vui lòng thử lại.');
-      setInviteSuccess(`Đã gửi lời mời tới ${email}. Chờ KOL phản hồi.`);
+      setInviteSuccess(`Đã gửi lời mời tới ${email}. Chờ CTV phản hồi.`);
       setInviteEmail('');
       toast.success('Đã gửi lời mời hợp tác trên SCANMS.');
     } catch (error) {
@@ -63,16 +63,16 @@ export function InviteKolModal({ onClose, store }: { onClose: () => void; store?
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="invite-kol-title" className="kol-invite-dialog flex max-h-[90dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white shadow-[0_24px_70px_rgba(35,29,21,0.18)]" onKeyDown={event => { if (event.key === 'Escape') closeInviteModal(); }} onClick={(event) => event.stopPropagation()}>
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EAE4D7] px-5 py-4">
           <div className="min-w-0">
-            <h3 id="invite-kol-title" className="text-lg font-semibold leading-6 text-[#1A1612]">Mời KOL hợp tác</h3>
+            <h3 id="invite-kol-title" className="text-lg font-semibold leading-6 text-[#1A1612]">Mời CTV hợp tác</h3>
             {ownedStore?.name && <p className="mt-1 text-xs text-[#7D715E]">{ownedStore.name}</p>}
           </div>
-          <button type="button" disabled={inviting} onClick={closeInviteModal} aria-label="Đóng lời mời KOL" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#7D715E] transition hover:bg-[#FBF5EB] disabled:opacity-40"><X className="h-4 w-4" /></button>
+          <button type="button" disabled={inviting} onClick={closeInviteModal} aria-label="Đóng lời mời CTV" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#7D715E] transition hover:bg-[#FBF5EB] disabled:opacity-40"><X className="h-4 w-4" /></button>
         </header>
         <form id="kol-invite-form" onSubmit={handleInviteKol} className="min-h-0 overflow-y-auto px-5 py-5">
 
           <label htmlFor="kol-invite-email" className="mb-1.5 block text-[13px] font-medium text-[#1A1612]">Email tài khoản SCANMS <span className="text-[#DC2626]">*</span></label>
-          <div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#B88E4F]" /><input id="kol-invite-email" type="email" required autoComplete="email" maxLength={254} disabled={inviting} placeholder="Nhập email KOL…" value={inviteEmail} onChange={(event) => { setInviteEmail(event.target.value); setInviteError(''); setInviteSuccess(''); }} aria-invalid={!!inviteError} aria-describedby="kol-invite-help" className="h-[42px]! w-full rounded-lg! border border-[#EAE4D7] bg-white pl-10 pr-3 text-sm text-[#1A1612] outline-none transition-colors duration-150 placeholder:text-[#A79B89] focus:border-[#C59B58] focus:ring-0! disabled:opacity-60" /></div>
-          <p id="kol-invite-help" role={inviteError ? 'alert' : undefined} className={`mt-2 text-xs leading-relaxed ${inviteError ? 'text-[#DC2626]' : 'text-[#7D715E]'}`}>{inviteError || (inviteSuccess ? '' : 'Chờ KOL chấp nhận để bắt đầu hợp tác.')}</p>
+          <div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#B88E4F]" /><input id="kol-invite-email" type="email" required autoComplete="email" maxLength={254} disabled={inviting} placeholder="Nhập email CTV…" value={inviteEmail} onChange={(event) => { setInviteEmail(event.target.value); setInviteError(''); setInviteSuccess(''); }} aria-invalid={!!inviteError} aria-describedby="kol-invite-help" className="h-[42px]! w-full rounded-lg! border border-[#EAE4D7] bg-white pl-10 pr-3 text-sm text-[#1A1612] outline-none transition-colors duration-150 placeholder:text-[#A79B89] focus:border-[#C59B58] focus:ring-0! disabled:opacity-60" /></div>
+          <p id="kol-invite-help" role={inviteError ? 'alert' : undefined} className={`mt-2 text-xs leading-relaxed ${inviteError ? 'text-[#DC2626]' : 'text-[#7D715E]'}`}>{inviteError || (inviteSuccess ? '' : 'Chờ CTV chấp nhận để bắt đầu hợp tác.')}</p>
           {inviteSuccess && <div role="status" className="mt-3 flex items-start gap-2 rounded-xl border border-[#EAE4D7] bg-white p-3 text-sm text-[#1A1612]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" /><p>{inviteSuccess}</p></div>}
 
 

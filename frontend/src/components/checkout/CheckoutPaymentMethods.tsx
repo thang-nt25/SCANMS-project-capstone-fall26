@@ -152,6 +152,10 @@ export function CheckoutPaymentMethods({
         </label>
       </fieldset>
 
+      <p className="mx-4 sm:mx-6 mb-4 text-[11px] leading-relaxed text-[#7D715E]">
+        Hệ thống không hỗ trợ thanh toán khi nhận hàng (COD) để bảo đảm đối soát đơn hàng thực và ghi nhận hoa hồng CTV minh bạch sau 14 ngày không hoàn trả.
+      </p>
+
       {method === 'PAYOS' && payosAvailable === false && (
         <p
           className="checkout-payment-notice mx-4 sm:mx-6 mb-4 p-3 border border-[#EEDFC6] rounded-xl bg-[#FBF5EB] text-[#B45309] text-xs leading-relaxed"

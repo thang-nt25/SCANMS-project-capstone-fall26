@@ -13,11 +13,11 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
   admin: [
     {
       id: 'admin-thang',
-      name: 'Nguyễn Thành Thắng',
+      name: 'Quản trị viên SCANMS',
       email: 'admin@scanms.vn',
       password: 'Admin@123456',
       role: 'admin',
-      badge: 'Super Admin · Toàn quyền',
+      badge: 'Quản trị tối cao · Toàn quyền',
     },
   ],
   manager: [
@@ -27,7 +27,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'manager@scanms.vn',
       password: 'Manager@123456',
       role: 'manager',
-      badge: 'Vận hành sàn · Duyệt eKYC',
+      badge: 'Vận hành hệ thống · Duyệt xác minh',
     },
   ],
   shop: [
@@ -71,7 +71,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'kol.bronze@scanms.vn',
       password: 'Kol@123456',
       role: 'kol',
-      badge: 'Hạng Đồng (10%) · 25K Follower',
+      badge: 'Hạng Đồng (10%) · 25K Theo dõi',
     },
     {
       id: 'kol-silver',
@@ -79,7 +79,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'kol.silver@scanms.vn',
       password: 'Kol@123456',
       role: 'kol',
-      badge: 'Hạng Bạc (11%) · 85K Follower',
+      badge: 'Hạng Bạc (11%) · 85K Theo dõi',
     },
     {
       id: 'kol-gold',
@@ -87,7 +87,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'kol.gold@scanms.vn',
       password: 'Kol@123456',
       role: 'kol',
-      badge: 'Hạng Vàng (12%) · 280K Follower',
+      badge: 'Hạng Vàng (12%) · 280K Theo dõi',
     },
     {
       id: 'kol-diamond',
@@ -95,7 +95,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'kol.diamond@scanms.vn',
       password: 'Kol@123456',
       role: 'kol',
-      badge: 'Hạng Kim Cương (13%) · 650K Follower',
+      badge: 'Hạng Kim Cương (13%) · 650K Theo dõi',
     },
   ],
   customer: [
@@ -105,7 +105,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'customer.an@scanms.vn',
       password: 'Customer@123456',
       role: 'customer',
-      badge: 'Mua hàng qua link · Ví 2.5Tr',
+      badge: 'Mua qua liên kết · Ví mua sắm',
     },
     {
       id: 'customer-binh',
@@ -113,7 +113,7 @@ export const ALL_DEMO_ACCOUNTS: Record<DemoLoginRole, DemoAccountDetail[]> = {
       email: 'customer.binh@scanms.vn',
       password: 'Customer@123456',
       role: 'customer',
-      badge: 'Khiếu nại đổi trả GHN · Demo',
+      badge: 'Tài khoản mới · Ví 2,5Tr',
     },
   ],
 };

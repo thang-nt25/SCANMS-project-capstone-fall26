@@ -188,6 +188,7 @@ export function PartnerDossier({
   const [tab, setTab] = useState(initialSection === 'bank' ? 2 : initialSection === 'channel' ? 1 : 0);
   const [history, setHistory] = useState(false);
   const [preview, setPreview] = useState('');
+  const [previewRotation, setPreviewRotation] = useState(0);
   const [mode, setMode] = useState<Decision | null>(null);
   const [items, setItems] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -213,7 +214,7 @@ export function PartnerDossier({
   };
   const close = () => {
     if (!busy) {
-      if (preview) setPreview('');
+      if (preview) { setPreview(''); setPreviewRotation(0); }
       else if (mode) setMode(null);
       else onClose();
     }
@@ -496,7 +497,7 @@ export function PartnerDossier({
                       checked={rubricOwner}
                       onChange={(e) => setRubricOwner(e.target.checked)}
                     />
-                    1. Chính chủ &amp; số follower khớp ảnh chụp Studio
+                    1. Chính chủ &amp; số người theo dõi khớp ảnh Studio
                   </label>
                   <label className="flex items-center gap-2 text-[#1A1612]">
                     <input
@@ -514,10 +515,10 @@ export function PartnerDossier({
                         onChange={(e) => setRubricTier(e.target.value as 'HIGH' | 'HEALTHY' | 'LOW' | 'UNKNOWN')}
                         className="rounded border border-[#EAE4D7] bg-white px-2 py-1 text-xs text-[#1A1612]"
                       >
-                        <option value="HIGH">HIGH — Rất tốt (+5 Trust)</option>
-                        <option value="HEALTHY">HEALTHY — Lành mạnh (+2 Trust)</option>
-                        <option value="LOW">LOW — Thấp (-5 Trust)</option>
-                        <option value="UNKNOWN">UNKNOWN — Chưa đủ ảnh (0)</option>
+                        <option value="HIGH">Cao — Rất tốt (+5 tin cậy)</option>
+                        <option value="HEALTHY">Ổn định — Lành mạnh (+2 tin cậy)</option>
+                        <option value="LOW">Thấp (-5 tin cậy)</option>
+                        <option value="UNKNOWN">Chưa rõ — Chưa đủ ảnh (0)</option>
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-[#7D715E]">
@@ -643,15 +644,37 @@ export function PartnerDossier({
         )}
       </div>
       {preview && (
-        <button
-          autoFocus
-          className="pd-preview"
-          aria-label="Đóng ảnh phóng to"
-          onClick={() => setPreview('')}
+        <div
+          className="pd-preview fixed inset-0 z-[120] flex flex-col items-center justify-center gap-4 bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ảnh hồ sơ phóng to"
+          onClick={(e) => { if (e.target === e.currentTarget) { setPreview(''); setPreviewRotation(0); } }}
         >
-          <img src={preview} alt="Ảnh hồ sơ phóng to" />
-          <span>Đóng ảnh ×</span>
-        </button>
+          <img
+            src={preview}
+            alt="Ảnh hồ sơ phóng to"
+            style={{ transform: `rotate(${previewRotation}deg)` }}
+            className="max-h-[78vh] max-w-[90vw] rounded-lg object-contain transition-transform"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPreviewRotation((r) => (r + 90) % 360)}
+              className="rounded-lg border border-white/30 bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
+            >
+              Xoay 90°
+            </button>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => { setPreview(''); setPreviewRotation(0); }}
+              className="rounded-lg border border-white/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1612] hover:bg-[#FAF8F5] cursor-pointer"
+            >
+              Đóng ảnh ×
+            </button>
+          </div>
+        </div>
       )}
     </Modal>
   );

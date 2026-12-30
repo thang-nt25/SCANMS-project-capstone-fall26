@@ -5,12 +5,12 @@ import { getSafeProductImageUrl, handleProductImageError } from '@/utils/marketp
 const labels: Record<string,string> = {
   SAMPLE_ADMIN_DELIVERY_ISSUE_RESOLVED:'Xử lý sự cố giao hàng', SAMPLE_VIOLATION_CONFIRMED:'Xác nhận vi phạm',
   SAMPLE_APPEAL_FORCE_COMPLETE:'Nghiệm thu sau khiếu nại', SAMPLE_APPEAL_UPHOLD_REVISION:'Giữ yêu cầu sửa video',
-  SAMPLE_VIOLATION_REPORTED:'Shop gửi báo cáo vi phạm', SAMPLE_VIOLATION_DISMISSED:'Không chấp nhận đề nghị khóa',
-  SAMPLE_REQUESTS_BLOCKED:'Khóa quyền nhận mẫu', SAMPLE_ADMIN_DEADLINE_EXTENDED:'Manager/Admin gia hạn nộp video',
-  SAMPLE_SHOP_DEADLINE_EXTENDED:'Shop gia hạn nộp video', SAMPLE_ADMIN_OBLIGATION_CANCELLED:'Miễn nghĩa vụ video',
-  SAMPLE_VIDEO_SUBMITTED:'KOL nộp video mẫu', SAMPLE_REQUEST_OVERDUE:'Quá hạn nộp video', SAMPLE_REVISION_OVERDUE:'Quá hạn sửa video',
-  SAMPLE_REQUEST_CREATED:'Gửi yêu cầu nhận mẫu', SAMPLE_REQUEST_APPROVED:'Duyệt yêu cầu nhận mẫu', SAMPLE_REQUEST_SHIPPED:'Shop gửi mẫu',
-  SAMPLE_REQUEST_RECEIVED:'KOL nhận hàng mẫu', SAMPLE_REQUEST_REJECTED:'Từ chối yêu cầu', SAMPLE_REQUEST_CANCELLED:'Hủy yêu cầu',
+  SAMPLE_VIOLATION_REPORTED:'Cửa hàng gửi báo cáo vi phạm', SAMPLE_VIOLATION_DISMISSED:'Không chấp nhận đề nghị khóa',
+  SAMPLE_REQUESTS_BLOCKED:'Khóa quyền nhận mẫu', SAMPLE_ADMIN_DEADLINE_EXTENDED:'Quản trị gia hạn nộp video',
+  SAMPLE_SHOP_DEADLINE_EXTENDED:'Cửa hàng gia hạn nộp video', SAMPLE_ADMIN_OBLIGATION_CANCELLED:'Miễn nghĩa vụ video',
+  SAMPLE_VIDEO_SUBMITTED:'CTV nộp video mẫu', SAMPLE_REQUEST_OVERDUE:'Quá hạn nộp video', SAMPLE_REVISION_OVERDUE:'Quá hạn sửa video',
+  SAMPLE_REQUEST_CREATED:'Gửi yêu cầu nhận mẫu', SAMPLE_REQUEST_APPROVED:'Duyệt yêu cầu nhận mẫu', SAMPLE_REQUEST_SHIPPED:'Cửa hàng gửi mẫu',
+  SAMPLE_REQUEST_RECEIVED:'CTV nhận hàng mẫu', SAMPLE_REQUEST_REJECTED:'Từ chối yêu cầu', SAMPLE_REQUEST_CANCELLED:'Hủy yêu cầu',
 };
 type Sample = { id:string; createdAt?:string; receivedAt?:string; videoSubmittedAt?:string; product?:{title?:string;imageUrl?:string}; events?:Array<{id:string;action:string;createdAt:string;details?:{reason?:string}}>; videoAssets?:Array<{id:string;urlOrContent:string;title?:string;status:string;createdAt:string;rejectionReason?:string}> };
 export function sampleEventLabel(action: string) { return labels[action] || 'Cập nhật hồ sơ'; }

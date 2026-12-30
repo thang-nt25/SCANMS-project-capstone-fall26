@@ -254,7 +254,7 @@ export function MonthlyRewardsPanel({
         <div className="kol-metrics customer-metrics" aria-label="Tổng quan thưởng tháng">
           <article><Files/><h3>Chính sách chờ duyệt</h3><strong>{pending?.policies ?? '—'}</strong><span>Tất cả kỳ</span></article>
           <article><Layers/><h3>Đề nghị thưởng</h3><strong>{pending?.grants ?? '—'}</strong><span>Chờ duyệt · Tất cả kỳ</span></article>
-          <article><Users/><h3>KOL đạt chỉ tiêu</h3><strong>{eligibleCount ?? '—'}</strong><span className="truncate" title={storeLabel}>{storeLabel || periodLabel}</span></article>
+          <article><Users/><h3>CTV đạt chỉ tiêu</h3><strong>{eligibleCount ?? '—'}</strong><span className="truncate" title={storeLabel}>{storeLabel || periodLabel}</span></article>
           <article><Wallet/><h3>Đã cộng ví</h3><strong>{payments?.length ?? '—'}</strong><span>{periodLabel} · {payments ? money(payments.reduce((sum, amount) => sum + amount, 0)) : '—'}</span></article>
         </div>
         <section className="reward-admin-policy">
@@ -276,7 +276,7 @@ export function MonthlyRewardsPanel({
               <RewardReviewNoteButton policy={selectedPolicy}/>
               {selectedPolicy.status === 'PENDING' && <>
                 <button type="button" className="monthly-reward-action monthly-reward-action-reject" disabled={busy} onClick={() => { setNote(''); setAction({kind:'policy',id:selectedPolicy.id,decision:'REJECTED',title:'Từ chối chính sách'}); }}><XCircle size={16}/>Từ chối</button>
-                <button type="button" className="monthly-reward-action monthly-reward-action-approve" disabled={busy||!!selectedPolicy.requiresAdminOverride&&!isAdmin} title={selectedPolicy.requiresAdminOverride?'Vượt ngân sách ngành, chỉ Admin được duyệt':undefined} onClick={() => { setNote(''); setAction({kind:'policy',id:selectedPolicy.id,decision:'APPROVED',title:'Duyệt chính sách thưởng'}); }}><CheckCircle2 size={16}/>{selectedPolicy.requiresAdminOverride&&!isAdmin?'Chờ Admin duyệt':'Duyệt chính sách'}</button>
+                <button type="button" className="monthly-reward-action monthly-reward-action-approve" disabled={busy||!!selectedPolicy.requiresAdminOverride&&!isAdmin} title={selectedPolicy.requiresAdminOverride?'Vượt ngân sách ngành, chỉ Quản trị được duyệt':undefined} onClick={() => { setNote(''); setAction({kind:'policy',id:selectedPolicy.id,decision:'APPROVED',title:'Duyệt chính sách thưởng'}); }}><CheckCircle2 size={16}/>{selectedPolicy.requiresAdminOverride&&!isAdmin?'Chờ Quản trị duyệt':'Duyệt chính sách'}</button>
               </>}
             </div>
           </div>}
@@ -320,15 +320,15 @@ export function MonthlyRewardsPanel({
         {history.warning && <p role="status" className="m-0 px-5 py-3 text-sm text-[#D97706]">{history.warning}</p>}
         {history.members.length ? <div className="overflow-x-auto"><table className="monthly-reward-table w-full min-w-[680px] text-left text-sm">
           <colgroup><col style={{width:'25%'}}/><col style={{width:'27%'}}/><col style={{width:'23%'}}/><col style={{width:'25%'}}/></colgroup>
-          <thead className="text-xs text-[#7D715E]"><tr><th className="font-medium">KOL hợp tác</th><th className="font-medium">Doanh số đối soát</th><th className="font-medium">Tiền thưởng</th><th className="text-center font-medium">Trạng thái</th></tr></thead>
+          <thead className="text-xs text-[#7D715E]"><tr><th className="font-medium">CTV hợp tác</th><th className="font-medium">Doanh số đối soát</th><th className="font-medium">Tiền thưởng</th><th className="text-center font-medium">Trạng thái</th></tr></thead>
           <tbody>{sortRewardMembers(history.members).slice(mode === 'operator' ? (memberPage - 1) * 5 : 0, mode === 'operator' ? memberPage * 5 : undefined).map(row => <tr key={row.id} className="border-t border-[#EAE4D7]">
             <td><strong className="font-semibold">{row.name}</strong>{row.appliedRuleName && !history.rules.length && <p className="mb-0 mt-1 text-xs text-[#7D715E]">{row.appliedRuleName}</p>}</td>
             <td><strong className="font-semibold tabular-nums">{row.validRevenue === null ? '—' : money(row.validRevenue)}</strong><p className="mb-0 mt-1 text-xs text-[#7D715E]">{row.error ?? (row.isSettled ? 'Đã chốt' : `${row.validOrdersCount ?? 0} đơn`)}</p></td>
             <td className="font-semibold tabular-nums text-[#926729]">{row.amount === null ? '—' : money(row.amount)}</td>
             <td className="text-center"><span className="monthly-reward-status">{row.error ? 'Cần đối soát' : statuses[row.status] ?? row.status}</span>{(row.paidAt ?? row.settledAt) && <p className="mb-0 mt-1 text-xs text-[#7D715E]">{new Date((row.paidAt ?? row.settledAt)!).toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})}</p>}</td>
           </tr>)}</tbody>
-        </table></div> : !history.warning && <p className="m-0 px-5 py-4 text-sm text-[#7D715E]">Chưa có KOL trong kỳ này.</p>}
-        {mode === 'operator' && history.members.length > 5 && <nav aria-label="Phân trang lịch sử thưởng" className="flex items-center justify-between border-t border-[#EAE4D7] p-3 text-xs text-[#7D715E]"><span>{history.members.length} KOL · Trang {memberPage}/{Math.ceil(history.members.length / 5)}</span><div className="flex gap-2"><button type="button" disabled={memberPage <= 1} onClick={() => setMemberPage(value => value - 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Trước</button><button type="button" disabled={memberPage * 5 >= history.members.length} onClick={() => setMemberPage(value => value + 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Sau</button></div></nav>}
+        </table></div> : !history.warning && <p className="m-0 px-5 py-4 text-sm text-[#7D715E]">Chưa có CTV trong kỳ này.</p>}
+        {mode === 'operator' && history.members.length > 5 && <nav aria-label="Phân trang lịch sử thưởng" className="flex items-center justify-between border-t border-[#EAE4D7] p-3 text-xs text-[#7D715E]"><span>{history.members.length} CTV · Trang {memberPage}/{Math.ceil(history.members.length / 5)}</span><div className="flex gap-2"><button type="button" disabled={memberPage <= 1} onClick={() => setMemberPage(value => value - 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Trước</button><button type="button" disabled={memberPage * 5 >= history.members.length} onClick={() => setMemberPage(value => value + 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Sau</button></div></nav>}
       </article>)}
       {data?.policies.filter(policy => mode !== 'operator' || policy.storeId === activeStore).map((policy) => (
         <div key={policy.id} className="grid min-w-0 gap-4">
@@ -349,8 +349,8 @@ export function MonthlyRewardsPanel({
             <span>Kết quả thưởng</span>
             <div><span><strong>{policy.members.filter(member => member.grant?.status === 'PAID').length}</strong> Đã cộng ví</span><span><strong>{policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length}</strong> Đạt chỉ tiêu · Chưa cộng ví</span></div>
           </div>}
-          {mode === 'operator' && <PayoutToolbar title="Theo dõi KOL" search={memberSearch} onSearch={setMemberSearch} placeholder="Tìm tên KOL"
-            status={{ label:'Lọc kết quả thưởng KOL', value:memberFilter, onChange:setMemberFilter, options:[
+          {mode === 'operator' && <PayoutToolbar title="Theo dõi CTV" search={memberSearch} onSearch={setMemberSearch} placeholder="Tìm tên CTV"
+            status={{ label:'Lọc kết quả thưởng CTV', value:memberFilter, onChange:setMemberFilter, options:[
               {value:'ALL',label:'Tất cả trạng thái'}, {value:'PENDING',label:'Chờ duyệt thưởng'},
               {value:'ELIGIBLE',label:'Đạt chỉ tiêu'}, {value:'PAID',label:'Đã cộng ví'}
             ]}}/>}
@@ -359,7 +359,7 @@ export function MonthlyRewardsPanel({
               <colgroup><col style={{width:'25%'}}/><col style={{width:'22%'}}/><col style={{width:'16%'}}/><col style={{width:'17%'}}/><col style={{width:'20%'}}/></colgroup>
               <thead className="bg-[#FDFCF9] text-xs text-[#7D715E]">
                 <tr>
-                  <th className="p-4 font-medium">KOL hợp tác</th>
+                  <th className="p-4 font-medium">CTV hợp tác</th>
                   <th className="p-4 font-medium" title="Doanh số hợp lệ được hệ thống đối soát theo chính sách thưởng tháng; không phải tổng giá trị đơn tạo mới.">Doanh số đối soát</th>
                   <th className="p-4 font-medium">Tiến độ</th>
                   <th className="p-4 text-right font-medium">Tiền thưởng</th>
@@ -388,7 +388,7 @@ export function MonthlyRewardsPanel({
                     </td>
                     <td className="p-4">
                       {member.validRevenue === null || member.error || Number(policy.targetRevenue) <= 0 ? <span className="text-[#7D715E]">—</span> : <div className="monthly-reward-progress">
-                        <div role="progressbar" aria-label={`Tiến độ KPI của ${member.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, Math.round(Number(member.validRevenue) / Number(policy.targetRevenue) * 100)))} className="monthly-reward-progress-track"><span style={{ width: `${Math.min(100, Math.max(0, Number(member.validRevenue) / Number(policy.targetRevenue) * 100))}%` }}/></div>
+                        <div role="progressbar" aria-label={`Tiến độ chỉ tiêu của ${member.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, Math.round(Number(member.validRevenue) / Number(policy.targetRevenue) * 100)))} className="monthly-reward-progress-track"><span style={{ width: `${Math.min(100, Math.max(0, Number(member.validRevenue) / Number(policy.targetRevenue) * 100))}%` }}/></div>
                         <span>{Math.max(0, Number(member.validRevenue) / Number(policy.targetRevenue) * 100).toLocaleString('vi-VN', {maximumFractionDigits: 1})}%</span>
                       </div>}
                     </td>
@@ -440,11 +440,11 @@ export function MonthlyRewardsPanel({
             </table>
             {!(mode === 'operator' ? results.length : policy.members.length) && (
               <p className="p-4 text-sm text-[#7D715E]">
-                Không có KOL phù hợp trong danh sách.
+                Không có CTV phù hợp trong danh sách.
               </p>
             )}
           </div>
-          {mode === 'operator' && pageCount > 1 && <nav aria-label="Phân trang KOL thưởng tháng" className="reward-admin-pages">
+          {mode === 'operator' && pageCount > 1 && <nav aria-label="Phân trang CTV thưởng tháng" className="reward-admin-pages">
             <button type="button" aria-label="Trang trước" disabled={page === 1} onClick={() => setMemberPage(page - 1)}><ChevronLeft size={15}/></button>
             {Array.from({length: Math.min(3, pageCount)}, (_, index) => firstPage + index).map(n =>
               <button key={n} type="button" aria-current={n === page ? 'page' : undefined} onClick={() => setMemberPage(n)}>{n}</button>)}
@@ -483,7 +483,7 @@ export function MonthlyRewardsPanel({
               });
             }}
           >
-            {baseline&&<div className="rounded border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#7D715E]"><p className="m-0">{baseline.note}</p><div className="mt-2 flex flex-wrap gap-2">{baseline.suggestions.map(item=><button key={item.name} type="button" className={button} onClick={()=>{setTarget(String(item.targetRevenue));if(item.maxReward!=null)setReward(String(Math.floor(item.maxReward)));}}>{item.name}: {money(item.targetRevenue)}</button>)}</div>{baseline.maxMonthlyBonusRate!=null&&<p className="mb-0 mt-2">Ngân sách ngành: tối đa {baseline.maxMonthlyBonusRate}% mục tiêu = {money(Number(target)*baseline.maxMonthlyBonusRate/100)}. Vượt mức này cần Admin duyệt.</p>}</div>}
+            {baseline&&<div className="rounded border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#7D715E]"><p className="m-0">{baseline.note}</p><div className="mt-2 flex flex-wrap gap-2">{baseline.suggestions.map(item=><button key={item.name} type="button" className={button} onClick={()=>{setTarget(String(item.targetRevenue));if(item.maxReward!=null)setReward(String(Math.floor(item.maxReward)));}}>{item.name}: {money(item.targetRevenue)}</button>)}</div>{baseline.maxMonthlyBonusRate!=null&&<p className="mb-0 mt-2">Ngân sách ngành: tối đa {baseline.maxMonthlyBonusRate}% mục tiêu = {money(Number(target)*baseline.maxMonthlyBonusRate/100)}. Vượt mức này cần Quản trị duyệt.</p>}</div>}
             {baselineError&&<p role="status" className="m-0 text-xs text-[#7D715E]">{baselineError}</p>}
             <div className="grid gap-2 text-sm">
               <span>Kỳ áp dụng</span>
@@ -509,7 +509,7 @@ export function MonthlyRewardsPanel({
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-2 text-sm">
-                KPI doanh số sạch (đ)
+                Chỉ tiêu doanh số sạch (đ)
                 <VndAmountInput
                   required
                   pattern="[1-9][0-9]{0,11}"
@@ -531,11 +531,11 @@ export function MonthlyRewardsPanel({
                 />
               </label>
             </div>
-            {overIndustryBudget&&!rewardTooHigh&&<p role="status" className="m-0 text-sm text-[#93672D]">Tiền thưởng vượt ngân sách ngành; đề nghị sẽ chuyển Admin duyệt ngoại lệ.</p>}
-            {rewardTooHigh && <p id="monthly-reward-error" role="alert" className="m-0 text-sm text-[#DC2626]">Tiền thưởng không được vượt KPI doanh số sạch ({money(target)}).</p>}
+            {overIndustryBudget&&!rewardTooHigh&&<p role="status" className="m-0 text-sm text-[#93672D]">Tiền thưởng vượt ngân sách ngành; đề nghị sẽ chuyển Quản trị duyệt ngoại lệ.</p>}
+            {rewardTooHigh && <p id="monthly-reward-error" role="alert" className="m-0 text-sm text-[#DC2626]">Tiền thưởng không được vượt chỉ tiêu doanh số sạch ({money(target)}).</p>}
             <p className="m-0 text-xs text-[#7D715E]">
-              Gửi System Manager/Admin kiểm duyệt. Thưởng tháng không tự động
-              thay đổi cấp bậc KOL.
+              Gửi Quản lý vận hành / Quản trị kiểm duyệt. Thưởng tháng không tự động
+              thay đổi cấp bậc CTV.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -565,7 +565,7 @@ export function MonthlyRewardsPanel({
           <div className="grid gap-4">
             {action.kind === "grant" && action.decision === "APPROVED" && (
               <p className="m-0 text-sm">
-                Hệ thống kiểm tra lại doanh số trước khi cộng thưởng. Mỗi KOL
+                Hệ thống kiểm tra lại doanh số trước khi cộng thưởng. Mỗi CTV
                 chỉ được nhận một lần cho chính sách này.
               </p>
             )}
@@ -609,7 +609,7 @@ export function MonthlyRewardsPanel({
                         ),
                     action.kind === 'policy'
                       ? `${action.decision === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối'} chính sách tháng ${(data?.policies.find(policy => policy.id === action.id)?.yearMonth || month).split('-').reverse().join('/')}`
-                      : action.decision === 'APPROVED' ? 'Đã duyệt và cộng thưởng vào ví KOL' : 'Đã từ chối đề nghị thưởng KOL',
+                      : action.decision === 'APPROVED' ? 'Đã duyệt và cộng thưởng vào ví CTV' : 'Đã từ chối đề nghị thưởng CTV',
                   )
                 }
               >

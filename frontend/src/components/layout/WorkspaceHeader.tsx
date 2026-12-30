@@ -87,8 +87,8 @@ export function WorkspaceHeader({
       : 'COLLABORATOR';
 
   // Role details & dynamic badge
-  let badgeTitle = 'KOL Đối Tác Tiếp Thị';
-  let badgeSub = 'Kênh Sáng Tạo Nội Dung';
+  let badgeTitle = 'Cộng tác viên Tiếp thị';
+  let badgeSub = 'Kênh Bán Hàng & Tiếp Thị';
   let BadgeIcon = Megaphone;
 
   if (role === 'SHOP_MANAGER') {
@@ -110,8 +110,8 @@ export function WorkspaceHeader({
   } else {
     // COLLABORATOR
     const tierName = currentUser?.collaboratorProfile?.tier?.name;
-    badgeTitle = tierName ? `KOL Hạng ${tierName}` : 'KOL Đối Tác Tiếp Thị';
-    badgeSub = 'Kênh Sáng Tạo Nội Dung';
+    badgeTitle = tierName ? `CTV Hạng ${tierName}` : 'Cộng tác viên Tiếp thị';
+    badgeSub = 'Kênh Bán Hàng & Tiếp Thị';
     BadgeIcon = Megaphone;
   }
 

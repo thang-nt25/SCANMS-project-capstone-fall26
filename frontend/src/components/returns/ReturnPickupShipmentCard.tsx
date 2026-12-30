@@ -12,7 +12,7 @@ export function ReturnPickupShipmentCard({ request, shop = false, footer }: { re
   if (!shipment) return null;
   const pickup = request.pickupContact;
   const warehouse = request.returnWarehouse;
-  const status = shipment.receivedAt ? 'Shop đã nhận hàng' : shipment.providerStatus === 'ready_to_pick' ? 'Chờ lấy hàng' : shipment.providerStatus ? carrierStatusLabel(shipment.providerStatus) : 'Đã ghi nhận đặt lấy hàng';
+  const status = shipment.receivedAt ? 'Cửa hàng đã nhận hàng' : shipment.providerStatus === 'ready_to_pick' ? 'Chờ lấy hàng' : shipment.providerStatus ? carrierStatusLabel(shipment.providerStatus) : 'Đã ghi nhận đặt lấy hàng';
   const simulation = shipment.provider === 'MOCK';
   const title = shop ? 'Vận chuyển hàng trả' : 'Đã đặt lấy hàng';
   const copied = copiedCode === shipment.trackingNumber;

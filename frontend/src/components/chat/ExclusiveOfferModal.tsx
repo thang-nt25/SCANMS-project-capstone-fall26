@@ -1,6 +1,8 @@
 import { useDealRate } from './useDealRate';
 import { DealProductRate, DealApprovalInfo } from './DealRateInfo';
 import { DealDatePreview, DealTermField, useDealTerm, validDealDays } from './DealDatePreview';
+import { DealKpiProgress } from '../affiliate/DealKpiProgress';
+import { describeProductDeal, type ProductActiveDealSummary } from './dealProductStatus';
 import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,12 +13,12 @@ import {
   Check,
   AlertCircle,
   Search,
-  Lock,
 } from 'lucide-react';
 import api from '../../services/api';
 import { authService } from '../../services/auth.service';
 import { referralLinksService } from '../../services/referral-links.service';
 import { formatMoney, getSafeProductImageUrl, handleProductImageError } from '../../utils/marketplace.utils';
+import { calculateMinSafePrice } from '../../utils/pricing-math';
 
 type Choice = { id: string; fullName: string };
 
@@ -35,20 +37,12 @@ interface ProductItem {
   title: string;
   imageUrl?: string;
   price: number;
+  floorPrice?: number;
   storeId: string;
   storeName: string;
   baseRate: number;
   tierName?: string | null; standardRate?: number; maxRate?: number; approvalThreshold?: number; maxVoucherRate?: number; policyVersion?: string;
-  activeDeal?: {
-    id: string;
-    status: string;
-    proposedRate: number;
-    approvedRate: number | null;
-    effectiveRate: number;
-    commitmentEndsAt: string | null;
-    isLocked: boolean;
-    remainingDays: number | null;
-  } | null;
+  activeDeal?: ProductActiveDealSummary | null;
 }
 
 export function ExclusiveOfferModal({
@@ -75,7 +69,7 @@ export function ExclusiveOfferModal({
   const duration = useDealTerm();
   const days = duration.days;
   const [plan, setPlan] = useState<string>(
-    'Thực hiện video review chuyên sâu giới thiệu sản phẩm và hướng dẫn khách mua qua link tiếp thị độc quyền.'
+    'Thực hiện video đánh giá chuyên sâu giới thiệu sản phẩm và hướng dẫn khách mua qua liên kết tiếp thị độc quyền.'
   );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -265,7 +259,7 @@ export function ExclusiveOfferModal({
 
   const modalContent = <div className="exclusive-deal-overlay" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="koc-deal-title" className="exclusive-deal-dialog">
-      <header className="exclusive-deal-header"><div><h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất Deal' : 'Đề nghị Deal'}</h2><p>{primaryProduct?.storeName}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất Deal"><X size={20} /></button></header>
+      <header className="exclusive-deal-header"><div><h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất thỏa thuận' : 'Đề nghị thỏa thuận'}</h2><p>{primaryProduct?.storeName}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất thỏa thuận"><X size={20} /></button></header>
       <form onSubmit={submit} className="exclusive-deal-form">
         <div className="exclusive-deal-columns">
           <section className="exclusive-deal-catalog" aria-label="Sản phẩm áp dụng">
@@ -275,28 +269,117 @@ export function ExclusiveOfferModal({
               {loading ? <p className="exclusive-deal-empty" role="status"><Loader2 size={20} className="animate-spin" />Đang tải sản phẩm…</p> : !filteredProducts.length ? <p className="exclusive-deal-empty">Không có sản phẩm phù hợp.</p> : filteredProducts.map(p => {
                 const selected = selectedProductIds.includes(p.id);
                 const locked = Boolean(p.activeDeal?.isLocked);
-                return <button key={p.id} type="button" disabled={locked || busy} aria-pressed={selected} className="exclusive-deal-product" onClick={() => toggleProduct(p)}>
-                  <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
-                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}</span><DealProductRate product={p} offer={selected ? rate : undefined} />{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
-                  <span className="exclusive-deal-check" aria-hidden="true">{locked ? <Lock size={13} /> : selected ? <Check size={14} /> : null}</span>
-                </button>;
+                const dealSummary = p.activeDeal ? describeProductDeal(p.activeDeal) : null;
+                if (locked && p.activeDeal) {
+                  return (
+                    <div key={p.id} className="exclusive-deal-product cursor-default bg-[#FAF8F5]/75">
+                      <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
+                      <span className="exclusive-deal-product-info">
+                        <strong>{p.title}</strong>
+                        <span>{formatMoney(p.price)}</span>
+                        <DealProductRate product={p} />
+                        {dealSummary && <small className="font-medium text-[#895514]">{dealSummary.headline} · {dealSummary.deadline}</small>}
+                      </span>
+                      <DealKpiProgress
+                        id={p.activeDeal.id}
+                        product={p}
+                        storeName={p.storeName}
+                        collaboratorName={collaborator?.fullName}
+                        triggerLabel="Chi tiết deal"
+                        wrapperClassName="shrink-0"
+                        triggerClassName="inline-flex h-8 items-center justify-center rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 text-[11px] font-semibold text-[#855F2D] hover:border-[#C59B58] hover:bg-[#F5E6CA] whitespace-nowrap cursor-pointer"
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div key={p.id} className={`exclusive-deal-product ${selected ? '!bg-[#FBF5EB] rounded-[10px]' : ''}`}>
+                    <button type="button" disabled={busy} aria-pressed={selected} className="flex flex-1 min-w-0 items-center gap-[10px] text-left cursor-pointer bg-transparent border-0 p-0" onClick={() => toggleProduct(p)}>
+                      <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
+                      <span className="exclusive-deal-product-info">
+                        <strong>{p.title}</strong>
+                        <span>{formatMoney(p.price)}</span>
+                        <DealProductRate product={p} offer={selected ? rate : undefined} />
+                        {dealSummary && <small className="!text-[#7D715E]">{dealSummary.headline} · {dealSummary.deadline}</small>}
+                      </span>
+                      <span className="exclusive-deal-check" aria-hidden="true">{selected ? <Check size={14} /> : null}</span>
+                    </button>
+                    {p.activeDeal && (
+                      <DealKpiProgress
+                        id={p.activeDeal.id}
+                        product={p}
+                        storeName={p.storeName}
+                        collaboratorName={collaborator?.fullName}
+                        triggerLabel="Thỏa thuận trước"
+                        wrapperClassName="shrink-0"
+                        triggerClassName="inline-flex h-7 items-center justify-center rounded-lg border border-[#EAE4D7] bg-white px-2 text-[11px] font-medium text-[#7D715E] hover:border-[#C59B58] hover:text-[#855F2D] whitespace-nowrap cursor-pointer"
+                      />
+                    )}
+                  </div>
+                );
               })}
             </div>
           </section>
-          <section className="exclusive-deal-terms" aria-label="Điều kiện Deal">
-            <h3>Điều kiện Deal</h3>
-            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Hoa hồng Deal đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" readOnly={!available} min={minRate} max={maxRate} step="0.1" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={()=>{if(rate==='')setRate(null)}} required /><span>%</span></div>
+          <section className="exclusive-deal-terms" aria-label="Điều kiện thỏa thuận">
+            <h3>Điều kiện thỏa thuận</h3>
+            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Thù lao thỏa thuận đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" readOnly={!available} min={minRate} max={maxRate} step="0.1" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={()=>{if(rate==='')setRate(null)}} required /><span>%</span></div>
               <div className="exclusive-deal-presets" role="group" aria-label="Mức thù lao gợi ý">{presetPills.map(value => <button key={value} type="button" aria-pressed={rate === value} onClick={() => handleRatePreset(value)}>{value}%</button>)}</div>
-              {available && isRateInvalid && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Nhập mức Deal từ {minRate}% đến {maxRate}%.</p>}
-              {policyProduct && policy && !available && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Không có mức Deal cao hơn thù lao tiêu chuẩn trong giới hạn hiện tại.</p>}
+              {available && isRateInvalid && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Nhập mức thỏa thuận từ {minRate}% đến {maxRate}%.</p>}
+              {policyProduct && policy && !available && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Không có mức thỏa thuận cao hơn thù lao tiêu chuẩn trong giới hạn hiện tại.</p>}
               <DealApprovalInfo offer={rate} threshold={approvalThreshold} ceiling={maxRate} />
             </div>
             <div className="exclusive-deal-targets">
-              <div className="exclusive-deal-field"><label htmlFor="deal-orders">KPI đơn hàng *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="10000" step="1" value={targetOrders} onChange={e => setTargetOrders(e.target.value === '' ? '' : Math.max(1, Math.min(10000, Math.round(Number(e.target.value)))))} onBlur={() => setTargetOrders(prev => prev === '' ? 30 : Math.max(1, Math.min(10000, Math.round(Number(prev)))))} required /><span>đơn</span></div></div>
+              <div className="exclusive-deal-field"><label htmlFor="deal-orders">Chỉ tiêu đơn hàng *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="10000" step="1" value={targetOrders} onChange={e => setTargetOrders(e.target.value === '' ? '' : Math.max(1, Math.min(10000, Math.round(Number(e.target.value)))))} onBlur={() => setTargetOrders(prev => prev === '' ? 30 : Math.max(1, Math.min(10000, Math.round(Number(prev)))))} required /><span>đơn</span></div></div>
               <DealTermField id="deal-days" value={duration} disabled={busy}/>
             </div>
             <DealDatePreview days={duration.days}/>
-            <div className="exclusive-deal-field"><label htmlFor="deal-plan">Kế hoạch nội dung *</label><textarea id="deal-plan" value={plan} onChange={e => setPlan(e.target.value)} placeholder="Nội dung review và kênh chia sẻ (tối thiểu 5 ký tự)…" rows={3} minLength={5} maxLength={1000} required /></div>
+            {selectedProducts.length > 0 && rate !== null && rate !== '' && Number.isFinite(Number(rate)) && (() => {
+              const dealRateNum = Number(rate);
+              const avgPrice = selectedProducts.reduce((sum, item) => sum + Number(item.price || 0), 0) / selectedProducts.length;
+              const avgFloor = selectedProducts.reduce((sum, item) => sum + Number(item.floorPrice || 0), 0) / selectedProducts.length;
+              const maxVoucherPct = Number(policyProduct?.maxVoucherRate ?? 10);
+              const minSafePrice = avgFloor > 0 ? calculateMinSafePrice(avgFloor, maxVoucherPct / 100, dealRateNum / 100) : 0;
+              const netAfterDealAndVoucher = Math.round(avgPrice * (1 - dealRateNum / 100 - maxVoucherPct / 100));
+              const belowFloor = avgFloor > 0 && netAfterDealAndVoucher < avgFloor;
+              const stdRateNum = Number(policyProduct?.standardRate ?? policyProduct?.baseRate ?? 10);
+              const totalPerOrder = Math.round(avgPrice * dealRateNum / 100);
+              const stdPerOrder = Math.round(avgPrice * stdRateNum / 100);
+              const diffPerOrder = Math.max(0, totalPerOrder - stdPerOrder);
+              const ordersGoal = Math.max(1, Number(targetOrders) || 0);
+              return (
+                <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs space-y-1.5" data-testid="ctv-deal-income-estimate">
+                  <div className="flex items-center justify-between gap-2 font-semibold text-[#1A1612]">
+                    <span>Ước tính thu nhập CTV {selectedProducts.length > 1 ? '(theo đơn giá TB)' : ''}</span>
+                    <span className="tabular-nums text-[#895514]">{formatMoney(totalPerOrder)} / đơn</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#7D715E] tabular-nums">
+                    <span>Tiêu chuẩn mở khóa sau 14 ngày ({stdRateNum}%)</span>
+                    <span className="font-medium text-[#1A1612]">{formatMoney(stdPerOrder)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#7D715E] tabular-nums">
+                    <span>Chênh lệch giữ chờ đạt chỉ tiêu ({Math.max(0, Number((dealRateNum - stdRateNum).toFixed(1)))}%)</span>
+                    <span className="font-medium text-[#B88E4F]">{formatMoney(diffPerOrder)}</span>
+                  </div>
+                  {ordersGoal > 0 && (
+                    <div className="flex items-center justify-between gap-2 border-t border-[#EEDFC6] pt-1.5 font-semibold text-[#1A1612] tabular-nums">
+                      <span>Tổng kỳ vọng nếu đạt {ordersGoal} đơn</span>
+                      <span className="text-[#895514]">{formatMoney(totalPerOrder * ordersGoal)}</span>
+                    </div>
+                  )}
+                  {avgFloor > 0 && (
+                    <div className={`mt-1.5 rounded-lg border px-2.5 py-2 text-[11px] leading-snug ${belowFloor ? 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#991B1B]' : 'border-[#EAE4D7] bg-white text-[#655A49]'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                        <span>Giá sàn{selectedProducts.length > 1 ? ' TB' : ''}: <strong>{formatMoney(avgFloor)}</strong></span>
+                        {minSafePrice > 0 && <span>Giá an toàn: <strong>{formatMoney(minSafePrice)}</strong></span>}
+                        <span>Thu ròng (trừ {dealRateNum}% + mã ≤{maxVoucherPct}%): <strong>{formatMoney(netAfterDealAndVoucher)}</strong></span>
+                      </div>
+                      {belowFloor && <p className="m-0 mt-1 font-semibold">Cảnh báo: Thấp hơn giá sàn {formatMoney(avgFloor - netAfterDealAndVoucher)}/đơn nếu khách áp mã tối đa.</p>}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            <div className="exclusive-deal-field"><label htmlFor="deal-plan">Kế hoạch nội dung *</label><textarea id="deal-plan" value={plan} onChange={e => setPlan(e.target.value)} placeholder="Nội dung đánh giá và kênh chia sẻ (tối thiểu 5 ký tự)…" rows={3} minLength={5} maxLength={1000} required /></div>
             {error && <p className="exclusive-deal-error" role="alert"><AlertCircle size={16} />{error}</p>}
           </section>
         </div>

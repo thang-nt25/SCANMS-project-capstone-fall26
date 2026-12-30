@@ -131,11 +131,11 @@ export function SandboxSampleReceipt({ code, role, productId, productTitle, samp
         ><Video size={14} aria-hidden="true" />Xem video đã nộp</a>
         <span className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] font-semibold ${state.status === 'REVISION_REQUIRED' ? 'border-[#F0C8BC] bg-[#FFF4EF] text-[#A5492E]' : state.status === 'COMPLETED' ? 'border-[#DDD3C2] bg-[#F3EFE6] text-[#63543D]' : 'border-[#E4C58E] bg-[#FFF1D6] text-[#82551C]'}`}>
           {state.status === 'COMPLETED' ? <CheckCircle2 size={13} aria-hidden="true" /> : state.status === 'REVISION_REQUIRED' ? <MessageSquareText size={13} aria-hidden="true" /> : <Circle size={10} className="fill-current" aria-hidden="true" />}
-          {state.status === 'COMPLETED' ? 'Đã nghiệm thu' : state.status === 'REVISION_REQUIRED' ? 'Cần chỉnh sửa' : 'Chờ Shop nghiệm thu'}
+          {state.status === 'COMPLETED' ? 'Đã nghiệm thu' : state.status === 'REVISION_REQUIRED' ? 'Cần chỉnh sửa' : 'Chờ cửa hàng nghiệm thu'}
         </span>
       </div>}
       {state?.videoReview?.rejectionReason && <p className="mb-0 mt-2 pl-[46px] text-xs text-[#DC2626]">Yêu cầu chỉnh sửa: {state.videoReview.rejectionReason}</p>}
-      {role === 'shop' && state?.videoUrl && state.status === 'VIDEO_SUBMITTED' && <section className="sample-video-review ml-0 mt-3 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white sm:ml-[46px]" data-sandbox-video-review={code} aria-label="Duyệt video review">
+      {role === 'shop' && state?.videoUrl && state.status === 'VIDEO_SUBMITTED' && <section className="sample-video-review ml-0 mt-3 overflow-hidden rounded-xl border border-[#EAE4D7] bg-white sm:ml-[46px]" data-sandbox-video-review={code} aria-label="Duyệt video đánh giá">
         <header className="flex items-center gap-2.5 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center !rounded-[8px] border border-[#EEDFC6] bg-white text-[#B88E4F]">
             {revisionFormOpen ? <MessageSquareText size={16} /> : <Video size={16} />}
@@ -199,12 +199,12 @@ export function SandboxSampleReceipt({ code, role, productId, productTitle, samp
             <PackageCheck size={17} className="mt-0.5 shrink-0 text-[#B88E4F]" aria-hidden="true" />
             <div>
               <p className="m-0 text-xs font-semibold text-[#231D15]">Sẵn sàng bắt đầu hành trình</p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#7D715E]">KOL có thể nộp video kiểm thử sau khi mẫu giao thành công.</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#7D715E]">CTV có thể nộp video kiểm thử sau khi mẫu giao thành công.</p>
             </div>
           </div>
         )}
 
-        {state?.videoUrl && <a href={state.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#795A2D] underline underline-offset-2"><Video size={14} aria-hidden="true" />Video Review</a>}
+        {state?.videoUrl && <a href={state.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#795A2D] underline underline-offset-2"><Video size={14} aria-hidden="true" />Video đánh giá</a>}
         {!hideTestingControls && role === 'shop' && delivered && !state?.videoUrl && !overdue && <details className="text-[11px] text-[#7D715E]">
           <summary className="w-fit cursor-pointer rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]">Kiểm thử quá hạn video</summary>
           <button type="button" disabled={busy} onClick={() => void submit('expire')} className="mt-1 rounded-lg border border-[#EAE4D7] px-2.5 py-2 text-[11px] font-medium text-[#795A2D] hover:bg-[#FBF5EB] disabled:opacity-50">Chuyển quá hạn</button>

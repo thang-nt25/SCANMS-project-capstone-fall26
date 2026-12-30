@@ -3401,7 +3401,7 @@ dialog[data-order-action=excel] > div { @apply p-[18px_20px]; }
 .merchant-waybill-open { @apply grid; @apply place-items-center; @apply w-[24px]; @apply h-[28px]; @apply shrink-0; @apply p-[0]; @apply [border:0]; @apply rounded-[6px]; @apply text-[#946B30]; @apply [background:transparent]; @apply cursor-pointer; }
 .merchant-waybill-open:hover { @apply [background:#FBF5EB]; }
 .merchant-orders-page .merchant-orders-data .merchant-order-state .merchant-waybill-line { @apply gap-[4px]; }
-.merchant-orders-page .merchant-orders-data .merchant-order-state .merchant-waybill-code { @apply flex-[0_1_auto]; @apply whitespace-normal; @apply [overflow-wrap:anywhere]; }
+.merchant-orders-page .merchant-orders-data .merchant-order-state .merchant-waybill-code { @apply flex-[0_1_auto]; @apply min-w-[0]; @apply overflow-hidden; @apply text-ellipsis; @apply whitespace-nowrap; @apply [overflow-wrap:normal]; }
 .merchant-orders-page .merchant-orders-data .merchant-order-state :is(.merchant-waybill-copy,.merchant-waybill-open) { @apply w-[24px]; @apply min-w-[24px]; @apply min-h-[28px]; @apply h-[28px]; }
 .merchant-orders-page .merchant-orders-toolbar { @apply p-[10px_12px]; @apply [box-shadow:none]; @apply gap-[16px]; }
 .merchant-orders-page .merchant-orders-view-tabs { @apply grid; @apply grid-cols-[repeat(2,minmax(0,1fr))]; @apply gap-[0]; @apply p-[0]; @apply [background:white]; @apply [border:0]; @apply rounded-[0]; }
@@ -4522,13 +4522,11 @@ dialog[data-order-action=excel] > div { @apply p-[18px_20px]; }
   .kol-leader-toolbar label { @apply col-span-2; }
 }
 .kol-leader-table { @apply overflow-x-auto; }
-.kol-leader-table table { @apply min-w-[900px] text-[13px]; }
-.kol-leader-table tbody tr { @apply h-[72px]; }
+.kol-leader-table table { @apply w-full table-auto text-[13px]; }
+.kol-leader-table tbody tr { @apply h-[68px]; }
 .kol-leader-table tbody td:last-child button { @apply shadow-none; }
 .kol-leaderboard tbody td { @apply py-2!; }
-.kol-leaderboard tbody td:last-child button { @apply h-9!; @apply justify-center; @apply whitespace-nowrap; }
-.kol-leaderboard tbody td:last-child button:first-child { @apply w-[84px]!; @apply min-w-[84px]!; }
-.kol-leaderboard tbody td:last-child button:last-child { @apply w-[132px]!; @apply min-w-[132px]!; }
+.kol-leaderboard tbody td:last-child button { @apply h-9! px-2.5! justify-center whitespace-nowrap; }
 .kol-performance { @apply flex; @apply flex-col; @apply gap-[0]; }
 .kol-performance > * { @apply m-[0]!; }
 @media (prefers-reduced-motion:reduce) { .kol-order-filters > button { @apply transition-none; } }
@@ -5685,7 +5683,7 @@ dialog[data-order-action=excel] > div { @apply p-[18px_20px]; }
 .chat-new-messages {@apply flex;@apply self-center;@apply items-center;@apply justify-center;@apply gap-[6px];@apply shrink-0;@apply m-[8px];@apply p-[7px_12px];@apply [border:1px_solid_#EEDFC6];@apply [background:#FBF5EB];@apply text-[#855F2D];@apply text-[12px];@apply rounded-[9px];@apply cursor-pointer;}
 @media(max-width:767px) {#partner-collaboration-workspace {@apply h-[calc(100dvh_-_205px)];@apply min-h-[0];@apply max-h-none;}}
 @media(max-width:1100px) and (min-width:768px) {#partner-collaboration-workspace .collaboration-split-layout>div:first-child[data-collapsed=false]{@apply w-[260px];}#partner-collaboration-workspace .collaboration-shop-heading{@apply flex-col;@apply items-stretch;}}
-@media(max-width:767px) {#partner-collaboration-workspace .collaboration-split-layout>div:first-child[data-collapsed=false]{@apply w-full;@apply max-h-[210px];@apply shrink-0;}#partner-collaboration-workspace .collaboration-shop-heading{@apply p-[10px];}#partner-collaboration-workspace .collaboration-heading-actions{@apply w-full;}#partner-collaboration-workspace .collaboration-chat-pane{@apply h-auto;@apply flex-1;@apply min-h-[0];}#partner-collaboration-workspace #chat-pinned-deal-banner{@apply p-[8px_10px];@apply gap-[6px];}#partner-collaboration-workspace #btn-jump-to-deal{@apply text-[10px];@apply p-[0_6px];}}
+@media(max-width:767px) {#partner-collaboration-workspace .collaboration-split-layout>div:first-child[data-collapsed=false]{@apply w-full;@apply max-h-[210px];@apply shrink-0;@apply overflow-hidden;}#partner-collaboration-workspace .collaboration-shop-heading{@apply flex-col;@apply items-stretch;@apply p-[10px];}#partner-collaboration-workspace .collaboration-heading-actions{@apply w-full;}#partner-collaboration-workspace .collaboration-chat-pane{@apply h-auto;@apply flex-1;@apply min-h-[0];}#partner-collaboration-workspace #chat-pinned-deal-banner{@apply p-[8px_10px];@apply gap-[6px];}#partner-collaboration-workspace #btn-jump-to-deal{@apply text-[10px];@apply p-[0_6px];}}
 .shop-discovery-dialog {@apply max-w-[700px];@apply h-[min(680px,85dvh)];@apply max-h-[calc(100dvh_-_32px)];}
 .shop-discovery-header {@apply p-[22px_24px];}
 .shop-discovery-search {@apply p-[16px_24px];}

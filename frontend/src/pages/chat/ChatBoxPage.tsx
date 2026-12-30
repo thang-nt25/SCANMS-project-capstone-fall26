@@ -403,7 +403,7 @@ function NewConversationModal({
             <div>
               <h3 id="new-chat-title" className="m-0 text-base sm:text-[19px] font-bold leading-snug tracking-tight text-[#1A1612]">Cuộc trò chuyện mới</h3>
               <p className="m-0 mt-1 text-xs leading-relaxed text-[#7D715E]">
-                {customerMode ? 'Chọn khách đã mua hàng hoặc đã liên hệ gian hàng.' : isShop ? 'Chọn KOL / CTV để trao đổi hợp tác.' : 'Chọn gian hàng để bắt đầu trao đổi.'}
+                {customerMode ? 'Chọn khách đã mua hàng hoặc đã liên hệ gian hàng.' : isShop ? 'Chọn cộng tác viên để trao đổi hợp tác.' : 'Chọn gian hàng để bắt đầu trao đổi.'}
               </p>
             </div>
           </div>
@@ -421,13 +421,13 @@ function NewConversationModal({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7D715E] pointer-events-none" />
             <input
               id="new-chat-search"
-              aria-label={customerMode ? 'Tìm khách hàng' : isShop ? 'Tìm KOL / CTV' : 'Tìm gian hàng'}
+              aria-label={customerMode ? 'Tìm khách hàng' : isShop ? 'Tìm cộng tác viên' : 'Tìm gian hàng'}
               autoFocus
               placeholder={
                 customerMode ? 'Tìm theo tên, email, số điện thoại khách...'
                 : isShop
-                  ? 'Tìm theo tên, email, sđt KOL...'
-                  : 'Tìm theo tên shop, email chủ shop...'
+                  ? 'Tìm theo tên, email, số điện thoại CTV...'
+                  : 'Tìm theo tên cửa hàng, email quản lý...'
               }
               value={query}
               onChange={e => { searchRequest.current?.abort(); setQuery(e.target.value); }}
@@ -457,7 +457,7 @@ function NewConversationModal({
           {!loading && !error && results.length === 0 && (
             <div className="flex flex-col items-center gap-2.5 py-12 px-4 text-xs text-[#7D715E]">
               <Search className="w-8 h-8 text-stone-300 stroke-1" />
-              <p className="m-0">Không tìm thấy {customerMode ? 'khách hàng phù hợp' : isShop ? 'KOL / CTV nào' : 'Cửa hàng nào'}</p>
+              <p className="m-0">Không tìm thấy {customerMode ? 'khách hàng phù hợp' : isShop ? 'cộng tác viên nào' : 'Cửa hàng nào'}</p>
             </div>
           )}
 
@@ -503,7 +503,7 @@ function NewConversationModal({
         </div>
         <div className="px-4 sm:px-5 py-3 border-t border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E] text-[11px] select-none">
           <div className="flex items-center justify-between gap-3 font-semibold">
-            <span>{customerMode ? 'Khách hàng' : isShop ? 'KOL / CTV' : 'Gian hàng'}</span>
+            <span>{customerMode ? 'Khách hàng' : isShop ? 'Cộng tác viên' : 'Gian hàng'}</span>
             <span aria-live="polite" className="font-normal">{loading ? 'Đang tìm…' : `${results.length} kết quả`}</span>
           </div>
           <p className="m-0 mt-1">Chọn người nhận để mở cuộc trò chuyện.</p>
@@ -517,35 +517,35 @@ const CSKH_QUICK_REPLY_GROUPS = [
   {
     title: 'Chào hỏi',
     replies: [
-      { title: 'Chào khách', text: 'Dạ chào bạn! Shop có thể hỗ trợ bạn về sản phẩm hoặc đơn hàng nào ạ?' },
-      { title: 'Kết thúc hỗ trợ', text: 'Cảm ơn bạn đã liên hệ Shop. Nếu cần hỗ trợ thêm, bạn cứ nhắn tại đây nhé!' },
+      { title: 'Chào khách', text: 'Dạ chào bạn! Cửa hàng có thể hỗ trợ bạn về sản phẩm hoặc đơn hàng nào ạ?' },
+      { title: 'Kết thúc hỗ trợ', text: 'Cảm ơn bạn đã liên hệ Cửa hàng. Nếu cần hỗ trợ thêm, bạn cứ nhắn tại đây nhé!' },
     ],
   },
   {
     title: 'Sản phẩm',
     replies: [
-      { title: 'Hỏi sản phẩm và phân loại', text: 'Bạn cho Shop xin tên sản phẩm và phân loại đang quan tâm để Shop kiểm tra giúp bạn nhé.' },
-      { title: 'Kiểm tra giá và tồn kho', text: 'Bạn gửi tên sản phẩm và phân loại muốn mua nhé. Shop sẽ kiểm tra giá, tồn kho và ưu đãi hiện tại.' },
-      { title: 'Kiểm tra nguồn gốc', text: 'Bạn gửi tên và phân loại sản phẩm đang hỏi nhé. Shop sẽ đối chiếu thông tin nguồn gốc và giấy tờ hiện có.' },
-      { title: 'Thành phần, cách dùng và bảo quản', text: 'Bạn gửi tên và phiên bản sản phẩm nhé. Shop sẽ kiểm tra thành phần, cách dùng hoặc bảo quản theo hướng dẫn tương ứng.' },
-      { title: 'Hỏi hạn sử dụng', text: 'Bạn gửi tên và phân loại sản phẩm nhé. Shop sẽ kiểm tra hạn sử dụng của lô hàng hiện có.' },
+      { title: 'Hỏi sản phẩm và phân loại', text: 'Bạn cho Cửa hàng xin tên sản phẩm và phân loại đang quan tâm để kiểm tra giúp bạn nhé.' },
+      { title: 'Kiểm tra giá và tồn kho', text: 'Bạn gửi tên sản phẩm và phân loại muốn mua nhé. Cửa hàng sẽ kiểm tra giá, tồn kho và ưu đãi hiện tại.' },
+      { title: 'Kiểm tra nguồn gốc', text: 'Bạn gửi tên và phân loại sản phẩm đang hỏi nhé. Cửa hàng sẽ đối chiếu thông tin nguồn gốc và giấy tờ hiện có.' },
+      { title: 'Thành phần, cách dùng và bảo quản', text: 'Bạn gửi tên và phiên bản sản phẩm nhé. Cửa hàng sẽ kiểm tra thành phần, cách dùng hoặc bảo quản theo hướng dẫn tương ứng.' },
+      { title: 'Hỏi hạn sử dụng', text: 'Bạn gửi tên và phân loại sản phẩm nhé. Cửa hàng sẽ kiểm tra hạn sử dụng của lô hàng hiện có.' },
     ],
   },
   {
     title: 'Đơn hàng',
     replies: [
-      { title: 'Kiểm tra đơn và vận đơn', text: 'Bạn cho Shop xin mã đơn nhé. Shop sẽ kiểm tra trạng thái mới nhất và mã vận đơn nếu đã có.' },
-      { title: 'Đơn giao chậm', text: 'Dạ, Shop xin lỗi vì đơn giao chậm. Bạn gửi giúp Shop mã đơn để kiểm tra với đơn vị vận chuyển và cập nhật tại đây nhé.' },
-      { title: 'Thay đổi thông tin đơn', text: 'Bạn mở Chi tiết đơn trên SCANMS để xem các thao tác còn khả dụng. Nếu chưa thấy mục cần dùng, bạn gửi mã đơn để Shop kiểm tra bước tiếp theo nhé.' },
+      { title: 'Kiểm tra đơn và vận đơn', text: 'Bạn cho Cửa hàng xin mã đơn nhé. Cửa hàng sẽ kiểm tra trạng thái mới nhất và mã vận đơn nếu đã có.' },
+      { title: 'Đơn giao chậm', text: 'Dạ, Cửa hàng xin lỗi vì đơn giao chậm. Bạn gửi giúp mã đơn để kiểm tra với đơn vị vận chuyển và cập nhật tại đây nhé.' },
+      { title: 'Thay đổi thông tin đơn', text: 'Bạn mở Chi tiết đơn trên SCANMS để xem các thao tác còn khả dụng. Nếu chưa thấy mục cần dùng, bạn gửi mã đơn để Cửa hàng kiểm tra bước tiếp theo nhé.' },
     ],
   },
   {
     title: 'Đổi trả',
     replies: [
-      { title: 'Tiếp nhận vấn đề về kiện hàng', text: 'Shop xin lỗi vì trải nghiệm chưa tốt. Bạn gửi giúp Shop mã đơn và ảnh hoặc video thể hiện tình trạng kiện hàng hay sản phẩm để Shop kiểm tra nhé.' },
-      { title: 'Hướng dẫn đổi trả hoặc hoàn tiền', text: 'Bạn mở Chi tiết đơn trên SCANMS, chọn Trả hàng/Hoàn tiền và điền thông tin yêu cầu. Shop sẽ kiểm tra hồ sơ và phản hồi tại đây.' },
-      { title: 'Kiểm tra bảo hành hoặc hóa đơn', text: 'Bạn gửi mã đơn hoặc tên sản phẩm nhé. Shop sẽ kiểm tra điều kiện bảo hành hoặc thông tin hóa đơn của đơn đó.' },
-      { title: 'Đã tiếp nhận phản ánh', text: 'Shop đã ghi nhận phản ánh của bạn và sẽ chuyển bộ phận phụ trách kiểm tra. Shop sẽ cập nhật tại cuộc trò chuyện này khi có thông tin.' },
+      { title: 'Tiếp nhận vấn đề về kiện hàng', text: 'Cửa hàng xin lỗi vì trải nghiệm chưa tốt. Bạn gửi giúp mã đơn và ảnh hoặc video thể hiện tình trạng kiện hàng hay sản phẩm để kiểm tra nhé.' },
+      { title: 'Hướng dẫn đổi trả hoặc hoàn tiền', text: 'Bạn mở Chi tiết đơn trên SCANMS, chọn Trả hàng/Hoàn tiền và điền thông tin yêu cầu. Cửa hàng sẽ kiểm tra hồ sơ và phản hồi tại đây.' },
+      { title: 'Kiểm tra bảo hành hoặc hóa đơn', text: 'Bạn gửi mã đơn hoặc tên sản phẩm nhé. Cửa hàng sẽ kiểm tra điều kiện bảo hành hoặc thông tin hóa đơn của đơn đó.' },
+      { title: 'Đã tiếp nhận phản ánh', text: 'Cửa hàng đã ghi nhận phản ánh của bạn và sẽ chuyển bộ phận phụ trách kiểm tra. Cửa hàng sẽ cập nhật tại cuộc trò chuyện này khi có thông tin.' },
     ],
   },
 ];
@@ -720,7 +720,7 @@ function CustomerCouponPicker({ storeId, anchor, onClose, onSelectCoupon }: {
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-1.5">
         <h3 id="customer-coupon-title" className="flex items-center gap-2 text-sm font-semibold">
           <Ticket size={16} aria-hidden="true" className="text-[#B88E4F]" />
-          Mã ưu đãi KOL
+          Mã ưu đãi CTV
         </h3>
         <button type="button" aria-label="Đóng bảng chọn mã" disabled={sendingCouponId !== null} onClick={() => close()} className="grid size-8 place-items-center rounded-lg text-[#7D715E] hover:bg-[#F3EFE6] disabled:opacity-50">
           <X size={16} />
@@ -744,7 +744,7 @@ function CustomerCouponPicker({ storeId, anchor, onClose, onSelectCoupon }: {
           <ul className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
             {visibleCoupons.map(coupon => {
               const code = coupon.displayCode || coupon.code;
-              const scope = coupon.scopeType === 'PRODUCTS' ? 'Theo sản phẩm' : coupon.scopeType === 'CATEGORIES' ? 'Theo danh mục' : coupon.scopeType === 'STORE_WIDE' ? 'Toàn Shop' : '';
+              const scope = coupon.scopeType === 'PRODUCTS' ? 'Theo sản phẩm' : coupon.scopeType === 'CATEGORIES' ? 'Theo danh mục' : coupon.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : '';
               const expiry = coupon.expiresAt ? new Date(coupon.expiresAt) : null;
               const details = [scope, expiry && Number.isFinite(expiry.getTime()) ? 'Hạn ' + format(expiry, 'dd/MM/yyyy') : ''].filter(Boolean).join(' · ');
               return (
@@ -883,8 +883,8 @@ function CustomerProductPicker({
         <Search size={15} aria-hidden="true" className="shrink-0 text-[#7D715E]" />
         <input
           ref={searchRef}
-          aria-label="Tìm tên sản phẩm hoặc SKU"
-          placeholder="Tìm tên sản phẩm hoặc SKU…"
+          aria-label="Tìm tên hoặc mã sản phẩm"
+          placeholder="Tìm tên hoặc mã sản phẩm…"
           value={search}
           disabled={sendingId !== null}
           onChange={event => { setSearch(event.target.value); setPage(1); }}
@@ -1734,7 +1734,7 @@ export default function ChatBoxPage({
             }
           } catch (err) {
             if (isMounted) setConversationError('Không mở được hội thoại với nhà sáng tạo này. Vui lòng thử lại.');
-            console.warn('Không thể khởi tạo hội thoại thật với KOL:', err);
+            console.warn('Không thể khởi tạo hội thoại thật với CTV:', err);
           }
         } else {
           const draftConv: any = {
@@ -2450,13 +2450,13 @@ export default function ChatBoxPage({
   const closedCoopReason = isBlockedCoop
     ? 'Quan hệ hợp tác giữa hai bên đang bị khóa. Không thể gửi tin nhắn hoặc đề xuất mới.'
     : effectiveCoopStatus === 'TERMINATED'
-      ? 'Quan hệ hợp tác đã chấm dứt — đã khóa Đề xuất Deal / Mã ưu đãi mới; hai bên vẫn có thể nhắn tin trao đổi để kết nối lại.'
+      ? 'Quan hệ hợp tác đã chấm dứt — đã khóa Đề xuất thỏa thuận / Mã ưu đãi mới; hai bên vẫn có thể nhắn tin trao đổi để kết nối lại.'
       : effectiveCoopStatus === 'REJECTED'
-        ? 'Hợp tác đang ở trạng thái Đã từ chối — đã khóa Đề xuất Deal / Mã ưu đãi mới; hai bên vẫn có thể nhắn tin trao đổi để kết nối lại.'
+        ? 'Hợp tác đang ở trạng thái Đã từ chối — đã khóa Đề xuất thỏa thuận / Mã ưu đãi mới; hai bên vẫn có thể nhắn tin trao đổi để kết nối lại.'
         : effectiveCoopStatus === 'PENDING'
-          ? 'Đang chờ xác nhận hợp tác — hai bên vẫn có thể nhắn tin trao đổi, nhưng cần chấp nhận hợp tác trước khi tạo Deal / Mã ưu đãi mới.'
+          ? 'Đang chờ xác nhận hợp tác — hai bên vẫn có thể nhắn tin trao đổi, nhưng cần chấp nhận hợp tác trước khi tạo thỏa thuận / Mã ưu đãi mới.'
           : isClosedCoop
-            ? 'Chưa liên kết hợp tác — hãy gửi hoặc chấp nhận lời mời hợp tác trước khi tạo Deal / Mã ưu đãi mới.'
+            ? 'Chưa liên kết hợp tác — hãy gửi hoặc chấp nhận lời mời hợp tác trước khi tạo thỏa thuận / Mã ưu đãi mới.'
             : '';
 
   useEffect(() => {
@@ -2509,12 +2509,12 @@ export default function ChatBoxPage({
           setConversations((prev) => [realConv, ...prev.filter((c) => c.id !== activeConvId)]);
           getChatSocket().emit('join_conversation', { conversationId: realConv.id });
         } else {
-          showErrorToast('Không thể tạo hội thoại để gửi voucher.');
+          showErrorToast('Không thể tạo hội thoại để gửi mã ưu đãi.');
           resolve(false);
           return;
         }
       } catch {
-        showErrorToast('Không thể tạo hội thoại để gửi voucher.');
+        showErrorToast('Không thể tạo hội thoại để gửi mã ưu đãi.');
         resolve(false);
         return;
       }
@@ -2578,7 +2578,7 @@ export default function ChatBoxPage({
         productImage: chatShareProductImage(product),
         productPrice: product.salePrice ?? product.price,
         productSku: product.sku,
-        message: 'Shop gợi ý bạn tham khảo sản phẩm này nhé!',
+        message: 'Cửa hàng gợi ý bạn tham khảo sản phẩm này nhé!',
       }),
       messageId: outgoingId(retryKey),
     }, (err: Error | null, res?: { ok: boolean; error?: string }) => {
@@ -2603,11 +2603,11 @@ export default function ChatBoxPage({
       COMPLETED: 'Hoàn tất',
       CANCELLED: 'Đã hủy',
       RETURN_REQUESTED: 'Đang yêu cầu trả hàng',
-      DISPUTED: 'Đang được sàn xử lý',
+      DISPUTED: 'Đang được hệ thống xử lý',
       RETURNED: 'Đã trả hàng / hoàn tiền',
     };
     const statusName = statusMap[order.status] || order.status;
-    const text = `Thông tin đơn hàng #${orderCode}: Trạng thái hiện tại là [${statusName}]${shippingCode ? ` (Mã vận đơn: ${shippingCode})` : ''}. Shop đang theo dõi sát sao tiến độ đơn cho bạn ạ!`;
+    const text = `Thông tin đơn hàng #${orderCode}: Trạng thái hiện tại là [${statusName}]${shippingCode ? ` (Mã vận đơn: ${shippingCode})` : ''}. Cửa hàng đang theo dõi sát sao tiến độ đơn cho bạn ạ!`;
     setInputText(text);
     showSuccessToast('Đã điền thông tin đơn hàng vào ô tin nhắn. Bạn có thể gửi ngay hoặc chỉnh sửa.');
   };
@@ -2804,7 +2804,7 @@ export default function ChatBoxPage({
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       isConnected ? 'bg-emerald-500 ring-2 ring-emerald-200' : 'bg-rose-500'
                     }`}
-                    title={isConnected ? 'Đang kết nối Realtime' : 'Mất kết nối'}
+                    title={isConnected ? 'Đang kết nối trực tiếp' : 'Mất kết nối'}
                   />
                 </div>
               </div>
@@ -2871,7 +2871,7 @@ export default function ChatBoxPage({
                     className="text-[#B88E4F] hover:underline font-bold text-xs"
                     onClick={() => setShowNewChat(true)}
                   >
-                    + Bắt đầu chat ngay
+                    + Bắt đầu trò chuyện ngay
                   </button>
                 </div>
               )}
@@ -2950,14 +2950,14 @@ export default function ChatBoxPage({
                               : lastMsg.messageText.startsWith('{')
                               ? lastMsg.messageText.includes('EXCLUSIVE_DEAL_')
                                 ? canSeeAffiliateDeals
-                                  ? '[Đề xuất Deal VIP]'
-                                  : 'Shop đã gửi tin nhắn.'
+                                  ? '[Đề xuất thỏa thuận độc quyền]'
+                                  : 'Cửa hàng đã gửi tin nhắn.'
                                 : lastMsg.messageText.includes('PRODUCT_INQUIRY')
                                 ? '[Trao đổi sản phẩm]'
                                 : lastMsg.messageText.includes('COUPON_VOUCHER')
                                   ? '[Mã giảm giá]'
                                   : lastMsg.messageText.includes('CAMPAIGN_')
-                                    ? '[Chiến dịch VIP]'
+                                    ? '[Chiến dịch ưu đãi riêng]'
                                     : '💬 [Tin nhắn đính kèm]'
                               : lastMsg.messageText
                             : 'Bắt đầu cuộc trò chuyện...'}
@@ -2977,7 +2977,7 @@ export default function ChatBoxPage({
       )}
 
 
-      <main className={`${activeConvId ? 'flex' : 'hidden sm:flex'} relative min-w-0 flex-1 flex-col bg-[#FAF8F5]/60`} aria-label="Khung chat">
+      <section className={`${activeConvId ? 'flex' : 'hidden sm:flex'} relative min-w-0 flex-1 flex-col bg-[#FAF8F5]/60`} aria-label="Khung chat">
         {!activeConv ? (
           <div className="flex flex-1 flex-col items-center justify-center space-y-3 p-6 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F] shadow-xs">
@@ -3050,7 +3050,7 @@ export default function ChatBoxPage({
                           className={`h-2 w-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-rose-500'
                             }`}
                         />
-                        {isConnected ? (onlyCustomerChats ? 'Hội thoại khách hàng' : 'Chat đã kết nối') : 'Chat đang mất kết nối'}
+                        {isConnected ? (onlyCustomerChats ? 'Hội thoại khách hàng' : 'Trò chuyện đã kết nối') : 'Trò chuyện đang mất kết nối'}
                       </span>
                     )}
                   </div>
@@ -3075,7 +3075,7 @@ export default function ChatBoxPage({
                       aria-expanded={customerPicker?.anchor.id === 'btn-customer-send-voucher'}
                       aria-controls={customerPicker?.anchor.id === 'btn-customer-send-voucher' ? 'customer-coupon-picker' : undefined}
                       className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-bold text-[#B88E4F] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-2xs"
-                      title="Chia sẻ mã giảm giá đang có của Shop"
+                      title="Chia sẻ mã giảm giá đang có của cửa hàng"
                     >
                       <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" />
                       <span className="hidden sm:inline">Chia sẻ mã giảm giá</span>
@@ -3143,7 +3143,7 @@ export default function ChatBoxPage({
                     disabled={!canProposeCoupon}
                     onClick={() => setShowProposeCouponModal(true)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-xs font-bold text-[#B88E4F] transition hover:border-[#C59B58] hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45"
-                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Cửa hàng" : "Cửa hàng và CTV cần xác nhận hợp tác trước khi đề xuất mã."}
                   >
                     <Tag className="w-3.5 h-3.5 text-[#B88E4F]" />
                     <span className="hidden sm:inline">Đề xuất mã ưu đãi</span>
@@ -3154,11 +3154,11 @@ export default function ChatBoxPage({
                     disabled={isClosedCoop}
                     onClick={() => setShowKocDealModal(true)}
                     className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#B88E4F] bg-[#231D15] px-2.5 py-1.5 text-xs font-bold text-[#FAF8F5] transition hover:bg-[#322A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 shadow-xs disabled:cursor-not-allowed disabled:opacity-45"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất Thỏa thuận Thù lao VIP với Nhãn hàng'}
+                    title={isClosedCoop ? closedCoopReason : 'Đề xuất Thỏa thuận Thù lao độc quyền với Nhãn hàng'}
                   >
                     <Handshake className="w-3.5 h-3.5 text-[#C59B58]" />
-                    <span className="hidden sm:inline">Đề xuất Deal VIP</span>
-                    <span className="sm:hidden">Xin Deal</span>
+                    <span className="hidden sm:inline">Đề xuất thỏa thuận</span>
+                    <span className="sm:hidden">Xin thỏa thuận</span>
                   </button>
                 </div>
               )}
@@ -3468,15 +3468,15 @@ export default function ChatBoxPage({
                     {[
                       {
                         label: 'Xin mẫu thử trải nghiệm',
-                        text: 'Chào Shop, mình quan tâm đến sản phẩm này và muốn đăng ký xin hàng mẫu trải nghiệm để quay video review.',
+                        text: 'Chào cửa hàng, mình quan tâm đến sản phẩm này và muốn đăng ký xin hàng mẫu trải nghiệm để quay video đánh giá.',
                       },
                       {
-                        label: 'Thỏa thuận thù lao Deal VIP',
-                        text: 'Chào Shop, mình muốn trao đổi thêm về chính sách hoa hồng thưởng thêm cho dòng sản phẩm này nếu đạt KPI doanh số.',
+                        label: 'Thỏa thuận thù lao độc quyền',
+                        text: 'Chào cửa hàng, mình muốn trao đổi thêm về chính sách thù lao thưởng thêm cho dòng sản phẩm này nếu đạt chỉ tiêu doanh số.',
                       },
                       {
                         label: 'Kiểm tra tồn kho mở bán',
-                        text: 'Chào Shop, sản phẩm này hiện tại kho còn sẵn số lượng bao nhiêu để mình lên kế hoạch gắn link video ạ?',
+                        text: 'Chào cửa hàng, sản phẩm này hiện tại kho còn sẵn số lượng bao nhiêu để mình lên kế hoạch gắn liên kết video ạ?',
                       },
                     ].map((chip, i) => (
                       <button
@@ -3531,7 +3531,7 @@ export default function ChatBoxPage({
                         type="button"
                         id="btn-composer-voucher"
                         className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
-                        title="Tặng Voucher ưu đãi cho khách"
+                        title="Tặng mã ưu đãi cho khách"
                         onClick={event => {
                           if (!customerPicker) setCustomerPicker({ kind: 'coupon', anchor: event.currentTarget });
                         }}
@@ -3564,7 +3564,7 @@ export default function ChatBoxPage({
                     id="btn-composer-propose-coupon"
                     disabled={!canProposeCoupon}
                     className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Shop" : "Shop và KOL cần xác nhận hợp tác trước khi đề xuất mã."}
+                    title={effectiveCoopStatus === "APPROVED" ? "Đề xuất mã ưu đãi với Cửa hàng" : "Cửa hàng và CTV cần xác nhận hợp tác trước khi đề xuất mã."}
                     onClick={() => setShowProposeCouponModal(true)}
                   >
                     <Tag className="w-5 h-5" />
@@ -3574,7 +3574,7 @@ export default function ChatBoxPage({
                     id="btn-composer-koc-deal"
                     disabled={isClosedCoop}
                     className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 disabled:cursor-not-allowed disabled:opacity-40"
-                    title={isClosedCoop ? closedCoopReason : 'Đề xuất Thỏa thuận Thù lao VIP với Nhãn hàng'}
+                    title={isClosedCoop ? closedCoopReason : 'Đề xuất Thỏa thuận Thù lao độc quyền với Nhãn hàng'}
                     onClick={() => setShowKocDealModal(true)}
                   >
                     <Handshake className="w-5 h-5 stroke-[1.75]" />
@@ -3637,7 +3637,7 @@ export default function ChatBoxPage({
             </div>
           </>
         )}
-      </main>
+      </section>
 
       {explorerConversationId === activeConvId && activeConv && (
         <ConversationExplorer
@@ -3712,7 +3712,7 @@ export default function ChatBoxPage({
           onClose={() => setShowExclusiveOffer(false)}
           onSuccess={async (conversationId: any) => {
             setShowExclusiveOffer(false);
-            showSuccessToast('Đã gửi đề nghị VIP, chờ KOL xác nhận.');
+            showSuccessToast('Đã gửi đề nghị thỏa thuận, chờ CTV xác nhận.');
             // Recover the committed card even if Socket.IO is temporarily offline.
             try {
               const response: any = await api.get('/chat/conversations', { headers: { 'x-skip-cache': '1' } });
@@ -3750,7 +3750,7 @@ export default function ChatBoxPage({
           onClose={() => setShowKocDealModal(false)}
           onSuccess={async (conversationId: any) => {
             setShowKocDealModal(false);
-            showSuccessToast('Đã gửi đề xuất thỏa thuận VIP tới Nhãn hàng.');
+            showSuccessToast('Đã gửi đề xuất thỏa thuận tới Nhãn hàng.');
             try {
               const response: any = await api.get('/chat/conversations', { headers: { 'x-skip-cache': '1' } });
               const body = response?.data?.data || response?.data || response;

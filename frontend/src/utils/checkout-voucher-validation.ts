@@ -17,10 +17,10 @@ interface ValidationOptions {
 export async function validateCheckoutVoucher(post: Post, options: ValidationOptions): Promise<Applied & { slot: VoucherSlot }> {
   const code = options.code.trim().toUpperCase();
   if (options.slot && options.slot !== 'SHOP')
-    throw new Error('Chỉ hỗ trợ mã ưu đãi độc quyền KOL cho tiền hàng.');
+    throw new Error('Chỉ hỗ trợ mã ưu đãi độc quyền CTV cho tiền hàng.');
   const groups = options.groups.filter(group => !options.storeId || group.store.id === options.storeId);
-  if (!code || !groups.length) throw new Error('Vui lòng chọn sản phẩm trước khi áp dụng voucher.');
-  let lastMessage = 'Voucher không áp dụng được cho sản phẩm trong đơn.';
+  if (!code || !groups.length) throw new Error('Vui lòng chọn sản phẩm trước khi áp dụng mã ưu đãi.');
+  let lastMessage = 'Mã ưu đãi không áp dụng được cho sản phẩm trong đơn.';
   for (const slot of ['SHOP'] as const) {
     for (const group of groups) {
       try {
@@ -31,7 +31,7 @@ export async function validateCheckoutVoucher(post: Post, options: ValidationOpt
         const result = response?.data?.data ?? response?.data ?? response;
         const amount = Number(result?.discountAmount);
         if (result?.valid !== true || !Number.isFinite(amount) || amount <= 0 || amount > group.subtotal) {
-          throw new Error(result?.message || 'Voucher chưa đạt điều kiện áp dụng.');
+          throw new Error(result?.message || 'Mã ưu đãi chưa đạt điều kiện áp dụng.');
         }
         return { slot, code: result.code || code, discountAmount: amount, discountType: result.discountType,
           storeId: group.store.id, storeName: group.store.name };

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Crown, Target, SlidersHorizontal as WeightIcon } from 'lucide-react';
+import { ArrowUpRight, Target, SlidersHorizontal as WeightIcon } from 'lucide-react';
 import { createPortal as renderActions } from 'react-dom';
 import { KolMatchAnalysisDialog } from '../../components/ai/KolMatchAnalysisDialog';
 import { Modal } from '../../components/ui/Modal';
@@ -18,7 +18,7 @@ import {
   RotateCcw,
   Settings2,
   TrendingUp,
-  Users, UserPlus,
+  UserPlus,
   CheckCircle2,
   Clock,
   Ban,
@@ -33,13 +33,13 @@ import {
   type TargetProductSummary,
 } from '../../services/ai-recommendation.service';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { MatchingConfigDialog, policyPresets, readPolicy, toBands } from '../../components/ai/MatchingConfigDialog';
+import { MatchingConfigDialog, policyPresets, readPolicy } from '../../components/ai/MatchingConfigDialog';
 import { authService } from '@/services/auth.service';
 import api from '../../services/api';
 import { Select } from '../../components/ui/Select';
 import { KolComparisonModal, KolComparisonDock } from '../../components/ai/KolComparisonPanel';
 import { getKolPriceComparison } from '../../utils/ai-price.utils';
-import { activePerformanceAxes, matchingPresets, potentialAxes, potentialPresets } from '../../components/ai/matching-settings';
+import { activePerformanceAxes, matchingPresets, resolveMatchBadgeLabel } from '../../components/ai/matching-settings';
 import { ScoreGuide } from '../../components/ai/ScoreGuide';
 import { CardScoreAnalysis, ScoreDetails } from '../../components/ai/MatchingContributions';
 import type { AiRecommendationResponse } from '../../services/ai-recommendation.service';
@@ -106,7 +106,7 @@ export async function prefetchAdminMatching(client: QueryClient, userId: string)
     const id = list.find((p:any)=>p.id === preferred)?.id ?? list[0]?.id;
     if (!id) return;
     const mode = url.get('kolTab') === 'COLD_START' ? 'COLD_START' : 'PERFORMANCE';
-    const goal = policyPresets(policy.config, mode === 'COLD_START')[0];
+    const goal = policyPresets(policy.config, mode === 'COLD_START')[mode === 'COLD_START' ? 3 : 0];
     const {scopeKey,scanKey} = matchingKeys(true,userId,id,mode,policy.revision,goal.id,goal.weights);
     await client.prefetchQuery({
       queryKey: ['admin-kol-matches', scopeKey, scanKey],
@@ -164,36 +164,58 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
 
   // Filters & Mode Tabs
   const urlKolTab = searchParams.get('kolTab');
-  const [activeMode, setActiveMode] = useState<'ALL' | 'PERFORMANCE' | 'COLD_START'>(
-    urlKolTab === 'COLD_START' ? 'COLD_START' : administrative || urlKolTab === 'PERFORMANCE' ? 'PERFORMANCE' : 'ALL',
+  const [selectedAdminStoreId, setSelectedAdminStoreId] = useState<string>('');
+  const [activeMode, setActiveMode] = useState<'PERFORMANCE' | 'COLD_START'>(
+    urlKolTab === 'COLD_START' ? 'COLD_START' : 'PERFORMANCE',
   );
-  const potential = activeMode === 'COLD_START';
-  const axes = potential ? potentialAxes : activePerformanceAxes;
+  const axes = activePerformanceAxes;
   const axisHelp = {
-    semantic: 'Ưu tiên chuyên môn và nội dung sát sản phẩm.',
-    conversion: 'Ưu tiên khả năng tạo đơn từ lượt nhấp hợp lệ.',
-    priceFit: 'Ưu tiên KOL từng bán ở mức giá tương đương.',
-    social: potential ? 'Xét số người theo dõi khai báo, bỏ qua hạng KOL.' : 'Xét độ phủ các kênh và hạng KOL.',
-    trust: 'Xét hoàn trả, nộp mẫu và rủi ro truy cập. Hệ số rủi ro vẫn áp dụng khi đặt 0%.',
+    semantic: 'Ưu tiên chuyên môn và nội dung sát sản phẩm (lịch sử bán ngành và độ khớp chữ/ngữ nghĩa).',
+    conversion: 'Ưu tiên tỷ lệ chốt đơn chắc chắn và doanh thu sạch đã đối soát.',
+    priceFit: 'Ưu tiên CTV có tầm giá bán đại diện gần với mức giá sản phẩm.',
+    social: 'Số người theo dõi và hạng nội bộ chỉ dùng ở Bộ lọc phụ trợ, không tính vào điểm.',
+    trust: 'Vi phạm hạn nộp mẫu, hoàn đơn, chưa đạt chỉ tiêu thỏa thuận hay lượt nhấp bất thường hiển thị thành dòng cảnh báo riêng.',
   };
   const [configOpen,setConfigOpen] = useState(false);
+  const adminStoresQuery = useQuery({
+    queryKey: ['admin-matching-stores'],
+    queryFn: async () => {
+      const res: any = await api.get('/stores/all-admin');
+      const raw = res?.data?.data ?? res?.data ?? res;
+      const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : Array.isArray(raw?.stores) ? raw.stores : [];
+      return list
+        .map((s: any) => ({ id: String(s.id), name: String(s.name || s.storeName || s.id).trim() }))
+        .filter((s: { id: string; name: string }, i: number, arr: Array<{ id: string; name: string }>) =>
+          arr.findIndex((other) => other.id === s.id) === i,
+        )
+        .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'vi'));
+    },
+    enabled: administrative && active,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const visibleProducts = useMemo(() => {
+    if (!administrative || !selectedAdminStoreId) return products;
+    return products.filter((p) => String(p.storeId || p.store?.id || '') === selectedAdminStoreId);
+  }, [administrative, selectedAdminStoreId, products]);
   const policyOptions = matchingPolicyQuery(userId);
   const policyKey = policyOptions.queryKey;
   const policyQuery = useQuery({...policyOptions,enabled:active,retry:1,
     refetchInterval:active ? 60000 : false});
   const policy = policyQuery.data;
   const revision = policy?.revision ?? 0;
-  const selectedProduct = products.find((product) => String(product.id) === selectedProductId);
-  const targetStoreId = storeId || selectedProduct?.storeId || selectedProduct?.store?.id;
+  const selectedProduct = visibleProducts.find((product) => String(product.id) === selectedProductId);
+  const targetStoreId = storeId || selectedProduct?.storeId || selectedProduct?.store?.id || (administrative ? selectedAdminStoreId : undefined);
   const storeConfig = targetStoreId ? policy?.config?.byStore?.[targetStoreId] : undefined;
-  const minOrders = storeConfig?.formula?.minOrdersForPerformance ?? policy?.config?.formula?.minOrdersForPerformance ?? 5;
   const [savingPreset,setSavingPreset] = useState(false);
-  const presets = useMemo(()=>policy?.config ? policyPresets({...policy.config,...storeConfig},potential)
-    : potential ? potentialPresets : matchingPresets,[policy,potential,storeConfig]);
+  const presets = useMemo(()=>policy?.config ? policyPresets({...policy.config,...storeConfig}, false)
+    : matchingPresets,[policy,storeConfig]);
   const [settings, setSettings] = useState<Partial<Record<typeof activeMode, typeof matchingPresets[number] & {revision:number}>>>({});
   const chosen = settings[activeMode];
-  const selection = chosen?.revision === revision ? chosen : presets.find(p=>p.id===chosen?.id) ?? presets[0];
+  const defaultGoalId = activeMode === 'COLD_START' ? 'COLD_START' : 'BALANCED';
+  const selection = chosen?.revision === revision ? chosen : presets.find(p => p.id === (chosen?.id ?? defaultGoalId)) ?? presets[0];
   const {id: campaignGoal, weights} = selection;
+  const isCustomWeights = !axes.every((axis) => weights[axis.key] === presets.find((p) => p.id === campaignGoal)?.weights[axis.key]);
   useEffect(() => {
     if (weightsOpen) setWeightDraft({ ...weights });
   }, [weightsOpen, activeMode, campaignGoal]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -209,12 +231,10 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
     0,
   );
   const draftValid = draftValuesValid && draftTotal === 100;
-  const groupName = activeMode === 'ALL' ? 'Tất cả KOL' : potential ? 'KOL mới' : 'KOL đã có hiệu suất';
-  const groupHint = activeMode === 'ALL'
-    ? 'Gồm cả hai nhóm. KOL mới được chấm theo tiềm năng với trọng số riêng, không dựa vào chuyển đổi hoặc giá bán.'
-    : potential
-    ? 'Dưới '+minOrders+' đơn hợp lệ trong 365 ngày. Chấm tiềm năng theo ngành, nội dung và độ tin cậy. Chưa tính giá bán hoặc chuyển đổi.'
-    : 'Từ '+minOrders+' đơn hợp lệ trong 365 ngày. Đánh giá cả ngành, nội dung, chuyển đổi, mức giá và độ tin cậy.';
+  const groupName = activeMode === 'COLD_START' ? 'Chưa có đơn' : 'Đã có đơn';
+  const groupHint = activeMode === 'COLD_START'
+    ? 'Đang lọc riêng CTV chưa có đơn: mặc định áp dụng mục tiêu CTV tiềm năng (100% Ngành & nội dung; ẩn tiêu chí chưa có dữ liệu và hiện dòng cảnh báo nếu phát sinh trễ mẫu hoặc lưu lượng bất thường).'
+    : 'Mọi CTV đều chấm chung 1 công thức 3 trục (Ngành & nội dung, Hiệu suất bán và doanh thu sạch, Khớp tầm giá). Tiêu chí chưa có dữ liệu được ẩn khỏi thẻ thay vì chấm điểm giả; hoàn trả/trễ hạn mẫu/chưa đạt chỉ tiêu hiển thị thành dòng cảnh báo.';
   const [summaryCounts, setSummaryCounts] = useState<{ performanceCount: number; coldStartCount: number }>({
     performanceCount: 0,
     coldStartCount: 0,
@@ -224,7 +244,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
   const [selectedFollowerTier, setSelectedFollowerTier] = useState<string>('');
   const [selectedPlatform, setSelectedPlatform] = useState<string>('');
   const [minConversionRate, setMinConversionRate] = useState<number>(0);
-  const defaultLimit: number | 'all' = administrative ? 'all' : 6;
+  const defaultLimit: number | 'all' = administrative ? 'all' : 100;
   const [limit, setLimit] = useState<number | 'all'>(defaultLimit);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalScanned, setTotalScanned] = useState(0);
@@ -346,7 +366,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
       } catch {
         if (cancelled) return;
         setProductLoadFailed(true);
-        toast.error('Không tải được sản phẩm của shop. Bạn vẫn có thể quét hồ sơ KOL chung.');
+        toast.error('Không tải được sản phẩm của cửa hàng. Bạn vẫn có thể quét hồ sơ CTV chung.');
       } finally {
         if (!cancelled) setProductsReady(true);
       }
@@ -406,14 +426,14 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
       }
       setTargetProduct(res.targetProduct || null);
       lastSuccessfulScan.current = scanKey;
-      if (isManualRefresh) toast.success('Đã quét lại gợi ý KOL.');
+      if (isManualRefresh) toast.success('Đã quét lại gợi ý CTV.');
     } catch (err: any) {
       if (version !== scanVersion.current) return;
       if (lastSuccessfulScan.current !== scanKey) {
         setKols([]);
         setTargetProduct(null);
       }
-      setScanError(err.message || 'Không kết nối được máy chủ để quét KOL.');
+      setScanError(err.message || 'Không kết nối được máy chủ để quét CTV.');
       if (isManualRefresh) toast.error('Chưa quét lại được. Vui lòng thử lại.');
     } finally {
       if (version === scanVersion.current) {
@@ -499,7 +519,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         return prev.filter((id) => id !== kolId);
       }
       if (prev.length >= 3) {
-        toast.info('Bạn chỉ có thể so sánh tối đa 3 KOL cùng lúc.');
+        toast.info('Bạn chỉ có thể so sánh tối đa 3 CTV cùng lúc.');
         return prev;
       }
       return [...prev, kolId];
@@ -572,7 +592,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         [kol.collaboratorId]: { id: coopId, status: 'APPROVED', requestedByKol: true },
       }));
       window.dispatchEvent(new Event('scanms_cooperation_changed'));
-      toast.success(`Đã duyệt hợp tác với ${kol.fullName}. Hai bên có thể đề xuất Deal ngay.`);
+      toast.success(`Đã duyệt hợp tác với ${kol.fullName}. Hai bên có thể tạo thỏa thuận ngay.`);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err.message || 'Không thể duyệt yêu cầu.');
     } finally {
@@ -610,7 +630,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
 
   return (
     <div className="kol-recommendation-page space-y-5">
-      {policyQuery.isError && <p role="alert">Chưa tải được cấu hình AI. <button onClick={()=>void policyQuery.refetch()}>Thử lại</button></p>}
+      {policyQuery.isError && <p role="alert">Chưa tải được cấu hình đề xuất. <button onClick={()=>void policyQuery.refetch()}>Thử lại</button></p>}
       {administrative && authService.getCurrentUser()?.role==='SYSTEM_ADMIN' && configOpen && policy &&
         <MatchingConfigDialog initial={policy} onClose={()=>setConfigOpen(false)} onSave={next=>{
           client.setQueryData(policyKey,next);
@@ -622,47 +642,91 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
       </>, actions)}
       <div className={compact ? "radar-commandbar merchant-matching" : "radar-commandbar"}>
         <div className="radar-product-toolbar">
+          {administrative && (
+            <div className="min-w-0">
+              <label htmlFor="matching-admin-store" className="mb-1.5 block text-xs font-medium text-[#7D715E]">Cửa hàng</label>
+              <Select
+                id="matching-admin-store"
+                aria-label="Cửa hàng đối sánh"
+                className="w-full"
+                value={selectedAdminStoreId}
+                onChange={(event) => {
+                  const nextStore = event.target.value;
+                  setSelectedAdminStoreId(nextStore);
+                  const matching = nextStore
+                    ? products.filter((p) => String(p.storeId || p.store?.id || '') === nextStore)
+                    : products;
+                  if (selectedProductId && !matching.some((p) => String(p.id) === selectedProductId)) {
+                    setSelectedProductId(matching[0]?.id ? String(matching[0].id) : '');
+                  } else if (!selectedProductId && nextStore && matching[0]?.id) {
+                    setSelectedProductId(String(matching[0].id));
+                  }
+                }}
+                options={[
+                  { value: '', label: 'Tất cả cửa hàng' },
+                  ...((adminStoresQuery.data ?? []) as Array<{ id: string; name: string }>).map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  })),
+                ]}
+              />
+            </div>
+          )}
           <div className="radar-product-field"><label htmlFor="matching-target-product" className="mb-1.5 block text-xs font-medium text-[#7D715E]">Sản phẩm đối sánh</label><Select id="matching-target-product" className="w-full radar-product-select" aria-label="Sản phẩm đối sánh" value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)}
             triggerContent={selectedProduct ? <span className="flex min-w-0 flex-1 items-center justify-center gap-2 text-center">
               <img src={selectedProduct.imageUrl || selectedProduct.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" />
               <span className={compact ? "flex min-w-0 flex-1 items-center justify-between gap-2 text-left" : "min-w-0"}><span className="block truncate text-xs font-medium" title={selectedProduct.title || selectedProduct.name}>{selectedProduct.title || selectedProduct.name}</span><span className="block shrink-0 whitespace-nowrap text-xs text-[#7D715E] tabular-nums">{Number(selectedProduct.price || 0).toLocaleString('vi-VN')} ₫</span></span>
             </span> : <span className="min-w-0 flex-1 truncate text-center">{productsReady ? 'Tất cả sản phẩm' : 'Đang tải sản phẩm…'}</span>}
-            options={[{ value: '', label: productsReady ? 'Tất cả sản phẩm' : 'Đang tải sản phẩm…' }, ...products.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
+            options={[{ value: '', label: productsReady ? 'Tất cả sản phẩm' : 'Đang tải sản phẩm…' }, ...visibleProducts.map(product => ({ value: String(product.id), label: `${product.title || product.name} · ${Number(product.price || 0).toLocaleString('vi-VN')} ₫`, content: <span className="flex min-w-0 items-center gap-2"><img src={product.imageUrl || product.thumbnailUrl || '/assets/product-placeholder.svg'} alt="" onError={handleProductImageError} className="size-7 shrink-0 rounded border border-[#EAE4D7] bg-white object-contain" /><span className="min-w-0"><span className="block text-xs">{product.title || product.name}</span><span className="text-[11px] text-[#7D715E]">{Number(product.price || 0).toLocaleString('vi-VN')} ₫</span></span></span> }))]} />
           </div>
           {compact && <div className="min-w-0">
             <label htmlFor="matching-goal" className="mb-1.5 block text-xs font-medium text-[#7D715E]">Mục tiêu đối sánh</label>
-            <Select id="matching-goal" aria-label="Mục tiêu đối sánh" className="w-full" value={campaignGoal}
-              triggerContent={<span className="flex min-w-0 items-center gap-2"><Target size={17} color="#B88E4F"/><span className="truncate">{selection.label}</span></span>}
-              options={presets.map(preset => ({value:preset.id, label:preset.label}))}
+            <Select id="matching-goal" aria-label="Mục tiêu đối sánh" className="w-full" value={isCustomWeights ? '__CUSTOM__' : campaignGoal}
+              triggerContent={<span className="flex min-w-0 items-center gap-2"><Target size={17} color="#B88E4F"/><span className="truncate">{isCustomWeights ? 'Tùy chỉnh' : selection.label}</span></span>}
+              options={[
+                ...(isCustomWeights ? [{ value: '__CUSTOM__', label: 'Tùy chỉnh (theo thanh trọng số)' }] : []),
+                ...presets.map(preset => ({ value: preset.id, label: preset.label })),
+              ]}
               onChange={event => {
+                if (event.target.value === '__CUSTOM__') return;
                 const preset = presets.find(item => item.id === event.target.value);
                 if (preset) setSettings(current => ({...current, [activeMode]: {...preset, revision}}));
               }}/>
           </div>}
-          {administrative && <button className="marketing-weights" type="button" aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(true)}>Tinh chỉnh trọng số</button>}{administrative ? actions && renderActions(<>
-            {authService.getCurrentUser()?.role==='SYSTEM_ADMIN' && <button className="config-open" type="button" disabled={!policy?.config} onClick={()=>setConfigOpen(true)}><Settings2/>Cấu hình AI</button>}
+          {administrative && (
+            <button
+              className={`marketing-weights ${isCustomWeights ? 'border-[#C59B58]! bg-[#FBF5EB]! text-[#8C6226]! font-semibold' : ''}`}
+              type="button"
+              aria-expanded={weightsOpen}
+              onClick={() => setWeightsOpen(true)}
+            >
+              {isCustomWeights ? 'Tinh chỉnh trọng số · Tùy chỉnh' : 'Tinh chỉnh trọng số'}
+            </button>
+          )}{administrative ? actions && renderActions(<>
+            {authService.getCurrentUser()?.role==='SYSTEM_ADMIN' && <button className="config-open" type="button" disabled={!policy?.config} onClick={()=>setConfigOpen(true)}><Settings2/>Cấu hình đề xuất</button>}
             <button type="button" onClick={() => setShowInfoModal(true)}><Info/>Cách tính điểm</button>
             <button type="button" disabled={loading} onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }}>
               <RotateCcw className={loading ? 'animate-spin' : ''}/>Tính lại
             </button>
           </>, actions) : <div className="radar-command-heading">{!actions && <button type="button" aria-label="Cơ chế đối sánh" title="Cơ chế đối sánh" onClick={() => setShowInfoModal(true)}><Info size={15} /><span>Cách tính điểm</span></button>}
-            <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý KOL"
+            <button type="button" className="radar-rescan" aria-label="Quét lại gợi ý CTV"
               title={`Quét lại${calculatedAt ? ` · Cập nhật ${new Date(calculatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
               onClick={() => { if (!scanBusy.current) void fetchRecommendations(true); }} disabled={loading} aria-busy={loading}>
               <RotateCcw size={16} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
             {compact && "Quét lại"}</button></div>}
         </div>
         {productsReady && products.length === 0 && <div className="flex flex-wrap items-center gap-2 pb-3 text-xs text-[#7D715E]" role="status">
-          <span>{productLoadFailed ? 'Chưa tải được danh sách sản phẩm đối sánh.' : 'Chưa có sản phẩm đã duyệt để đối sánh. Bạn vẫn có thể xem tất cả hồ sơ KOL.'}</span>
+          <span>{productLoadFailed ? 'Chưa tải được danh sách sản phẩm đối sánh.' : 'Chưa có sản phẩm đã duyệt để đối sánh. Bạn vẫn có thể xem tất cả hồ sơ CTV.'}</span>
           <button type="button" className="rounded border border-[#EAE4D7] bg-white px-2 py-1 text-[#B88E4F]" onClick={() => setProductReload(value => value + 1)}>Tải lại sản phẩm</button>
         </div>}
         {!compact && <div className="matching-strategy">
-          <div className="matching-strategy-heading"><span>Mục tiêu đối sánh</span>{!administrative && !actions && <button type="button" aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(value=>!value)}>Tinh chỉnh trọng số</button>}</div>
+          <div className="matching-strategy-heading">
+            <span className="inline-flex items-center gap-2">Mục tiêu đối sánh{isCustomWeights && <span className="rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-semibold text-[#8C6226]">Tùy chỉnh</span>}</span>
+            {!administrative && !actions && <button type="button" aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(value=>!value)}>Tinh chỉnh trọng số</button>}
+          </div>
           <div className="matching-goals" role="group" aria-label="Mục tiêu đối sánh">{presets.map(preset=>{
-            const activePreset = campaignGoal===preset.id && axes.every(axis=>weights[axis.key]===preset.weights[axis.key]);
-            const tip = potential
-              ? `Nội dung ${preset.weights.semantic}% · Tin cậy ${preset.weights.trust}%`
-              : `Nội dung ${preset.weights.semantic}% · Chuyển đổi ${preset.weights.conversion}% · Khớp giá ${preset.weights.priceFit}% · Tin cậy ${preset.weights.trust}%`;
+            const activePreset = !isCustomWeights && campaignGoal===preset.id;
+            const tip = `Nội dung ${preset.weights.semantic}% · Chuyển đổi ${preset.weights.conversion}% · Khớp giá ${preset.weights.priceFit}%`;
             return <button
               type="button"
               key={preset.id}
@@ -674,7 +738,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         </div>}
           <Modal isOpen={weightsOpen} onClose={()=>{if(!savingPreset)setWeightsOpen(false)}} title="Tinh chỉnh trọng số"
             stickyHeader icon={<WeightIcon size={18}/>}
-            subtitle={(potential ? 'KOL mới' : 'KOL đã có hiệu suất') + ' · ' + selection.label} maxWidth="2xl"
+            subtitle={'Mô hình 3 trục thống nhất · ' + selection.label} maxWidth="2xl"
             className="matching-weights-dialog rounded-[10px]! [&_.modal-header]:px-5 [&_.modal-header]:py-3 [&_.modal-footer]:bg-[#FAF8F5] [&_.modal-footer]:px-5"
             bodyClassName="px-5 py-0 sm:px-6 sm:py-0"
             footer={
@@ -701,7 +765,6 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
               </div>
             }>
             <div>
-              {activeMode === 'ALL' && <p className="mt-3 flex items-center gap-2 rounded bg-[#FBF5EB] px-3 py-2 text-xs text-[#805b27]"><Info size={15}/>Nhóm KOL mới dùng trọng số riêng.</p>}
               <div className="divide-y divide-[#EAE4D7]">
                 {axes.map(axis=><label key={axis.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:gap-6 sm:py-3.5">
                   <div className="min-w-0">
@@ -745,7 +808,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       try {
                         const res: any = await api.post('/ai/matching-config/store-preset', {
                           storeId: targetStoreId,
-                          mode: potential ? 'COLD_START' : 'PERFORMANCE',
+                          mode: activeMode === 'COLD_START' ? 'COLD_START' : 'PERFORMANCE',
                           goal: campaignGoal,
                           weights: activeDraft,
                         });
@@ -766,16 +829,15 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
             </div>
           </Modal>
         <div className="radar-results-toolbar">
-          <div className="radar-mode-tabs" role="group" aria-label="Nhóm KOL"><div>
-            {!administrative && <button type="button" aria-pressed={activeMode === 'ALL'} onClick={() => setActiveMode('ALL')}><Users size={14}/><span>Tất cả</span><span className="radar-mode-count tabular-nums">{summaryCounts.performanceCount + summaryCounts.coldStartCount}</span></button>}
-            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có hiệu suất</span><span className="radar-mode-count tabular-nums">{summaryCounts.performanceCount}</span></button>
-            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>KOL mới</span><span className="radar-mode-count tabular-nums">{summaryCounts.coldStartCount}</span></button>
+          <div className="radar-mode-tabs" role="group" aria-label="Nhóm CTV"><div>
+            <button type="button" aria-pressed={activeMode === 'PERFORMANCE'} onClick={() => setActiveMode('PERFORMANCE')}><TrendingUp size={14} /><span>Đã có đơn</span><span className="radar-mode-count tabular-nums">{summaryCounts.performanceCount}</span></button>
+            <button type="button" aria-pressed={activeMode === 'COLD_START'} onClick={() => setActiveMode('COLD_START')}><UserPlus size={14} /><span>Chưa có đơn</span><span className="radar-mode-count tabular-nums">{summaryCounts.coldStartCount}</span></button>
           </div></div>
-          <label className="radar-search"><Search size={15} /><input aria-label="Tìm KOL" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tìm kiếm KOL…" /></label>
+          <label className="radar-search"><Search size={15} /><input aria-label="Tìm CTV" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tìm kiếm CTV…" /></label>
           <div ref={filterRoot} className="relative"><button className="radar-advanced" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>{compact ? <WeightIcon size={15}/> : <Filter size={14}/>}Bộ lọc{activeFilterCount > 0 && <span className="radar-mode-count">{activeFilterCount}</span>}</button>
             {filtersOpen && (
               <>
-                <div role="dialog" aria-label="Bộ lọc KOL" className="radar-filter-popover absolute right-0 top-full mt-2 z-30 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-[#EAE4D7] bg-white p-4 shadow-xl space-y-3 animate-in fade-in duration-150">
+                <div role="dialog" aria-label="Bộ lọc CTV" className="radar-filter-popover absolute right-0 top-full mt-2 z-30 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-[#EAE4D7] bg-white p-4 shadow-xl space-y-3 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between border-b border-[#EAE4D7] pb-2">
                     <span className="flex items-center gap-2 text-sm font-bold text-[#1A1612]">{compact && <WeightIcon size={16} color="#B88E4F"/>}Bộ lọc</span>
                     {hasActiveFilters && (
@@ -798,7 +860,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                   </div>
 
                   <div><span className="mb-1 block text-[11px] font-semibold text-[#7D715E]">Cấp bậc</span>
-                    <Select aria-label="Cấp bậc KOL" portal value={selectedMinTier} onChange={event => setSelectedMinTier(event.target.value)} options={TIERS.map(tier => ({ value: tier.value, label: tier.label, content: <span className="flex items-center gap-2 whitespace-nowrap text-xs">{tier.value && (tier.value === 'DIAMOND' ? <Gem size={14} aria-hidden="true" /> : <Medal size={14} aria-hidden="true" />)}{tier.label}</span> }))} />
+                    <Select aria-label="Cấp bậc CTV" portal value={selectedMinTier} onChange={event => setSelectedMinTier(event.target.value)} options={TIERS.map(tier => ({ value: tier.value, label: tier.label, content: <span className="flex items-center gap-2 whitespace-nowrap text-xs">{tier.value && (tier.value === 'DIAMOND' ? <Gem size={14} aria-hidden="true" /> : <Medal size={14} aria-hidden="true" />)}{tier.label}</span> }))} />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#7D715E]">Số người theo dõi</label>
@@ -839,7 +901,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                   </div>
                   <div className={activeMode === 'COLD_START' ? 'hidden' : ''}>
                     <label className="block text-[11px] font-semibold text-[#7D715E] mb-1">
-                      Khoảng giá phù hợp {activeMode === 'COLD_START' && <span className="text-[10px] font-normal">(Không áp dụng KOL mới)</span>}
+                      Khoảng giá phù hợp {activeMode === 'COLD_START' && <span className="text-[10px] font-normal">(Không áp dụng CTV mới)</span>}
                     </label>
                     <Select
                       aria-label="Khoảng giá phù hợp" portal
@@ -860,7 +922,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#655A49]">
                       Số gợi ý tối đa
                       {compact && <span role="status" className="text-[#895514] tabular-nums">
-                        {loading ? 'Đang cập nhật…' : scanError ? 'Chưa cập nhật' : `Đang hiện ${displayedKols.length} KOL`}
+                        {loading ? 'Đang cập nhật…' : scanError ? 'Chưa cập nhật' : `Đang hiện ${displayedKols.length} CTV`}
                       </span>}
                     </div>
                     {compact ? <div className="kol-limit-options" role="group" aria-label="Số gợi ý tối đa">
@@ -874,16 +936,16 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       onChange={(e) => setLimit(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                       className="w-full text-xs"
                     >
-                      {administrative ? <option value="all">Tất cả KOL</option> :
-                        <option value="100">{totalScanned > 100 ? '100 KOL' : 'Tất cả KOL'}</option>}
-                      <option value="3">3 KOL</option>
-                      <option value="6">6 KOL</option>
-                      <option value="12">12 KOL</option>
-                      <option value="24">24 KOL</option>
+                      {administrative ? <option value="all">Tất cả CTV</option> :
+                        <option value="100">{totalScanned > 100 ? '100 CTV' : 'Tất cả CTV'}</option>}
+                      <option value="3">3 CTV</option>
+                      <option value="6">6 CTV</option>
+                      <option value="12">12 CTV</option>
+                      <option value="24">24 CTV</option>
                     </Select>}
                   </div>
 
-                  <div className={activeMode === 'COLD_START' ? 'hidden' : ''}>
+                  <div className={`select-none ${activeMode === 'COLD_START' ? 'hidden' : ''}`}>
                     <div className="flex items-center justify-between text-[11px] font-semibold text-[#7D715E] mb-1">
                       <span>Chuyển đổi tối thiểu</span>
                       <span className="font-bold text-[#B88E4F] tabular-nums">{minConversionRate}%</span>
@@ -896,7 +958,12 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       step="0.5"
                       value={minConversionRate}
                       disabled={activeMode === 'COLD_START'}
-                      onChange={(e) => { sliderChanged.current = true; setMinConversionRate(parseFloat(e.target.value)); }}
+                      onPointerDown={() => { try { window.getSelection()?.removeAllRanges(); } catch { /* ignore selection errors */ } }}
+                      onChange={(e) => {
+                        try { window.getSelection()?.removeAllRanges(); } catch { /* ignore selection errors */ }
+                        sliderChanged.current = true;
+                        setMinConversionRate(parseFloat(e.target.value));
+                      }}
                       className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[#EAE4D7] accent-[#C59B58] mt-1.5"
                     />
                   </div>
@@ -929,38 +996,38 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="animate-pulse rounded-2xl border border-[#EAE4D7] bg-white p-5 space-y-4 shadow-2xs"
+                className="animate-pulse rounded-[8px] border border-[#EAE4D7] bg-white p-5 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <div className="h-6 w-24 bg-[#F3EFE6] rounded-full" />
-                  <div className="h-4 w-12 bg-[#F3EFE6] rounded-md" />
+                  <div className="h-5 w-20 bg-[#F3EFE6] rounded-[5px]" />
+                  <div className="h-4 w-12 bg-[#F3EFE6] rounded-[4px]" />
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-[#F3EFE6] rounded-2xl" />
+                  <div className="w-12 h-12 bg-[#F3EFE6] rounded-[8px]" />
                   <div className="flex-1 space-y-2">
-                    <div className="h-4 w-32 bg-[#F3EFE6] rounded" />
-                    <div className="h-3 w-20 bg-[#F3EFE6] rounded" />
+                    <div className="h-4 w-32 bg-[#F3EFE6] rounded-[4px]" />
+                    <div className="h-3 w-20 bg-[#F3EFE6] rounded-[4px]" />
                   </div>
                 </div>
-                <div className="h-36 bg-[#FAF8F5] rounded-xl" />
+                <div className="h-32 bg-[#FAF8F5] rounded-[6px]" />
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="h-10 bg-[#FAF8F5] rounded-xl" />
-                  <div className="h-10 bg-[#FAF8F5] rounded-xl" />
-                  <div className="h-10 bg-[#FAF8F5] rounded-xl" />
+                  <div className="h-10 bg-[#FAF8F5] rounded-[6px]" />
+                  <div className="h-10 bg-[#FAF8F5] rounded-[6px]" />
+                  <div className="h-10 bg-[#FAF8F5] rounded-[6px]" />
                 </div>
-                <div className="h-9 bg-[#F3EFE6] rounded-xl" />
+                <div className="h-9 bg-[#F3EFE6] rounded-[6px]" />
               </div>
             ))}
           </div>
         ) : displayedKols.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-[#EAE4D7] bg-white p-12 text-center space-y-3">
-            <div className="w-10 h-10 rounded-lg bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center mx-auto">
-              <Search className="w-6 h-6" />
+          <div className="rounded-[8px] border border-dashed border-[#EAE4D7] bg-white p-12 text-center space-y-3">
+            <div className="w-10 h-10 rounded-[6px] bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center mx-auto">
+              <Search className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <h3 className="text-base font-bold text-[#1A1612]">
               {activeMode === 'COLD_START'
-                ? 'Chưa có KOL mới tiềm năng phù hợp tiêu chí'
-                : 'Không tìm thấy KOL phù hợp tiêu chí'}
+                ? 'Chưa có CTV mới tiềm năng phù hợp tiêu chí'
+                : 'Không tìm thấy CTV phù hợp tiêu chí'}
             </h3>
 
             <button
@@ -973,9 +1040,9 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                 setMinConversionRate(0);
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C59B58] text-[#1A1612] font-bold text-xs hover:bg-[#B88E4F] transition shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] bg-[#C59B58] text-[#1A1612] font-semibold text-xs hover:bg-[#B88E4F] transition cursor-pointer"
             >
-              <RotateCcw size={13} />
+              <RotateCcw size={13} strokeWidth={2} />
               <span>Đặt lại bộ lọc</span>
             </button>
           </div>
@@ -984,10 +1051,6 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {pagedKols.map((kol, idx) => {
               const isComparing = compareKolIds.includes(kol.collaboratorId);
-              const isColdStart =
-                kol.scoringMode === 'COLD_START' ||
-                Boolean(kol.isRisingStar) ||
-                Number(kol.lifetimeStats?.totalOrders || 0) < 5;
               const priceComp = getKolPriceComparison(
                 kol.lifetimeStats?.avgSellingPrice,
                 targetProduct?.price,
@@ -999,7 +1062,13 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
               const primaryPlatform =
                 kol.socialChannels?.find((ch) => ch.isPrimary)?.platform ||
                 kol.socialChannels?.[0]?.platform ||
-                'Chưa liên kết';
+                '';
+              const shortFollowers = totalFollowers >= 1_000_000
+                ? `${(totalFollowers / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}M`
+                : totalFollowers >= 1_000
+                  ? `${Math.round(totalFollowers / 1_000).toLocaleString('vi-VN')}K`
+                  : totalFollowers.toLocaleString('vi-VN');
+              const globalRank = pageStart + idx;
 
               const liveCoop = coopByKolId[kol.collaboratorId];
               const coopStatus = liveCoop?.status || kol.cooperationStatus;
@@ -1014,36 +1083,36 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                     : 'border-[#EAE4D7] hover:border-[#C59B58]/70'
                     }`}
                 >
-                  {/* Top Bar: Rank Medal + Cooperation Badge + Compare Checkbox */}
+                  {/* Top Bar: Rank + Cooperation Status + Compare Checkbox */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      {!administrative && idx < 3 ? <span className={`creator-rank rank-${idx+1}`}>{idx === 0 ? <Crown size={15}/> : <Medal size={15}/>}#{idx+1}</span> : getRankBadge(idx)}
+                      {!administrative && globalRank < 3 ? <span className={`creator-rank rank-${globalRank+1} tabular-nums`}>#{globalRank+1}</span> : getRankBadge(globalRank)}
                       {coopStatus === 'APPROVED' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#C59B58] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-bold text-[#8C6226]">
-                          <CheckCircle2 size={11} className="text-[#059669] shrink-0" />
+                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#C59B58] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-semibold text-[#8C6226]">
+                          <CheckCircle2 size={11} strokeWidth={2} className="text-[#059669] shrink-0" />
                           <span>Đang hợp tác</span>
                         </span>
                       )}
                       {coopStatus === 'PENDING' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#FCD34D] bg-[#FFFBEB] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
-                          <Clock size={11} className="shrink-0" />
-                          <span>{requestedByKol ? 'KOL xin hợp tác' : 'Đã gửi lời mời'}</span>
+                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#FCD34D] bg-[#FFFBEB] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
+                          <Clock size={11} strokeWidth={2} className="shrink-0" />
+                          <span>{requestedByKol ? 'CTV xin hợp tác' : 'Đã gửi lời mời'}</span>
                         </span>
                       )}
                       {coopStatus === 'REJECTED' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold text-[#DC2626]">
-                          <Ban size={11} className="shrink-0" />
+                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+                          <Ban size={11} strokeWidth={2} className="shrink-0" />
                           <span>Đã từ chối</span>
                         </span>
                       )}
                       {coopStatus === 'TERMINATED' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE4D7] bg-[#F3EFE6] px-2 py-0.5 text-[10px] font-bold text-[#7D715E]">
+                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#EAE4D7] bg-[#F3EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#7D715E]">
                           <span>Đã chấm dứt</span>
                         </span>
                       )}
                       {coopStatus === 'BLOCKED' && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold text-[#DC2626]">
-                          <Ban size={11} className="shrink-0" />
+                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-semibold text-[#DC2626]">
+                          <Ban size={11} strokeWidth={2} className="shrink-0" />
                           <span>Đã khóa</span>
                         </span>
                       )}
@@ -1081,48 +1150,42 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       </h3>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         {getTierBadge(kol.tierName)}
-                        {kol.evidence?.followerTier && (
+                        {kol.socialChannels?.length > 0 && (
                           <span
-                            className="rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#805B27]"
-                            title="Phân tầng follower chuẩn quốc tế"
+                            className="inline-flex items-center rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-semibold text-[#795A2D] whitespace-nowrap"
+                            title={`${totalFollowers.toLocaleString('vi-VN')} người theo dõi${primaryPlatform ? ' · ' + primaryPlatform : ''}${kol.evidence?.followerTier ? ' (' + kol.evidence.followerTier + ')' : ''}`}
                           >
-                            {kol.evidence.followerTier}
+                            {shortFollowers}{primaryPlatform ? ` · ${primaryPlatform}` : ''}
                           </span>
                         )}
                         {kol.evidence?.rubricStatus === 'EKYC_VERIFIED' && (
                           <span
                             className="rounded-md border border-[#EEDFC6] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#059669]"
-                            title={`Rubric eKYC thủ công · Tương tác: ${kol.evidence.engagementTier || 'UNKNOWN'}`}
+                            title={`Xác minh danh tính thủ công · Tương tác: ${kol.evidence.engagementTier || 'Chưa rõ'}`}
                           >
-                            eKYC · {kol.evidence.engagementTier && kol.evidence.engagementTier !== 'UNKNOWN' ? kol.evidence.engagementTier : 'Đạt'}
+                            Đã xác minh
                           </span>
                         )}
                         {kol.evidence?.rubricStatus === 'EKYC_FLAGGED' && (
                           <span
                             className="rounded-md border border-[#DC2626]/30 bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]"
-                            title="Cảnh báo thẩm định Rubric eKYC"
+                            title="Cảnh báo kiểm tra xác minh danh tính"
                           >
-                            Cờ eKYC
+                            Cảnh báo xác minh
                           </span>
                         )}
-                        <span
-                          className="rounded-md border border-[#EAE4D7] bg-[#FAF8F5] px-2 py-0.5 text-[10px] font-semibold text-[#7D715E] truncate max-w-[155px]"
-                          title={
-                            kol.lifetimeStats?.primaryCategory &&
+                        {!targetProduct && (
+                          <span
+                            className="rounded-md border border-[#EAE4D7] bg-[#FAF8F5] px-2 py-0.5 text-[10px] font-semibold text-[#7D715E] whitespace-nowrap"
+                          >
+                            {kol.lifetimeStats?.primaryCategory &&
                               kol.lifetimeStats.primaryCategory !== 'Chưa có lịch sử bán hàng'
                               ? kol.lifetimeStats.primaryCategory
                               : kol.categoryMatchSource === 'PROFILE' && kol.matchedCategory
                                 ? `Hồ sơ: ${kol.matchedCategory}`
-                                : 'Chưa có đơn hàng'
-                          }
-                        >
-                          {kol.lifetimeStats?.primaryCategory &&
-                            kol.lifetimeStats.primaryCategory !== 'Chưa có lịch sử bán hàng'
-                            ? kol.lifetimeStats.primaryCategory
-                            : kol.categoryMatchSource === 'PROFILE' && kol.matchedCategory
-                              ? `Hồ sơ: ${kol.matchedCategory}`
-                              : 'Chưa có đơn hàng'}
-                        </span>
+                                : 'Chưa có đơn hàng'}
+                          </span>
+                        )}
                       </div>
                     </div>
                     {!administrative && <div className="creator-score">
@@ -1131,39 +1194,39 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                           <circle cx="32" cy="32" r="29" stroke="#F3EFE6"/>
                           <circle cx="32" cy="32" r="29" stroke="#C59B58" pathLength="100" strokeDasharray={`${kol.matchScore} 100`} transform="rotate(-90 32 32)"/>
                         </svg>
-                        <span className="sr-only">{isColdStart ? 'Điểm tiềm năng' : 'Điểm phù hợp'}</span>
+                        <span className="sr-only">Điểm phù hợp</span>
                         <strong>{kol.matchScore}</strong><small>/100</small>
                       </div>
-                      <span>{kol.matchScore >= 78 ? (isColdStart ? 'Tiềm năng cao' : 'Rất phù hợp') : kol.matchScore >= 65 ? (isColdStart ? 'Có tiềm năng' : 'Phù hợp') : (isColdStart ? 'Cần kiểm chứng' : 'Cần cân nhắc')}</span>
+                      <span>{resolveMatchBadgeLabel(kol, campaignGoal)}</span>
                     </div>}
                   </div>
                   {administrative && <>
                     <div className="radar-card-score">
-                      <span>{isColdStart ? 'Điểm tiềm năng' : 'Điểm phù hợp'}</span>
+                      <span>{resolveMatchBadgeLabel(kol, campaignGoal)}</span>
                       <div><strong>{kol.matchScore}</strong><span>/100</span></div>
                       <progress className="match-progress" aria-label="Điểm phù hợp" value={kol.matchScore} max={100}/>
                     </div>
                     <ScoreDetails kol={kol}/>
                   </>}
-                  {/* Performance metrics */}
+                  {/* Unified performance metrics — identical layout for every creator */}
                   <div className="radar-card-metrics">
-                    {(isColdStart ? [
-                      { label: 'Người theo dõi', value: kol.socialChannels?.length ? totalFollowers.toLocaleString('vi-VN') : '—' },
-                      { label: 'Kênh liên kết', value: primaryPlatform },
-                      { label: 'Ngành hàng', value: kol.matchedCategory || kol.lifetimeStats?.primaryCategory || '—' },
-                    ] : [
-                      { label: 'Đơn hàng', value: kol.lifetimeStats?.totalOrders != null ? kol.lifetimeStats.totalOrders.toLocaleString('vi-VN') : '—' },
-                      { label: 'Lượt nhấp', value: kol.lifetimeStats?.totalClicks != null ? kol.lifetimeStats.totalClicks.toLocaleString('vi-VN') : '—' },
-                      { label: 'Chuyển đổi', value: kol.lifetimeStats?.conversionRate != null ? `${Number(kol.lifetimeStats.conversionRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%` : '—' },
-                    ]).map(metric => <div key={metric.label}><span>{metric.label}</span><strong title={String(metric.value)}>{metric.value}</strong></div>)}
+                    {[
+                      { label: 'Đơn hàng', value: kol.lifetimeStats?.totalOrders != null ? kol.lifetimeStats.totalOrders.toLocaleString('vi-VN') : '0' },
+                      { label: 'Tương tác', value: kol.lifetimeStats?.totalClicks != null ? kol.lifetimeStats.totalClicks.toLocaleString('vi-VN') : '0' },
+                      { label: 'Chuyển đổi', value: (kol.lifetimeStats?.totalClicks ?? 0) > 0 && kol.lifetimeStats?.conversionRate != null ? `${Number(kol.lifetimeStats.conversionRate).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—' },
+                    ].map(metric => <div key={metric.label}><span>{metric.label}</span><strong title={String(metric.value)}>{metric.value}</strong></div>)}
                   </div>
-                  {isColdStart ? <div className="radar-card-price">
-                    <div><span>Ngành &amp; nội dung</span><strong>{kol.scoreBreakdown.categoryScore.toLocaleString('vi-VN',{maximumFractionDigits:2})}/100</strong></div>
-                    <div><span>Đơn hợp lệ trong 365 ngày</span><strong>{kol.lifetimeStats.totalOrders ?? '—'}</strong></div>
-                  </div> : <div className="radar-card-price">
-                    <div><span>{administrative ? 'Giá bán TB đã ghi nhận' : 'Giá bán trung bình'}</span><strong>{!isColdStart && priceComp.hasData ? priceComp.formattedAvgPrice : '—'}</strong></div>
-                    <div><span>{administrative ? 'So với sản phẩm đang chọn' : 'So với sản phẩm'}</span><strong>{!isColdStart && priceComp.hasData ? priceComp.badgeText.replace('Cao hơn SP +', 'Cao hơn ').replace(/Thấp hơn SP -/, 'Thấp hơn ').replace('Ngang tầm giá SP', administrative ? 'Tương đương' : 'Tương đồng') : '—'}</strong></div>
-                  </div>}
+                  <div className="radar-card-price">
+                    <div><span>{administrative ? 'Doanh thu sạch (365 ngày)' : 'Doanh thu sạch'}</span><strong>{kol.lifetimeStats?.grossRevenue ? `${Number(kol.lifetimeStats.grossRevenue).toLocaleString('vi-VN')} ₫` : '—'}</strong></div>
+                    <div><span>{administrative ? 'Giá bán TB đã ghi nhận' : 'Giá bán trung bình'}</span><strong>{priceComp.hasData ? priceComp.formattedAvgPrice : '—'}</strong></div>
+                    <div><span>{administrative ? 'Tỷ lệ so với giá TB CTV' : 'Tỷ lệ giá SP / TB CTV'}</span><strong>{priceComp.hasData && (targetProduct?.price ?? 0) > 0 && (kol.lifetimeStats?.avgSellingPrice ?? 0) > 0 ? (() => {
+                      const pTarget = Number(targetProduct!.price);
+                      const pAvg = Number(kol.lifetimeStats!.avgSellingPrice);
+                      const diffPct = Math.round(((pTarget - pAvg) / pAvg) * 100);
+                      const ratio = pTarget / pAvg;
+                      return diffPct === 0 ? 'Tương đương (1,00×)' : `${diffPct > 0 ? 'Cao hơn' : 'Thấp hơn'} ${Math.abs(diffPct)}% (${ratio.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×)`;
+                    })() : '—'}</strong></div>
+                  </div>
 
                   {!administrative && <CardScoreAnalysis kol={kol}/>}
                   <div className="radar-card-actions">
@@ -1172,19 +1235,19 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       <button
                         type="button"
                         onClick={() => setDealRecipient(kol)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#231D15] hover:bg-[#1A1612] text-[#FAF8F5] font-bold text-xs shadow-xs active:scale-[0.96] transition-[transform,background-color] duration-150 cursor-pointer"
-                        title="Mở đề xuất Thỏa thuận độc quyền với KOL"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[6px] bg-[#231D15] hover:bg-[#1A1612] text-[#FAF8F5] font-bold text-xs active:scale-[0.96] transition-[transform,background-color] duration-150 cursor-pointer"
+                        title="Mở đề xuất Thỏa thuận độc quyền với CTV"
                       >
                         <Handshake size={14} strokeWidth={2} className="text-[#C59B58]" />
-                        <span>Đề xuất Deal</span>
+                        <span>Tạo thỏa thuận</span>
                       </button>
                     ) : coopStatus === 'PENDING' && requestedByKol ? (
                       <button
                         type="button"
                         disabled={approvingCoopId === coopId}
                         onClick={() => void handleApproveKolRequest(kol, coopId)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] font-bold text-xs shadow-xs active:scale-[0.96] transition-[transform,background-color] duration-150 cursor-pointer disabled:opacity-60"
-                        title="KOL đã chủ động xin hợp tác, bấm để duyệt ngay"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[6px] bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] font-bold text-xs active:scale-[0.96] transition-[transform,background-color] duration-150 cursor-pointer disabled:opacity-60"
+                        title="CTV đã chủ động xin hợp tác, bấm để duyệt ngay"
                       >
                         <CheckCircle2 size={14} strokeWidth={2} />
                         <span>{approvingCoopId === coopId ? 'Đang duyệt…' : 'Duyệt hợp tác'}</span>
@@ -1193,8 +1256,8 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       <button
                         type="button"
                         disabled
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226] font-bold text-xs cursor-not-allowed opacity-90"
-                        title="Shop đã gửi lời mời hợp tác, đang chờ KOL chấp nhận"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226] font-bold text-xs cursor-not-allowed opacity-90"
+                        title="Cửa hàng đã gửi lời mời hợp tác, đang chờ CTV chấp nhận"
                       >
                         <Clock size={14} strokeWidth={2} />
                         <span>Đã gửi lời mời</span>
@@ -1203,7 +1266,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       <button
                         type="button"
                         disabled
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] font-bold text-xs cursor-not-allowed"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] font-bold text-xs cursor-not-allowed"
                       >
                         <Ban size={14} strokeWidth={2} />
                         <span>Đang khóa hợp tác</span>
@@ -1215,11 +1278,11 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                           setInviteMessage('');
                           setInvitingKol(kol);
                         }}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl font-bold text-xs shadow-xs active:scale-[0.96] transition-[transform,background-color,border-color] duration-150 cursor-pointer ${coopStatus === 'REJECTED' || coopStatus === 'TERMINATED'
+                        className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-[6px] font-bold text-xs active:scale-[0.96] transition-[transform,background-color,border-color] duration-150 cursor-pointer ${coopStatus === 'REJECTED' || coopStatus === 'TERMINATED'
                           ? 'border border-[#C59B58] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#8C6226]'
                           : 'bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612]'
                           }`}
-                        title={coopStatus === 'REJECTED' || coopStatus === 'TERMINATED' ? 'Gửi lời mời kết nối hợp tác trở lại' : 'Gửi lời mời hợp tác chính thức tới KOL'}
+                        title={coopStatus === 'REJECTED' || coopStatus === 'TERMINATED' ? 'Gửi lời mời kết nối hợp tác trở lại' : 'Gửi lời mời hợp tác chính thức tới CTV'}
                       >
                         {coopStatus === 'REJECTED' || coopStatus === 'TERMINATED' ? (
                           <>
@@ -1239,19 +1302,19 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                         type="button"
                         disabled={coopStatus === 'BLOCKED'}
                         onClick={() => handleNegotiateDeal(kol)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-[#EAE4D7] bg-white hover:bg-[#FAF8F5] hover:border-[#C59B58]/50 text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] active:scale-[0.96] transition-[transform,background-color,border-color,color] duration-150 cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Mở hộp thoại nhắn tin trao đổi với KOL"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-[6px] border border-[#EAE4D7] bg-white hover:bg-[#FAF8F5] hover:border-[#C59B58]/50 text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] active:scale-[0.96] transition-[transform,background-color,border-color,color] duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Mở hộp thoại nhắn tin trao đổi với CTV"
                       >
-                        <MessageSquare size={13} strokeWidth={1.75} className="text-[#B88E4F]" />
+                        <MessageSquare size={14} strokeWidth={2} className="text-[#B88E4F]" />
                         <span>Nhắn tin</span>
                       </button>
 
                       <button
                         type="button"
                         title="Xem phân tích" onClick={() => setAnalyzingKol(kol)}
-                        className="inline-flex items-center gap-1 py-2 px-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-xs font-semibold text-[#715126] active:scale-[0.96] transition-[transform,background-color,border-color,color] duration-150 cursor-pointer shadow-2xs"
+                        className="inline-flex items-center justify-center py-2 px-3 rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-xs font-semibold text-[#715126] active:scale-[0.96] transition-[transform,background-color,border-color,color] duration-150 cursor-pointer"
                       >
-                        <ArrowUpRight size={18}/><span className="sr-only">Xem phân tích</span>
+                        <ArrowUpRight size={15} strokeWidth={2}/><span className="sr-only">Xem phân tích</span>
                       </button>
                     </div>}
 
@@ -1265,11 +1328,11 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
           </div>
           {limitedKols.length > 0 && (
             <nav
-              aria-label="Phân trang danh sách KOL"
-              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2.5 text-xs text-[#7D715E]"
+              aria-label="Phân trang danh sách CTV"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2.5 text-xs text-[#7D715E]"
             >
               <span className="tabular-nums">
-                Hiển thị <strong className="text-[#1A1612]">{pageStart + 1}–{pageStart + pagedKols.length}</strong> / <strong className="text-[#1A1612]">{limitedKols.length}</strong> KOL
+                Hiển thị <strong className="text-[#1A1612]">{pageStart + 1}–{pageStart + pagedKols.length}</strong> / <strong className="text-[#1A1612]">{limitedKols.length}</strong> CTV
                 {limit !== 'all' && displayedKols.length > limitedKols.length ? ` (trong ${displayedKols.length} phù hợp)` : ''}
               </span>
               {totalPages > 1 && (
@@ -1278,7 +1341,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                     type="button"
                     disabled={safePage <= 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-[6px] border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Trang trước
                   </button>
@@ -1288,9 +1351,9 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                       type="button"
                       aria-current={pageNum === safePage ? 'page' : undefined}
                       onClick={() => setCurrentPage(pageNum)}
-                      className={`min-w-7 rounded-lg border px-2 py-1 font-semibold tabular-nums transition-colors ${
+                      className={`min-w-7 rounded-[6px] border px-2 py-1 font-semibold tabular-nums transition-colors ${
                         pageNum === safePage
-                          ? 'border-[#C59B58] bg-[#C59B58] text-white'
+                          ? 'border-[#B88E4F] bg-[#C59B58] text-[#1A1612]'
                           : 'border-[#EAE4D7] bg-white text-[#1A1612] hover:border-[#C59B58]'
                       }`}
                     >
@@ -1301,7 +1364,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                     type="button"
                     disabled={safePage >= totalPages}
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-[6px] border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Trang sau
                   </button>
@@ -1313,7 +1376,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         )}
       </div>
 
-      {!administrative && matchingModel && <p className="matching-model-note">{matchingModel.semanticSource === 'MULTILINGUAL_SENTENCE_EMBEDDING' ? 'Đối sánh ngữ nghĩa đa ngôn ngữ' : matchingModel.semanticSource === 'NO_TARGET' ? 'Chọn sản phẩm để đối sánh ngữ nghĩa; hiện đang xem tổng quan hồ sơ' : 'Chế độ dự phòng: đối chiếu hồ sơ bằng từ khóa, chưa dùng mô hình ngữ nghĩa'} · Điểm tham khảo, không phải xác suất bán hàng.</p>}
+      {!administrative && matchingModel && <p className="matching-model-note">{matchingModel.semanticSource === 'MULTILINGUAL_SENTENCE_EMBEDDING' ? 'Đối sánh ngữ nghĩa đa ngôn ngữ' : matchingModel.semanticSource === 'NO_TARGET' ? 'Chưa chọn sản phẩm — đang đánh giá 100% theo Hiệu suất bán; chọn sản phẩm để đối sánh Ngành & Khớp giá' : 'Chế độ dự phòng: đối chiếu hồ sơ bằng từ khóa, chưa dùng mô hình ngữ nghĩa'} · Điểm tham khảo, không phải xác suất bán hàng.</p>}
       {/* 5. Floating Bottom Dock for KOL Comparison */}
       <KolComparisonDock
         selectedKols={selectedCompareKols}
@@ -1326,50 +1389,70 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         isOpen={isCompareModalOpen}
         onClose={() => setIsCompareModalOpen(false)}
         selectedKols={selectedCompareKols}
+        campaignGoal={campaignGoal}
         onNegotiateDeal={administrative ? undefined : handleNegotiateDeal}
         onViewAnalysis={setAnalyzingKol}
         productTitle={selectedProduct?.title || selectedProduct?.name}
       />
 
-      {showInfoModal && <ScoreGuide onClose={() => setShowInfoModal(false)}
-        cold={potential} group={groupName} hint={groupHint} scanned={totalScanned}
-        goal={axes.every(axis => weights[axis.key] === presets.find(p => p.id === campaignGoal)?.weights[axis.key]) ? selection.label : 'Tùy chỉnh'}
-        weights={weights} bands={policy?.config && toBands(policy.config.bands)} />}
+      {showInfoModal && (() => {
+        const noTarget = !selectedProductId;
+        const guideWeights = noTarget
+          ? { semantic: 0, conversion: 100, priceFit: 0, social: 0, trust: 0 }
+          : weights;
+        const guideHint = noTarget
+          ? 'Chưa chọn sản phẩm đối sánh: hệ thống tạm bỏ Ngành & Khớp giá và dồn 100% trọng số lên Hiệu suất bán.'
+          : groupHint;
+        return (
+          <ScoreGuide onClose={() => setShowInfoModal(false)}
+            group={groupName} hint={guideHint} scanned={totalScanned}
+            goal={isCustomWeights ? 'Tùy chỉnh' : selection.label}
+            weights={guideWeights} />
+        );
+      })()}
 
       {/* 8. VIP Invitation Modal */}
       {invitingKol && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-lg space-y-4 rounded-3xl border border-[#EAE4D7] bg-white p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/60 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          onClick={(e) => { if (e.target === e.currentTarget && !isSendingInvite) setInvitingKol(null); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vip-invite-dialog-title"
+            className="w-full max-w-lg space-y-4 rounded-[10px] border border-[#EAE4D7] bg-white p-6 shadow-2xl"
+          >
             <div className="flex items-center justify-between border-b border-[#EAE4D7] pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center">
-                  <Award className="h-5 w-5" />
+                <div className="w-9 h-9 rounded-[6px] bg-[#FBF5EB] border border-[#EEDFC6] text-[#B88E4F] flex items-center justify-center">
+                  <Award className="h-5 w-5" strokeWidth={2} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[#1A1612]">Gửi lời mời hợp tác KOL</h3>
-                  <p className="text-xs text-[#7D715E]">Lời mời sẽ được gửi đến hòm thư thông báo của KOL</p>
+                  <h3 id="vip-invite-dialog-title" className="text-base font-bold text-[#1A1612]">Gửi lời mời hợp tác CTV</h3>
+                  <p className="text-xs text-[#7D715E]">Lời mời sẽ được gửi đến hòm thư thông báo của CTV</p>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={isSendingInvite}
                 onClick={() => setInvitingKol(null)}
-                className="w-8 h-8 rounded-full border border-[#EAE4D7] bg-white text-[#7D715E] hover:text-[#1A1612] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-[6px] border border-[#EAE4D7] bg-white text-[#7D715E] hover:text-[#1A1612] flex items-center justify-center cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="space-y-3.5 text-xs">
-              <div className="flex items-center gap-3 rounded-2xl border border-[#EAE4D7] bg-[#FAF8F5] p-3">
+              <div className="flex items-center gap-3 rounded-[8px] border border-[#EAE4D7] bg-[#FAF8F5] p-3">
                 {invitingKol.avatarUrl ? (
                   <img
                     src={invitingKol.avatarUrl} onError={handleAvatarImageError}
                     alt={invitingKol.fullName}
-                    className="h-11 w-11 shrink-0 rounded-xl object-cover"
+                    className="h-11 w-11 shrink-0 rounded-[6px] object-cover ring-1 ring-black/10"
                   />
                 ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FBF5EB] font-bold text-[#B88E4F]">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] bg-[#FBF5EB] font-bold text-[#B88E4F]">
                     {invitingKol.fullName.charAt(0)}
                   </div>
                 )}
@@ -1378,20 +1461,20 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                   <p className="text-[11px] text-[#7D715E]">{invitingKol.bio || 'Nhà sáng tạo tiềm năng'}</p>
                 </div>
                 <div className="ml-auto text-right">
-                  <span className="font-bold text-[#8C6226]">{invitingKol.matchScore}/100 phù hợp</span>
+                  <span className="font-bold text-[#8C6226] tabular-nums">{invitingKol.matchScore}/100 phù hợp</span>
                 </div>
               </div>
 
               {selectedProduct && (
-                <div className="flex items-center gap-3 rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB]/60 p-2.5">
+                <div className="flex items-center gap-3 rounded-[8px] border border-[#EEDFC6] bg-[#FBF5EB]/60 p-2.5">
                   {selectedProduct.thumbnailUrl ? (
                     <img
                       src={selectedProduct.thumbnailUrl} onError={handleProductImageError}
                       alt={selectedProduct.title}
-                      className="h-10 w-10 shrink-0 rounded-xl object-cover border border-[#EAE4D7]"
+                      className="h-10 w-10 shrink-0 rounded-[6px] object-cover border border-[#EAE4D7]"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-[#EAE4D7] text-xs font-bold text-[#B88E4F]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-white border border-[#EAE4D7] text-xs font-bold text-[#B88E4F]">
                       SP
                     </div>
                   )}
@@ -1405,15 +1488,15 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-[11px] leading-relaxed text-[#7D715E]">
+              <div className="rounded-[6px] border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-[11px] leading-relaxed text-[#7D715E]">
                 <strong className="text-[#8C6226] block mb-0.5">Quy trình hợp tác chính thức:</strong>
-                Sau khi KOL bấm <strong>Chấp nhận lời mời</strong>, Shop có thể tạo <strong>Đề xuất thỏa thuận độc quyền (10% - 25%)</strong> hoặc duyệt cấp hàng mẫu miễn phí.
+                Sau khi CTV bấm <strong>Chấp nhận lời mời</strong>, Cửa hàng có thể tạo <strong>Đề xuất thỏa thuận độc quyền</strong> (theo khung ngành hàng hiện hành) hoặc duyệt cấp hàng mẫu miễn phí.
               </div>
 
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label htmlFor="kol-radar-invite-note" className="font-semibold text-[#1A1612]">
-                    Lời nhắn mời hợp tác gửi KOL:
+                    Lời nhắn mời hợp tác gửi CTV:
                   </label>
                   <span className="text-[11px] tabular-nums text-[#7D715E]">
                     {buildSafeInviteNote(selectedProduct?.title, inviteMessage).length}/255 ký tự
@@ -1425,8 +1508,8 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                   maxLength={Math.max(60, 255 - (selectedProduct?.title ? `Quan tâm SP: ${selectedProduct.title.trim().slice(0, 60)}. `.length : 0))}
                   value={inviteMessage}
                   onChange={(e) => setInviteMessage(e.target.value)}
-                  placeholder={`Chào ${invitingKol.fullName}, shop rất ấn tượng với phong cách nội dung của bạn và muốn mời bạn đồng hành tiếp thị sản phẩm…`}
-                  className="w-full rounded-2xl border border-[#EAE4D7] p-3 text-xs text-[#1A1612] placeholder:text-[#A89D8B] focus:border-[#C59B58] focus:outline-none focus:ring-2 focus:ring-[#C59B58]/15"
+                  placeholder={`Chào ${invitingKol.fullName}, cửa hàng rất ấn tượng với phong cách nội dung của bạn và muốn mời bạn đồng hành tiếp thị sản phẩm…`}
+                  className="w-full rounded-[8px] border border-[#EAE4D7] p-3 text-xs text-[#1A1612] placeholder:text-[#A89D8B] focus:border-[#C59B58] focus:outline-none focus:ring-2 focus:ring-[#C59B58]/15"
                 />
               </div>
             </div>
@@ -1436,7 +1519,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                 type="button"
                 disabled={isSendingInvite}
                 onClick={() => setInvitingKol(null)}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] cursor-pointer"
+                className="rounded-[6px] border border-[#EAE4D7] bg-white px-4 py-2 text-xs font-semibold text-[#7D715E] hover:bg-[#FAF8F5] cursor-pointer"
               >
                 Hủy bỏ
               </button>
@@ -1444,9 +1527,9 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                 type="button"
                 onClick={handleSendVipInvite}
                 disabled={isSendingInvite}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#C59B58] px-4 py-2 text-xs font-bold text-[#1A1612] hover:bg-[#B88E4F] transition disabled:opacity-50 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#C59B58] px-4 py-2 text-xs font-bold text-[#1A1612] hover:bg-[#B88E4F] transition disabled:opacity-50 cursor-pointer"
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>{isSendingInvite ? 'Đang gửi...' : 'Gửi lời mời'}</span>
               </button>
             </div>
@@ -1473,6 +1556,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         <KolMatchAnalysisDialog
           kol={analyzingKol}
           product={targetProduct && { ...targetProduct, imageUrl: targetProduct.imageUrl || selectedProduct?.imageUrl || selectedProduct?.thumbnailUrl }}
+          campaignGoal={campaignGoal}
           onClose={() => setAnalyzingKol(null)}
           onMessage={administrative ? undefined : () => {
             handleNegotiateDeal(analyzingKol);

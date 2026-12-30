@@ -64,7 +64,7 @@ export const ShoppingScene = memo(function ShoppingScene({ quiet = false }: { qu
   useEffect(() => { controller.current?.setPaused(paused); }, [paused]);
 
   return (
-      <div className="relative min-h-[390px] flex-1 max-[760px]:min-h-[175px]" role="img" aria-label="KOL chia sẻ link tiếp thị. Khách ngồi chọn sản phẩm, đặt hàng rồi cầm túi rời gian hàng.">
+      <div className="relative min-h-[390px] flex-1 max-[760px]:min-h-[175px]" role="img" aria-label="CTV chia sẻ liên kết tiếp thị. Khách ngồi chọn sản phẩm, đặt hàng rồi cầm túi rời cửa hàng.">
         {!ready && <img src="/assets/scanms-affiliate-scene.png" alt="" className="absolute inset-0 size-full object-contain" />}
         <div ref={host} data-scene-state={ready ? 'ready' : 'idle'} className="absolute inset-0 opacity-0 transition-opacity duration-300 data-[scene-state=ready]:opacity-100 [&_canvas]:block [&_canvas]:size-full" aria-hidden="true" />
       </div>

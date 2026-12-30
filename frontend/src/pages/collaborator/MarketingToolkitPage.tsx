@@ -20,17 +20,17 @@ export default function MarketingToolkitPage() {
   const tabs: HubTabItem[] = [
     {
       id: 'links',
-      label: 'Link & QR tiếp thị',
+      label: 'Liên kết & Mã QR',
       icon: Link2,
     },
     {
       id: 'deals',
-      label: 'Deal độc quyền',
+      label: 'Thỏa thuận độc quyền',
       icon: Handshake,
     },
     {
       id: 'samples',
-      label: 'Mẫu thử & Video review',
+      label: 'Mẫu thử & Video đánh giá',
       icon: Package,
     },
     {

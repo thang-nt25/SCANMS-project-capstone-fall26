@@ -21,9 +21,9 @@
 
 | Tên file | Mục đích sử dụng khi demo |
 | :--- | :--- |
-| [01_sp1_serum_vitamin_c_b5_30ml.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-2/01_sp1_serum_vitamin_c_b5_30ml.jpg) | **Ảnh bìa Sản phẩm 1 & Biến thể 30ml:** *Serum Vitamin C 15% & Phục Hồi B5 (30ml)* |
-| [02_sp1_mat_na_rau_ma_phuc_hoi.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-2/02_sp1_mat_na_rau_ma_phuc_hoi.jpg) | **Ảnh đính kèm Chat Brief cho KOL** (hoặc ảnh bổ sung bộ phục hồi rau má đi kèm) |
-| [03_sp2_sua_rua_mat_ph55_150ml.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-2/03_sp2_sua_rua_mat_ph55_150ml.jpg) | **Ảnh Sản phẩm 2:** *Sữa Rửa Mặt Dịu Nhẹ Amino Acid pH 5.5 (150ml)* |
+| [01_sp1_serum_vitamin_c_b5_30ml.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-1/03-san-pham-hinh-anh/01_sp1_serum_vitamin_c_b5_30ml.jpg) | **Ảnh bìa Sản phẩm 1 & Biến thể 30ml:** *Serum Vitamin C 15% & Phục Hồi B5 (30ml)* |
+| [02_sp1_mat_na_rau_ma_phuc_hoi.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-1/03-san-pham-hinh-anh/02_sp1_mat_na_rau_ma_phuc_hoi.jpg) | **Ảnh đính kèm Chat Brief cho KOL** (hoặc ảnh bổ sung bộ phục hồi rau má đi kèm) |
+| [03_sp2_sua_rua_mat_ph55_150ml.jpg](file:///c:/HW/CAPSTONE/demo-assets/flow-1/03-san-pham-hinh-anh/03_sp2_sua_rua_mat_ph55_150ml.jpg) | **Ảnh Sản phẩm 2:** *Sữa Rửa Mặt Dịu Nhẹ Amino Acid pH 5.5 (150ml)* |
 
 ### Bảng nhập nhanh Sản phẩm mới cho Shop **Vela Botanicals**
 - **Đăng nhập Shop Manager mới vừa tạo ở Flow 1:** `manager.vela@scanms.vn` / `Scanms@2026`

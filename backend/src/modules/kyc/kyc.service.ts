@@ -79,6 +79,7 @@ export class KycService {
     const profiles = await this.prisma.collaboratorProfile.findMany({
       where: {
         kycStatus: KycStatus.UNVERIFIED,
+        user: { isDeleted: false },
         socialLinksJson: { path: ['reviewPolicy', 'reminders'], equals: true },
       },
       select: { id: true, userId: true, socialLinksJson: true },
@@ -758,6 +759,7 @@ export class KycService {
     return this.prisma.collaboratorProfile.findMany({
       where: {
         idCardNumber: { not: null },
+        user: { isDeleted: false },
       },
       include: {
         user: {
@@ -783,6 +785,7 @@ export class KycService {
   async getUpgradeApplications() {
     const [kolApplications, shopApplications] = await Promise.all([
       this.prisma.collaboratorProfile.findMany({
+        where: { user: { isDeleted: false } },
         include: {
           user: {
             select: {

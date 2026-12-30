@@ -18,6 +18,21 @@ export interface RecommendedProduct {
   store?: { id: string; name: string; logoUrl?: string };
 }
 
+export interface IndustryTierRates {
+  code: string;
+  name: string;
+  baseRate: number;
+  shopApprovalMaxRate: number;
+  adminCeilingRate: number;
+  isDefault: boolean;
+  tierRates: {
+    bronze: number;
+    silver: number;
+    gold: number;
+    diamond: number;
+  };
+}
+
 export interface TierStatus {
   currentTier: TierPolicy;
   currentRevenue: number;
@@ -40,6 +55,8 @@ export interface TierStatus {
   daysRemaining?: number;
   stepDownTier?: { id: string; name: string; extraBonusPercentage: number } | null;
   recommendedProducts?: RecommendedProduct[];
+  industryTierRates?: IndustryTierRates[];
+  defaultIndustryCode?: string;
 }
 
 export const tierService = {

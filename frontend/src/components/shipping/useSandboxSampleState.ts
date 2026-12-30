@@ -24,6 +24,21 @@ type Snapshot = { state: SandboxSampleState | null; error: string };
 type Entry = { snapshot: Snapshot; listeners: Set<() => void>; revision: number; stop?: () => void };
 const entries = new Map<string, Entry>();
 let sandboxEndpointDisabled = false;
+let simulationCheckPromise: Promise<boolean> | null = null;
+async function ensureSimulationEnabled(): Promise<boolean> {
+  if (sandboxEndpointDisabled) return false;
+  if (!simulationCheckPromise) {
+    simulationCheckPromise = api
+      .get('/shipping/ghn/simulation-status')
+      .then((res: any) => {
+        const enabled = Boolean(res?.data?.data?.enabled ?? res?.data?.enabled ?? res?.enabled);
+        if (!enabled) sandboxEndpointDisabled = true;
+        return enabled;
+      })
+      .catch(() => false);
+  }
+  return simulationCheckPromise;
+}
 function entryFor(code: string): Entry {
   let entry = entries.get(code);
   if (!entry) {
@@ -52,6 +67,11 @@ function subscribe(code: string, listener: () => void) {
       loading = true;
       const revision = entry.revision;
       try {
+        const enabled = await ensureSimulationEnabled();
+        if (!enabled || !active) {
+          stopPolling();
+          return;
+        }
         const response: any = await api.get(`/shipping/ghn/sandbox-sample/${encodeURIComponent(code)}`, { headers: { 'x-skip-cache': 'true' } });
         if (active && revision === entry.revision) publish(entry, { state: response?.data?.data || response?.data || response, error: '' });
       } catch (err: any) {
@@ -63,10 +83,17 @@ function subscribe(code: string, listener: () => void) {
         if (active && revision === entry.revision) publish(entry, { ...entry.snapshot, error: 'Chưa tải được trạng thái đơn. Vui lòng tải lại trang.' });
       } finally { loading = false; }
     };
-    timer = setInterval(refresh, 5000);
-    window.addEventListener('focus', refresh);
+    void (async () => {
+      const enabled = await ensureSimulationEnabled();
+      if (!enabled || !active) {
+        stopPolling();
+        return;
+      }
+      timer = setInterval(refresh, 5000);
+      window.addEventListener('focus', refresh);
+      await refresh();
+    })();
     entry.stop = stopPolling;
-    void refresh();
   }
   return () => {
     entry.listeners.delete(listener);
@@ -103,7 +130,7 @@ export function useSandboxSampleStates(codes: string[]) {
 export function sandboxSampleStatusLabel(state: SandboxSampleState | null) {
   if (!state) return 'Đang cập nhật';
   if (state.status === 'COMPLETED') return 'Đã nghiệm thu';
-  if (state.status === 'REVISION_REQUIRED') return 'Cần sửa video · Sandbox';
+  if (state.status === 'REVISION_REQUIRED') return 'Cần sửa video · Thử nghiệm';
   if (state.videoUrl || state.status === 'VIDEO_SUBMITTED') return 'Đã nộp video kiểm thử';
   if (state.status === 'OVERDUE') return 'Quá hạn';
   if (state.receivedAt || state.deliveryStatus === 'DELIVERED') return 'Chờ video';

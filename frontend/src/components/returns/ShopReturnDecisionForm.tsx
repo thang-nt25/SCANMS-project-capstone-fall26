@@ -100,7 +100,7 @@ export function ShopReturnDecisionForm({ orderId, request, onProcessed }: Props)
   </div>;
   if (request.status !== 'REQUESTED') return null;
 
-  return <div className="shop-return-decisions min-w-0" aria-label="Shop phản hồi yêu cầu đổi trả">
+  return <div className="shop-return-decisions min-w-0" aria-label="Cửa hàng phản hồi yêu cầu đổi trả">
     <ReturnActionDialog title={approvalLabel} subtitle={`Mã đơn: ${request.order.externalOrderSn || orderId}`} busy={Boolean(working)} onSelect={() => setError('')}
       confirmation={{ formId: approvalFormId, label: 'Xác nhận chấp thuận', busyLabel: 'Đang xác nhận…' }}>
     <form id={approvalFormId} onSubmit={event => { event.preventDefault(); void decide('APPROVE'); }} className="min-w-0 space-y-5">
@@ -130,7 +130,7 @@ export function ShopReturnDecisionForm({ orderId, request, onProcessed }: Props)
       <label className="block text-sm font-semibold">Ghi chú cho khách <span className="font-normal text-[#7D715E]">· Không bắt buộc</span>
         <textarea disabled={Boolean(working)} rows={2} maxLength={850} value={approvalNote} onChange={event => setApprovalNote(event.target.value)} placeholder="Nhập lời nhắn cho khách…" className={`${input} h-20 min-h-20 resize-none`} />
       </label>
-      <p className="flex items-start gap-2 rounded-lg bg-[#FBF5EB] p-3 text-xs leading-relaxed text-[#7D715E]"><Info size={16} className="shrink-0" />Sau khi chấp thuận, khách có thể gửi hàng trả về Shop.</p>
+      <p className="flex items-start gap-2 rounded-lg bg-[#FBF5EB] p-3 text-xs leading-relaxed text-[#7D715E]"><Info size={16} className="shrink-0" />Sau khi chấp thuận, khách có thể gửi hàng trả về cửa hàng.</p>
       {error && <p role="alert" className="text-sm text-[#DC2626]">{error}</p>}
     </form>
     </ReturnActionDialog>

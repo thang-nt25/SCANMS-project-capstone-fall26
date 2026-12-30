@@ -16,7 +16,7 @@ import { StorefrontSettingsSection } from '../../components/stores/StorefrontSet
 const tabs = [
   { id: 'profile', label: 'Hồ sơ gian hàng', icon: Store },
   { id: 'affiliate', label: 'Tiếp thị liên kết', icon: Percent },
-  { id: 'owner', label: 'Thông tin chủ Shop', icon: Building2 },
+  { id: 'owner', label: 'Thông tin quản lý cửa hàng', icon: Building2 },
 ] as const;
 type SettingsTab = typeof tabs[number]['id'];
 
@@ -276,7 +276,7 @@ export default function ShopSettingsPage() {
           <span className="grid size-12 place-items-center rounded-xl bg-[#FBF5EB] text-[#B88E4F]"><ShieldAlert size={24} /></span>
           <h2 className="text-lg font-semibold text-[#1A1612]">Chỉ dành cho Chủ gian hàng</h2>
           <Button variant="gold" onClick={() => navigate(isPlatformAdmin ? '/admin/analytics' : '/collaborator/dashboard')}>
-            {isPlatformAdmin ? 'Về trang quản trị sàn' : 'Về trang Tổng quan KOL'}
+            {isPlatformAdmin ? 'Về trang quản trị hệ thống' : 'Về trang Tổng quan CTV'}
           </Button>
         </Card>
       </div>
@@ -380,7 +380,7 @@ export default function ShopSettingsPage() {
               {owner && !ownerDraft && (
                 <div className="settings-owner-summary space-y-3 px-4 py-4 sm:px-6">
                   <header className="flex items-center justify-between gap-2 border-b border-[#EAE4D7] pb-2.5">
-                    <h2 className="text-sm font-semibold">Thông tin chủ Shop</h2>
+                    <h2 className="text-sm font-semibold">Thông tin quản lý cửa hàng</h2>
                     <Button type="button" size="sm" variant="outline" className="h-9 rounded-lg shadow-none" icon={<Pencil size={14} aria-hidden="true" />} disabled={saving !== null} onClick={() => {
                       setOwnerDraft(owner);
                       setSameReturnAddress(owner.warehouseAddress === owner.returnWarehouseAddress);
@@ -409,7 +409,7 @@ export default function ShopSettingsPage() {
                 <form onSubmit={saveOwner}>
                   <fieldset disabled={saving !== null} className="min-w-0 space-y-4 px-4 py-4 sm:px-6">
                     <div className="flex items-center justify-between gap-2 border-b border-[#EAE4D7] pb-2.5">
-                      <h2 className="text-sm font-semibold">Sửa thông tin chủ Shop</h2>
+                      <h2 className="text-sm font-semibold">Sửa thông tin quản lý cửa hàng</h2>
                       {!ownerChanged && <Button type="button" size="sm" variant="outline" className="h-9 rounded-lg shadow-none" onClick={() => setOwnerDraft(null)}>Hủy</Button>}
                     </div>
                     <div className="grid gap-4 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#EAE4D7]">
@@ -455,12 +455,12 @@ export default function ShopSettingsPage() {
           </div>
         )}
       </div>
-      <Modal isOpen={affiliateConfigOpen} title="Cấu hình tiếp thị" subtitle="Thiết lập ghi nhận đơn hàng qua liên kết KOL" icon={<Settings2 size={22}/>} maxWidth="xl" stickyHeader className="affiliate-config-dialog" bodyClassName="affiliate-config-body" onClose={() => { if (saving !== null) return; setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false); }} footer={<div className="affiliate-config-actions"><Button type="button" variant="outline" disabled={saving !== null} onClick={() => {setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false);}}>Hủy</Button><Button type="submit" form="store-affiliate-config-form" variant="gold" loading={saving === 'affiliate'} disabled={!affiliateChanged || saving !== null} icon={<Save size={15}/>}>Lưu thay đổi</Button></div>}>
+      <Modal isOpen={affiliateConfigOpen} title="Cấu hình tiếp thị" subtitle="Thiết lập ghi nhận đơn hàng qua liên kết CTV" icon={<Settings2 size={22}/>} maxWidth="xl" stickyHeader className="affiliate-config-dialog" bodyClassName="affiliate-config-body" onClose={() => { if (saving !== null) return; setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false); }} footer={<div className="affiliate-config-actions"><Button type="button" variant="outline" disabled={saving !== null} onClick={() => {setAttributionDays(savedAttributionDays); setAffiliateConfigOpen(false);}}>Hủy</Button><Button type="submit" form="store-affiliate-config-form" variant="gold" loading={saving === 'affiliate'} disabled={!affiliateChanged || saving !== null} icon={<Save size={15}/>}>Lưu thay đổi</Button></div>}>
         <form id="store-affiliate-config-form" onSubmit={saveAffiliate}>
           <fieldset disabled={saving !== null} className="affiliate-config-fields">
             <div className="affiliate-config-base"><div><span>Thù lao cơ sở SCANMS</span><small>Cố định theo hệ thống</small></div><strong>10%</strong></div>
-            <label htmlFor="store-attribution-window" className={labelClass}>Thời hạn ghi nhận qua link
-              <Select id="store-attribution-window" aria-label="Thời hạn ghi nhận qua link" value={String(attributionDays)} disabled={saving !== null} onChange={event => setAttributionDays(Number(event.target.value))} searchable={false} className={inputClass}>
+            <label htmlFor="store-attribution-window" className={labelClass}>Thời hạn ghi nhận qua liên kết
+              <Select id="store-attribution-window" aria-label="Thời hạn ghi nhận qua liên kết" value={String(attributionDays)} disabled={saving !== null} onChange={event => setAttributionDays(Number(event.target.value))} searchable={false} className={inputClass}>
                 <option value="7">7 ngày</option><option value="14">14 ngày</option><option value="30">30 ngày (Tiêu chuẩn)</option><option value="60">60 ngày</option>
                 {![7,14,30,60].includes(savedAttributionDays) && <option value={savedAttributionDays}>{savedAttributionDays} ngày</option>}
               </Select>

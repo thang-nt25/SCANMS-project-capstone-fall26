@@ -193,8 +193,8 @@ export function PublicHeader({
     ? 'Vận Hành & Tuân Thủ'
     : role === 'COLLABORATOR'
     ? currentUser?.collaboratorProfile?.tier?.name
-      ? `KOL Hạng ${currentUser.collaboratorProfile.tier.name}`
-      : 'KOL Đối Tác'
+      ? `CTV Hạng ${currentUser.collaboratorProfile.tier.name}`
+      : 'Cộng tác viên'
     : 'Khách mua sắm';
   const isMarketplace = layout === 'marketplace' || Boolean(navigation);
   const hasShortcuts = Boolean(navigation);
@@ -213,9 +213,9 @@ export function PublicHeader({
     <div className="commerce-tools relative z-50 hidden h-12 items-center justify-between overflow-x-clip border-b border-[#eedfc6] bg-[#fffaf2] px-4 text-[13px] text-[#352516] sm:flex lg:px-10">
       {/* Left: Ecosystem links */}
       <div className="relative isolate flex h-full items-center gap-2 text-[#fff8ed] font-medium lg:gap-4 before:absolute before:inset-y-0 before:-left-12 before:-right-4 before:-z-10 before:-skew-x-12 before:bg-[#2a1e11]">
-        <Link to={kocLink} className="flex items-center gap-1.5" title="Bàn làm việc KOL / Cổng Tiếp thị liên kết">
+        <Link to={kocLink} className="flex items-center gap-1.5" title="Không gian làm việc CTV / Cổng Tiếp thị liên kết">
           <Shield size={14} className="text-[#d4af70]" />
-          <span>Kênh KOL Tiếp Thị</span>
+          <span>Kênh CTV Tiếp Thị</span>
         </Link>
         <span className="text-[#d4af70]/40 select-none mx-1">·</span>
         <Link to={shopLink} className="flex items-center gap-1.5" title="Quản trị gian hàng nội bộ">
@@ -279,7 +279,8 @@ export function PublicHeader({
         ) : (
           <Link
             to={loginUrl}
-            className="commerce-account inline-flex items-center gap-1.5 font-bold text-[#fff8ed] hover:text-[#d4af70] transition-colors"
+            style={{ color: '#FFF8ED' }}
+            className="commerce-account inline-flex items-center gap-1.5 font-bold !text-[#fff8ed] hover:!text-[#d4af70] transition-colors"
           >
             <User size={14} className="text-[#d4af70]" />
             <span>Đăng nhập / Đăng ký</span>
@@ -377,8 +378,8 @@ export function PublicHeader({
             </div>
           )}
 
-          {/* Mobile cluster */}
-          <div className="flex lg:hidden items-center justify-end gap-2">
+          {/* Mobile cluster (only below sm where top utility bar is hidden) */}
+          <div className="flex sm:hidden items-center justify-end gap-2">
             <NotificationDropdown />
             {showShoppingActions && !cartPage && (
               <HeaderCartPreview count={effectiveCartCount} onOpenCart={handleCartClick} />

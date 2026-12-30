@@ -161,7 +161,7 @@ export default function CustomerReviewModerationPage() {
       ...results.map(e=>[dateFormat.format(new Date(e.createdAt)),e.productTitle,e.productSku,e.storeName,e.reviewId,e.review?.customerName,e.review?.rating,e.review?.comment,moderationLabel(e),actor(e),e.reason])
     ]);
   }
-  return <main className="review-desk flex w-full min-w-0 flex-col gap-3 pb-6 text-[#1A1612]" aria-label="Quản lý đánh giá và báo cáo">
+  return <section className="review-desk flex w-full min-w-0 flex-col gap-3 pb-6 text-[#1A1612]" aria-label="Quản lý đánh giá và báo cáo">
     <OversightHeader tabs={[{id:'reviews',label:'Đánh giá sản phẩm',icon:Star},{id:'history',label:'Lịch sử kiểm duyệt',icon:History}]} activeTab={activeTab} onChange={id=>setActiveTab(id as ReviewTab)}>
       <div className="rd-actions">
         <FinancePeriod key={activeTab} value={history?historyPeriod:period} onChange={value=>{if(history){setHistoryPeriod(value);reset()}else setPeriod(value)}} hint={history?'Theo ngày kiểm duyệt':'Theo ngày gửi đánh giá'}/>
@@ -194,5 +194,5 @@ export default function CustomerReviewModerationPage() {
           <HistoryDetail event={event}/>
         </div>}
     </>}
-  </main>;
+  </section>;
 }

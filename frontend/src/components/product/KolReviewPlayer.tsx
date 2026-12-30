@@ -23,8 +23,8 @@ export function KolReviewPlayer({ url, poster, title }: {url:string;poster?:stri
   const [failed, setFailed] = useState(false);
   const embed = kolEmbedUrl(url);
   const social = /^https:\/\/([^/]+\.)?(tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com)\//i.test(url);
-  if (!social && !failed) return <video src={url} poster={poster} controls playsInline preload="metadata" aria-label={`Video review ${title}`} onError={()=>setFailed(true)}/>;
-  if (embed && playing) return <iframe className="kol-video-embed" src={embed} title={`Video review ${title}`} allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>;
-  const content=<>{poster && <img src={poster} alt="" onError={event=>{event.currentTarget.style.display='none';}}/>}<span className="kol-video-play-symbol"><Play size={26}/></span><strong>{embed ? 'Phát video' : 'Xem video trên kênh KOL'}</strong><small>{embed ? 'Video từ kênh gốc của KOL' : <>Mở liên kết gốc <ExternalLink size={12}/></>}</small></>;
+  if (!social && !failed) return <video src={url} poster={poster} controls playsInline preload="metadata" aria-label={`Video đánh giá ${title}`} onError={()=>setFailed(true)}/>;
+  if (embed && playing) return <iframe className="kol-video-embed" src={embed} title={`Video đánh giá ${title}`} allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>;
+  const content=<>{poster && <img src={poster} alt="" onError={event=>{event.currentTarget.style.display='none';}}/>}<span className="kol-video-play-symbol"><Play size={26}/></span><strong>{embed ? 'Phát video' : 'Xem video trên kênh CTV'}</strong><small>{embed ? 'Video từ kênh gốc của CTV' : <>Mở liên kết gốc <ExternalLink size={12}/></>}</small></>;
   return embed ? <button type="button" className="kol-video-poster" onClick={()=>setPlaying(true)}>{content}</button> : <a className="kol-video-poster" href={url} target="_blank" rel="noopener noreferrer">{content}</a>;
 }

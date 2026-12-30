@@ -153,7 +153,7 @@ export function ShippingLabel({ order, trackingNumber, carrier, note, storeName 
       {/* COD box */}
       <div style={{ background: isCod ? "#fff3cd" : "#d4edda", border: `2px solid ${isCod ? "#ffc107" : "#28a745"}`, borderRadius: "4px", padding: "5px 8px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
         <div>
-          <div style={{ fontWeight: 900, fontSize: "9px" }}>{isCod ? "💰 COD - THU TIỀN KHI GIAO" : "✅ ĐÃ THANH TOÁN ONLINE"}</div>
+          <div style={{ fontWeight: 900, fontSize: "9px" }}>{isCod ? "THU HỘ KHI GIAO" : "ĐÃ THANH TOÁN TRỰC TUYẾN"}</div>
           <div style={{ fontSize: "7px", color: "#666" }}>PT: {order.paymentMethod}</div>
         </div>
         {isCod && <div style={{ fontWeight: 900, fontSize: "14px", color: "#c0392b" }}>{totalVnd} ₫</div>}
@@ -172,7 +172,7 @@ export function ShippingLabel({ order, trackingNumber, carrier, note, storeName 
       </div>
 
       <div style={{ borderTop: "1px solid #ccc", marginTop: "6px", paddingTop: "4px", fontSize: "6px", color: "#999", textAlign: "center" }}>
-        SCANMS Platform - scanms.com - 1900-SCANMS
+        Hệ thống SCANMS - scanms.com - 1900-SCANMS
       </div>
     </div>
   );
@@ -218,20 +218,20 @@ export function printShippingLabel(
     `<div style="font-weight:900;font-size:14px;letter-spacing:3px;font-family:monospace;margin-top:2px">${trackingNumber}</div></div>` +
     `<div style="border-bottom:1px dashed #000;margin:3mm 0"></div>` +
     `<div style="display:flex;gap:3mm;margin-bottom:3mm">` +
-    `<div style="flex:1;border-right:1px solid #ccc;padding-right:3mm"><div style="font-size:7px;font-weight:700;color:#555;text-transform:uppercase;margin-bottom:1mm">Người gửi</div><div style="font-weight:700">${storeName ?? "SCANMS Store"}</div><div style="font-size:8px;color:#666">Hệ thống SCANMS</div></div>` +
+    `<div style="flex:1;border-right:1px solid #ccc;padding-right:3mm"><div style="font-size:7px;font-weight:700;color:#555;text-transform:uppercase;margin-bottom:1mm">Người gửi</div><div style="font-weight:700">${storeName ?? "Cửa hàng SCANMS"}</div><div style="font-size:8px;color:#666">Hệ thống SCANMS</div></div>` +
     `<div style="flex:1.3"><div style="font-size:7px;font-weight:700;color:#555;text-transform:uppercase;margin-bottom:1mm">Người nhận</div><div style="font-weight:900;font-size:12px">${order.customerName}</div><div style="font-size:10px;font-weight:700">\uD83D\uDCDE ${order.customerPhone}</div><div style="font-size:8px;color:#222;margin-top:1mm;line-height:1.4">${order.shippingAddress}</div></div>` +
     `</div><div style="border-bottom:1px dashed #000;margin:3mm 0"></div>` +
     `<div style="font-size:7px;font-weight:700;color:#555;text-transform:uppercase;margin-bottom:1mm">Nội dung kiện hàng</div>` +
     `<table style="width:100%;border-collapse:collapse;margin-bottom:3mm"><tbody>${rows}</tbody></table>` +
     `<div style="border-radius:3mm;padding:2mm 3mm;display:flex;justify-content:space-between;align-items:center;margin-bottom:3mm;${isCod ? "background:#fff3cd;border:2px solid #ffc107" : "background:#d4edda;border:2px solid #28a745"}">` +
-    `<div><div style="font-size:9px;font-weight:900">${isCod ? "💰 COD - THU TIỀN KHI GIAO" : "✅ ĐÃ THANH TOÁN ONLINE"}</div><div style="font-size:7px;color:#555">PT: ${order.paymentMethod}</div></div>` +
+    `<div><div style="font-size:9px;font-weight:900">${isCod ? "THU HỘ KHI GIAO" : "ĐÃ THANH TOÁN TRỰC TUYẾN"}</div><div style="font-size:7px;color:#555">PT: ${order.paymentMethod}</div></div>` +
     `${isCod ? `<div style="font-weight:900;font-size:15px;color:#c0392b">${totalVnd} ₫</div>` : ""}` +
     `</div>` +
     `<div style="display:flex;justify-content:space-between;align-items:flex-start">` +
     `<div style="flex:1;padding-right:3mm">${note ? `<div style="font-size:8px;background:#f8f9fa;border:1px solid #dee2e6;border-radius:2mm;padding:2mm"><strong>Ghi chú:</strong> ${note}</div>` : ""}<div style="font-size:7px;font-weight:700;color:#333;margin-top:2mm">Chỉ dẫn phát hàng: Cho xem hàng, không cho thử</div></div>` +
     `<div style="text-align:center"><img src="${qr}" width="72" height="72" alt="QR"/><div style="font-size:6px;color:#888;margin-top:1mm">Tra cứu vận đơn</div></div>` +
     `</div>` +
-    `<div style="border-top:1px solid #ccc;margin-top:3mm;padding-top:2mm;font-size:6px;color:#999;text-align:center">SCANMS Platform - scanms.com - 1900-SCANMS</div>` +
+    `<div style="border-top:1px solid #ccc;margin-top:3mm;padding-top:2mm;font-size:6px;color:#999;text-align:center">Hệ thống SCANMS - scanms.com - 1900-SCANMS</div>` +
     `<script>var i=document.querySelector('img');function p(){setTimeout(function(){window.print();setTimeout(function(){window.close();},500);},400);}if(i&&!i.complete){i.onload=p;i.onerror=p;}else{p();}<\\/script>` +
     `</body></html>`
   );

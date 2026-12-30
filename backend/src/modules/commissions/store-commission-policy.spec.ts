@@ -12,7 +12,7 @@ function fixture(code:string) {
 describe('shared store industry policy',()=>{
  it.each(ENTRY_CATEGORIES)('uses the published $code policy in Deal, voucher, rewards and new order calculations',async category=>{
   const {db}=fixture(category.code);const policy=await readStoreCommissionPolicy(db,'store',true);
-  expect(policy).toMatchObject({baseRate:category.baseRate,approvalThreshold:Math.min(16,category.shopApprovalMaxRate),maxRate:category.adminCeilingRate,maxVoucherRate:category.maxVoucherRate,maxMonthlyBonusRate:category.maxMonthlyBonusRate,version:'industry-v1'});
+  expect(policy).toMatchObject({baseRate:category.baseRate,approvalThreshold:category.shopApprovalMaxRate,maxRate:category.adminCeilingRate,maxVoucherRate:category.maxVoucherRate,maxMonthlyBonusRate:category.maxMonthlyBonusRate,version:'industry-v1'});
   const standard=storeStandardRate(policy,'Diamond');expect(standard).toBe(Math.round(category.baseRate*1.25*10)/10);
   expect(()=>assertDealRate(policy,standard,standard)).toThrow();
   expect(()=>assertDealRate(policy,category.adminCeilingRate+0.1,standard)).toThrow();
@@ -28,10 +28,18 @@ describe('shared store industry policy',()=>{
   expect(after.approvalThreshold).toBe(16);expect(snapshot.standardRate).toBe(13);
   expect(storeStandardRate(after,'Silver')).toBe(11.9);
  });
- it('does not silently activate suggested industry rates before Admin saves',async()=>{
+ it('activates per-category default rates immediately when Admin has not saved an override and falls back for unknown categories',async()=>{
   const {db}=fixture('ELECTRONICS');db.auditLog.findFirst.mockResolvedValue(null);
-  const policy=await readStoreCommissionPolicy(db,'store');expect(policy.baseRate).toBe(10);
-  expect(policy.categoryPolicy).toBeNull();expect(policy.maxMonthlyBonusRate).toBeNull();
+  const policy=await readStoreCommissionPolicy(db,'store');expect(policy.baseRate).toBe(4);
+  expect(policy.approvalThreshold).toBe(7);expect(policy.maxRate).toBe(10);expect(policy.version).toBe('industry-default');
+  db.store.findUnique.mockResolvedValueOnce({id:'unknown',categoryName:'Khác'});
+  const unknown=await readStoreCommissionPolicy(db,'unknown');expect(unknown.baseRate).toBe(10);
+  expect(unknown.categoryPolicy).toBeNull();expect(unknown.maxMonthlyBonusRate).toBeNull();
+ });
+ it('allows Admin-configured Shop approval above 16% and Admin ceiling above 25% without clipping',async()=>{
+  const {db,values}=fixture('COSMETICS');values.shopApprovalMaxRate=18;values.adminCeilingRate=30;
+  const policy=await readStoreCommissionPolicy(db,'store');
+  expect(policy.approvalThreshold).toBe(18);expect(policy.maxRate).toBe(30);
  });
  it('fails closed for a damaged published industry policy',async()=>{
   const {db,values}=fixture('COSMETICS');values.adminCeilingRate=99;

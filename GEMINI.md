@@ -88,22 +88,22 @@
    - Có thể nộp hồ sơ eKYC nâng cấp thành Cộng tác viên (`COLLABORATOR`).
 2. **`COLLABORATOR` (Cộng tác viên bán hàng / KOL / KOC):**
    - Đăng ký & nộp hồ sơ eKYC (CCCD, tài khoản ngân hàng thụ hưởng, danh mục kênh MXH TikTok/FB/YouTube kèm ảnh chứng minh chính chủ).
-   - Khởi điểm tại **Hạng ĐỒNG (`Bronze` — +0%, hưởng 10% gốc)**; tự động xét bậc **Bạc (`+1%` = 11%)**, **Vàng (`+2%` = 12%)**, **Kim Cương (`+3%` = 13%)** theo doanh số sạch tích lũy.
+   - Khởi điểm tại **Hạng ĐỒNG (`Bronze`)**; tự động xét bậc **Bạc**, **Vàng**, **Kim Cương** theo doanh số sạch tích lũy. Mức thù lao cơ bản và hệ số bậc được Admin cấu hình linh hoạt theo từng ngành hàng (VD: Mỹ phẩm 12%, Dinh dưỡng 10%, Thời trang 8%, Điện tử/Gia dụng 4%).
    - Đàm phán **Thỏa thuận Thù lao Độc quyền (`Exclusive Deal`)** 2 chiều với `SHOP_MANAGER` và nhận tài liệu/ảnh/video sản phẩm trực tiếp qua **Chat Realtime**.
    - Mượn hàng mẫu trải nghiệm (SLA trả link review trong **14 ngày**), sinh Smart Link / Dynamic QR / Voucher Deal độc quyền.
-   - Theo dõi sổ cái minh bạch từng giỏ tiền (Tiền khả dụng rút được, Tiền chờ 14 ngày hết hạn trả hàng `10% + Bậc`, Tiền chờ đạt KPI Deal `Deal% - (10% + Bậc)`, Thưởng bậc, Thưởng mốc phụ trợ, Thuế TNCN 10%) và rút tiền Napas 24/7.
+   - Theo dõi sổ cái minh bạch từng giỏ tiền (Tiền khả dụng rút được, Tiền chờ 14 ngày hết hạn trả hàng, Tiền chờ đạt chỉ tiêu thỏa thuận, Thưởng bậc, Thưởng mốc phụ trợ, **Phí vận hành** do Admin cấu hình — mặc định 10%, KHÔNG phải thuế TNCN) và rút tiền Napas 24/7.
 3. **`SHOP_MANAGER` (Quản lý Cửa hàng / Nhãn hàng Nội bộ):**
-   - Do `SYSTEM_ADMIN` tạo tài khoản và gán quản lý cửa hàng nội bộ (không tự đăng ký, không có ví rút doanh thu).
+   - Do `SYSTEM_ADMIN` tạo tài khoản và gán quản lý cửa hàng nội bộ (không tự đăng ký, **tuyệt đối không có ví cửa hàng hay ví rút doanh thu**).
    - Quản lý sản phẩm & biến thể 2 cấp (`Product` – `ProductVariant`) tuân thủ **Khóa Ngành Hàng (`Category Lock`)** và **Giá Sàn Thấp Nhất (`floorPrice`)**.
-   - Dùng AI Matching tìm KOL phù hợp, đàm phán **Deal Thù lao Độc quyền** (tự quyết định nếu **`<= 16%`**, chuyển `SYSTEM_ADMIN` duyệt nếu **`> 16%` đến `25%`**), gửi ảnh/video/file qua Chat, duyệt cấp hàng mẫu 0đ và xử lý đơn hàng.
+   - Dùng AI Matching tìm CTV phù hợp, đàm phán **Thỏa thuận Thù lao Độc quyền** (ngưỡng tự duyệt theo từng ngành hàng, vượt ngưỡng chuyển `SYSTEM_ADMIN` duyệt tới trần tối đa `25%`), gửi ảnh/video/file qua Chat, duyệt cấp hàng mẫu 0đ và xử lý đơn hàng.
 4. **`SYSTEM_MANAGER` (Chuyên viên Vận hành & Kế toán Đối soát):**
-   - Thẩm định hồ sơ eKYC của KOL (Maker-Checker), kiểm duyệt sản phẩm mới & kiểm soát chống trùng lặp nội bộ.
+   - Thẩm định hồ sơ xác minh của CTV (Maker-Checker), kiểm duyệt sản phẩm mới & kiểm soát chống trùng lặp nội bộ.
    - Xử lý yêu cầu đổi trả (bù hàng 1-1 bảo lưu thù lao vs trả hàng hoàn tiền kích hoạt **Clawback** thu hồi thù lao) và trọng tài vi phạm SLA hàng mẫu 14 ngày.
-   - **Đối soát & phê duyệt lệnh rút tiền hàng ngày của KOL:** Khấu trừ **10% Thuế TNCN** tại nguồn (áp dụng theo quy định khấu trừ thuế thu nhập vãng lai) và giải ngân chuyển khoản.
+   - **Đối soát & phê duyệt lệnh rút tiền hàng ngày của CTV:** Khấu trừ **Phí vận hành** theo tỷ lệ Admin cấu hình (mặc định `10%`, KHÔNG phải thuế TNCN) và giải ngân chuyển khoản tập trung cho doanh nghiệp.
 5. **`SYSTEM_ADMIN` (Quản trị viên Hệ thống / Ban Giám đốc):**
-   - Độc quyền khởi tạo Cửa hàng nội bộ và cấp tài khoản nhân sự (`SHOP_MANAGER`, `SYSTEM_MANAGER`).
-   - **Can thiệp phê duyệt bắt buộc đối với mọi Thỏa thuận Deal Thù lao vượt ngưỡng `> 16%` (tối đa trần `25%`)** và ngoại lệ giá sàn.
-   - Giám sát **Executive Financial Dashboard** (Tổng dòng tiền vào, công nợ phải trả CTV theo từng rổ Escrow, chi phí thù lao thực tế, thuế TNCN khấu trừ), cấu hình quy tắc bậc/mốc thưởng (`CommissionRule`) và giám sát AI Fraud Sentinel + `AuditLog`.
+   - Độc quyền khởi tạo Cửa hàng nội bộ và cấp tài khoản nhân sự (`SHOP_MANAGER`, `SYSTEM_MANAGER`); toàn quyền cấu hình khung hoa hồng theo từng ngành hàng & mức **Phí vận hành** khi rút tiền.
+   - **Can thiệp phê duyệt bắt buộc đối với mọi Thỏa thuận Thù lao vượt ngưỡng tự duyệt của Cửa hàng (tối đa trần ngành / `25%`)** và ngoại lệ giá sàn.
+   - Giám sát **Executive Financial Dashboard** (Tổng dòng tiền vào, công nợ phải trả CTV theo từng rổ Escrow, chi phí thù lao thực tế, **Phí vận hành** đã thu), cấu hình quy tắc bậc/mốc thưởng (`CommissionRule`) và giám sát AI Fraud Sentinel + `AuditLog`.
 
 ---
 
@@ -119,13 +119,10 @@
 
 Gọi:
 - $V$: Giá trị tính thù lao ròng của sản phẩm/đơn hàng (sau khi trừ chiết khấu Voucher Deal độc quyền của KOL, không bao gồm phí vận chuyển GHN, đảm bảo đơn giá thực thu $\ge \text{floorPrice}$).
-- $R_{\text{base}} = 10\%$: Tỷ lệ thù lao cơ bản cố định toàn hệ thống.
-- $R_{\text{tier}} \in \{0\%, 1\%, 2\%, 3\%\}$: Tỷ lệ cộng thêm theo Bậc KOL tại thời điểm ghi nhận quy tắc đơn hàng (**Đồng `0%`**, **Bạc `+1%`**, **Vàng `+2%`**, **Kim Cương `+3%`**).
-- $R_{\text{standard}} = R_{\text{base}} + R_{\text{tier}} \in \{10\%, 11\%, 12\%, 13\%\}$: Tỷ lệ thù lao tiêu chuẩn chắc chắn hưởng khi đơn thành công qua 14 ngày.
-- $R_{\text{deal}}$: Tỷ lệ thỏa thuận trong **Exclusive Deal** đang hiệu lực giữa KOL và Shop Manager:
-  - Ngưỡng tự quyết của `SHOP_MANAGER`: $R_{\text{standard}} < R_{\text{deal}} \le 16\%$.
-  - Ngưỡng bắt buộc qua `SYSTEM_ADMIN` phê duyệt: $16\% < R_{\text{deal}} \le 25\%$.
-  - Trần tuyệt đối toàn hệ thống: **$\le 25\%$** (kể cả khi có cộng phụ trợ Livestream `+2%`).
+- $R_{\text{base}}$: Tỷ lệ thù lao cơ bản theo ngành hàng (Admin cấu hình riêng cho từng ngành: VD Mỹ phẩm `12%`, Dinh dưỡng `10%`, Thời trang `8%`, Điện tử/Gia dụng `4%`).
+- $R_{\text{tier}}$: Hệ số bậc CTV (**Đồng**, **Bạc**, **Vàng**, **Kim Cương**) áp trên mức cơ bản ngành hàng.
+- $R_{\text{standard}}$: Tỷ lệ thù lao tiêu chuẩn ngành & bậc chắc chắn hưởng khi đơn thành công qua 14 ngày.
+- $R_{\text{deal}}$: Tỷ lệ thỏa thuận trong **Thỏa thuận Độc quyền** đang hiệu lực giữa CTV và Cửa hàng (ngưỡng tự duyệt của `SHOP_MANAGER` và trần `SYSTEM_ADMIN` tối đa `25%` theo cấu hình từng ngành).
 
 #### 🔹 Khoản 1 — Tiền Thù Lao Tiêu Chuẩn Chờ 14 Ngày Trả Hàng (`Standard Hold: 10% + Tier%`):
 $$A_{\text{standard}} = \text{round}\Big(V \times (10\% + R_{\text{tier}})\Big) = \underbrace{\text{round}(V \times 10\%)}_{A_{\text{base}}} + \underbrace{\Big(\text{round}(V \times (10\% + R_{\text{tier}})) - \text{round}(V \times 10\%)\Big)}_{A_{\text{tier}}}$$
@@ -147,10 +144,10 @@ $$A_{\text{kpi\_escrow}} = \text{round}(V \times R_{\text{deal}}) - A_{\text{sta
 - **Thưởng mốc doanh số tháng (`FR-09 Monthly Milestone Bonus`):** Phụ trợ tổng kết cuối tháng theo quy tắc `CommissionRule` trên doanh số sạch đã hết hạn 14 ngày trả hàng, ghi nhận thành bút toán riêng biệt `MILESTONE_BONUS` trong ví KOL.
 - **Phụ trợ Livestream (`+2% Live Bonus`):** Đơn hàng chốt trực tiếp trong phiên Live được cộng phụ trợ tối đa `+2%` (nhưng tổng toàn bộ tỷ lệ trên đơn không bao giờ vượt trần `25%`), giải ngân cùng chu kỳ 14 ngày đổi trả.
 
-#### 🔹 Khoản 4 — Đổi Trả Hàng, Thu Hồi (`Clawback`) & Rút Tiền Khấu Trừ Thuế TNCN 10%:
-- **Đổi hàng mới 1-1 (`EXCHANGE_1_TO_1` do lỗi vận chuyển GHN / lỗi nhà sản xuất):** Bảo lưu 100% cả Khoản 1 (`10% + Bậc`) và Khoản 2 (`KPI Deal`) cho KOL.
-- **Trả hàng hoàn tiền (`REFUND` trong hạn 14 ngày):** Thu hồi (`CLAWBACK`) toàn bộ Khoản 1 và Khoản 2 của đơn hàng/sản phẩm hoàn trả về `0₫`, đồng thời trừ doanh số khỏi tiến độ KPI Deal và doanh số xét Bậc/Mốc.
-- **Rút tiền & Khấu trừ Thuế TNCN 10%:** Khóa dòng `SELECT ... FOR UPDATE` chống rút trùng; khóa tiền sang `lockedPayoutBalance`; khi `SYSTEM_MANAGER` duyệt chi, khấu trừ `10%` Thuế TNCN nộp ngân sách (áp dụng từ ngưỡng quy định hoặc khấu trừ tại nguồn minh bạch trên phiếu chi) và chuyển khoản `90%` thực nhận (`netAmount`).
+#### 🔹 Khoản 4 — Đổi Trả Hàng, Thu Hồi (`Clawback`) & Rút Tiền Khấu Trừ Phí Vận Hành:
+- **Đổi hàng mới 1-1 (`EXCHANGE_1_TO_1` do lỗi vận chuyển GHN / lỗi nhà sản xuất):** Bảo lưu 100% cả Khoản 1 (Tiêu chuẩn ngành & bậc) và Khoản 2 (Chênh lệch thỏa thuận).
+- **Trả hàng hoàn tiền (`REFUND` trong hạn 14 ngày):** Thu hồi (`CLAWBACK`) toàn bộ Khoản 1 và Khoản 2 của đơn hàng/sản phẩm hoàn trả về `0₫`, đồng thời trừ doanh số khỏi tiến độ chỉ tiêu thỏa thuận và doanh số xét Bậc/Mốc.
+- **Rút tiền & Khấu trừ Phí vận hành:** Khóa dòng `SELECT ... FOR UPDATE` chống rút trùng; khóa tiền sang `lockedPayoutBalance`; khi `SYSTEM_MANAGER` duyệt chi, khấu trừ **Phí vận hành** theo tỷ lệ Admin cấu hình (mặc định `10%`, không phải thuế TNCN) và chuyển khoản phần thực nhận (`netAmount`).
 
 ---
 

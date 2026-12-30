@@ -14,7 +14,7 @@ export default function ShoppingAccountPage() {
     { label: 'Đơn mua', icon: ShoppingBag, to: '/customer/orders' },
     { label: 'Tra cứu đơn', icon: PackageSearch, to: '/tracking' },
     { label: 'Ví mua sắm', icon: Wallet, to: '/customer/wallet' },
-    { label: 'Kho voucher', icon: Ticket, to: '/customer/vouchers' },
+    { label: 'Kho mã ưu đãi', icon: Ticket, to: '/customer/vouchers' },
     { label: 'Yêu thích', icon: Heart, to: '/customer/wishlist' },
     { label: 'Địa chỉ', icon: MapPin, to: '/customer/addresses' },
     { label: 'Hồ sơ', icon: UserRound, to: '/customer/profile' },

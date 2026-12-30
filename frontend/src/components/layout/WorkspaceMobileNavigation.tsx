@@ -81,7 +81,7 @@ export function WorkspaceMobileNavigation({ user }: { user: UserProfile | null }
         {menuItems.map(item => { const Icon = item.icon; return <Link key={item.path} to={item.path} onClick={close} className={entryClass}><Icon size={20} className="shrink-0 text-[#B88E4F]" /><span className="flex-1">{item.label}</span><ChevronRight size={16} /></Link>; })}
         {group?.menu === 'all' && <>
           <Link onClick={close} to="/customer/notifications" className={entryClass}><Bell size={20} className="text-[#B88E4F]" /><span className="flex-1">Thông báo</span><ChevronRight size={16} /></Link>
-          <Link onClick={close} to="/marketplace" className={entryClass}><Store size={20} className="text-[#B88E4F]" /><span className="flex-1">Sàn mua sắm</span><ChevronRight size={16} /></Link>
+          <Link onClick={close} to="/marketplace" className={entryClass}><Store size={20} className="text-[#B88E4F]" /><span className="flex-1">Cửa hàng trực tuyến</span><ChevronRight size={16} /></Link>
           <button type="button" onClick={() => { close(); authService.logout(); navigate('/login'); }} className={`${entryClass} w-full text-[#DC2626]`}><LogOut size={20} />Đăng xuất</button>
         </>}
       </div>

@@ -53,7 +53,9 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
 
   const role = (() => {
     if (currentPath.startsWith('/customer')) return 'CUSTOMER';
-    if (currentPath.startsWith('/merchant') || currentPath.startsWith('/shop')) return 'SHOP_MANAGER';
+    if (currentPath.startsWith('/merchant') || currentPath.startsWith('/shop')) {
+      return currentUser?.role === 'SHOP_MANAGER' ? 'SHOP_MANAGER' : (currentUser?.role || 'COLLABORATOR');
+    }
     if (currentPath.startsWith('/collaborator')) return 'COLLABORATOR';
     if (currentPath.startsWith('/admin')) {
       return currentUser?.role === 'SYSTEM_MANAGER' ? 'SYSTEM_MANAGER' : 'SYSTEM_ADMIN';
@@ -120,7 +122,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
   useEffect(() => {
     let mounted = true;
     const now = Date.now();
-    if (role === 'SHOP_MANAGER') {
+    if (role === 'SHOP_MANAGER' && currentUser?.role === 'SHOP_MANAGER') {
       if (cachedPendingOrdersCount !== null && now - cachedPendingOrdersTime < 30000) {
         setPendingOrdersCount(cachedPendingOrdersCount);
       } else {
@@ -153,7 +155,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     }
 
     const handleOrderUpdate = () => {
-      if (role === 'SHOP_MANAGER') {
+      if (role === 'SHOP_MANAGER' && currentUser?.role === 'SHOP_MANAGER') {
         orderService
           .getMyStoreOrders({ status: 'PENDING', limit: 1 }, true)
           .then((res) => {
@@ -358,7 +360,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     : '/collaborator/profile';
 
   const editProfileLabel = role === 'SHOP_MANAGER'
-    ? 'Cài Đặt Gian Hàng'
+    ? 'Cài đặt cửa hàng'
     : role === 'SYSTEM_ADMIN' || role === 'SYSTEM_MANAGER'
     ? 'Hồ sơ cá nhân'
     : 'Sửa Hồ Sơ';

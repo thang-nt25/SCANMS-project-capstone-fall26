@@ -130,21 +130,21 @@ export function TerminateCooperationModal({
   const checklistRows = [
     {
       key: 'DEAL',
-      label: 'Deal độc quyền',
+      label: 'Thỏa thuận độc quyền',
       detail: 'Còn hiệu lực hoặc chờ duyệt',
       icon: Handshake,
       count: eligibility?.counts?.openDealsCount ?? 0,
     },
     {
       key: 'KPI',
-      label: 'Hoa hồng KPI',
+      label: 'Thù lao theo chỉ tiêu',
       detail: 'Đơn đang chờ quyết toán',
       icon: CircleDollarSign,
       count: eligibility?.counts?.pendingKpiCount ?? 0,
     },
     {
       key: 'VOUCHER',
-      label: 'Mã ưu đãi KOL',
+      label: 'Mã ưu đãi CTV',
       detail: (mode === 'kol' && eligibility?.blockers?.find(blocker => blocker.key === 'VOUCHER')?.detail) || 'Đang hoạt động hoặc chờ xử lý',
       icon: Ticket,
       count: eligibility?.counts?.activeVouchersCount ?? 0,
@@ -152,7 +152,7 @@ export function TerminateCooperationModal({
     {
       key: 'SAMPLE',
       label: 'Hàng mẫu',
-      detail: 'Chưa hoàn tất · SLA 14 ngày',
+      detail: 'Chưa hoàn tất · Hạn 14 ngày',
       icon: Package,
       count: eligibility?.counts?.openSamplesCount ?? 0,
     },
@@ -292,8 +292,8 @@ export function TerminateCooperationModal({
                     <Info className="mt-0.5 size-4 shrink-0 text-[#8A6229]" aria-hidden="true" />
                     <div className="space-y-0.5 text-xs leading-5 text-[#7D715E]">
                       <p className="m-0 font-semibold text-[#1A1612]">Sau khi chấm dứt</p>
-                      <p className="m-0">{mode === 'shop' ? 'KOL' : 'Cửa hàng'} vẫn xem được lịch sử chat và đối soát hoa hồng tiêu chuẩn của đơn cũ.</p>
-                      <p className="m-0">Cần kết nối lại để tạo Deal, mã KOL hoặc yêu cầu mẫu mới.</p>
+                      <p className="m-0">{mode === 'shop' ? 'CTV' : 'Cửa hàng'} vẫn xem được lịch sử trò chuyện và đối soát thù lao tiêu chuẩn của đơn cũ.</p>
+                      <p className="m-0">Cần kết nối lại để tạo thỏa thuận, mã CTV hoặc yêu cầu mẫu mới.</p>
                     </div>
                   </div>
                   <div>

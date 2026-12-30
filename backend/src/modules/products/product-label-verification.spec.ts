@@ -19,4 +19,39 @@ describe('label evidence verification',()=>{
   const result=reviewProductLabel({title:'Serum A',variants:[variant]},checks);
   expect(result.fields).toHaveLength(6);expect(result.assessments[0].rawText).toContain('Xuất xứ');
  });
+ it('matches upgraded standalone headings, INCI, no-colon HSD/Shelf life, and extended origins',()=>{
+  const raw=[
+   'Tên sản phẩm: Trà Hoa Cúc Thảo Mộc GreenBio',
+   'Made in: Thailand',
+   'INCI',
+   'Chamomilla Recutita Flower Extract, Aqua',
+   'Cách sử dụng',
+   'Pha 1 túi lọc với 200ml nước sôi trong 5 phút',
+   'Notification No. 4512/2026/DKSP',
+   'HSD 24 tháng kể từ NSX',
+  ].join('\n');
+  const assessment=productLabelAssessment({
+   title:'Trà Hoa Cúc Thảo Mộc GreenBio',
+   origin:'Thái Lan',
+   ingredients:'Chamomilla Recutita Flower Extract, Aqua',
+   labelInfo:'Cách sử dụng: Pha 1 túi lọc với 200ml nước sôi trong 5 phút',
+  },[{sku:'S2',attributes:{labelReadText:raw,labelReadImage:'/proof',notificationNumber:'4512/2026/DKSP',shelfLife:'24 tháng kể từ NSX'}}])[0].fields;
+  expect(assessment.every(row=>row.status==='MATCH')).toBe(true);
+ });
+ it('strips real-world OCR noise (trailing pipes, stray digits, inline section boundaries)',()=>{
+  const noisy=[
+   'Product Name: Trà Hoa Cúc Thảo Mộc Hữu Cơ',
+   'Made in: Thailand 4',
+   '5 Ingredients | Organic Chamomile Flowers 70%, Dried Lemongrass 15%.',
+   'Storage: Store in a cool, dry place. | Notification No. 4512/2026/DKSP mà —',
+   'Shelf life 18 months |',
+  ].join('\n');
+  const assessment=productLabelAssessment({
+   title:'Trà Hoa Cúc Thảo Mộc Hữu Cơ',
+   origin:'Thái Lan',
+   ingredients:'Organic Chamomile Flowers 70%, Dried Lemongrass 15%.',
+   labelInfo:'Storage: Store in a cool, dry place.',
+  },[{sku:'S3',attributes:{labelReadText:noisy,labelReadImage:'/proof',notificationNumber:'4512/2026/DKSP',shelfLife:'18 months'}}])[0].fields;
+  expect(assessment.every(row=>row.status==='MATCH')).toBe(true);
+ });
 });

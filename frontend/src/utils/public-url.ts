@@ -6,6 +6,9 @@ export function publicOrigin(configured?: string): string {
     const url = new URL(configured || DEFAULT_PUBLIC_ORIGIN);
     if (['https:', 'http:'].includes(url.protocol) && !localHost(url.hostname) && !url.username && !url.password) return url.origin;
   } catch { /* A missing/invalid deployment setting must not produce a local share URL. */ }
+  if (import.meta.env.DEV && typeof window !== 'undefined' && localHost(window.location.hostname)) {
+    return window.location.origin;
+  }
   return DEFAULT_PUBLIC_ORIGIN;
 }
 
@@ -20,10 +23,15 @@ export function localReferralPreview(shortCode: string): string | undefined {
   return url.href;
 }
 
-/** Keep legitimate external destinations; repair historical local SCANMS links. */
+/** Keep legitimate external destinations; align local SCANMS links to the active origin in dev. */
 export function publicShareUrl(value: string): string {
   try {
     const url = new URL(value, PUBLIC_ORIGIN);
+    if (import.meta.env.DEV && typeof window !== 'undefined' && localHost(window.location.hostname)) {
+      if (localHost(url.hostname) || url.hostname === 'scanms.io.vn' || url.hostname === 'scanms.vn') {
+        return `${window.location.origin}${url.pathname}${url.search}${url.hash}`;
+      }
+    }
     if (localHost(url.hostname)) return publicWebsiteUrl(`${url.pathname}${url.search}${url.hash}`);
     return url.href;
   } catch { return value; }

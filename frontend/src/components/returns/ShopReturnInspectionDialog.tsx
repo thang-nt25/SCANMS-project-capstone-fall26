@@ -9,7 +9,7 @@ import { returnReasonLabel } from '../../utils/return-status.utils';
 type Resolution = 'REFUND' | 'EXCHANGE' | 'REJECT';
 type Liability = 'LOGISTICS_FAULT' | 'SHOP_FAULT' | 'CUSTOMER_REASON';
 const resultLabels = { REFUND: 'Hoàn tiền vào Ví SCANMS', EXCHANGE: 'Đổi sản phẩm mới', REJECT: 'Từ chối yêu cầu' };
-const liabilityLabels = { LOGISTICS_FAULT: 'Lỗi vận chuyển · GHN', SHOP_FAULT: 'Lỗi từ Shop / sản phẩm', CUSTOMER_REASON: 'Lý do từ khách hàng' };
+const liabilityLabels = { LOGISTICS_FAULT: 'Lỗi vận chuyển · GHN', SHOP_FAULT: 'Lỗi từ cửa hàng / sản phẩm', CUSTOMER_REASON: 'Lý do từ khách hàng' };
 
 export function ShopReturnInspectionDialog({ request }: { request: ReturnDetail }) {
   const reviewed = [...request.events].reverse().find(event => event.type === 'LIABILITY_ASSESSED' && event.data?.source === 'SYSTEM_MANAGER_REVIEW')?.data?.liability as Liability | undefined;
@@ -48,8 +48,8 @@ export function ShopReturnInspectionDialog({ request }: { request: ReturnDetail 
       </section>
       <dl className="return-inspection-resolution"><div><dt>Khách yêu cầu</dt><dd>{request.preferredResolution ? resultLabels[request.preferredResolution] : 'Chưa ghi nhận'}</dd></div><div><dt>Kết quả xử lý</dt><dd>{resultLabels[resolution]}</dd></div></dl>
       <div><label htmlFor={`${formId}-liability`}>Bên chịu trách nhiệm</label>
-        {reviewed ? <div className="return-inspection-reviewed"><strong>{liabilityLabels[reviewed]}</strong><span>System Manager đã xác minh</span></div> : <select id={`${formId}-liability`} value={liability} disabled={action.isPending} onChange={event => setLiability(event.target.value as Liability)}>
-          <option value="SHOP_FAULT">Lỗi từ Shop / sản phẩm</option>
+        {reviewed ? <div className="return-inspection-reviewed"><strong>{liabilityLabels[reviewed]}</strong><span>Quản lý vận hành đã xác minh</span></div> : <select id={`${formId}-liability`} value={liability} disabled={action.isPending} onChange={event => setLiability(event.target.value as Liability)}>
+          <option value="SHOP_FAULT">Lỗi từ cửa hàng / sản phẩm</option>
           <option value="CUSTOMER_REASON">{request.reason === 'CHANGE_OF_MIND' ? 'Khách đổi ý' : 'Lý do từ khách hàng'}</option>
         </select>}
       </div>
@@ -57,7 +57,7 @@ export function ShopReturnInspectionDialog({ request }: { request: ReturnDetail 
         <textarea id={`${formId}-notes`} required minLength={10} maxLength={2000} disabled={action.isPending} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Mô tả tình trạng hàng và căn cứ quyết định…" aria-describedby={`${formId}-notes-hint`} />
         <div id={`${formId}-notes-hint`} className="return-inspection-note-meta"><span>{changed ? 'Ghi rõ lý do thay đổi phương án.' : 'Nội dung được thông báo cho khách.'}</span><span className="tabular-nums">{notes.length}/2.000</span></div>
       </div>
-      <p className="return-inspection-info"><Info size={16} aria-hidden="true" /><span>{resolution === 'EXCHANGE' ? 'Sau khi xác nhận, Shop chuẩn bị hàng đổi và tạo vận đơn.' : resolution === 'REFUND' ? 'Khách cần xác nhận đồng ý để nhận tiền hoàn vào Ví SCANMS.' : 'Khách có thể yêu cầu SCANMS xem xét lại kết quả.'}</span></p>
+      <p className="return-inspection-info"><Info size={16} aria-hidden="true" /><span>{resolution === 'EXCHANGE' ? 'Sau khi xác nhận, cửa hàng chuẩn bị hàng đổi và tạo vận đơn.' : resolution === 'REFUND' ? 'Khách cần xác nhận đồng ý để nhận tiền hoàn vào Ví SCANMS.' : 'Khách có thể yêu cầu SCANMS xem xét lại kết quả.'}</span></p>
       {action.error && <p role="alert" className="text-sm text-[#DC2626]">{action.error instanceof Error ? action.error.message : 'Chưa lưu được kết quả. Vui lòng thử lại.'}</p>}
     </form>
   </ReturnActionDialog>;

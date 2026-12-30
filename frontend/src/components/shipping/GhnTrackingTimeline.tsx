@@ -115,7 +115,7 @@ export function GhnTrackingTimeline({ orderCode, sampleRequestId, onSampleDelive
 
   const milestones = tracking?.isSimulation
     ? [{ title: 'Chờ lấy hàng', statuses: ['ready_to_pick', 'picking'] }, ...GHN_MILESTONES]
-    : [{ title: 'Chờ bưu tá lấy hàng tại Shop', statuses: ['ready_to_pick', 'picking', 'money_collect_picking'] }, ...GHN_MILESTONES];
+    : [{ title: 'Chờ bưu tá lấy hàng tại cửa hàng', statuses: ['ready_to_pick', 'picking', 'money_collect_picking'] }, ...GHN_MILESTONES];
   const pending = tracking?.status === 'unavailable';
   const terminalStatuses = ['delivered', 'returned', 'cancel', 'lost', 'damage', 'scrap'];
   const refreshCountdown = tracking && lastPollAt !== null &&
@@ -150,7 +150,7 @@ export function GhnTrackingTimeline({ orderCode, sampleRequestId, onSampleDelive
         <button type="button" disabled={busy} onClick={() => setReload(value => value + 1)} className="ghn-journey__refresh inline-flex min-h-9 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-[9px] border border-[#EAE4D7] bg-white px-[11px] py-2 text-[11px] font-semibold text-[#795A2D] no-underline transition-[background] duration-150 ease-[ease] hover:bg-[#FBF5EB] [@media(max-width:480px)]:[&>span]:hidden" aria-label={busy ? 'Đang cập nhật' : 'Làm mới'} title="Cập nhật hành trình"><RefreshCw size={15} className={busy ? 'animate-spin' : ''} /><span>Làm mới</span></button>
       </div>
       {(error || pending || tracking?.isStale) && <div role="status" className="mt-2.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] p-2.5 text-[11px] leading-relaxed text-[#7D715E]">
-        {tracking?.trackingError === 'ORDER_NOT_FOUND' ? 'GHN không tìm thấy vận đơn này. Vui lòng liên hệ Shop kiểm tra mã vận đơn.' : error || 'GHN chưa trả dữ liệu mới. Lịch sử lưu trước đó chỉ dùng để tham khảo.'}
+        {tracking?.trackingError === 'ORDER_NOT_FOUND' ? 'GHN không tìm thấy vận đơn này. Vui lòng liên hệ cửa hàng kiểm tra mã vận đơn.' : error || 'GHN chưa trả dữ liệu mới. Lịch sử lưu trước đó chỉ dùng để tham khảo.'}
         {sampleRequestId && <p className="m-0">Chỉ xác nhận nhận mẫu và bắt đầu hạn nộp video sau khi kiểm tra giao thành công với GHN.</p>}
       </div>}
       {!tracking && !error && <p className="text-[#7D715E]">Đang tra cứu GHN...</p>}

@@ -36,7 +36,7 @@ export function WithdrawCooperationButton({ id, mode, onChanged, className = '' 
       <button type="button" disabled={busy} onClick={() => setOpen(false)}>Giữ nguyên</button>
       <button type="button" disabled={busy} onClick={() => void withdraw()}><Undo2 size={15} aria-hidden="true"/>{busy ? 'Đang xử lý…' : label}</button>
     </div>}>
-      <p className="cooperation-withdraw-description">{mode === 'shop' ? 'KOL sẽ không thể chấp nhận lời mời này sau khi bạn thu hồi.' : 'Shop sẽ không thể duyệt yêu cầu này sau khi bạn rút lại.'}</p>
+      <p className="cooperation-withdraw-description">{mode === 'shop' ? 'CTV sẽ không thể chấp nhận lời mời này sau khi bạn thu hồi.' : 'Cửa hàng sẽ không thể duyệt yêu cầu này sau khi bạn rút lại.'}</p>
       <div className="cooperation-withdraw-note"><MessageSquare size={17} aria-hidden="true"/><div><strong>Lịch sử trò chuyện được giữ nguyên</strong><p>Hai bên vẫn có thể nhắn tin và gửi lời mời mới sau đó.</p></div></div>
     </Modal>, document.body)}
   </>;

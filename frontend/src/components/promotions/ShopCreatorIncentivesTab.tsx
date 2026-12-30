@@ -24,6 +24,7 @@ import {
 import api from '../../services/api';
 import { storeService } from '../../services/store.service';
 import { couponService } from '../../services/coupon.service';
+import { getStoreEntryPolicy } from '../../services/product-entry-policy.service';
 import { toVietnamDateTime, parseVietnamDateTime, vietnamPickerNow } from '../../utils/date-time.utils';
 import { DateTimePicker } from '../common/DateTimePicker';
 import VndAmountInput from '../wallet/TopUpAmountInput';
@@ -124,6 +125,9 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
   const [selectedKolId, setSelectedKolId] = useState<string>('');
   const [customCode, setCustomCode] = useState<string>('');
   const [couponDiscountPercent, setCouponDiscountPercent] = useState<number>(10);
+  const [maxVoucherRate, setMaxVoucherRate] = useState<number>(10);
+  const [policyCategoryName, setPolicyCategoryName] = useState<string>('');
+  const [commissionReservePercent, setCommissionReservePercent] = useState<number | null>(null);
   const [couponMaxDiscount, setCouponMaxDiscount] = useState<number>(50000);
   const [couponMinimum, setCouponMinimum] = useState(0);
   const [couponExpiresAt, setCouponExpiresAt] = useState(() =>
@@ -169,11 +173,25 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
       const sId = store?.id || '';
       setCurrentStoreId(sId);
 
-      const [couponsRes, pendingRes, partnersRes] = await Promise.allSettled([
+      const [couponsRes, pendingRes, partnersRes, entryPolicyRes] = await Promise.allSettled([
         sId ? couponService.getStoreCoupons(sId, { limit: 100 }) : api.get('/coupons'),
         sId ? couponService.getStoreCoupons(sId, { status: 'PENDING_APPROVAL', limit: 100 }) : Promise.resolve([]),
-        api.get('/store-collaborators/shop', { params: sId ? { storeId: sId } : undefined }),
+        api.get('/store-collaborators/shop', { params: sId ? { storeId: sId } : undefined, headers: { 'x-skip-cache': 'true' } }),
+        sId ? getStoreEntryPolicy(sId) : Promise.reject(new Error('missing store')),
       ]);
+      if (entryPolicyRes.status === 'fulfilled' && entryPolicyRes.value) {
+        const pol = entryPolicyRes.value;
+        const cap = Number(pol.categoryPolicy?.maxVoucherRate ?? pol.pricing?.voucherPercent ?? 10);
+        if (Number.isFinite(cap) && cap >= 3) {
+          setMaxVoucherRate(cap);
+          setCouponDiscountPercent((prev) => Math.min(cap, Math.max(3, prev)));
+          setReviewDiscountPercent((prev) => Math.min(cap, Math.max(3, prev)));
+        }
+        setPolicyCategoryName(pol.categoryName || '');
+        if (Number.isFinite(Number(pol.pricing?.commissionPercent))) {
+          setCommissionReservePercent(Number(pol.pricing.commissionPercent));
+        }
+      }
       if (couponsRes.status === 'rejected' || partnersRes.status === 'rejected')
         setLoadError('Chưa tải đủ mã ưu đãi và đối tác. Dữ liệu đang hiển thị có thể chưa được cập nhật.');
 
@@ -240,7 +258,11 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
     }
     if (target.status === 'PENDING_APPROVAL') {
       setReviewingProposal(target);
-      setReviewDiscountPercent(target.discountValue > 0 && target.discountValue <= 20 ? target.discountValue : 10);
+      setReviewDiscountPercent(
+        target.discountValue >= 3 && target.discountValue <= maxVoucherRate
+          ? target.discountValue
+          : Math.min(10, maxVoucherRate),
+      );
     } else {
       setDetailCoupon(target);
       const baseDate = target.expiresAt ? new Date(target.expiresAt) : new Date(Date.now() + 14 * 86_400_000);
@@ -287,7 +309,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
   const handleIssueCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedKolId) {
-      toast.error('Vui lòng chọn KOL cần cấp mã ưu đãi.');
+      toast.error('Vui lòng chọn CTV cần cấp mã ưu đãi.');
       return;
     }
     if (!currentStoreId) {
@@ -325,7 +347,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
         benefitType: 'GOODS',
       } as any);
 
-      toast.success(`Mã "${finalCode}" đang chờ System Manager duyệt.`);
+      toast.success(`Mã "${finalCode}" đang chờ Quản lý vận hành duyệt.`);
       setIsIssueCouponOpen(false);
       setSelectedKolId('');
       setCustomCode('');
@@ -339,8 +361,8 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
 
   const handleConfirmApprove = async () => {
     if (!reviewingProposal || !currentStoreId || isApproving) return;
-    if (reviewDiscountPercent < 3 || reviewDiscountPercent > 20) {
-      toast.error('Mức giảm giá phải từ 3% đến tối đa 20%.');
+    if (reviewDiscountPercent < 3 || reviewDiscountPercent > maxVoucherRate) {
+      toast.error(`Mức giảm giá phải từ 3% đến tối đa ${maxVoucherRate}% theo chính sách ngành.`);
       return;
     }
     const maximumDiscountAmount = Number(reviewMaxDiscount);
@@ -367,7 +389,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
         minimumOrderAmount,
         expiresAt: new Date(expiresAt).toISOString(),
       });
-      toast.success('Đã gửi điều kiện mã để System Manager duyệt.');
+      toast.success('Đã gửi điều kiện mã để Quản lý vận hành duyệt.');
       setReviewingProposal(null);
       await loadData(false);
     } catch (err: any) {
@@ -472,7 +494,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
       if (!group) {
         group = {
           kolId,
-          fullName: c.collaborator?.fullName || partner?.fullName || 'KOL Đối Tác',
+          fullName: c.collaborator?.fullName || partner?.fullName || 'CTV Đối Tác',
           email: c.collaborator?.email || partner?.email || '',
           avatarUrl:
             c.collaborator?.avatarUrl ||
@@ -537,8 +559,9 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
     setBlockReasonInput('');
   };
 
-  const renderStatusBadge = (status: string, blockedReason?: string | null) => {
-    if (status === 'ACTIVE') {
+  const renderStatusBadge = (status: string, blockedReason?: string | null, expiresAt?: string | null) => {
+    const effective = status === 'ACTIVE' && expiresAt && Date.parse(expiresAt) < Date.now() ? 'EXPIRED' : status;
+    if (effective === 'ACTIVE') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBF5EB] text-[#8C6226] border border-[#EEDFC6]">
           <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -558,7 +581,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
           <Clock className="w-3 h-3 text-amber-600" />
-          Chờ Shop duyệt
+          Chờ cửa hàng duyệt
         </span>
       );
     }
@@ -623,7 +646,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
           <div
             className="w-full rounded-2xl border border-[#EAE4D7] bg-white p-2"
             role="group"
-            aria-label="Chức năng đãi ngộ KOL"
+            aria-label="Chức năng đãi ngộ CTV"
           >
             <div className="relative grid grid-cols-2 items-stretch gap-4 before:pointer-events-none before:absolute before:bottom-2 before:left-1/2 before:top-2 before:w-px before:-translate-x-1/2 before:bg-[#EAE4D7]">
               <button
@@ -635,7 +658,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 <Tag
                   className={`w-3.5 h-3.5 ${activeSection === 'coupons' ? 'text-[#B88E4F]' : 'text-[#7D715E]'}`}
                 />
-                <span>Mã ưu đãi KOL</span>
+                <span>Mã ưu đãi CTV</span>
                 <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] leading-4 text-[#7D715E] tabular-nums">
                   {validKolCoupons.length}
                 </span>
@@ -705,13 +728,13 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                 <input
                   type="text"
-                  placeholder="Tìm KOL, email hoặc mã ưu đãi..."
+                  placeholder="Tìm CTV, email hoặc mã ưu đãi..."
                   value={searchQuery}
                   onChange={(e) => {
                     setPage(1);
                     setSearchQuery(e.target.value);
                   }}
-                  aria-label="Tìm theo mã coupon hoặc tên KOL"
+                  aria-label="Tìm theo mã ưu đãi hoặc tên CTV"
                   className="h-11 w-full rounded-xl border border-[#EAE4D7] bg-white pl-9 pr-3 text-sm text-[#1A1612] outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]"
                 />
               </div>
@@ -740,7 +763,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                   className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#7D715E]"
                 />
               </div>
-              {!hideNavigation && <button onClick={() => setIsIssueCouponOpen(true)}>Phát hành mã cho KOL</button>}
+              {!hideNavigation && <button onClick={() => setIsIssueCouponOpen(true)}>Phát hành mã cho CTV</button>}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1050px] table-fixed text-center text-[13px] tabular-nums">
@@ -825,7 +848,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                         </td>
                         <td>
                           <span className={'code-state state-' + coupon.status}>
-                            {renderStatusBadge(coupon.status, coupon.blockedReason)}
+                            {renderStatusBadge(coupon.status, coupon.blockedReason, coupon.expiresAt)}
                           </span>
                         </td>
                         <td>
@@ -839,7 +862,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                             </button>
                             <button
                               title="Nhắn tin"
-                              aria-label={'Nhắn tin KOL ' + group.fullName}
+                              aria-label={'Nhắn tin CTV ' + group.fullName}
                               onClick={() =>
                                 navigate(
                                   '/merchant/kol-hub?kol=' + encodeURIComponent(group.kolId) + '&tab=messages',
@@ -903,7 +926,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                                 }}
                               >
                                 <Plus size={15} />
-                                Cấp mã cho KOL
+                                Cấp mã cho CTV
                               </button>
                               {group.historyCoupons.length > 0 && (
                                 <button
@@ -987,6 +1010,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
           selectedId={selectedKolId}
           code={customCode}
           discount={couponDiscountPercent}
+          maxDiscountPercent={maxVoucherRate}
           maxDiscount={couponMaxDiscount}
           minimumOrder={couponMinimum}
           onMinimumOrder={setCouponMinimum}
@@ -1007,7 +1031,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
           isOpen
           stickyHeader
           maxWidth="2xl"
-          title="Xét duyệt mã KOL"
+          title="Xét duyệt mã CTV"
           icon={<Ticket size={18} aria-hidden="true" />}
           onClose={() => {
             if (!isApproving) setReviewingProposal(null);
@@ -1043,9 +1067,9 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
               </dd>
             </div>
             <div className="min-w-0 sm:px-4">
-              <dt className="text-xs text-[#7D715E]">KOL đề xuất</dt>
+              <dt className="text-xs text-[#7D715E]">CTV đề xuất</dt>
               <dd className="m-0 mt-1 wrap-anywhere text-sm font-semibold">
-                {reviewingProposal.collaborator?.fullName || 'KOL đối tác'}
+                {reviewingProposal.collaborator?.fullName || 'CTV đối tác'}
               </dd>
             </div>
             <div className="min-w-0 sm:px-4">
@@ -1062,10 +1086,12 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 <label htmlFor="review-coupon-discount" className="text-sm font-semibold">
                   Mức giảm
                 </label>
-                <span className="text-xs text-[#7D715E]">3%–20%</span>
+                <span className="text-xs text-[#7D715E]">
+                  3%–{maxVoucherRate}%{policyCategoryName ? ` · ${policyCategoryName}` : ' theo ngành'}
+                </span>
               </div>
               <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                {[5, 10, 15, 20].map((pct) => (
+                {[...new Set((maxVoucherRate <= 10 ? [3, 5, 8, maxVoucherRate] : [5, 10, 15, maxVoucherRate]).filter((pct) => pct >= 3 && pct <= maxVoucherRate))].sort((a, b) => a - b).map((pct) => (
                   <button
                     key={pct}
                     type="button"
@@ -1081,7 +1107,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                     id="review-coupon-discount"
                     type="number"
                     min={3}
-                    max={20}
+                    max={maxVoucherRate}
                     value={reviewDiscountPercent || ''}
                     onChange={(event) => setReviewDiscountPercent(Number(event.target.value))}
                     className="w-full min-w-0 appearance-none bg-transparent text-center text-xs font-semibold outline-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -1091,6 +1117,15 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                   </span>
                 </div>
               </div>
+              {commissionReservePercent !== null && (
+                <p className="m-0 text-xs text-[#7D715E]">
+                  Tổng mức giảm ({reviewDiscountPercent}%) và dự phòng hoa hồng tối đa ({commissionReservePercent}%) là{' '}
+                  <strong className="font-semibold text-[#1A1612]">
+                    {Number((reviewDiscountPercent + commissionReservePercent).toFixed(1))}%
+                  </strong>
+                  ; hệ thống tự đối chiếu giá sàn khi duyệt.
+                </p>
+              )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1137,13 +1172,13 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2.5 text-xs">
-            <strong className="text-[#79592C]">Kích hoạt sau khi System Manager duyệt</strong>
-            <span className="text-[#7D715E]">· Không giới hạn tổng lượt dùng · Shop chịu chi phí giảm giá</span>
+            <strong className="text-[#79592C]">Kích hoạt sau khi Quản lý vận hành duyệt</strong>
+            <span className="text-[#7D715E]">· Không giới hạn tổng lượt dùng · Cửa hàng chịu chi phí giảm giá</span>
           </div>
         </Modal>
       )}
 
-      {/* Modal Từ Chối Đề Xuất Mã KOL */}
+      {/* Modal Từ Chối Đề Xuất Mã CTV */}
       {rejectingProposal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl shadow-2xl border border-[#EAE4D7] w-full max-w-md p-5 sm:p-6 text-left animate-in zoom-in-95 duration-150">
@@ -1154,7 +1189,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 </span>
                 <div>
                   <h3 className="text-base font-extrabold text-[#1A1612] m-0">Từ chối đề xuất mã</h3>
-                  <p className="text-xs text-[#7D715E] m-0 mt-0.5">Nhập lý do gửi phản hồi tới KOL</p>
+                  <p className="text-xs text-[#7D715E] m-0 mt-0.5">Nhập lý do gửi phản hồi tới CTV</p>
                 </div>
               </div>
               <button
@@ -1168,7 +1203,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
 
             <div className="space-y-4">
               <p className="text-xs text-[#7D715E] m-0">
-                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do KOL{' '}
+                Bạn đang từ chối mã <strong>{rejectingProposal.displayCode}</strong> do CTV{' '}
                 <strong>{rejectingProposal.collaborator?.fullName}</strong> đề xuất.
               </p>
 
@@ -1247,9 +1282,9 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                     <td className="w-[16%] px-4 py-2.5 text-[11px] text-[#7D715E] tabular-nums">
                       {c.expiresAt
                         ? new Date(c.expiresAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-                        : 'Theo Hợp đồng VIP'}
+                        : 'Theo thỏa thuận độc quyền'}
                     </td>
-                    <td className="w-[16%] px-4 py-2.5">{renderStatusBadge(c.status, c.blockedReason)}</td>
+                    <td className="w-[16%] px-4 py-2.5">{renderStatusBadge(c.status, c.blockedReason, c.expiresAt)}</td>
                     <td className="w-[14%] px-4 py-2.5 text-right">
                       <button
                         type="button"
@@ -1276,7 +1311,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
             if (!isUpdatingPolicy && !isBlockingCoupon) setDetailCoupon(null);
           }}
           title={`Chi tiết mã ${detailCoupon.displayCode || detailCoupon.codeNormalized}`}
-          subtitle={detailCoupon.collaborator?.fullName || 'Đối tác KOL'}
+          subtitle={detailCoupon.collaborator?.fullName || 'Đối tác CTV'}
           icon={<Ticket size={19} aria-hidden="true" />}
           maxWidth="xl"
           className="kol-cooperation-dialog shop-coupon-detail-dialog"
@@ -1320,7 +1355,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-bold text-[#1A1612]">Thông tin mã</h4>
-                {renderStatusBadge(detailCoupon.status, detailCoupon.blockedReason)}
+                {renderStatusBadge(detailCoupon.status, detailCoupon.blockedReason, detailCoupon.expiresAt)}
               </div>
               <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#EAE4D7] bg-[#EAE4D7] text-center sm:grid-cols-4 [&>div]:min-w-0 [&>div]:bg-[#FAF8F5] [&>div]:px-2 [&>div]:py-2.5 [&_dt]:text-[11px] [&_dt]:text-[#7D715E] [&_dd]:mt-1 [&_dd]:text-xs [&_dd]:font-bold [&_dd]:tabular-nums [&_dd]:wrap-anywhere">
                 <div>
@@ -1407,7 +1442,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
             )}
             {detailCoupon.status === 'PENDING_BLOCK_APPROVAL' && (
               <p className="rounded-lg bg-[#FBF5EB] px-3 py-2.5 text-[#805920]">
-                Yêu cầu ngừng mã đang chờ System Manager duyệt.
+                Yêu cầu ngừng mã đang chờ Quản lý vận hành duyệt.
               </p>
             )}
 
@@ -1422,7 +1457,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 </h4>
                 {detailCoupon.pendingPolicy ? (
                   <p className="text-xs text-[#79592C]">
-                    Đang chờ System Manager duyệt. Điều kiện mới tự áp dụng sau khi duyệt.
+                    Đang chờ Quản lý vận hành duyệt. Điều kiện mới tự áp dụng sau khi duyệt.
                   </p>
                 ) : (
                   <>
@@ -1487,7 +1522,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                               expiresAt: new Date(selectedExpiry).toISOString(),
                             });
                             setDetailCoupon(null);
-                            toast.success('Đã gửi chỉnh sửa để System Manager duyệt.');
+                            toast.success('Đã gửi chỉnh sửa để Quản lý vận hành duyệt.');
                             await loadData(true);
                           } catch (err: any) {
                             toast.error(err?.response?.data?.message || 'Không thể lưu hạn dùng lúc này.');
@@ -1505,7 +1540,7 @@ export function ShopCreatorIncentivesTab({ issuing, onIssuingChange, section, hi
                 {showBlockInput && (
                   <div id="shop-coupon-block-form" className="space-y-2 border-t border-[#EAE4D7] pt-2.5">
                     <p className="m-0 text-[11px] text-[#7D715E]">
-                      Mã giữ trạng thái hiện tại trong lúc chờ System Manager duyệt.
+                      Mã giữ trạng thái hiện tại trong lúc chờ Quản lý vận hành duyệt.
                     </p>
                     <input
                       type="text"

@@ -9,8 +9,8 @@ export function getGhnTrackingCode(raw: Record<string, any> | null | undefined):
 }
 
 export const GHN_MILESTONES = [
-  { title: 'Bưu tá đã lấy hàng tại kho Shop', statuses: ['picked'] },
+  { title: 'Bưu tá đã lấy hàng tại kho cửa hàng', statuses: ['picked'] },
   { title: 'Nhập kho trung chuyển', statuses: ['storing', 'sorting', 'transporting'] },
-  { title: 'Shipper đang đi giao', statuses: ['delivering', 'money_collect_delivering'] },
+  { title: 'Nhân viên giao hàng đang đi giao', statuses: ['delivering', 'money_collect_delivering'] },
   { title: 'Giao hàng thành công', statuses: ['delivered'] },
 ];

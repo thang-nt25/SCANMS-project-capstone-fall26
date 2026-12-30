@@ -412,7 +412,7 @@ export default function ProductPricingPage({
  <div className="pm-tools pm-list"><h2>Danh sách đề xuất</h2>
                   <label>
                     <Search size={17} aria-hidden="true"/>
-                    <input type="search" aria-label="Tìm đề xuất giảm giá" placeholder="Tìm sản phẩm, SKU, cửa hàng…"
+                    <input type="search" aria-label="Tìm đề xuất giảm giá" placeholder="Tìm sản phẩm, mã hàng, cửa hàng…"
                       value={promoSearch} onChange={e => setPromoSearch(e.target.value)}/>
                   </label>
                   <QueueFilter searchable label="Ngành hàng" value={promoIndustry}
@@ -427,7 +427,7 @@ export default function ProductPricingPage({
               </div>
             ) : (
               <div className="admin-price-promotion-toolbar">
-                <label className="admin-price-promotion-search"><Search size={17} aria-hidden="true"/><input aria-label="Tìm đề xuất giảm giá" placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={promoSearch} onChange={event => setPromoSearch(event.target.value)}/></label>
+                <label className="admin-price-promotion-search"><Search size={17} aria-hidden="true"/><input aria-label="Tìm đề xuất giảm giá" placeholder="Tìm sản phẩm, mã hàng, cửa hàng…" value={promoSearch} onChange={event => setPromoSearch(event.target.value)}/></label>
                 <Select aria-label="Lọc trạng thái đề xuất" value={promoFilter} onChange={event => setPromoFilter(event.target.value as typeof promoFilter)} searchable={false} portal
                   options={statusOptions.map(([value,label]) => ({value, label: label + ' (' + promotions.filter(byStatus(value)).length + ')'}))}/>
               </div>
@@ -494,14 +494,14 @@ export default function ProductPricingPage({
                             <XCircle size={16}/>Từ chối
                           </button>
                           {isClearance && !isAdmin
-                            ? <span className="proposal-waiting">Chờ Admin duyệt</span>
+                            ? <span className="proposal-waiting">Chờ Quản trị duyệt</span>
                             : <button type="button" className="proposal-approve" onClick={() => {setViewingPromotionId(null); open('review',item,true);}}>
                                 <ShieldCheck size={16}/>Phê duyệt
                               </button>}
                         </>}
                       </div>
                     </div>}>
-                  <div className="price-details-product"><img src={prodImg} onError={handleProductImageError} alt={item.product?.title}/><div><h4>{item.product?.title}</h4><p><Store size={14}/>{item.store?.name}</p><span>{item.variant?.name ? `${item.variant.name} · ` : ''}SKU: {item.variant?.sku || item.product?.sku || 'Chưa ghi nhận'}</span></div><span className={`price-details-status ${badge.bg} ${badge.text} ${badge.border}`}>{badge.label}</span></div>
+                  <div className="price-details-product"><img src={prodImg} onError={handleProductImageError} alt={item.product?.title}/><div><h4>{item.product?.title}</h4><p><Store size={14}/>{item.store?.name}</p><span>{item.variant?.name ? `${item.variant.name} · ` : ''}Mã hàng: {item.variant?.sku || item.product?.sku || 'Chưa ghi nhận'}</span></div><span className={`price-details-status ${badge.bg} ${badge.text} ${badge.border}`}>{badge.label}</span></div>
                   <div className="price-details-grid">
                   <section className="price-details-price"><h4><Tag size={16}/>Giá đề xuất</h4><div className="price-details-offer"><strong>{money(proposedPrice)}</strong><span>−{discountPercent}%</span></div><dl><div><dt>Giá niêm yết</dt><dd>{money(listPrice)}</dd></div><div><dt>Giá sàn</dt><dd>{money(item.variant?.floorPrice ?? item.product?.floorPrice)}</dd></div><div><dt>Khách tiết kiệm</dt><dd>{money(Math.max(0,listPrice-proposedPrice))}/sản phẩm</dd></div></dl></section>
                   {/* Budget & Timeline */}
@@ -585,7 +585,7 @@ export default function ProductPricingPage({
                               >
                                 {item.product?.title}
                               </h3>
-                              {(item.variant?.sku || item.product?.sku) && <p className="admin-price-proposal-sku">SKU: {item.variant?.sku || item.product?.sku}</p>}
+                              {(item.variant?.sku || item.product?.sku) && <p className="admin-price-proposal-sku">Mã hàng: {item.variant?.sku || item.product?.sku}</p>}
                               <div className="flex items-center gap-1.5 text-xs text-[#7D715E] mt-0.5">
                                 <Store className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                 <span className="truncate">
@@ -675,8 +675,8 @@ export default function ProductPricingPage({
  <div className="pm-tools pm-list"><h2>Danh mục giá sàn</h2>
                   <label>
                     <Search size={17} aria-hidden="true"/>
-                    <input type="search" aria-label="Tìm sản phẩm, SKU hoặc cửa hàng"
-                      placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={catalogSearch}
+                    <input type="search" aria-label="Tìm sản phẩm, mã hàng hoặc cửa hàng"
+                      placeholder="Tìm sản phẩm, mã hàng, cửa hàng…" value={catalogSearch}
                       onChange={e => setCatalogSearch(e.target.value)}/>
                   </label>
                   <QueueFilter searchable label="Ngành hàng" value={industry}
@@ -867,7 +867,7 @@ export default function ProductPricingPage({
                 </span>
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold text-[#1A1612]">{floorProduct.title}</p>
-                  {floorProduct.sku && <p className="mt-0.5 break-words text-xs text-[#7D715E]">SKU {floorProduct.sku}</p>}
+                  {floorProduct.sku && <p className="mt-0.5 break-words text-xs text-[#7D715E]">Mã hàng {floorProduct.sku}</p>}
                 </div>
               </div>
             )}
@@ -897,7 +897,7 @@ export default function ProductPricingPage({
 
                 <div>
                   <label className="text-xs font-bold text-[#1A1612] block mb-1">
-                    Phạm vi phân loại SKU
+                    Phạm vi phân loại sản phẩm
                   </label>
                   <select
                     className="w-full rounded-xl border border-[#EAE4D7] bg-white p-2.5 text-xs text-[#1A1612] focus:border-[#C59B58] focus:outline-none"
@@ -1131,16 +1131,16 @@ export default function ProductPricingPage({
                 1. Giá sàn tối thiểu
               </span>
               <p className="text-[#7D715E]">
-                Mức giá bán tối thiểu được cấu hình theo từng SKU nhằm bảo vệ giá trị thương hiệu và ngăn chặn việc bán phá giá hoặc lỗ ngân sách chiến dịch.
+                Mức giá bán tối thiểu được cấu hình theo từng phân loại mã hàng nhằm bảo vệ giá trị thương hiệu và ngăn chặn việc bán phá giá hoặc lỗ ngân sách chiến dịch.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#EAE4D7] space-y-1">
               <span className="font-bold text-[#1A1612] block">
-                2. Cơ chế kiểm soát Maker-Checker
+                2. Cơ chế kiểm soát Hai cấp (Đề xuất & Thẩm định)
               </span>
               <p className="text-[#7D715E]">
-                Quản lý cửa hàng (Maker) đề xuất giảm giá kèm dự toán ngân sách. System Manager / Admin (Checker) thẩm định biên lãi an toàn trước khi chiến dịch được kích hoạt.
+                Quản lý cửa hàng (Người đề xuất) đề xuất giảm giá kèm dự toán ngân sách. Quản lý vận hành / Quản trị hệ thống (Người thẩm định) thẩm định biên lãi an toàn trước khi chiến dịch được kích hoạt.
               </p>
             </div>
 
@@ -1149,7 +1149,7 @@ export default function ProductPricingPage({
                 3. Đảm bảo nguồn thù lao Tiếp thị Liên kết
               </span>
               <p className="text-[#7D715E]">
-                Giá thực thu sau khuyến mãi và voucher độc quyền của KOL luôn phải lớn hơn hoặc bằng giá sàn tối thiểu để đảm bảo khả năng thanh toán thù lao cho đối tác.
+                Giá thực thu sau khuyến mãi và mã ưu đãi độc quyền của CTV luôn phải lớn hơn hoặc bằng giá sàn tối thiểu để đảm bảo khả năng thanh toán thù lao cho đối tác.
               </p>
             </div>
 

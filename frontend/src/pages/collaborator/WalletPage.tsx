@@ -285,7 +285,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
     try {
       const p = await kycService.getMyKyc({ forceRefresh: true });
       if (!p?.idCardNumber || !p.socialLinksJson?.frontCardUrl || !p.socialLinksJson?.backCardUrl) {
-        toast.error('Vui lòng hoàn thiện CCCD và ảnh hai mặt trong Hồ sơ KYC trước khi liên kết ngân hàng.');
+        toast.error('Vui lòng hoàn thiện CCCD và ảnh hai mặt trong Hồ sơ xác minh trước khi liên kết ngân hàng.');
         setSearchParams({ tab: 'kyc' });
         return;
       }
@@ -401,8 +401,8 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
       return;
     }
     if (wallet.kycStatus !== 'VERIFIED') {
-      toast.error("Hồ sơ KYC cần được phê duyệt trước khi tạo yêu cầu rút tiền.");
-      setError("Hồ sơ KYC cần được phê duyệt trước khi tạo yêu cầu rút tiền.");
+      toast.error("Hồ sơ xác minh cần được phê duyệt trước khi tạo yêu cầu rút tiền.");
+      setError("Hồ sơ xác minh cần được phê duyệt trước khi tạo yêu cầu rút tiền.");
       return;
     }
     const normalizedAmount = amount.trim();
@@ -556,7 +556,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         {([
           { key: 'available', label: 'Có thể rút', icon: Wallet, value: wallet?.availableBalance, note: `Tối thiểu ${wallet ? formatMoney(wallet.minimumWithdrawalAmount) : '200.000 ₫'}` },
           { key: 'pending', label: 'Chờ đối soát', icon: ShieldCheck, value: wallet?.pendingBalance, note: '14 ngày sau khi giao thành công' },
-          { key: 'deal', label: 'Chênh lệch Deal đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đủ KPI và qua 14 ngày đối soát' },
+          { key: 'deal', label: 'Chênh lệch thỏa thuận đang giữ', icon: TrendingUp, value: wallet?.conditionalDealEscrowBalance, note: 'Đạt chỉ tiêu và qua 14 ngày đối soát' },
           { key: 'locked', label: 'Đang rút', icon: Clock3, value: wallet?.lockedPayoutBalance, note: Number(wallet?.lockedPayoutBalance || 0) > 0 ? 'Chờ xử lý' : 'Không có yêu cầu đang chờ' },
         ] as const).map(({ key, label, icon: Icon, value, note }) => (
           <div key={key} className="wallet-balance-cell" data-active={activeInfoCard === key}>
@@ -593,14 +593,14 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
                 <h4 className="font-bold text-xs sm:text-sm text-[#1A1612] m-0">
                   {activeInfoCard === 'available' && 'Có thể rút'}
                   {activeInfoCard === 'pending' && 'Thù lao chờ đối soát'}
-                  {activeInfoCard === 'deal' && 'Chênh lệch Deal đang giữ'}
+                  {activeInfoCard === 'deal' && 'Chênh lệch thỏa thuận đang giữ'}
                   {activeInfoCard === 'locked' && 'Yêu cầu rút tiền đang xử lý'}
                 </h4>
                 <p className="text-[11.5px] text-[#7D715E] leading-relaxed m-0">
                   {activeInfoCard === 'available' && 'Thu nhập đã đủ điều kiện rút về tài khoản liên kết. Phí vận hành dự kiến được tính theo chính sách đang áp dụng và hiển thị trước khi gửi yêu cầu.'}
-                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng mức cơ sở cộng phần theo bậc KOL tại thời điểm đặt hàng. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
-                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Deal% − thù lao tiêu chuẩn đã chốt khi đặt hàng. Khoản này chỉ được mở khóa khi đủ KPI và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn Deal với bậc.'}
-                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Phí được tính theo mức tại lúc gửi từng yêu cầu. Manager/Admin kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
+                  {activeInfoCard === 'pending' && 'Thù lao tiêu chuẩn bằng mức cơ sở cộng phần theo bậc CTV tại thời điểm đặt hàng. Khoản đủ điều kiện được mở khóa sau 14 ngày từ khi giao thành công, không có đổi trả.'}
+                  {activeInfoCard === 'deal' && 'Phần chênh lệch bằng Mức thỏa thuận − thù lao tiêu chuẩn đã chốt khi đặt hàng. Khoản này chỉ được mở khóa khi đạt chỉ tiêu và các đơn đã hoàn tất đối soát 14 ngày; không cộng dồn thỏa thuận với bậc.'}
+                  {activeInfoCard === 'locked' && 'Số tiền được giữ trong ví khi yêu cầu rút đang xử lý. Phí được tính theo mức tại lúc gửi từng yêu cầu. Quản lý hoặc Quản trị kiểm tra hồ sơ, chuyển khoản và lưu chứng từ.'}
                 </p>
               </div>
             </div>
@@ -783,6 +783,15 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
               </span>
             </div>
 
+            {wallet?.bankAccount && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-xs text-[#715126]">
+                <span>Tài khoản nhận tiền:</span>
+                <strong className="font-mono text-[#1A1612]">
+                  {(findBankByQuery(wallet.bankAccount.bankName)?.shortName || wallet.bankAccount.bankName)} · {wallet.bankAccount.maskedAccountNumber} · {wallet.bankAccount.accountName}
+                </strong>
+              </div>
+            )}
+
 
             <div className="wallet-withdraw-inputs wallet-amount-layout">
             {/* Số tiền rút + Nút rút toàn bộ */}
@@ -852,26 +861,37 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
 
             </div>
             {/* Phí vận hành được khấu trừ khi chi trả, không phải thuế TNCN. */}
-            {wallet && validPreviewAmount && grossMinor > 0n && (
+            {wallet && feeRate != null && (
               <div className="wallet-estimate rounded-xl border border-[#EEDFC6] bg-[#FAF8F5] p-3 text-xs space-y-1.5">
-                <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
-                  <span>Số tiền yêu cầu</span>
-                  <span className="font-semibold font-mono text-[#1A1612]">{previewMoney(grossMinor)}</span>
-                </div>
-                  <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
-                    <span className="flex items-center gap-1">
-                      <span>Phí hệ thống ({(feeBps / 100).toLocaleString('vi-VN')}%)</span>
-                    </span>
-                    <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
-                      {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}
-                    </span>
+                {validPreviewAmount && grossMinor > 0n ? (
+                  <>
+                    <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
+                      <span>Số tiền yêu cầu</span>
+                      <span className="font-semibold font-mono text-[#1A1612]">{previewMoney(grossMinor)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3 text-xs text-[#7D715E]">
+                      <span className="flex items-center gap-1">
+                        <span>Phí vận hành ({(feeBps / 100).toLocaleString('vi-VN')}%)</span>
+                      </span>
+                      <span className="font-semibold font-mono text-[#DC2626]" data-testid="withdrawal-tax-preview">
+                        {taxMinor > 0n ? '−' : ''}{previewMoney(taxMinor)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center gap-3 text-xs sm:text-sm font-bold border-t border-[#EEDFC6] pt-1.5">
+                      <span className="text-[#1A1612]">Thực nhận dự kiến</span>
+                      <span className="font-mono text-sm sm:text-base font-extrabold text-[#B88E4F]" data-testid="withdrawal-net-preview">
+                        {previewMoney(grossMinor - taxMinor)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#7D715E]" data-testid="wallet-operating-fee-policy">
+                    <span>Phí vận hành đang áp dụng</span>
+                    <strong className="font-mono font-semibold text-[#1A1612]">
+                      {(feeBps / 100).toLocaleString('vi-VN')}% / lệnh rút
+                    </strong>
                   </div>
-                <div className="flex justify-between items-center gap-3 text-xs sm:text-sm font-bold border-t border-[#EEDFC6] pt-1.5">
-                  <span className="text-[#1A1612]">Thực nhận dự kiến</span>
-                  <span className="font-mono text-sm sm:text-base font-extrabold text-[#B88E4F]" data-testid="withdrawal-net-preview">
-                    {previewMoney(grossMinor - taxMinor)}
-                  </span>
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -880,7 +900,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
           <div className={cn("wallet-withdraw-actions mt-auto pt-1", embedded && "wallet-withdraw-actions pt-[0]! w-full! [&_>_button]:h-[42px]! [&_>_button]:[border:1px_solid_#c59b58]! [&_>_button]:bg-[#c59b58]! [&_>_button]:text-[#1a1612]! [&_>_button]:text-[length:12px]! [&_>_button]:font-[600]! [&_>_button:not(:disabled):hover]:bg-[#b88e4f]! [&_>_button:disabled]:bg-[#f3efe6]! [&_>_button:disabled]:border-[#eae4d7]! [&_>_button:disabled]:text-[#7d715e]! [&_>_button:disabled]:opacity-[.7]! [&_>_div]:[border:0]! [&_>_div]:p-[0]! [&_>_div]:bg-[transparent]! [&_>_div]:text-[length:10px]! [&_>_div]:leading-[16px]! ")}>
             <button
               type="submit"
-              disabled={submitting || loading || !isWithdrawEligible}
+              disabled={submitting || loading || !isWithdrawEligible || !amount.trim() || Boolean(amountHint)}
               data-testid="wallet-withdraw-submit"
               className="wallet-withdraw-submit w-full h-10 sm:h-11 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] hover:border-[#C59B58] text-[#1A1612] font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed select-none"
             >
@@ -907,7 +927,7 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
 
                   <div className="text-[#D97706] font-medium flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#B88E4F]" />
-                    <span>Hồ sơ định danh KYC cần được thẩm định trước khi rút.</span>
+                    <span>Hồ sơ xác minh danh tính cần được thẩm định trước khi rút.</span>
                     <button type="button" onClick={() => navigate('/collaborator/profile?tab=kyc')} className="underline text-[#B88E4F] ml-1 cursor-pointer">Mở hồ sơ định danh</button>
                   </div>
 
@@ -949,7 +969,12 @@ export default function WalletPage({ embedded = false, onBusyChange }: { embedde
         <WalletFinancialBreakdown
           wallet={wallet}
           formatMoney={formatMoney}
-          onViewTransactions={() => { setWalletPanel('history'); setHistoryTab('ledger'); }}
+          onViewTransactions={(storeName) => {
+            handleLedgerFilters(storeName ? { search: storeName } : {});
+            setWalletPanel('history');
+            setHistoryTab('ledger');
+            setSearchParams({ section: 'ledger' });
+          }}
         />
       </div>
 

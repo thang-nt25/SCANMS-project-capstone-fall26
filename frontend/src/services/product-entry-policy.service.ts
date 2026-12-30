@@ -41,7 +41,7 @@ export async function getCategoryEntryPolicies():Promise<CategoryEntryRow[]> {
 }
 export interface PolicyResponse {id?:string;author:string;role?:string;avatarUrl?:string|null;storeLogo?:string|null;at:string;message:string;history?:{at:string;message:string}[]}
 export interface RateChange {label:string;before:number;after:number;delta:number}
-export interface PolicyNotice {id:string;code:string;name:string;reason:string;effectiveAt:string;publishedAt:string;changes:RateChange[];viewerTier?:string|null;myFeedback?:{id:string;message:string;at:string}|null}
+export interface PolicyNotice {id:string;code:string;name:string;reason:string;effectiveAt:string;publishedAt:string;changes:RateChange[];after?:CategoryEntryValues;viewerTier?:string|null;myFeedback?:{id:string;message:string;at:string}|null}
 export async function policyNotices():Promise<PolicyNotice[]> {
   const response:any=await api.get('/products/category-policy-notices',{headers:{'x-skip-cache':'1'}});
   return response?.data??response;
@@ -49,12 +49,12 @@ export async function policyNotices():Promise<PolicyNotice[]> {
 export function respondToPolicy(policy:PolicyNotice,message:string,revoke=false,revisionId?:string){
   return api.post(`/products/category-entry-policies/${policy.code}/${policy.id}/${revoke?'revoke':'feedback'}`,revoke?{reason:message}:{message,revisionId});
 }
-export async function saveCategoryEntryPolicy(code:string,value:CategoryEntryValues,expectedVersion:string,reason:string,effectiveDate?:string) {
+export async function saveCategoryEntryPolicy(code:string,value:CategoryEntryValues,expectedVersion:string,reason:string,effectiveDate?:string,applyImmediately?:boolean) {
   return api.put(`/products/category-entry-policies/${encodeURIComponent(code)}`,{
     baseRate:value.baseRate,shopApprovalMaxRate:value.shopApprovalMaxRate,adminCeilingRate:value.adminCeilingRate,
     maxVoucherRate:value.maxVoucherRate,maxMonthlyBonusRate:value.maxMonthlyBonusRate,
     tierMultipliers:{bronze:value.tierMultipliers.bronze,silver:value.tierMultipliers.silver,gold:value.tierMultipliers.gold,diamond:value.tierMultipliers.diamond},
-    expectedVersion,reason,effectiveDate,
+    expectedVersion,reason,effectiveDate,applyImmediately,
   });
 }
 

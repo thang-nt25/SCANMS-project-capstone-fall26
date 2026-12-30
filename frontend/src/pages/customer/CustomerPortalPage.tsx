@@ -1148,7 +1148,7 @@ export default function CustomerPortalPage() {
                   <div className="customer-orders__tabs flex min-w-0 gap-2 overflow-x-auto border-b border-[#EAE4D7] p-2 bg-white [scrollbar-width:thin]" role="group" aria-label="Lọc trạng thái đơn mua">
                     {[
                       { key: 'ALL', label: 'Tất cả' },
-                      { key: 'PENDING', label: 'Chờ Shop xác nhận' },
+                      { key: 'PENDING', label: 'Chờ cửa hàng xác nhận' },
                       { key: 'SHIPPING', label: 'Vận chuyển' },
                       { key: 'DELIVERED', label: 'Chờ nhận hàng' },
                       { key: 'COMPLETED', label: 'Hoàn thành' },
@@ -1300,10 +1300,10 @@ export default function CustomerPortalPage() {
                         ? order.returnRequest.shopResponse
                         : order.returnRequest?.status === 'INSPECTION_REJECTED' ? order.returnRequest.inspectionNotes : null;
                       const statusLabel = hasReturnRequest
-                        ? order.returnRequest?.status === 'SHOP_REJECTED' ? 'Shop từ chối yêu cầu đổi trả'
+                        ? order.returnRequest?.status === 'SHOP_REJECTED' ? 'Cửa hàng từ chối yêu cầu đổi trả'
                           : order.returnRequest ? returnStatusLabel(order.returnRequest.status) : 'Đang xử lý trả hàng'
                         : isCancelled ? 'Đã hủy đơn' : isCompleted ? 'Hoàn thành' : isDelivered ? 'Đã giao hàng'
-                        : isShipping ? 'Đang vận chuyển' : awaitingPayment ? 'Chờ thanh toán' : isPending ? (order.rawPayload?.shopConfirmedAt ? 'Shop đã xác nhận · Chuẩn bị hàng' : 'Chờ Shop xác nhận') : 'Đang xử lý';
+                        : isShipping ? 'Đang vận chuyển' : awaitingPayment ? 'Chờ thanh toán' : isPending ? (order.rawPayload?.shopConfirmedAt ? 'Cửa hàng đã xác nhận · Chuẩn bị hàng' : 'Chờ cửa hàng xác nhận') : 'Đang xử lý';
                       const StatusIcon = hasReturnRequest ? RotateCcw : isCancelled ? XCircle : isCompleted || isDelivered ? CheckCircle2 : isShipping ? Truck : Clock;
 
                       return (
@@ -2013,13 +2013,13 @@ export default function CustomerPortalPage() {
                   className="px-2.5 py-1 rounded-md text-xs font-semibold text-[#1A1612] bg-white border border-[#EAE4D7] hover:border-[#C59B58] transition flex items-center gap-1 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-[#C59B58]" />
-                  <span>Chat Shop</span>
+                  <span>Nhắn cửa hàng</span>
                 </button>
                 <Link
                   to={`/shop/${selectedOrderDetails.store?.slug || selectedOrderDetails.storeId}`}
                   className="px-2.5 py-1 rounded-md text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] bg-white border border-[#EAE4D7] hover:border-[#C59B58] transition"
                 >
-                  Xem Shop
+                  Xem cửa hàng
                 </Link>
               </div>
             </div>
@@ -2034,9 +2034,9 @@ export default function CustomerPortalPage() {
             {getGhnTrackingCode(selectedOrderDetails.rawPayload) && (
               isGeneratedGhnTestTrackingCode(getGhnTrackingCode(selectedOrderDetails.rawPayload)) ? (
                 <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm text-[#4A3E2D]" role="status">
-                  <strong className="block text-[#1A1612]">Shop chưa có mã vận đơn GHN thật</strong>
+                  <strong className="block text-[#1A1612]">Cửa hàng chưa có mã vận đơn GHN thật</strong>
                   <p className="m-0 mt-1 text-xs leading-relaxed text-[#7D715E]">
-                    Mã hiện tại chỉ là mã thử nội bộ. Shop cần tạo vận đơn trên GHN hoặc cập nhật mã do GHN cấp để xem hành trình.
+                    Mã hiện tại chỉ là mã thử nội bộ. Cửa hàng cần tạo vận đơn trên GHN hoặc cập nhật mã do GHN cấp để xem hành trình.
                   </p>
                 </div>
               ) : (
@@ -2158,7 +2158,7 @@ export default function CustomerPortalPage() {
                           className="inline-flex items-center gap-1 text-[11px] text-[#B88E4F] hover:underline font-semibold mt-1 cursor-pointer"
                         >
                           <MessageCircle className="w-3 h-3" />
-                          <span>Chat về sản phẩm này</span>
+                          <span>Trao đổi về sản phẩm này</span>
                         </button>
                       </div>
                     </div>
@@ -2182,7 +2182,7 @@ export default function CustomerPortalPage() {
               </div>
               {Number(selectedOrderDetails.discountAmount) > 0 && (
                 <div className="flex justify-between text-[#7D715E] font-medium">
-                  <span>Giảm giá coupon:</span>
+                  <span>Giảm giá mã ưu đãi:</span>
                   <span>-{formatMoney(selectedOrderDetails.discountAmount)}</span>
                 </div>
               )}

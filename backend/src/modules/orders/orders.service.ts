@@ -1897,6 +1897,7 @@ export class OrdersService {
         attributedCollaboratorId,
         lockedStore.id,
         linePolicy.baseRate,
+        linePolicy.maxRate,
       );
       const campaign = attributedReferralLink?.campaign;
       const campaignBonus = campaignBonusRate(campaign, lockedStore.id);

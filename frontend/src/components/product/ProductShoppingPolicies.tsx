@@ -9,13 +9,13 @@ export function ProductShoppingPolicies({ storeName, policies }: {
   const [selected, setSelected] = useState<string | null>(null);
   const items = [
     { key: 'origin', label: 'Nguồn gốc', title: 'Nguồn gốc sản phẩm', icon: BadgeCheck,
-      content: policies?.genuineCommitment?.trim() || 'Liên hệ Shop để được cung cấp thông tin xuất xứ và chứng từ sản phẩm.' },
+      content: policies?.genuineCommitment?.trim() || 'Liên hệ cửa hàng để được cung cấp thông tin xuất xứ và chứng từ sản phẩm.' },
     { key: 'returns', label: 'Đổi trả', title: 'Đổi trả & hoàn tiền', icon: RotateCcw,
-      content: policies?.returnPolicy?.trim() || 'Shop chưa công bố chính sách đổi trả riêng. Vui lòng liên hệ Shop để xác nhận điều kiện trước khi mua.' },
+      content: policies?.returnPolicy?.trim() || 'Cửa hàng chưa công bố chính sách đổi trả riêng. Vui lòng liên hệ cửa hàng để xác nhận điều kiện trước khi mua.' },
     { key: 'shipping', label: 'Giao nhận', title: 'Giao nhận & kiểm tra hàng', icon: Truck,
-      content: policies?.shipping?.trim() || 'Phí và phương thức vận chuyển hiển thị khi thanh toán. Vui lòng xác nhận điều kiện kiểm tra hàng với Shop.' },
+      content: policies?.shipping?.trim() || 'Phí và phương thức vận chuyển hiển thị khi thanh toán. Vui lòng xác nhận điều kiện kiểm tra hàng với cửa hàng.' },
     { key: 'warranty', label: 'Bảo hành', title: 'Điều kiện bảo hành', icon: Wrench,
-      content: policies?.warranty?.trim() || 'Shop chưa công bố điều kiện bảo hành riêng. Vui lòng liên hệ Shop để được tư vấn cho sản phẩm này.' },
+      content: policies?.warranty?.trim() || 'Cửa hàng chưa công bố điều kiện bảo hành riêng. Vui lòng liên hệ cửa hàng để được tư vấn cho sản phẩm này.' },
   ];
   const active = items.find(item => item.key === selected);
   return <section className="product-shopping-policies mt-3.5 rounded-xl border border-[#EAE4D7] bg-white px-3.5 py-[13px] text-[#1A1612]" aria-labelledby={`${id}-heading`}>

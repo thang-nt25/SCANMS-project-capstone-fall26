@@ -15,6 +15,7 @@ const rateLabels:Record<string,string>={
   'Đồng':'Bậc Đồng', 'Bạc':'Bậc Bạc', 'Vàng':'Bậc Vàng', 'Kim Cương':'Bậc Kim Cương',
   'Shop tự duyệt':'Ngưỡng cửa hàng tự duyệt',
   'Trần hoa hồng':'Hoa hồng tối đa',
+  'Voucher tối đa':'Mã ưu đãi tối đa',
   'Thưởng tháng':'Ngân sách thưởng tháng',
 };
 const rateIcons:Record<string,typeof Medal> = {
@@ -69,7 +70,7 @@ function PolicyImpact({changes,role,tier}:{changes:RateChange[]} & Viewer){
   if(role==='SYSTEM_MANAGER'){
     const approvals=changed.some(c=>['Shop tự duyệt','Trần hoa hồng'].includes(c.label));
     return <section className="policy-impact impact-manager">{metric('Tiêu chí cần đối chiếu',changed.length+' / '+changes.length,ClipboardCheck)}
-      <p>{approvals?'Lưu ý ngưỡng duyệt và mức hoa hồng tối đa khi kiểm tra Deal mới.':'Đối chiếu đơn mới theo chính sách có hiệu lực tại thời điểm ghi nhận.'}</p>
+      <p>{approvals?'Lưu ý ngưỡng duyệt và mức hoa hồng tối đa khi kiểm tra thỏa thuận mới.':'Đối chiếu đơn mới theo chính sách có hiệu lực tại thời điểm ghi nhận.'}</p>
     </section>;
   }
   return <section className="policy-impact impact-counts">
@@ -165,7 +166,7 @@ function NoticeDialog({notice,close,tier,role}:{notice:PolicyNotice;close:()=>vo
     title="Điều chỉnh chính sách hoa hồng" subtitle={notice.name}
     belowHeader={<div className="ap-clock"><Clock3 size={16}/>{now<end.getTime()?'Còn ':''}{remainingTime(end.getTime()-now)}</div>}
     footer={<div className="ap-footer">
-      <span><ShieldCheck size={19}/>Đơn hàng cũ và Deal đã ký giữ nguyên quyền lợi.</span>
+      <span><ShieldCheck size={19}/>Đơn hàng cũ và thỏa thuận đã ký giữ nguyên quyền lợi.</span>
       <div className="notice-actions">
         {admin ? <>
         <button onClick={()=>{close();window.location.assign('/admin/products-pricing?tab=commission-policy&category='+encodeURIComponent(notice.code));}}>Quản lý chính sách</button>
@@ -181,7 +182,7 @@ function NoticeDialog({notice,close,tier,role}:{notice:PolicyNotice;close:()=>vo
         if(viewing||mine){setViewing(!viewing);return;}
         setRevision(undefined);setMessage('');setWriting(true);
       }}>{writing||viewing?'Quay lại':mine?'Xem phản ánh':'Gửi phản ánh'}</button>
-      {writing?<button disabled={busy||message.trim().length<5||message.trim()===mine?.message} onClick={send}>{busy?'Đang gửi…':revision?'Lưu thay đổi':'Gửi cho Admin'}</button>
+      {writing?<button disabled={busy||message.trim().length<5||message.trim()===mine?.message} onClick={send}>{busy?'Đang gửi…':revision?'Lưu thay đổi':'Gửi cho Quản trị'}</button>
         :viewing&&mine?<button onClick={()=>{setMessage(mine.message);setRevision(mine.id);setWriting(true);}}>Chỉnh sửa phản ánh</button>
         :<button onClick={close}>{!sent&&<Check size={16}/>}Đã hiểu</button>}
         </>}
@@ -296,22 +297,21 @@ function ShopPolicyRibbon({items,open}:{items:PolicyNotice[];open:(id:string)=>v
 }
 
 export function PolicyAlerts({userId,role,ribbon=false}:{userId:string;role:string;ribbon?:boolean}){
-  const [seen,setSeen]=useState<string[]>(()=>JSON.parse(sessionStorage.getItem('policy-notices-seen')||'[]'));
+  const [openId,setOpenId]=useState<string|null>(null);
   const {data,isFetchedAfterMount}=useQuery({queryKey:['category-notices',userId],queryFn:policyNotices,refetchInterval:60000,refetchOnMount:'always',retry:1});
   const [now,setNow]=useState(Date.now);
   const active=(Array.isArray(data)?data:[]).filter(n=>Date.parse(n.effectiveAt)>now);
-  const next=active.find(n=>!seen.includes(n.id));
+  const next=openId ? active.find(n=>n.id===openId) ?? null : null;
   useEffect(()=>{
     if(!data?.length)return;
     const timer=setInterval(()=>setNow(Date.now()),1000);
     return ()=>clearInterval(timer);
   },[data]);
   if(!isFetchedAfterMount||!active.length)return null;
-  function remember(ids:string[]){sessionStorage.setItem('policy-notices-seen',JSON.stringify(ids));setSeen(ids);}
   const tier=role==='COLLABORATOR'?next?.viewerTier??undefined:undefined;
-  const dialog=next?createPortal(<NoticeDialog key={next.id} notice={next} role={role} tier={tier} close={()=>remember([...seen,next.id])}/>,document.body):null;
-  if(ribbon)return <><ShopPolicyRibbon items={active} open={id=>remember(seen.filter(value=>value!==id))}/>{dialog}</>;
-  return dialog ?? <button type="button" className="notice-reminder" onClick={()=>remember([])}
+  const dialog=next?createPortal(<NoticeDialog key={next.id} notice={next} role={role} tier={tier} close={()=>setOpenId(null)}/>,document.body):null;
+  if(ribbon)return <><ShopPolicyRibbon items={active} open={id=>setOpenId(id)}/>{dialog}</>;
+  return dialog ?? <button type="button" className="notice-reminder" onClick={()=>setOpenId(active[0]?.id ?? null)}
       aria-label={`Hoa hồng sắp đổi · ${active.length} ngành`} title={`Hoa hồng sắp đổi · ${active.length} ngành`}>
       <svg aria-hidden="true" className="notice-edge" fill="none">
         <rect width="100%" height="100%" pathLength="100"/>

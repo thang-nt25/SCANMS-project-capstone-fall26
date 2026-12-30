@@ -76,6 +76,10 @@ export class GhnService {
     @Optional() private readonly cacheService?: CacheService,
   ) {}
 
+  isSimulationEnabled(): boolean {
+    return this.simulationEnabled();
+  }
+
   private simulationEnabled(): boolean {
     const enabled =
       this.configService.get?.<string>('SHIPPING_SIMULATION_ENABLED') ??

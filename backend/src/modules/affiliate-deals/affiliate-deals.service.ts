@@ -83,20 +83,53 @@ export class AffiliateDealsService {
     @Optional() private readonly walletsService?: WalletsService,
   ) {}
 
-  private async attachIndustryPolicy<T extends {storeId:string;store?:{categoryName?:string|null}}>(rows:T[]) {
-    const policies=new Map<string,ReturnType<typeof readStoreCommissionPolicy>>();
-    return Promise.all(rows.map(async row=>{
-      if(!policies.has(row.storeId))policies.set(row.storeId,readStoreCommissionPolicy(this.prisma,{id:row.storeId,categoryName:row.store?.categoryName}));
-      const policy=await policies.get(row.storeId)!;
-      return {...row,publicCommissionRate:policy.baseRate,approvalThreshold:policy.approvalThreshold,maxRate:policy.maxRate,maxVoucherRate:policy.maxVoucherRate,policyVersion:policy.version};
-    }));
+  private async attachIndustryPolicy<
+    T extends {
+      storeId: string;
+      store?: { categoryName?: string | null };
+      collaborator?: { collaboratorProfile?: { tier?: { name?: string | null } | null } | null } | null;
+    },
+  >(rows: T[]) {
+    if (typeof this.prisma.auditLog?.findMany !== 'function') return rows;
+    const policies = new Map<string, ReturnType<typeof readStoreCommissionPolicy>>();
+    return Promise.all(
+      rows.map(async (row) => {
+        if (!policies.has(row.storeId)) {
+          policies.set(
+            row.storeId,
+            readStoreCommissionPolicy(this.prisma, {
+              id: row.storeId,
+              categoryName: row.store?.categoryName,
+            }),
+          );
+        }
+        const policy = await policies.get(row.storeId)!;
+        const tierName = row.collaborator?.collaboratorProfile?.tier?.name ?? '';
+        return {
+          ...row,
+          publicCommissionRate: storeStandardRate(policy, tierName),
+          baseIndustryRate: policy.baseRate,
+          approvalThreshold: policy.approvalThreshold,
+          maxRate: policy.maxRate,
+          maxVoucherRate: policy.maxVoucherRate,
+          policyVersion: policy.version,
+        };
+      }),
+    );
   }
   private isSystemReviewer(role: UserRole) {
     return role === UserRole.SYSTEM_ADMIN || role === UserRole.SYSTEM_MANAGER;
   }
 
   private async calculateProgress(deal: KpiDeal, db: any = this.prisma) {
-    const commissionPolicy = await readCommissionSettings(this.prisma);
+    const commissionPolicy =
+      deal.storeId &&
+      typeof db?.store?.findUnique === 'function' &&
+      typeof db?.auditLog?.findMany === 'function'
+        ? await readStoreCommissionPolicy(db, deal.storeId).catch(() =>
+            readCommissionSettings(this.prisma),
+          )
+        : await readCommissionSettings(this.prisma);
     deal = { ...deal, baseRate: commissionPolicy.baseRate, maxRate: commissionPolicy.maxRate };
     // Older approved deals have a commitment window but no persisted settlement end.
     if (!deal.settlementEndsAt && deal.commitmentEndsAt) {
@@ -164,6 +197,7 @@ export class AffiliateDealsService {
             include: { referralLink: { select: { collaboratorId: true } } },
           },
         },
+        orderBy: { createdAt: 'desc' },
       });
       const valid = orders.filter(
         (order: any) =>
@@ -174,7 +208,15 @@ export class AffiliateDealsService {
             new Date(Math.min(Date.now(), deal.settlementEndsAt!.getTime())),
       );
       const pending = orders.filter((order: any) => !valid.includes(order));
-      return this.recordedDealAmounts(evaluateRevenueKpi(
+      const ordersBreakdown = orders.slice(0, 30).map((order: any) => ({
+        orderId: order.id,
+        orderCode: order.externalOrderSn || order.id?.slice(0, 8),
+        createdAt: order.createdAt,
+        status: order.status,
+        goodsAmount: Math.round(eligibleRevenue(order, deal, true)),
+        qualified: valid.includes(order),
+      }));
+      const revenueProgress = await this.recordedDealAmounts(evaluateRevenueKpi(
         deal,
         valid.reduce(
           (sum: number, order: any) => sum + eligibleRevenue(order, deal),
@@ -189,6 +231,7 @@ export class AffiliateDealsService {
         new Date(),
         valid.reduce((sum: number, order: any) => sum + eligibleRevenue(order, deal, true), 0),
       ), deal, db);
+      return { ...revenueProgress, ordersBreakdown };
     }
     if (
       !deal.targetOrders ||
@@ -201,7 +244,7 @@ export class AffiliateDealsService {
     const deadline = new Date(
       Math.min(Date.now(), deal.settlementEndsAt.getTime()),
     );
-    const [completed, pending, completedOrdersData] = await Promise.all([
+    const [completed, pending, completedOrdersData, windowOrdersData] = await Promise.all([
       db.order.count({
         where: {
           ...where,
@@ -233,19 +276,70 @@ export class AffiliateDealsService {
               ],
             },
             select: {
+              id: true,
+              externalOrderSn: true,
+              createdAt: true,
+              status: true,
               attributedCollaboratorId: true,
               orderItems: {
                 select: { productId: true, unitPrice: true, quantity: true, referralLinkId: true, referralLink: { select: { collaboratorId: true } } },
               },
             },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      typeof db?.order?.findMany === 'function'
+        ? db.order.findMany({
+            where: {
+              ...where,
+              status: { in: ['PENDING', 'SHIPPING', 'RETURN_REQUESTED', 'DISPUTED'] },
+            },
+            select: {
+              id: true,
+              externalOrderSn: true,
+              createdAt: true,
+              status: true,
+              attributedCollaboratorId: true,
+              orderItems: {
+                select: { productId: true, unitPrice: true, quantity: true, referralLinkId: true, referralLink: { select: { collaboratorId: true } } },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
           })
         : Promise.resolve([]),
     ]);
     let validSales = 0;
-    for (const order of completedOrdersData || []) {
+    const completedRows = (completedOrdersData || []).slice(0, 20).map((order: any) => {
+      const goodsAmount = eligibleRevenue(order, deal, true);
+      validSales += goodsAmount;
+      return {
+        orderId: order.id,
+        orderCode: order.externalOrderSn || order.id?.slice(0, 8),
+        createdAt: order.createdAt,
+        status: order.status,
+        goodsAmount: Math.round(goodsAmount),
+        qualified: true,
+      };
+    });
+    for (const order of (completedOrdersData || []).slice(20)) {
       validSales += eligibleRevenue(order, deal, true);
     }
-    return this.recordedDealAmounts(evaluateDealKpi(deal, completed, pending, new Date(), validSales), deal, db);
+    const pendingRows = (windowOrdersData || []).map((order: any) => ({
+      orderId: order.id,
+      orderCode: order.externalOrderSn || order.id?.slice(0, 8),
+      createdAt: order.createdAt,
+      status: order.status,
+      goodsAmount: Math.round(eligibleRevenue(order, deal, true)),
+      qualified: false,
+    }));
+    const progressResult = await this.recordedDealAmounts(evaluateDealKpi(deal, completed, pending, new Date(), validSales), deal, db);
+    return {
+      ...progressResult,
+      ...(typeof db?.order?.findMany === 'function'
+        ? { ordersBreakdown: [...completedRows, ...pendingRows].slice(0, 30) }
+        : {}),
+    };
   }
 
   /** Financial totals use the rate and refund adjustments saved on each commission.
@@ -362,10 +456,19 @@ export class AffiliateDealsService {
   async getMyProposals(collaboratorId: string, page?: number, after?: string) {
     const commissionPolicy = await readCommissionSettings(this.prisma);
     const proposals = await this.prisma.exclusiveDealProposal.findMany({
-      where: { collaboratorId, ...dealCursorWhere(after) },
+      where: {
+        collaboratorId,
+        store: { isDeleted: false },
+        ...dealCursorWhere(after),
+      },
       include: {
         scopeProducts: { select: { productId: true } },
-        collaborator: { select: { fullName: true } },
+        collaborator: {
+          select: {
+            fullName: true,
+            collaboratorProfile: { select: { tier: { select: { name: true } } } },
+          },
+        },
         product: {
           select: {
             id: true,
@@ -456,6 +559,7 @@ export class AffiliateDealsService {
     const proposals = await this.prisma.exclusiveDealProposal.findMany({
       where: {
         ...cursorWhere,
+        collaborator: { isDeleted: false },
         store: this.isSystemReviewer(role)
           ? { isDeleted: false }
           : managedStoreWhere(userId),
@@ -468,8 +572,12 @@ export class AffiliateDealsService {
             fullName: true,
             email: true,
             collaboratorProfile: {
-              select: { avatarUrl: true, kycStatus: true },
+            select: {
+              avatarUrl: true,
+              kycStatus: true,
+              tier: { select: { name: true } },
             },
+          },
           },
         },
         product: {
@@ -557,6 +665,8 @@ export class AffiliateDealsService {
         storeId: { in: storeIds },
         status: ExclusiveDealStatus.APPROVED,
         closedAt: null,
+        store: { isDeleted: false },
+        collaborator: { isDeleted: false },
       },
       include: {
         scopeProducts: { select: { productId: true } },
@@ -584,6 +694,9 @@ export class AffiliateDealsService {
               take: 1,
             },
           },
+        },
+        store: {
+          select: { id: true, name: true, categoryName: true },
         },
         product: {
           select: {
@@ -620,11 +733,18 @@ export class AffiliateDealsService {
       const chunk = deals.slice(i, i + chunkSize);
       const chunkResults = await Promise.all(
         chunk.map(async (deal) => {
+          const tierName =
+            deal.collaborator?.collaboratorProfile?.tier?.name || 'BRONZE';
+          const storePolicy =
+            typeof this.prisma.auditLog?.findMany === 'function'
+              ? await readStoreCommissionPolicy(this.prisma, {
+                  id: deal.storeId,
+                  categoryName: (deal as any).store?.categoryName,
+                }).catch(() => commissionPolicy as any)
+              : (commissionPolicy as any);
           let progress: any = null;
           try {
-            const tierName =
-              deal.collaborator?.collaboratorProfile?.tier?.name || 'BRONZE';
-            const tierBonus = tierBonusByName(tierName, commissionPolicy);
+            const tierBonus = tierBonusByName(tierName, storePolicy);
             progress = await this.calculateProgress({ ...deal, tierBonus });
           } catch {}
 
@@ -636,21 +756,21 @@ export class AffiliateDealsService {
           return {
             id: deal.id,
             collaboratorId: deal.collaboratorId,
-            collaboratorName: deal.collaborator?.fullName || 'Nhà Sáng Tạo',
+            collaboratorName: deal.collaborator?.fullName || 'CTV',
             collaboratorEmail: deal.collaborator?.email,
             collaboratorAvatar:
               deal.collaborator?.collaboratorProfile?.avatarUrl,
             collaboratorTier:
-              deal.collaborator?.collaboratorProfile?.tier?.name || 'KOL VIP',
+              deal.collaborator?.collaboratorProfile?.tier?.name || 'Đồng',
             primaryChannel: deal.collaborator?.socialChannels?.[0] || null,
             productId: deal.productId,
             productTitle: deal.product?.title,
             productImage: deal.product?.imageUrl,
             productPrice: Number(deal.product?.price || 0),
             dealCommissionRate: Number(
-              deal.approvedCommissionRate || deal.proposedCommissionRate || 10,
+              deal.approvedCommissionRate || deal.proposedCommissionRate || storePolicy.baseRate,
             ),
-            publicCommissionRate: commissionPolicy.baseRate,
+            publicCommissionRate: storeStandardRate(storePolicy, tierName),
             targetOrders: deal.targetOrders || 0,
             targetRevenue:
               deal.targetRevenue == null ? null : Number(deal.targetRevenue),
@@ -774,6 +894,7 @@ export class AffiliateDealsService {
           title: true,
           imageUrl: true,
           price: true,
+          floorPrice: true,
           storeId: true,
           store: { select: { id: true, name: true, categoryName: true } },
         },
@@ -789,28 +910,47 @@ export class AffiliateDealsService {
         include: {
           scopeProducts: { select: { productId: true } },
         },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
     ]);
 
     const now = new Date();
     const creator = await this.prisma.user.findUnique({where:{id:collaboratorId},include:{collaboratorProfile:{include:{tier:true}}}});
     const policies = new Map<string, ReturnType<typeof readStoreCommissionPolicy>>();
+    const dealPriority = (d: any) => {
+      if (d.status === 'APPROVED') {
+        return !d.commitmentEndsAt || new Date(d.commitmentEndsAt) > now ? 3 : 1;
+      }
+      if (d.status === 'PENDING' || d.status === 'PENDING_ADMIN_APPROVAL') {
+        return 2;
+      }
+      return 0;
+    };
     return Promise.all(products.map(async (product) => {
       if(!policies.has(product.storeId))policies.set(product.storeId,readStoreCommissionPolicy(this.prisma,product.store));
       const commissionPolicy=await policies.get(product.storeId)!;
-      const deal = activeDeals.find(
-        (d) =>
-          d.storeId === product.storeId && (d.scopeType === 'STORE_WIDE' ||
-          d.productId === product.id ||
-          d.scopeProducts.some((sp) => sp.productId === product.id)),
-      );
+      const deal = activeDeals
+        .filter(
+          (d) =>
+            d.storeId === product.storeId && (d.scopeType === 'STORE_WIDE' ||
+            d.productId === product.id ||
+            d.scopeProducts.some((sp) => sp.productId === product.id)),
+        )
+        .sort(
+          (a, b) =>
+            dealPriority(b) - dealPriority(a) ||
+            Number(b.approvedCommissionRate ?? b.proposedCommissionRate ?? 0) -
+              Number(a.approvedCommissionRate ?? a.proposedCommissionRate ?? 0) ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        )[0];
 
       let activeDealInfo: any = null;
       if (deal) {
         const isApproved = deal.status === 'APPROVED';
-        const isRunning = isApproved
-          ? !deal.commitmentEndsAt || new Date(deal.commitmentEndsAt) > now
-          : true;
+        const isExpired = Boolean(
+          isApproved && deal.commitmentEndsAt && new Date(deal.commitmentEndsAt) <= now,
+        );
+        const isRunning = isApproved ? !isExpired : true;
         const remainingDays =
           deal.commitmentEndsAt && new Date(deal.commitmentEndsAt) > now
             ? Math.max(
@@ -832,10 +972,19 @@ export class AffiliateDealsService {
           effectiveRate: deal.approvedCommissionRate
             ? Number(deal.approvedCommissionRate)
             : Number(deal.proposedCommissionRate),
+          targetOrders: deal.targetOrders ?? null,
+          targetRevenue:
+            deal.targetRevenue != null ? Number(deal.targetRevenue) : null,
+          commitmentDays: deal.commitmentDays ?? null,
+          commitmentStartedAt: deal.commitmentStartedAt
+            ? deal.commitmentStartedAt.toISOString()
+            : null,
           commitmentEndsAt: deal.commitmentEndsAt
             ? deal.commitmentEndsAt.toISOString()
             : null,
+          createdAt: deal.createdAt.toISOString(),
           isLocked: isRunning,
+          isExpired,
           remainingDays,
         };
       }
@@ -845,6 +994,7 @@ export class AffiliateDealsService {
         title: product.title,
         imageUrl: product.imageUrl,
         price: Number(product.price),
+        floorPrice: Number(product.floorPrice || 0),
         storeId: product.storeId,
         storeName: product.store.name,
         baseRate: commissionPolicy.baseRate,
@@ -1149,7 +1299,6 @@ export class AffiliateDealsService {
   }
 
   async listExceptions(role: UserRole, tab?: string, page?: number) {
-    const commissionPolicy = await readCommissionSettings(this.prisma);
     if (role !== UserRole.SYSTEM_ADMIN) {
       throw new ForbiddenException('Chỉ Admin được xem hàng đợi thỏa thuận đặc cách.');
     }
@@ -1164,10 +1313,7 @@ export class AffiliateDealsService {
     if (normalizedTab === 'approved') {
       whereCondition = {
         status: 'APPROVED',
-        OR: [
-          { adminApprovedById: { not: null } },
-          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
-        ],
+        adminApprovedById: { not: null },
       };
     } else if (normalizedTab === 'rejected') {
       whereCondition = {
@@ -1175,21 +1321,24 @@ export class AffiliateDealsService {
         OR: [
           { adminApprovedById: { not: null } },
           { exceptionNote: { not: null } },
-          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
         ],
       };
     } else if (normalizedTab === 'all') {
       whereCondition = {
         OR: [
           { status: 'PENDING_ADMIN_APPROVAL' },
-          { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
           { adminApprovedById: { not: null } },
+          { exceptionNote: { not: null } },
         ],
       };
     }
 
     const items = await this.prisma.exclusiveDealProposal.findMany({
-      where: whereCondition,
+      where: {
+        ...whereCondition,
+        store: { isDeleted: false },
+        collaborator: { isDeleted: false },
+      },
       include: {
         store: { select: { id: true, name: true, slug: true, logoUrl: true } },
         collaborator: {
@@ -1248,18 +1397,20 @@ export class AffiliateDealsService {
       ...(page ? { skip: (page - 1) * 50, take: 50 } : {}),
     });
 
+    const activePartyFilter = {
+      store: { isDeleted: false },
+      collaborator: { isDeleted: false },
+    };
     const [pendingCount, approvedCount, rejectedCount, escalatedProposals] =
       await Promise.all([
         this.prisma.exclusiveDealProposal.count({
-          where: { status: 'PENDING_ADMIN_APPROVAL', closedAt: null },
+          where: { status: 'PENDING_ADMIN_APPROVAL', closedAt: null, ...activePartyFilter },
         }),
         this.prisma.exclusiveDealProposal.count({
           where: {
             status: 'APPROVED',
-            OR: [
-              { adminApprovedById: { not: null } },
-              { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
-            ],
+            adminApprovedById: { not: null },
+            ...activePartyFilter,
           },
         }),
         this.prisma.exclusiveDealProposal.count({
@@ -1268,12 +1419,12 @@ export class AffiliateDealsService {
             OR: [
               { adminApprovedById: { not: null } },
               { exceptionNote: { not: null } },
-              { proposedCommissionRate: { gt: commissionPolicy.approvalThreshold } },
             ],
+            ...activePartyFilter,
           },
         }),
         this.prisma.exclusiveDealProposal.findMany({
-          where: whereCondition,
+          where: { ...whereCondition, ...activePartyFilter },
           select: {
             targetOrders: true,
             targetRevenue: true,

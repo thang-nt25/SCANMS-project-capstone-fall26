@@ -10,13 +10,13 @@ export class SubmitKycDto {
   @Matches(/^[0-9]{12}$/, { message: 'Số CCCD phải gồm đúng 12 chữ số.' })
   idCardNumber: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: '8012345678',
-    description: 'Mã số thuế thu nhập cá nhân',
+    description: 'Mã số thuế cá nhân (tùy chọn)',
   })
+  @IsOptional()
   @IsString({ message: 'Mã số thuế không hợp lệ' })
-  @IsNotEmpty({ message: 'Mã số thuế không được để trống' })
-  taxCode: string;
+  taxCode?: string;
 
   @ApiPropertyOptional({
     example: 'Vietcombank',

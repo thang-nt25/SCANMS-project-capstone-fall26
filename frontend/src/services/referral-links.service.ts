@@ -392,13 +392,14 @@ export interface DealKpiProgress {
   validRevenue?: number;
   pendingRevenue?: number;
   missingRevenue?: number;
-  kpiType?: 'REVENUE';
+  kpiType?: 'REVENUE' | 'ORDERS';
   state: 'PENDING' | 'PENDING_ADMIN_APPROVAL' | 'ACTIVE' | 'SETTLING' | 'ACHIEVED' | 'REVIEW_REQUIRED' | 'CLOSED' | 'LEGACY' | 'REJECTED';
   targetOrders: number | null;
   completedOrders: number;
   pendingOrders: number;
   missingOrders: number;
   percent: number;
+  commitmentDays?: number | null;
   startsAt: string | null;
   endsAt: string | null;
   settlementEndsAt: string | null;
@@ -406,11 +407,20 @@ export interface DealKpiProgress {
   canTerminate: boolean;
   validSales?: number;
   baseRate?: number;
+  proposedRate?: number | null;
   approvedRate?: number;
   rebateBonusRate?: number;
   baseCommissionEarned?: number;
   vipRebateEscrow?: number;
   rebateStatus?: 'ESCROW_LOCKED' | 'UNLOCKED' | 'FORFEITED' | 'PENDING';
+  ordersBreakdown?: Array<{
+    orderId: string;
+    orderCode: string;
+    createdAt: string;
+    status: string;
+    goodsAmount: number;
+    qualified: boolean;
+  }>;
 }
 
 export default referralLinksService;

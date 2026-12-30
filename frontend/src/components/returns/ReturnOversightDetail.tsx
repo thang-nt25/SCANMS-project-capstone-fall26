@@ -12,8 +12,8 @@ import { caseProducts, CaseProductImage, returnDate, returnMoney } from './Retur
 type Ruling = 'APPROVE_REFUND' | 'APPROVE_EXCHANGE' | 'UPHOLD_SHOP';
 type Liability = 'LOGISTICS_FAULT' | 'SHOP_FAULT' | 'CUSTOMER_REASON';
 export type ReturnDetailPanel = 'products' | 'evidence' | 'shipping' | 'handling' | 'history';
-const reasonLabels: Record<string,string> = { SHOP_REQUESTED_REVIEW: 'Shop đề nghị xem xét', CUSTOMER_DISAGREES: 'Khách không đồng ý với Shop', MANAGER_REVIEW_SHOP_REJECTION: 'Xem xét quyết định từ chối của Shop' };
-const rulingLabels: Record<string,string> = { APPROVE_REFUND: 'Chấp thuận hoàn tiền', APPROVE_EXCHANGE: 'Chấp thuận đổi hàng', UPHOLD_SHOP: 'Giữ quyết định của Shop' };
+const reasonLabels: Record<string,string> = { SHOP_REQUESTED_REVIEW: 'Cửa hàng đề nghị xem xét', CUSTOMER_DISAGREES: 'Khách không đồng ý với cửa hàng', MANAGER_REVIEW_SHOP_REJECTION: 'Xem xét quyết định từ chối của cửa hàng' };
+const rulingLabels: Record<string,string> = { APPROVE_REFUND: 'Chấp thuận hoàn tiền', APPROVE_EXCHANGE: 'Chấp thuận đổi hàng', UPHOLD_SHOP: 'Giữ quyết định của cửa hàng' };
 const rulingSelectClass = 'h-[42px] min-h-[42px] w-full rounded-lg py-0 shadow-none [&>span]:leading-tight';
 const rulingMenuClass = 'rounded-xl p-1 [&_[role=option]]:min-h-10 [&_[role=option]]:rounded-md [&_[role=option]]:py-1.5 [&_[role=option]]:pr-2 [&_[role=option]]:pl-8 [&_[role=option]]:relative [&_[role=option]>svg]:absolute [&_[role=option]>svg]:left-2 [&_[role=option]:disabled]:opacity-75 [&_[aria-selected=true]]:text-[#795A2D]';
 
@@ -38,7 +38,7 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
   const busy = resolve.isPending || openReview.isPending;
   const canUphold = !request?.customerShipment?.receivedAt;
   const hasTracking = Boolean(request?.order.outboundGhnTrackingNumber);
-  const upholdBlockedReason = !canUphold ? 'Shop đã nhận hàng trả' : liability === 'LOGISTICS_FAULT' ? 'GHN chịu trách nhiệm' : '';
+  const upholdBlockedReason = !canUphold ? 'Cửa hàng đã nhận hàng trả' : liability === 'LOGISTICS_FAULT' ? 'GHN chịu trách nhiệm' : '';
   const canResolve = request?.dispute?.status === 'OPEN';
   const notesTooShort = notes.trim().length < 20;
   const notesError = notesTouched && notesTooShort;
@@ -99,7 +99,7 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
       </>}
       {panel === 'handling' && <>
         {handlingActions?.(request)}
-        {request.status === 'SHOP_REJECTED' && !request.dispute && <section className="return-detail-box"><h4>Xem xét quyết định của Shop</h4><p>Mở phân xử để xác minh thêm; thao tác này chưa kết luận bên nào có lỗi.</p><button type="button" className="return-primary" disabled={busy} onClick={() => openReview.mutate()}>{openReview.isPending ? 'Đang mở…' : 'Mở phân xử'}</button></section>}
+        {request.status === 'SHOP_REJECTED' && !request.dispute && <section className="return-detail-box"><h4>Xem xét quyết định của cửa hàng</h4><p>Mở phân xử để xác minh thêm; thao tác này chưa kết luận bên nào có lỗi.</p><button type="button" className="return-primary" disabled={busy} onClick={() => openReview.mutate()}>{openReview.isPending ? 'Đang mở…' : 'Mở phân xử'}</button></section>}
         {request.dispute && <div className={canResolve?'case-ruling is-open':'case-ruling'}>
         <section className="return-arbitration-result" aria-label="Kết quả phân xử">
           <header><h4><MessageSquareText size={17}/>{canResolve?'Thông tin phân xử':'Kết quả phân xử'}</h4>
@@ -119,6 +119,23 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
               </details>
             </header>
             <div className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
+              {request.partnerIncome && (() => {
+                const totalComm = request.partnerIncome.amount;
+                const partComm = request.partnerIncome.returnedItemsAmount;
+                const isPartial = partComm != null && partComm > 0 && totalComm > 0 && partComm < totalComm;
+                const affected = isPartial ? partComm : totalComm;
+                return (
+                  <div className="sm:col-span-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs leading-relaxed text-[#715126]">
+                    <p className="m-0 font-semibold text-[#1A1612]">
+                      Tác động lên thu nhập CTV ({isPartial ? `SP hoàn ${returnMoney(affected)} / cả đơn ${returnMoney(totalComm)}` : returnMoney(totalComm)})
+                    </p>
+                    <ul className="m-0 mt-1.5 list-disc space-y-1 pl-4">
+                      <li><strong>Chấp thuận đổi hàng (1-1):</strong> Bảo lưu 100% ({returnMoney(affected)}) trên đơn gốc.</li>
+                      <li><strong>Chấp thuận hoàn tiền:</strong> Thu hồi (Clawback) đúng phần thu nhập của SP hoàn trả ({returnMoney(affected)}) về <strong>0 ₫</strong>{isPartial ? `; phần còn lại ${returnMoney(totalComm - affected)} giữ nguyên` : ''}.</li>
+                    </ul>
+                  </div>
+                );
+              })()}
               <div className="grid min-w-0 content-start gap-1.5">
                 <label htmlFor="return-ruling-choice" className="text-xs font-semibold text-[#514737]">Quyết định <span className="text-[#DC2626]">*</span></label>
                 <Select
@@ -155,7 +172,7 @@ export function ReturnOversightDetail({ snapshot, onChanged, activePanel, onPane
                         </span>
                       ) : undefined,
                     },
-                    { value: 'SHOP_FAULT', label: 'Shop / hàng hóa' },
+                    { value: 'SHOP_FAULT', label: 'Cửa hàng / hàng hóa' },
                     { value: 'CUSTOMER_REASON', label: 'Khách đổi ý' },
                   ]}
                   onChange={event => {

@@ -9,7 +9,16 @@ import type { LedgerEntry, LedgerHistory } from '@/types/wallet.types';
 
 export type LedgerFilters = { search?: string; transactionType?: string; balanceBucket?: string; days?: number };
 const labels: Record<string,string> = { COMMISSION_PENDING: 'Thù lao chờ đối soát', COMMISSION_APPROVED: 'Mở khóa thù lao', PAYOUT_WITHDRAW: 'Yêu cầu rút tiền', REVERSAL: 'Thu hồi thù lao', PAYOUT_REJECT_REFUND: 'Hoàn tiền yêu cầu rút' };
-const label = (entry: LedgerEntry) => entry.referenceType === 'ESCROW_REVERSAL_FIX' ? 'Hoàn phần thù lao bị thu hồi dư' : entry.referenceType === 'WALLET_RECONCILIATION' ? 'Điều chỉnh đối soát' : entry.referenceType === 'RECONCILIATION_ORDER' ? 'Ghi nhận thanh toán cũ' : entry.referenceType === 'MONTHLY_BONUS' ? 'Thưởng doanh số tháng' : labels[entry.transactionType] || 'Giao dịch ví';
+const label = (entry: LedgerEntry) => {
+  if (entry.referenceType === 'ESCROW_REVERSAL_FIX') return 'Hoàn phần thù lao bị thu hồi dư';
+  if (entry.referenceType === 'WALLET_RECONCILIATION') return 'Điều chỉnh đối soát';
+  if (entry.referenceType === 'RECONCILIATION_ORDER') return 'Ghi nhận thanh toán cũ';
+  if (entry.referenceType === 'MONTHLY_BONUS') return 'Thưởng doanh số tháng';
+  if (entry.transactionType === 'COMMISSION_APPROVED') {
+    return Number(entry.amount) < 0 ? 'Chuyển ngăn nội bộ (rời Chờ đối soát)' : 'Mở khóa thù lao (vào Khả dụng)';
+  }
+  return labels[entry.transactionType] || 'Giao dịch ví';
+};
 const bucket = (entry: LedgerEntry) => entry.balanceBucket === 'PENDING' ? 'Chờ đối soát' : entry.balanceBucket === 'SHOPPING' ? 'Ví mua sắm' : 'Khả dụng';
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const delta = (value: string) => `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${money(String(Math.abs(Number(value))))}`;
@@ -25,6 +34,9 @@ export function LedgerHistoryPanel({ ledger, page, loading, filters, onFilters, 
   const [order, setOrder] = useState<ReferralOrderItem | null>(null);
   const [orderError, setOrderError] = useState('');
   const [openingOrder, setOpeningOrder] = useState(false);
+  useEffect(() => {
+    setSearch(filters.search || '');
+  }, [filters.search]);
   useEffect(() => {
     if (compact) return;
     const timer = setTimeout(() => { if (search.trim() !== (filters.search || '')) onFilters({ ...filters, search: search.trim() || undefined }); }, 350);
@@ -54,7 +66,7 @@ export function LedgerHistoryPanel({ ledger, page, loading, filters, onFilters, 
       const referenceLabel = row.referenceDetails?.orderCode || (row.referenceType === 'PAYOUT_REQUEST' && row.referenceId ? `Mã rút ${row.referenceId.slice(0, 8)}` : row.referenceDetails?.period ? `Kỳ ${row.referenceDetails.period}` : null);
       return <tr key={row.id}>
       <td><time dateTime={row.createdAt}>{date(row.createdAt)}<small>{time(row.createdAt)}</small></time></td>
-      <td><button type="button" className="kol-ledger-entry-button" onClick={() => { setEntry(row); setOrderError(''); }}>{compact && <Icon size={14} />}{label(row)}{!compact && <ArrowUpRight size={12} />}</button><small>{bucket(row)}</small></td>
+      <td><button type="button" className="kol-ledger-entry-button" onClick={() => { setEntry(row); setOrderError(''); }}>{compact && <Icon size={14} />}{label(row)}{!compact && <ArrowUpRight size={12} />}</button><small>{bucket(row)}{row.transactionType === 'COMMISSION_APPROVED' ? ' · Chuyển ngăn nội bộ' : ''}</small></td>
       <td><strong className="kol-ledger-delta" data-negative={Number(row.amount) < 0}>{delta(row.amount)}</strong></td>
       <td><strong>{money(row.balanceAfter)}</strong></td>
       <td>{referenceLabel && row.referenceId ? <button type="button" className="kol-ledger-reference-button" onClick={() => { setEntry(row); setOrderError(''); }}>{referenceLabel}<ArrowUpRight size={12} /></button> : compact ? <span className="kol-ledger-no-reference">—</span> : <button type="button" className="kol-ledger-reference-button" onClick={() => { setEntry(row); setOrderError(''); }}>Xem chi tiết<ArrowUpRight size={12} /></button>}<small>{row.referenceDetails?.storeName || ''}</small></td>
@@ -67,7 +79,7 @@ export function LedgerHistoryPanel({ ledger, page, loading, filters, onFilters, 
     {entry && createPortal(<Modal isOpen onClose={() => setEntry(null)} title="Chi tiết giao dịch" maxWidth="xl" stickyHeader className="kol-ledger-drawer" bodyClassName="kol-ledger-detail-body">
       <div className="kol-ledger-detail-amount"><span>{label(entry)}</span><strong data-negative={Number(entry.amount) < 0}>{delta(entry.amount)}</strong></div>
       <dl><div><dt>Mã giao dịch</dt><dd className="kol-ledger-detail-code">{entry.id}<button type="button" onClick={() => onCopy(entry.id)} aria-label="Sao chép mã giao dịch"><Copy size={15} /></button></dd></div><div><dt>Thời gian</dt><dd>{time(entry.createdAt)} · {date(entry.createdAt)}</dd></div><div><dt>Ngăn ví</dt><dd>{bucket(entry)}</dd></div><div><dt>Số dư trước</dt><dd>{money(entry.balanceBefore)}</dd></div><div><dt>Biến động</dt><dd>{delta(entry.amount)}</dd></div><div><dt>Số dư sau</dt><dd>{money(entry.balanceAfter)}</dd></div></dl>
-      <p className="kol-ledger-detail-note">Số dư của ngăn ví tại thời điểm giao dịch.</p>
+      <p className="kol-ledger-detail-note">{entry.transactionType === 'COMMISSION_APPROVED' ? 'Bút toán chuyển ngăn nội bộ giữa Chờ đối soát 14 ngày và Khả dụng rút tiền — tổng thu nhập CTV không bị khấu trừ.' : 'Số dư của ngăn ví tại thời điểm giao dịch.'}</p>
       {entry.referenceId && <div className="kol-ledger-related"><h4>Hồ sơ liên quan</h4>{entry.referenceDetails?.storeName && <p>{entry.referenceDetails.storeName}</p>}{entry.referenceDetails?.orderCode && <p>{entry.referenceDetails.orderCode}</p>}<div className="kol-ledger-detail-code">{entry.referenceId}<button type="button" onClick={() => onCopy(entry.referenceId!)} aria-label="Sao chép mã tham chiếu"><Copy size={15} /></button></div>
         {entry.referenceType === 'PAYOUT_REQUEST' && <button type="button" className="kol-ledger-open-related" onClick={() => { setEntry(null); onPayout(entry.referenceId!); }}>Xem yêu cầu rút <ArrowUpRight size={14} /></button>}
         {entry.referenceDetails?.orderId && <button type="button" className="kol-ledger-open-related" disabled={openingOrder} onClick={() => void openOrder()}>{openingOrder ? 'Đang tải đơn…' : 'Xem đơn tiếp thị'}<ArrowUpRight size={14} /></button>}

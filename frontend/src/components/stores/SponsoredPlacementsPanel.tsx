@@ -99,7 +99,7 @@ function SponsorshipDecisionForm({ headline, cancel = false, embedded = true, pe
               </fieldset>
           )}
           <label className={cancel ? 'flex min-w-0 flex-col gap-2 px-4 py-3.5 text-xs font-semibold text-[#655A49]' : 'mt-2 grid min-w-0 gap-1 font-medium text-[#655A49]'}>
-            {cancel ? 'Lý do hủy' : 'Ghi chú cho shop'}
+            {cancel ? 'Lý do hủy' : 'Ghi chú cho cửa hàng'}
             <textarea
               rows={cancel ? 3 : 2}
               placeholder="Nhập tối thiểu 5 ký tự"
@@ -316,7 +316,7 @@ export function SponsoredPlacementsPanel({
       setSuccessMessage(action === 'request'
         ? 'Đã gửi đăng ký. Nút thanh toán sẽ xuất hiện trong Lịch sử khi nội dung được duyệt.'
         : approved
-          ? 'Đã duyệt nội dung và giữ chỗ. Chủ shop có thể thanh toán qua payOS.'
+          ? 'Đã duyệt nội dung và giữ chỗ. Quản lý cửa hàng có thể thanh toán qua PayOS.'
           : 'Đã cập nhật đăng ký quảng cáo.');
       setSelected(null);
       void cache.invalidateQueries({ queryKey: ['marketing-history', user?.id, 'sponsorship'] });

@@ -176,7 +176,7 @@ export default function ProductModerationPage({ onQueueChange, products, loading
     try {
       await productService.moderateProduct(product.id, status, reason,status==='APPROVED'?verification:undefined);
       onQueueChange?.();
-      toast.success(status === 'APPROVED' ? 'Đã duyệt sản phẩm và đưa lên sàn.' : 'Đã từ chối sản phẩm và gửi lý do cho Shop.');
+      toast.success(status === 'APPROVED' ? 'Đã duyệt sản phẩm và mở bán trên hệ thống.' : 'Đã từ chối sản phẩm và gửi lý do cho cửa hàng.');
       setSelected(null);
       setRejectionTarget(null);
       setRejectionReason('');
@@ -209,7 +209,7 @@ export default function ProductModerationPage({ onQueueChange, products, loading
 </button>)}</div>
 <div className="pm-list">
 <div className="pm-tools"><h2>Danh sách sản phẩm</h2>
-<label><Search size={17}/><input type="search" aria-label="Tìm sản phẩm, SKU hoặc cửa hàng" placeholder="Tìm sản phẩm, SKU, cửa hàng…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}/></label>
+<label><Search size={17}/><input type="search" aria-label="Tìm sản phẩm, mã hàng hoặc cửa hàng" placeholder="Tìm sản phẩm, mã hàng, cửa hàng…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}/></label>
             <ProductFilter searchable label="Ngành hàng" value={category}
               options={[['', 'Ngành hàng'], ...categories.map((c): [string,string] => [c,c])]}
               onChange={value => { setCategory(value); setShop(''); setPage(1); }}/>
@@ -243,7 +243,7 @@ export default function ProductModerationPage({ onQueueChange, products, loading
                   <td><strong>{displayStoreName(p.store?.name) || "—"}</strong><small>{categoryOf(p) || 'Chưa có ngành hàng'}</small>
                     {p.moderationStatus === 'DRAFT' && p.categoryCheck && p.categoryCheck.status !== 'MATCH' && <b>{p.categoryCheck.status === 'BLOCK' ? 'Sai ngành' : 'Cần xác minh ngành'}</b>}
                   </td>
-                  <td><strong className={Number(p.price)<Number(p.floorPrice)?"pm-low":""}>{money(p.price)}</strong><small>Sàn {Number(p.floorPrice) > 0 ? money(Number(p.floorPrice)) : 'Chưa thiết lập'}</small>
+                  <td><strong className={Number(p.price)<Number(p.floorPrice)?"pm-low":""}>{money(p.price)}</strong><small>Giá sàn {Number(p.floorPrice) > 0 ? money(Number(p.floorPrice)) : 'Chưa thiết lập'}</small>
                     {Number(p.floorPrice) > 0 && Number(p.price) < risk.minimum && <b>Giá an toàn từ {money(risk.minimum)} · Thiếu {money(risk.shortage)}/sp</b>}
                   </td>
                   <td><span className="pq-mobile">Tồn kho </span>{Number(p.stockQuantity || 0).toLocaleString('vi-VN')}</td>
@@ -268,13 +268,13 @@ export default function ProductModerationPage({ onQueueChange, products, loading
         isOpen={Boolean(selected)}
         onClose={() => setSelected(null)}
         title="Hồ sơ kiểm duyệt sản phẩm"
-        subtitle={selected && statusOf(selected).value==="MISSING" ? "Cần bổ sung ít nhất một ảnh hoặc liên kết chứng minh nguồn gốc hoặc nhãn sản phẩm." : displayStoreName(selected?.store?.name) || 'Thông tin do Shop cung cấp'}
+        subtitle={selected && statusOf(selected).value==="MISSING" ? "Cần bổ sung ít nhất một ảnh hoặc liên kết chứng minh nguồn gốc hoặc nhãn sản phẩm." : displayStoreName(selected?.store?.name) || 'Thông tin do cửa hàng cung cấp'}
         icon={<ClipboardCheck className="size-4" />}
         maxWidth="3xl"
         stickyHeader
         className="moderation-review-modal moderation-review-redesign max-w-[920px] [&>.modal-footer]:py-2 [&>.modal-header]:py-2.5 [&>.modal-header_h3]:text-base"
         bodyClassName="p-3 sm:px-5 sm:py-3 [scrollbar-gutter:stable]"
-        footer={selected && <div className="moderation-review-footer flex flex-wrap items-center justify-between gap-2 [&>p]:max-w-[340px] [&>p]:text-[11px] [&>p]:leading-5 [&>p]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>div]:max-sm:w-full [&_button]:min-h-10 [&_button]:max-sm:flex-[1_1_150px]"><p>{isOwnProductSubmission(selected, actorId) ? 'Hồ sơ do bạn tạo/gửi. Cần người kiểm duyệt khác.' : isPending ? 'Sản phẩm chỉ lên sàn sau khi được duyệt.' : selected.moderationStatus === 'REJECTED' ? 'Hồ sơ đã bị từ chối.' : 'Hồ sơ đã được phê duyệt.'}</p>{isPending && <div><Button variant="outline" className="moderation-review-reject" disabled={savingId === selected.id || isOwnProductSubmission(selected, actorId)} icon={<XCircle size={14} />} onClick={() => { setRejectionTarget(selected); setRejectionReason(''); }}>Từ chối có lý do</Button><Button variant="gold" icon={<BadgeCheck size={14} />} loading={savingId === selected.id} disabled={selected?.categoryCheck?.status === 'BLOCK' || isOwnProductSubmission(selected, actorId)} onClick={() => void moderate(selected, 'APPROVED')}>Phê duyệt sản phẩm</Button></div>}</div>}>
+        footer={selected && <div className="moderation-review-footer flex flex-wrap items-center justify-between gap-2 [&>p]:max-w-[340px] [&>p]:text-[11px] [&>p]:leading-5 [&>p]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>div]:max-sm:w-full [&_button]:min-h-10 [&_button]:max-sm:flex-[1_1_150px]"><p>{isOwnProductSubmission(selected, actorId) ? 'Hồ sơ do bạn tạo/gửi. Cần người kiểm duyệt khác.' : isPending ? 'Sản phẩm chỉ mở bán trên hệ thống sau khi được duyệt.' : selected.moderationStatus === 'REJECTED' ? 'Hồ sơ đã bị từ chối.' : 'Hồ sơ đã được phê duyệt.'}</p>{isPending && <div><Button variant="outline" className="moderation-review-reject" disabled={savingId === selected.id || isOwnProductSubmission(selected, actorId)} icon={<XCircle size={14} />} onClick={() => { setRejectionTarget(selected); setRejectionReason(''); }}>Từ chối có lý do</Button><Button variant="gold" icon={<BadgeCheck size={14} />} loading={savingId === selected.id} disabled={selected?.categoryCheck?.status === 'BLOCK' || isOwnProductSubmission(selected, actorId)} onClick={() => void moderate(selected, 'APPROVED')}>Phê duyệt sản phẩm</Button></div>}</div>}>
         {selected && <div key={selected.id} className="moderation-review-content flex flex-col gap-3">
           <div className="moderation-review-overview grid grid-cols-[82px_minmax(0,1fr)] items-center gap-3 sm:gap-5 sm:grid-cols-[136px_minmax(0,1fr)]">
             <div className="moderation-review-gallery min-w-0">
@@ -286,16 +286,17 @@ export default function ProductModerationPage({ onQueueChange, products, loading
                 <h2 className="text-base font-bold leading-snug wrap-anywhere sm:text-lg">{selected.title}</h2>
                 <span className="moderation-status inline-flex items-center gap-1 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-[10px] font-semibold leading-snug text-[#8C6226]">{isPending ? 'Chờ duyệt' : selected.moderationStatus === 'REJECTED' ? 'Đã từ chối' : 'Đã duyệt'}</span>
               </div>
-              <dl className="moderation-review-facts grid grid-cols-2 gap-2 rounded-md border border-[#EAE4D7] bg-[#FAF8F5] p-3 max-sm:col-span-2 sm:mt-3 md:grid-cols-4 md:gap-0 md:divide-x md:divide-[#EAE4D7] md:[&>div+div]:pl-3 [&>div]:min-w-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:text-[#7D715E] [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:wrap-anywhere">
+              <dl className="moderation-review-facts grid grid-cols-2 gap-2 rounded-md border border-[#EAE4D7] bg-[#FAF8F5] p-3 max-sm:col-span-2 sm:mt-3 md:grid-cols-5 md:gap-0 md:divide-x md:divide-[#EAE4D7] md:[&>div+div]:pl-3 [&>div]:min-w-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:text-[#7D715E] [&_dd]:text-sm [&_dd]:font-semibold [&_dd]:tabular-nums [&_dd]:wrap-anywhere">
                 <div><dt>Giá bán</dt><dd className="moderation-review-price text-[#805B27]">{money(selected.price)}</dd></div>
                 <div><dt>Giá sàn bảo vệ</dt><dd>{Number(selected.floorPrice || 0) > 0 ? money(Number(selected.floorPrice)) : 'Chưa đặt'}</dd></div>
+                <div><dt>Giá an toàn</dt><dd className={Number(selected.floorPrice || 0) > 0 && priceRisk(selected).minimum > 0 && Number(selected.price) < priceRisk(selected).minimum ? 'text-[#B45309]' : 'text-[#059669]'}>{Number(selected.floorPrice || 0) > 0 && priceRisk(selected).minimum > 0 ? money(priceRisk(selected).minimum) : '—'}</dd></div>
                 <div><dt>Tồn kho</dt><dd>{Number(selected.stockQuantity || 0).toLocaleString('vi-VN')}</dd></div>
-                <div><dt>SKU</dt><dd>{selected.sku || 'Chưa cung cấp'}</dd></div>
+                <div><dt>Mã hàng / Barcode</dt><dd>{selected.sku || 'Chưa cung cấp'}{selected.barcode ? ` · ${selected.barcode}` : ''}</dd></div>
               </dl>
               <CategoryWarning check={categoryPreview.result?.suggestion?categoryPreview.result:selected.categoryCheck}/>
               {Number(selected.floorPrice || 0) > 0 && Number(selected.price) < priceRisk(selected).minimum && (
                 <div className="mt-3 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7]/60 p-3 text-xs leading-relaxed text-[#92400E]">
-                  <strong>Cảnh báo biên mỏng (System Manager lưu ý):</strong> Giá bán đang thấp hơn ngưỡng an toàn {priceRisk(selected).minimum.toLocaleString('vi-VN')} ₫. Theo dự phòng ngành, doanh nghiệp dự kiến thiếu {priceRisk(selected).shortage.toLocaleString('vi-VN')} ₫/sp so với giá sàn.
+                  <strong>Cảnh báo biên mỏng (Quản lý vận hành lưu ý):</strong> Giá bán đang thấp hơn ngưỡng an toàn {priceRisk(selected).minimum.toLocaleString('vi-VN')} ₫. Theo dự phòng ngành, doanh nghiệp dự kiến thiếu {priceRisk(selected).shortage.toLocaleString('vi-VN')} ₫/sp so với giá sàn.
                 </div>
               )}
             </div>
@@ -349,7 +350,7 @@ export default function ProductModerationPage({ onQueueChange, products, loading
             {reviewTab === 'DESCRIPTION' && <section className="product-review-description"><header><FileText size={18}/><h3>Mô tả sản phẩm</h3><span>{(selected.description || '').length.toLocaleString('vi-VN')} ký tự</span></header><p>{selected.description?.trim() || 'Chưa cung cấp mô tả sản phẩm.'}</p></section>}
             {reviewTab === 'VARIANTS' && (selected.variants?.length
               ? <ReviewVariants variants={selected.variants} price={Number(selected.price)}/>
-              : <div className="moderation-review-no-variants grid justify-items-center gap-3 rounded-2xl border border-dashed border-[#EEDFC6] bg-[#FBF5EB] p-6 text-center text-xs [&>p]:leading-7 [&>p]:text-[#7D715E]"><Package size={24} /><strong>Không có phân loại riêng</strong><p>Sản phẩm sử dụng SKU, giá bán và tồn kho trong phần tóm tắt.</p></div>)}
+              : <div className="moderation-review-no-variants grid justify-items-center gap-3 rounded-2xl border border-dashed border-[#EEDFC6] bg-[#FBF5EB] p-6 text-center text-xs [&>p]:leading-7 [&>p]:text-[#7D715E]"><Package size={24} /><strong>Không có phân loại riêng</strong><p>Sản phẩm sử dụng mã hàng, giá bán và tồn kho trong phần tóm tắt.</p></div>)}
           </div>
           {selected.moderationStatus === 'REJECTED' && selected.moderationReason && <p className="moderation-rejection-note rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3.5 text-xs leading-7 text-[#1A1612]">Lý do từ chối: {selected.moderationReason}</p>}
         </div>}
@@ -357,7 +358,7 @@ export default function ProductModerationPage({ onQueueChange, products, loading
 
       <Modal isOpen={Boolean(rejectionTarget)} onClose={() => setRejectionTarget(null)} title="Từ chối sản phẩm" subtitle={rejectionTarget?.title} icon={<XCircle className="h-5 w-5" />} maxWidth="lg">
         <form onSubmit={submitRejection} className="space-y-4">
-          <p className="text-sm text-[#7D715E]">Nêu rõ thông tin cần sửa hoặc tiêu chuẩn chưa đạt. Lý do này sẽ được gửi cho Shop và hiển thị trong quản lý sản phẩm.</p>
+          <p className="text-sm text-[#7D715E]">Nêu rõ thông tin cần sửa hoặc tiêu chuẩn chưa đạt. Lý do này sẽ được gửi cho cửa hàng và hiển thị trong quản lý sản phẩm.</p>
           <label className="block text-sm font-semibold">Lý do từ chối <span className="text-rose-600">*</span>
             <textarea value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} minLength={3} maxLength={1000} required rows={5} placeholder="Ví dụ: Thiếu thông tin thành phần hoặc xuất xứ chưa rõ ràng..." className="mt-1 w-full rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-3 py-2 text-sm outline-none focus:border-[#C59B58]" />
           </label>
@@ -410,7 +411,7 @@ function ReviewVariants({ variants, price }: { variants: ReviewVariant[]; price:
       return <article key={variant.id}>
         <div className="product-review-variant-name">
           <span>{variant.imageUrl ? <img src={variant.imageUrl} alt={variant.name} onError={handleProductImageError}/> : <ImageIcon size={22}/>}</span>
-          <div><strong>{variant.name}</strong><span>SKU: {variant.sku || 'Chưa cung cấp'}</span>
+          <div><strong>{variant.name}</strong><span>Mã phân loại: {variant.sku || 'Chưa cung cấp'}</span>
             {extra.length > 0 && <p>{extra.join(' · ')}</p>}
           </div>
         </div>

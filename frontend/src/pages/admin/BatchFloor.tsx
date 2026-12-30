@@ -90,7 +90,7 @@ export function BatchFloor({
             {!confirm && (
               <input
                 type="search"
-                placeholder="Tìm sản phẩm, SKU, cửa hàng…"
+                placeholder="Tìm sản phẩm, mã hàng, cửa hàng…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

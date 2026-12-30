@@ -128,13 +128,13 @@ export function CustomerOrderSummary({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#8A642C] text-xs font-medium transition-colors cursor-pointer"
             >
               <MessageCircle size={13} />
-              <span>Chat</span>
+              <span>Nhắn tin</span>
             </button>
             <Link
               to={`/shops/${order.store?.slug || order.storeId}`}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#EAE4D7] bg-white hover:bg-[#FAF8F5] hover:border-[#C59B58] text-[#7D715E] hover:text-[#1A1612] text-xs font-medium transition-colors"
             >
-              <span>Xem Shop</span>
+              <span>Xem cửa hàng</span>
             </Link>
           </div>
         </div>

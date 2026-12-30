@@ -59,7 +59,7 @@ function ShopVoucherRow({
                 −{formatMoney(applied.discountAmount)}
               </span>
               <span className="text-[11px] text-[#7D715E] hidden md:inline font-medium">
-                (Ưu đãi KOL cho {storeName})
+                (Ưu đãi CTV cho {storeName})
               </span>
             </div>
           </div>
@@ -78,7 +78,7 @@ function ShopVoucherRow({
               <div className="w-7 h-7 rounded-lg bg-white border border-[#EEDFC6] flex items-center justify-center text-[#B88E4F] shrink-0 shadow-2xs">
                 <Tag size={14} />
               </div>
-              <span className="font-bold text-[#1A1612]">Mã ưu đãi KOL của Shop:</span>
+              <span className="font-bold text-[#1A1612]">Mã ưu đãi CTV của cửa hàng:</span>
             </div>
             <div className="flex items-center gap-2 flex-1 sm:flex-initial min-w-[260px] max-w-[380px]">
               <input
@@ -96,7 +96,7 @@ function ShopVoucherRow({
                     }
                   }
                 }}
-                placeholder="Nhập mã ưu đãi KOL"
+                placeholder="Nhập mã ưu đãi CTV"
                 className="flex-1 min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-bold uppercase rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] placeholder:text-[#7D715E] placeholder:font-sans placeholder:normal-case focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/20 focus:outline-none transition-all shadow-2xs"
               />
               <button
@@ -216,7 +216,7 @@ export function CheckoutItemsSection({
                 className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1 rounded-lg border border-[#EAE4D7] hover:border-[#C59B58] bg-white hover:bg-[#FBF5EB] text-xs font-semibold text-[#7D715E] hover:text-[#1A1612] transition-colors cursor-pointer shadow-2xs"
               >
                 <MessageSquare size={13} className="text-[#B88E4F]" />
-                <span>Chat với shop</span>
+                <span>Nhắn cửa hàng</span>
               </button>
             </header>
 
@@ -291,7 +291,7 @@ export function CheckoutItemsSection({
                           {formatMoney(itemNetTotal)}
                         </strong>
                         <span className="text-[10px] font-medium text-[#059669]">
-                          Giảm mã KOL: −{formatMoney(itemDiscount)}
+                          Giảm mã CTV: −{formatMoney(itemDiscount)}
                         </span>
                       </>
                     )}
@@ -349,7 +349,7 @@ export function CheckoutItemsSection({
               {shippingFees[group.store.id] !== undefined && (
                 <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-[#EAE4D7]/70">
                   <span className="text-[11px] font-semibold text-[#7D715E]">
-                    Tổng thanh toán Shop ({group.store.name}):
+                    Tổng thanh toán cửa hàng ({group.store.name}):
                   </span>
                   <strong className="text-sm font-black text-[#1A1612] tabular-nums">
                     {formatMoney(
@@ -367,7 +367,7 @@ export function CheckoutItemsSection({
       {/* Order Notes */}
       <div className="checkout-notes grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] items-center gap-2 sm:gap-4 p-4 sm:p-5 border-t border-[#EAE4D7] bg-[#FAF8F5]/30">
         <label htmlFor="checkout-order-notes" className="text-xs font-semibold text-[#7D715E]">
-          {groups.length > 1 ? 'Lời nhắn cho các cửa hàng:' : 'Lời nhắn cho shop:'}
+          {groups.length > 1 ? 'Lời nhắn cho các cửa hàng:' : 'Lời nhắn cho cửa hàng:'}
         </label>
         <input
           id="checkout-order-notes"

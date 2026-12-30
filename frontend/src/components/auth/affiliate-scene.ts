@@ -231,7 +231,7 @@ export function createAffiliateScene(
 
   const team = [
     { name: 'Quản trị', x: -1.95, outfit: dark },
-    { name: 'Quản lý Shop', x: 0.04, outfit: brass },
+    { name: 'Quản lý CH', x: 0.04, outfit: brass },
     { name: 'Vận hành', x: 2.07, outfit: gold, seatOffset: -0.7 },
   ];
   const staff = team.map(({ name, x, outfit, seatOffset = 0 }) => {
@@ -249,7 +249,7 @@ export function createAffiliateScene(
   box(creator.arm, [0.15, 0.24, 0.052], dark, 0, -0.26, 0.065);
   box(creator.arm, [0.116, 0.185, 0.011], screen, 0, -0.26, 0.096);
   mesh(creator.freeArm, new THREE.SphereGeometry(0.043, 12, 10), skin, 0, -0.12, 0);
-  const creatorLabel = label('KOL', 0.7, 0.31, -2.1, 1.36, 1.24);
+  const creatorLabel = label('CTV', 0.7, 0.31, -2.1, 1.36, 1.24);
 
   const shopper = person(2.94, 2.05, cream, skin, -0.95);
   const seatedBuyer = person(2.72, 0.77, sand, lightSkin, -0.64);
@@ -296,9 +296,9 @@ export function createAffiliateScene(
     const p = route.getPoint(index / 20);
     mesh(root, new THREE.SphereGeometry(0.022, 8, 6), routeMaterial, p.x, p.y, p.z);
   }
-  const affiliateLink = label('Link tiếp thị', 1.35, 0.43, 0, 0, 0);
+  const affiliateLink = label('Liên kết', 1.35, 0.43, 0, 0, 0);
   affiliateLink.material.depthTest = false;
-  const opened = label('Đã mở link', 1.35, 0.43, 0, 0, 0);
+  const opened = label('Đã mở liên kết', 1.55, 0.43, 0, 0, 0);
   opened.material.depthTest = false;
   const order = label('Đã đặt hàng', 1.4, 0.44, 0, 0, 0);
   order.material.depthTest = false;
@@ -347,7 +347,7 @@ export function createAffiliateScene(
     previewContext.font = 'bold 38px sans-serif';
     previewContext.fillText(name, 217, 104, 350);
     previewContext.font = '32px sans-serif';
-    previewContext.fillText('Qua link của KOL', 217, 165);
+    previewContext.fillText('Qua liên kết CTV', 217, 165);
     previewMap.needsUpdate = true;
   }
   const productImages = sharedProducts.map(({ name, photo }, index) => {

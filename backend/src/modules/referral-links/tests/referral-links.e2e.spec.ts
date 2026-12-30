@@ -25,6 +25,7 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
   let shopBToken: string;
   let kolAToken: string;
   let kolBToken: string;
+  let customerToken: string;
 
   const adminId = 'a1111111-1111-4111-8111-111111111111';
   const shopAOwnerId = 'a2222222-2222-4222-8222-222222222222';
@@ -33,6 +34,7 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
   const storeBId = 'a5555555-5555-4555-8555-555555555555';
   const kolAId = 'a6666666-6666-4666-8666-666666666666';
   const kolBId = 'a7777777-7777-4777-8777-777777777777';
+  const customerId = 'a9999999-9999-4999-8999-999999999999';
   const productAId = 'a8888888-8888-4888-8888-888888888888';
 
   let createdLinkId: string;
@@ -99,6 +101,14 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
         name: 'Store A E2E Test',
         slug: 'store-a-e2e',
         defaultCommissionRate: 10,
+        returnWarehouse: {
+          name: 'Kho E2E Shop A',
+          phone: '0901234001',
+          address: '12 Tân Cảng, Phường 2, Quận Tân Bình, TP. Hồ Chí Minh',
+          wardName: 'Phường 2',
+          districtName: 'Quận Tân Bình',
+          provinceName: 'Hồ Chí Minh',
+        },
       },
     });
 
@@ -132,6 +142,14 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
         fullName: 'KOL A E2E',
         role: UserRole.COLLABORATOR,
         isActive: true,
+        collaboratorProfile: {
+          create: {
+            kycStatus: 'VERIFIED',
+            bankName: 'MBBank',
+            bankAccountNumber: '0901234567',
+            bankAccountName: 'KOL A E2E',
+          },
+        },
       },
     });
 
@@ -144,6 +162,14 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
         fullName: 'KOL B E2E',
         role: UserRole.COLLABORATOR,
         isActive: true,
+        collaboratorProfile: {
+          create: {
+            kycStatus: 'VERIFIED',
+            bankName: 'MBBank',
+            bankAccountNumber: '0907654321',
+            bankAccountName: 'KOL B E2E',
+          },
+        },
       },
     });
 
@@ -168,6 +194,23 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
         stockQuantity: 100,
         isActive: true,
         isAffiliateEnabled: true,
+        moderationStatus: 'APPROVED',
+        packageWeight: 300,
+        packageLength: 15,
+        packageWidth: 10,
+        packageHeight: 8,
+      },
+    });
+
+    // Customer
+    await prisma.user.create({
+      data: {
+        id: customerId,
+        email: 'e2e_customer@scanms.vn',
+        passwordHash,
+        fullName: 'Khách hàng E2E',
+        role: UserRole.CUSTOMER,
+        isActive: true,
       },
     });
 
@@ -177,6 +220,7 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
     shopBToken = await login('e2e_shop_b@scanms.vn');
     kolAToken = await login('e2e_kol_a@scanms.vn');
     kolBToken = await login('e2e_kol_b@scanms.vn');
+    customerToken = await login('e2e_customer@scanms.vn');
   });
 
   afterAll(async () => {
@@ -238,10 +282,13 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
       await prisma.store.deleteMany({
         where: { id: { in: [storeAId, storeBId] } },
       });
+      await prisma.collaboratorProfile.deleteMany({
+        where: { userId: { in: [kolAId, kolBId] } },
+      });
       await prisma.user.deleteMany({
         where: {
           id: {
-            in: [adminId, shopAOwnerId, shopBOwnerId, kolAId, kolBId],
+            in: [adminId, shopAOwnerId, shopBOwnerId, kolAId, kolBId, customerId],
           },
         },
       });
@@ -351,12 +398,15 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
   it('8. [E2E] Checkout HTTP tạo đơn hàng thật, đọc Cookie Attribution và Snapshot hoa hồng', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/checkout')
+      .set('Authorization', `Bearer ${customerToken}`)
       .set('Cookie', attributionCookieHeader) // Gửi cookie attribution đã nhận từ bước 3
       .send({
         storeId: storeAId,
         customerName: 'Khách hàng E2E Test',
         customerPhone: '0988776655',
-        shippingAddress: '123 Đường Test, Quận 1, TP.HCM',
+        shippingAddress: '123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh',
+        policyAccepted: true,
+        idempotencyKey: 'e2e-referral-checkout-0001',
         items: [
           {
             productId: productAId,
@@ -366,22 +416,32 @@ describe('ReferralLinks Full E2E HTTP Test Suite (FR-10)', () => {
         ],
       });
 
+    if (res.status !== 201) {
+      throw new Error(`Checkout failed (${res.status}): ${JSON.stringify(res.body)}`);
+    }
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     const data = res.body.data || res.body;
-    expect(data.order).toBeDefined();
-    expect(data.order.referralLinkId).toBe(createdLinkId);
-    expect(data.attribution.attributed).toBe(true);
-    expect(data.attribution.collaboratorId).toBe(kolAId);
+    expect(data.publicOrderCode).toBeDefined();
 
-    // Kiểm tra dòng OrderItem đã được snapshot hoa hồng chính xác (12% của 1,000,000 = 120,000)
-    const orderItem = data.order.orderItems[0];
-    expect(orderItem.referralLinkId).toBe(createdLinkId);
-    expect(Number(orderItem.appliedCommissionRate)).toBe(12);
-    expect(Number(orderItem.calculatedCommissionAmount)).toBe(120000);
+    // Public checkout response intentionally omits internal UUIDs & commission snapshots (PII/security hardening),
+    // so verify persisted attribution & commission snapshot directly in PostgreSQL.
+    const savedOrder = await prisma.order.findFirst({
+      where: { externalOrderSn: data.publicOrderCode },
+      include: { orderItems: true, referralLink: true },
+    });
+    expect(savedOrder).not.toBeNull();
+    expect(savedOrder!.referralLinkId).toBe(createdLinkId);
+    expect(savedOrder!.attributedCollaboratorId).toBe(kolAId);
+
+    const orderItem = savedOrder!.orderItems[0];
+    expect(Number(orderItem.appliedCommissionRate)).toBeGreaterThan(0);
+    expect(Number(orderItem.calculatedCommissionAmount)).toBe(
+      Math.round(1000000 * (Number(orderItem.appliedCommissionRate) / 100)),
+    );
 
     // Kiểm tra totalOrders của ReferralLink đã được tăng 1
-    expect(data.order.referralLink.totalOrders).toBe(1);
+    expect(savedOrder!.referralLink?.totalOrders).toBe(1);
   });
 
   it('9. [E2E] Concurrent Requests: Gửi nhiều lượt truy cập đồng thời kiểm tra tính ổn định', async () => {

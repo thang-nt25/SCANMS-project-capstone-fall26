@@ -54,7 +54,7 @@ export const NAVIGATION_BY_ROLE: Record<string, RoleNavigationGroup> = {
   },
   COLLABORATOR: {
     title: 'KHÔNG GIAN ĐỐI TÁC',
-    subTitle: 'Nhà Sáng Tạo & KOL Tiếp Thị',
+    subTitle: 'Cộng Tác Viên & Tiếp Thị',
     items: [
       { path: '/collaborator/dashboard', label: 'Tổng quan', icon: TrendingUp, group: 1 },
       { path: '/collaborator/reports', label: 'Báo cáo tiếp thị', icon: BarChart3, group: 1 },
@@ -95,7 +95,7 @@ export const NAVIGATION_BY_ROLE: Record<string, RoleNavigationGroup> = {
     ],
   },
   SYSTEM_MANAGER: {
-    title: 'VẬN HÀNH & KẾ TOÁN SÀN',
+    title: 'VẬN HÀNH & KẾ TOÁN HỆ THỐNG',
     subTitle: 'Chuyên Viên Vận Hành Hệ Thống',
     items: [
       { path: '/admin/analytics', label: 'Báo cáo vận hành', icon: TrendingUp, group: 1 },

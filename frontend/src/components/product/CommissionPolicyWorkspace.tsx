@@ -18,7 +18,7 @@ export function CommissionPolicyWorkspace({ actions, scopeSlot }: { actions?: HT
       {!historyOpen && scopeSlot && createPortal(
         <div className="policy-scope flex max-w-full items-center gap-2">
           <div className="grid min-w-0 grid-cols-3 overflow-hidden rounded-[6px]! border border-[#EAE4D7] bg-white" role="tablist" aria-label="Nhóm chính sách">
-            {['Ngành hàng','Cửa hàng','Bậc KOL'].map((label,i)=>{
+            {['Ngành hàng','Cửa hàng','Bậc CTV'].map((label,i)=>{
               const Icon=[Layers,Store,Medal][i];
               return <button type="button" key={label} role="tab" aria-selected={scope===i}
                 onClick={()=>{setScope(i)}}>

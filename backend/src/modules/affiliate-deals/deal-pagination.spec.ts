@@ -88,7 +88,7 @@ describe('Deal pagination', () => {
     await service.getMyProposals('buyer-kol', 2, after);
     expect(findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { collaboratorId: 'buyer-kol', ...dealCursorWhere(after) },
+        where: { collaboratorId: 'buyer-kol', store: { isDeleted: false }, ...dealCursorWhere(after) },
         take: 50,
       }),
     );

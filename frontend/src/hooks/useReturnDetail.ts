@@ -32,6 +32,11 @@ export function useReturnDetail(id?: string) {
     queryKey: ['return-detail', id],
     queryFn: () => returnService.getOne(id!),
     enabled: Boolean(id),
+    retry: (failureCount, error: any) => {
+      const status = error?.response?.status;
+      if (status === 401 || status === 403 || status === 404) return false;
+      return failureCount < 2;
+    },
     // Keep a short fallback for a dropped socket, plus immediate refresh on return.
     refetchInterval: 5000,
     refetchOnWindowFocus: 'always',

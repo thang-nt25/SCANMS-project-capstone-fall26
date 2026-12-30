@@ -17,8 +17,6 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-
-  Sparkles,
   ArrowRight,
 } from "lucide-react";
 import { toast } from "../../utils/toast";
@@ -243,7 +241,7 @@ export const AuditLogsPage = ({actions}: {actions: HTMLDivElement | null}) => {
       case "AI_SECURITY":
         return {
           label: "Bảo mật & Cảnh báo",
-          icon: Sparkles,
+          icon: AlertTriangle,
           color: "text-[#B91C1C] bg-[#FEF2F2] border-[#FECACA]",
         };
       case "PRODUCT":
@@ -307,14 +305,14 @@ export const AuditLogsPage = ({actions}: {actions: HTMLDivElement | null}) => {
           <StatCard
             title="Bảo mật & Cảnh báo"
             value={stats?.securityEventsCount?.toLocaleString("vi-VN") || 0}
-            note="Cảnh báo traffic, khóa tài khoản"
+            note="Cảnh báo truy cập bất thường, khóa tài khoản"
             icon={<AlertTriangle className="w-4 h-4" />}
           />
 
           <StatCard
             title="Tài khoản & Đăng nhập"
             value={stats?.authEventsCount?.toLocaleString("vi-VN") || 0}
-            note="Đăng nhập, KYC, đổi quyền"
+            note="Đăng nhập, xác minh, đổi quyền"
             icon={<Lock className="w-4 h-4" />}
           />
         </div>

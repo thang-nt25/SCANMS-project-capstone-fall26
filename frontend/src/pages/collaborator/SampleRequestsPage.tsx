@@ -142,7 +142,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
   }
 
   return (
-    <main className={`samples-page kol-samples-workspace ${embedded ? 'is-embedded' : ''}`}>
+    <section className={`samples-page kol-samples-workspace ${embedded ? 'is-embedded' : ''}`}>
       {(data || []).map(item => {
         const code = sampleSandboxCode(item);
         return code ? <SandboxStateBridge key={code} code={code} onState={onSandboxState} /> : null;
@@ -209,7 +209,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
       ) : !error && visible.length === 0 ? (
         <WorkspaceState
           title="Không có yêu cầu phù hợp"
-          description="Bỏ bộ lọc hoặc mở Hợp tác & Nhận mẫu Shop để gửi yêu cầu đầu tiên."
+          description="Bỏ bộ lọc hoặc mở Hợp tác & Nhận mẫu cửa hàng để gửi yêu cầu đầu tiên."
           action="Xóa bộ lọc"
           onAction={() => {
             setSearch('');
@@ -248,25 +248,41 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
                     {sandboxCode && <span className="samples-sandbox-label">Sandbox</span>}
                   </div>
                 </div>
-                <dl className="samples-page-dates mb-0 mt-4 grid grid-cols-2 gap-4 rounded-xl bg-[#FAF8F5] p-3 text-xs">
+                <dl className="samples-page-dates mb-0 mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-xl bg-[#FAF8F5] p-3 text-xs">
                   <div>
                     <dt className="text-[#7D715E]">Ngày yêu cầu</dt>
                     <dd className="ml-0 mt-1 text-[#1A1612]">
                       {date(item.createdAt)}
                     </dd>
                   </div>
+                  {item.receivedAt && (
+                    <div>
+                      <dt className="text-[#7D715E]">Ngày nhận hàng</dt>
+                      <dd className="ml-0 mt-1 text-[#1A1612]">
+                        {date(item.receivedAt)}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-[#7D715E]">
                       {item.revisionDeadlineAt
                         ? 'Hạn sửa video'
-                        : 'Hạn nộp video'}
+                        : 'Hạn nộp video (14 ngày)'}
                     </dt>
                     <dd
                       className={`ml-0 mt-1 font-semibold ${needsAttention ? 'text-[#DC2626]' : item.status === 'COMPLETED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}
                     >
                       {['CANCELLED', 'REJECTED'].includes(item.status) ? 'Không áp dụng'
                         : deadline === null && ['PENDING', 'APPROVED', 'SHIPPED', 'DELIVERY_ISSUE'].includes(item.status)
-                        ? 'Tính sau khi giao thành công' : date(deadline)}
+                        ? 'Tính sau khi giao thành công' : (
+                          <>
+                            {date(deadline)}
+                            {deadline && !['COMPLETED', 'CANCELLED', 'REJECTED'].includes(item.status) && (() => {
+                              const daysLeft = Math.ceil((new Date(deadline).getTime() - Date.now()) / 86400000);
+                              return <span className={`ml-1 text-[11px] font-semibold ${daysLeft < 0 ? 'text-[#DC2626]' : 'text-[#8C6226]'}`}>({daysLeft < 0 ? `Quá hạn ${Math.abs(daysLeft)} ngày` : `Còn ${daysLeft} ngày`})</span>;
+                            })()}
+                          </>
+                        )}
                     </dd>
                   </div>
                 </dl>
@@ -369,7 +385,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
         <form onSubmit={submit} className="space-y-4">
           <h2 id="sample-action-title" className="m-0 text-lg font-bold">
             {action === 'video'
-              ? 'Nộp video review'
+              ? 'Nộp video đánh giá'
               : action === 'issue'
                 ? 'Báo sự cố giao hàng'
                 : 'Hủy yêu cầu mẫu?'}
@@ -404,7 +420,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
                 />
               </label>
               <p className="text-xs text-[#7D715E]">
-                Dùng HTTPS trên nền tảng đã cam kết. Shop kiểm duyệt trước khi
+                Dùng liên kết HTTPS trên nền tảng đã cam kết. Cửa hàng kiểm duyệt trước khi
                 nghiệm thu.
               </p>
             </>
@@ -457,6 +473,6 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
           </div>
         </form>
       </dialog>
-    </main>
+    </section>
   );
 }

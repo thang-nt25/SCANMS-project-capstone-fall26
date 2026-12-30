@@ -173,7 +173,7 @@ export function PendingRewardMonthPicker({ periods, selectedMonth, onSelect }: {
 export default function AdminFinancePayoutsPage() {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'kol' | 'escrow' | 'operations' | 'customer' | 'monthly'>('kol');
-  const [periods, setPeriods] = useState<Record<'kol' | 'escrow' | 'customer', Period>>({ kol: 'all', escrow: 'recent', customer: 'all' });
+  const [periods, setPeriods] = useState<Record<'kol' | 'escrow' | 'customer', Period>>({ kol: 'all', escrow: 'all', customer: 'all' });
   const [operationMonth, setOperationMonth] = useState(vnToday().slice(0, 7));
   const [operationBusy, setOperationBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -270,6 +270,18 @@ export default function AdminFinancePayoutsPage() {
 
   // Bill preview modal
   const [viewingBillUrl, setViewingBillUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!viewingBillUrl) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setViewingBillUrl(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [viewingBillUrl]);
 
   const statsVersion = useRef(0);
   const fetchStats = useCallback(async () => {
@@ -290,7 +302,7 @@ export default function AdminFinancePayoutsPage() {
       const result = res.data?.data || res.data;
       return { items: result.requests, total: result.total };
     });
-    return { name: 'Rút tiền KOL', columns: ['Mã lệnh', 'Ngày gửi', 'KOL', 'Ngân hàng', 'Cuối STK', 'Yêu cầu', 'Phí vận hành', 'Thực nhận / Dự kiến', 'Trạng thái', 'Mã giao dịch'],
+    return { name: 'Rút tiền CTV', columns: ['Mã lệnh', 'Ngày gửi', 'CTV', 'Ngân hàng', 'Cuối STK', 'Yêu cầu', 'Phí vận hành', 'Thực nhận / Dự kiến', 'Trạng thái', 'Mã giao dịch'],
       rows: items.map(row => [payoutDisplayCode(row.id, row.createdAt), localDate(row.createdAt), row.collaboratorName,
         row.bankName, row.bankAccountNumber.slice(-4), Number(row.amount), row.status === 'REJECTED' ? null : Number(row.taxAmount),
         row.status === 'REJECTED' ? null : Number(row.netAmount), kolPayoutLabels[row.status], row.bankRefCode]) };
@@ -465,7 +477,7 @@ export default function AdminFinancePayoutsPage() {
             activeTab === 'operations' ? <><Layers size={22}/>Phí &amp; Đối soát</> :
             activeTab === 'escrow' ? <><SlidersHorizontal size={22}/>Đối soát thù lao</> :
             activeTab === 'customer' ? <><Users size={22}/>Rút tiền khách hàng</> :
-            <><Wallet size={22}/>Rút tiền KOL</>}</h1>
+            <><Wallet size={22}/>Rút tiền CTV</>}</h1>
           <div className="payout-report-actions">
             {activeTab === 'monthly' || activeTab === 'operations'
               ? <VietnamMonthPicker compact label={activeTab === 'monthly' ? 'Kỳ thưởng' : 'Kỳ chi trả'}
@@ -494,7 +506,7 @@ export default function AdminFinancePayoutsPage() {
               : 'border-transparent text-[#7D715E] hover:text-[#1A1612]'
           }`}
         >
-          <Wallet size={18} aria-hidden="true" /><span>Rút tiền KOL</span><FinanceWorkBadge count={pendingWork?.kol} label="yêu cầu rút tiền KOL chờ duyệt" />
+          <Wallet size={18} aria-hidden="true" /><span>Rút tiền CTV</span><FinanceWorkBadge count={pendingWork?.kol} label="yêu cầu rút tiền CTV chờ duyệt" />
         </button>
 
         <button
@@ -561,7 +573,7 @@ export default function AdminFinancePayoutsPage() {
           </section>
 
           <div className="finance-kol-panel">
-            <PayoutToolbar title="Yêu cầu rút tiền" search={search} placeholder="Tìm KOL, số tài khoản, mã lệnh"
+            <PayoutToolbar title="Yêu cầu rút tiền" search={search} placeholder="Tìm CTV, số tài khoản, mã lệnh"
               onSearch={value=>{setSearch(value); setPage(1);}}
               status={{
                 label: 'Trạng thái yêu cầu', value: statusFilter,
@@ -576,7 +588,7 @@ export default function AdminFinancePayoutsPage() {
                 <thead className="bg-[#FAF8F5] text-[#7D715E] border-b border-[#EAE4D7] font-bold">
                   <tr>
                     <th className="p-3.5">Mã lệnh / Thời gian</th>
-                    <th className="p-3.5">KOL</th>
+                    <th className="p-3.5">CTV</th>
                     <th className="p-3.5">Tài khoản thụ hưởng</th>
                     <th className="p-3.5 text-right">Số tiền</th>
                     <th className="p-3.5 text-center">Trạng thái</th>
@@ -594,7 +606,7 @@ export default function AdminFinancePayoutsPage() {
                   ) : payouts.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-10 text-center text-[#7D715E]">
-                        {statusFilter === 'PROCESSING' && !search.trim() ? 'Không có lệnh rút tiền KOL chờ đối soát trong kỳ đã chọn.' : 'Không có yêu cầu chi trả nào phù hợp.'}
+                        {statusFilter === 'PROCESSING' && !search.trim() ? 'Không có lệnh rút tiền CTV chờ đối soát trong kỳ đã chọn.' : 'Không có yêu cầu chi trả nào phù hợp.'}
                       </td>
                     </tr>
                   ) : (
@@ -608,7 +620,7 @@ export default function AdminFinancePayoutsPage() {
                               {payoutDisplayCode(item.id, item.createdAt)}
                               <button type="button" className="payout-copy" aria-label="Sao chép mã yêu cầu" onClick={() => { void navigator.clipboard.writeText(payoutDisplayCode(item.id, item.createdAt)).then(() => toast.success('Đã sao chép mã yêu cầu')).catch(() => toast.error('Không thể sao chép')); }}><Copy size={12}/></button>
                             </div>
-                            <time dateTime={item.createdAt} title="Thời điểm KOL gửi yêu cầu · Giờ Việt Nam" className="mt-1 block text-[11px] tabular-nums text-[#7D715E]">
+                            <time dateTime={item.createdAt} title="Thời điểm CTV gửi yêu cầu · Giờ Việt Nam" className="mt-1 block text-[11px] tabular-nums text-[#7D715E]">
                               {new Date(item.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                               {' · '}
                               {new Date(item.createdAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}
@@ -625,7 +637,7 @@ export default function AdminFinancePayoutsPage() {
                                     image.src = alternate;
                                   } else handleAvatarImageError(event);
                                 }} />
-                              <button type="button" className="kol-profile" onClick={() => setRiskItem(item)} title="Xem hồ sơ KOL">
+                              <button type="button" className="kol-profile" onClick={() => setRiskItem(item)} title="Xem hồ sơ CTV">
                                 <strong title={item.collaboratorName}>{item.collaboratorName}</strong>
                                 <small title={item.collaboratorEmail}>{item.collaboratorEmail || 'Chưa có email'}</small>
                                 {item.risk && item.risk.status !== 'CLEAR' && <small className="kol-risk">Cần kiểm tra · {item.risk.passedChecks}/{item.risk.totalChecks}</small>}
@@ -646,7 +658,7 @@ export default function AdminFinancePayoutsPage() {
                               title={item.status === 'REJECTED' ? 'Số tiền yêu cầu' : item.status === 'APPROVED' ? 'Thực nhận' : 'Thực nhận dự kiến'}>
                               {formatMoney(item.status === 'REJECTED' ? item.amount : item.netAmount)}
                               <small className="block text-xs font-normal text-[#7D715E] mt-1">
-                                {item.status === 'REJECTED' ? 'Không thu phí' : payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext).replace('Phí vận hành', 'Phí hệ thống')}
+                                {item.status === 'REJECTED' ? 'Không thu phí' : payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext)}
                               </small>
                             </button>
                           </td>
@@ -666,7 +678,7 @@ export default function AdminFinancePayoutsPage() {
           </div>
       <div className="finance-pagination flex flex-wrap justify-end gap-3 items-center text-sm text-[#7D715E]">
         {loadError && <p role="alert" className="text-[#DC2626]">{loadError}</p>}
-        <nav aria-label="Phân trang rút tiền KOL" className="flex gap-3 items-center">
+        <nav aria-label="Phân trang rút tiền CTV" className="flex gap-3 items-center">
           <button type="button" disabled={page === 1 || loading} onClick={() => setPage(page - 1)}>Trước</button>
           <span aria-live="polite">Trang {page}</span>
           <button type="button" disabled={page * KOL_PAYOUT_PAGE_SIZE >= total || loading} onClick={() => setPage(page + 1)}>Sau</button>
@@ -708,7 +720,7 @@ export default function AdminFinancePayoutsPage() {
             </p>
 
             <form onSubmit={handleRejectSubmit} className="space-y-3">
-              <div className="flex flex-wrap gap-2">{['KYC chưa được xác minh', 'Thông tin ngân hàng không khớp hồ sơ KYC', 'Ví cần đối soát bởi bộ phận vận hành', 'Thiếu bút toán giữ tiền; kế toán kiểm tra', 'Số tiền hoặc phí cần đối soát'].map(reason => <button type="button" key={reason} disabled={submittingReject} aria-pressed={hasRejectionReason(rejectReason, reason)} className={`rounded-lg border px-2 py-1.5 text-xs transition-colors ${hasRejectionReason(rejectReason, reason) ? 'border-[#D7BD94] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`} onClick={() => setRejectReason(current => toggleRejectionReason(current, reason))}>{reason}</button>)}</div>
+              <div className="flex flex-wrap gap-2">{['Hồ sơ xác minh chưa được duyệt', 'Thông tin ngân hàng không khớp hồ sơ xác minh', 'Ví cần đối soát bởi bộ phận vận hành', 'Thiếu bút toán giữ tiền; kế toán kiểm tra', 'Số tiền hoặc phí cần đối soát'].map(reason => <button type="button" key={reason} disabled={submittingReject} aria-pressed={hasRejectionReason(rejectReason, reason)} className={`rounded-lg border px-2 py-1.5 text-xs transition-colors ${hasRejectionReason(rejectReason, reason) ? 'border-[#D7BD94] bg-[#FBF5EB] text-[#715126]' : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:bg-[#FAF8F5]'}`} onClick={() => setRejectReason(current => toggleRejectionReason(current, reason))}>{reason}</button>)}</div>
               <div>
                 <label className="block text-[11px] font-bold text-[#7D715E] mb-1">
                   Lý do từ chối *
@@ -754,18 +766,18 @@ export default function AdminFinancePayoutsPage() {
             [kolPayoutLabels.APPROVED, monthlyItem.monthlyWithdrawalSummary.approvedGross],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>)}</dl>
           <p>{monthlyItem.monthlyWithdrawalSummary.count} yêu cầu · Tiền gốc trước phí · Toàn bộ cửa hàng</p>
-          {monthlyItem.taxContext?.policy === 'MONTHLY_PROGRESSIVE_V1' && <div className="payout-month-tax"><span>Tổng trước lệnh này tại lúc tính phí</span><strong>{formatMoney(monthlyItem.taxContext.monthlyGrossBefore)}</strong><span>{payoutTaxLabel(monthlyItem.amount, monthlyItem.taxContext)}</span><strong>{formatMoney(monthlyItem.taxAmount)}</strong></div>}
+          {monthlyItem.taxContext?.policy === 'MONTHLY_PROGRESSIVE_V1' && <div className="payout-month-tax"><span>Tổng trước lệnh này tại lúc tính phí</span><strong>{formatMoney(monthlyItem.taxContext.monthlyGrossBefore)}</strong><span>{payoutTaxLabel(monthlyItem.amount, monthlyItem.taxContext, monthlyItem.taxAmount)}</span><strong>{formatMoney(monthlyItem.taxAmount)}</strong></div>}
         </div>
       </Modal>}
       {detailItem && <Modal isOpen stickyHeader maxWidth="2xl" className="kol-statement"
         icon={<ReceiptText size={19} />}
-        title={detailItem.status === 'REJECTED' ? 'Yêu cầu bị từ chối' : detailItem.status === 'APPROVED' ? 'Bảng kê chi trả' : 'Yêu cầu rút tiền KOL'}
+        title={detailItem.status === 'REJECTED' ? 'Yêu cầu bị từ chối' : detailItem.status === 'APPROVED' ? 'Bảng kê chi trả' : 'Yêu cầu rút tiền CTV'}
         subtitle={payoutDisplayCode(detailItem.id, detailItem.createdAt)}
         onClose={() => setDetailItem(null)}
         footer={<>
           <div className="kol-statement-actions">
             {detailItem.monthlyWithdrawalSummary && <button type="button" onClick={() => { setMonthlyItem(detailItem); setDetailItem(null); }}>
-              <Calculator size={16}/>Tổng tháng và phí
+              <Calculator size={16}/>Tổng quan và phí
             </button>}
             <button type="button" onClick={() => { setRiskItem(detailItem); setDetailItem(null); }}>
               <ClipboardCheck size={16}/>Kiểm tra hồ sơ
@@ -793,12 +805,23 @@ export default function AdminFinancePayoutsPage() {
         </>}>
         <PayoutStatement item={detailItem} name={detailItem.collaboratorName} email={detailItem.collaboratorEmail}
           avatar={detailItem.collaboratorAvatar || detailItem.collaboratorProfileAvatar}/>
-        {detailItem.status === 'PENDING' && <p className="mt-3 text-sm">{detailItem.risk?.status === 'BLOCKED' ? 'Kiểm tra hồ sơ và xử lý các điều kiện chưa đạt trước khi tiếp nhận.' : 'Kiểm tra hồ sơ trước khi tiếp nhận. Sau khi tiếp nhận, lệnh chờ đối soát và không thể từ chối trực tiếp.'}</p>}
+        {detailItem.risk?.status && detailItem.risk.status !== 'CLEAR' && (
+          <div role="note" className="mt-3 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7]/50 px-3 py-2 text-xs text-[#92400E]">
+            <strong>Cảnh báo kiểm tra ({detailItem.risk.passedChecks}/{detailItem.risk.totalChecks}):</strong>{' '}
+            {detailItem.risk.checks.filter((c) => !c.passed).map((c) => c.label).join(', ') || 'Có điều kiện KYC/ngân hàng cần đối chiếu kỹ. Bấm “Kiểm tra hồ sơ” trước khi tiếp nhận.'}
+          </div>
+        )}
+        {detailItem.status === 'PENDING' && <p className="mt-3 text-sm">{detailItem.risk?.status === 'BLOCKED' ? 'Kiểm tra hồ sơ và xử lý các điều kiện chưa đạt trước khi tiếp nhận.' : 'Kiểm tra hồ sơ trước khi tiếp nhận. Giao dịch được bảo vệ bằng khóa dòng DB chống rút trùng; sau khi tiếp nhận sẽ không thể từ chối trực tiếp.'}</p>}
         {detailItem.status === 'PROCESSING' && detailItem.transferProvider === 'MANUAL' && <p role="status" className="mt-3 text-sm">{claimedElsewhere ? 'Nhân viên khác đã tiếp nhận. Không chuyển khoản lại.' : 'Bạn đã tiếp nhận. Chỉ xác nhận giải ngân sau khi kiểm tra giao dịch ngân hàng thành công.'}</p>}
       </Modal>}
       {/* Modal: Xem ảnh UNC */}
       {viewingBillUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setViewingBillUrl(null); }}
+          onKeyDown={(e) => { if (e.key === 'Escape') setViewingBillUrl(null); }}
+          tabIndex={-1}
+        >
           <div role="dialog" aria-modal="true" aria-labelledby="payout-bill-title" className="payout-bill-viewer bg-white rounded-2xl w-full p-4 shadow-2xl animate-in zoom-in-95">
             <div className="flex min-h-10 shrink-0 items-center justify-between gap-3 pb-3 border-b border-[#EAE4D7]">
               <span id="payout-bill-title" className="text-sm font-semibold text-[#1A1612]">Chứng từ ủy nhiệm chi</span>

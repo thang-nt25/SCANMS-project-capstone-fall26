@@ -1,4 +1,3 @@
-import { useCommissionPolicy } from '../../services/commission-policy.service';
 import AffiliatePerformanceChart from '../../components/affiliate/AffiliatePerformanceChart';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -18,6 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { tierService, type TierStatus } from '@/services/tier.service';
+import { monthlyRewards, currentRewardMonth } from '@/services/monthly-rewards.service';
 import { walletService, type WalletSummary, type LedgerHistory } from '@/services/wallet.service';
 import {
   analyticsService,
@@ -29,6 +29,7 @@ import { kolDashboardRange } from '@/utils/kol-dashboard';
 import { ledgerAmountPresentation } from '@/utils/ledger-amount';
 import { KolRecentReferralOrders } from '../../components/affiliate/KolRecentReferralOrders';
 import { KolDiscoverabilityCard } from '../../components/ai/KolDiscoverabilityCard';
+import { aiRecommendationService, type KolDiscoverabilityStatus } from '../../services/ai-recommendation.service';
 
 function DashboardMetric({ label, value, note, growth, icon: Icon }: {
   label: string;
@@ -67,7 +68,6 @@ function DashboardMetric({ label, value, note, growth, icon: Icon }: {
 }
 
 export default function KolDashboardPage() {
-  const { data: commissionPolicy } = useCommissionPolicy();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState('7');
@@ -86,6 +86,14 @@ export default function KolDashboardPage() {
     queryFn: () => walletService.getMyLedger(1).catch(() => null),
     staleTime: 1000 * 60 * 3,
   });
+
+  const rewardMonth = currentRewardMonth();
+  const { data: monthlyRewardData } = useQuery({
+    queryKey: ['kol-monthly-rewards', rewardMonth],
+    queryFn: () => monthlyRewards.list(rewardMonth).catch(() => null),
+    staleTime: 1000 * 60 * 3,
+  });
+  const approvedMonthlyPolicies = (monthlyRewardData?.policies ?? []).filter((p) => p.status === 'APPROVED');
 
   const { data: overview, isFetching: isFetchingOverview } = useQuery<DashboardOverviewResponse | null>({
     queryKey: ['kol-overview', period],
@@ -130,6 +138,12 @@ export default function KolDashboardPage() {
     staleTime: 1000 * 60 * 5,
   });
 
+  const { data: discoverability } = useQuery<KolDiscoverabilityStatus | null>({
+    queryKey: ['kol-discoverability'],
+    queryFn: () => aiRecommendationService.getMyDiscoverability().catch(() => null),
+    staleTime: 1000 * 60 * 2,
+  });
+
   const loading = isFetchingOverview || isFetchingWallet;
   const nextTier = tierStatus?.nextTier;
   const tierProgress = Math.min(100, Math.max(0, Number(tierStatus?.progressPercentage) || 0));
@@ -145,6 +159,7 @@ export default function KolDashboardPage() {
       queryClient.invalidateQueries({ queryKey: ['kol-top-products'] }),
       queryClient.invalidateQueries({ queryKey: ['kol-live-summary'] }),
       queryClient.invalidateQueries({ queryKey: ['kol-tier-status'] }),
+      queryClient.invalidateQueries({ queryKey: ['kol-discoverability'] }),
     ]);
   };
 
@@ -166,12 +181,12 @@ export default function KolDashboardPage() {
 
 
   return (
-    <section id="kol-overview" className="flex flex-col gap-3.5 w-full min-w-0 text-[#1A1612] text-left pb-12" aria-label="Tổng quan hiệu quả KOL">
+    <section id="kol-overview" className="flex flex-col gap-3.5 w-full min-w-0 text-[#1A1612] text-left pb-12" aria-label="Tổng quan hiệu quả CTV">
       {Object.keys(errors).length > 0 && <div role="alert" className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm text-[#7D715E]">
         <p className="m-0">{Object.values(errors).join(' ')} Dấu — nghĩa là chưa có dữ liệu xác nhận, không phải số dư bằng 0.</p>
         <button type="button" disabled={loading} onClick={() => void handleRefresh()} className="mt-2 font-semibold text-[#B88E4F] underline disabled:opacity-50">Thử tải lại</button>
       </div>}
-      <section className="flex w-full flex-col gap-3 rounded-xl border border-[#EAE4D7] bg-white p-3 shadow-[0_1px_3px_rgb(35_29_21_/_4%)] sm:flex-row sm:items-center sm:justify-between" aria-label="Bộ lọc và thao tác tổng quan KOL">
+      <section className="flex w-full flex-col gap-3 rounded-xl border border-[#EAE4D7] bg-white p-3 shadow-[0_1px_3px_rgb(35_29_21_/_4%)] sm:flex-row sm:items-center sm:justify-between" aria-label="Bộ lọc và thao tác tổng quan CTV">
             <div className="w-full sm:w-[210px] sm:shrink-0">
               <Select
                 className="w-full h-[42px] min-h-[42px] rounded-[10px] text-sm"
@@ -198,16 +213,16 @@ export default function KolDashboardPage() {
             </button>
             <button
               type="button"
-              className="inline-flex h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#C59B58] bg-[#C59B58] px-4 text-xs font-semibold text-white! transition-colors hover:border-[#B88E4F] hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] cursor-pointer"
+              className="inline-flex h-[42px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#C59B58] bg-[#C59B58] px-3 text-xs font-semibold text-white! transition-colors hover:border-[#B88E4F] hover:bg-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F] cursor-pointer"
               onClick={() => navigate('/collaborator/marketing?tab=links')}
             >
               <PlusCircle size={15} aria-hidden="true" />
-              <span>Link tiếp thị</span>
+              <span>Liên kết tiếp thị</span>
             </button>
           </div>
       </section>
       <div className="min-w-0 rounded-xl border border-[#EAE4D7] bg-white shadow-xs">
-        <section className="grid grid-cols-1 md:grid-cols-3 items-stretch gap-2.5 p-3.5" aria-label="Số dư ví KOL" aria-busy={loading}>
+        <section className="grid grid-cols-1 md:grid-cols-3 items-stretch gap-2.5 p-3.5" aria-label="Số dư ví CTV" aria-busy={loading}>
           {/* 1. Số dư khả dụng */}
           <div className="flex flex-col justify-between gap-2 p-3 sm:p-4 rounded-xl border border-[#EEDFC6] bg-gradient-to-b from-[#FBF5EB] to-white shadow-xs">
             <div className="flex items-center justify-between">
@@ -279,7 +294,7 @@ export default function KolDashboardPage() {
             note={metrics ? `${metrics.totalOrders} đơn phát sinh / ${metrics.totalClicks} lượt nhấp` : 'Chưa tải được số liệu'}
           />
           <DashboardMetric
-            label="Doanh số tiếp thị (GMV)"
+            label="Doanh số tiếp thị"
             icon={Wallet}
             growth={metrics?.growthRevenue}
             value={metrics ? `${metrics.grossRevenue.toLocaleString('vi-VN')} ₫` : '—'}
@@ -368,7 +383,7 @@ export default function KolDashboardPage() {
               <p className="py-6 text-center text-xs text-[#7D715E]">{loading ? 'Đang tải lịch sử hoa hồng…' : errors.ledger || 'Chưa tải được lịch sử hoa hồng.'}</p>
             ) : ledger.entries.length === 0 ? (
               <div className="py-6 text-center text-xs text-[#7D715E] leading-relaxed">
-                Chưa có phát sinh hoa hồng nào. Khi khách mua qua link tiếp thị của bạn, tiền hoa hồng sẽ hiển thị tại đây!
+                Chưa có phát sinh hoa hồng nào. Khi khách mua qua liên kết tiếp thị của bạn, tiền hoa hồng sẽ hiển thị tại đây!
               </div>
             ) : (
               ledger.entries.slice(0, 4).map((entry) => {
@@ -385,9 +400,9 @@ export default function KolDashboardPage() {
                     <div className="flex-1 min-w-0">
                       <strong className="text-xs font-semibold text-[#1A1612] block truncate">
                         {entry.transactionType === 'COMMISSION_PENDING'
-                          ? 'Hoa hồng chờ duyệt'
+                          ? (isPositive ? 'Ghi nhận chờ đối soát 14 ngày' : 'Kết chuyển từ chờ đối soát')
                           : entry.transactionType === 'COMMISSION_APPROVED'
-                          ? 'Hoa hồng khả dụng'
+                          ? (isPositive ? 'Mở khóa sang ví khả dụng' : 'Khấu trừ / chuyển giỏ')
                           : entry.transactionType === 'PAYOUT_WITHDRAW'
                           ? 'Rút tiền về ngân hàng'
                           : entry.transactionType === 'REVERSAL' ? 'Thu hồi thù lao' : entry.transactionType === 'PAYOUT_REJECT_REFUND' ? 'Hoàn tiền rút bị từ chối' : 'Điều chỉnh ví'}
@@ -416,7 +431,7 @@ export default function KolDashboardPage() {
             )}
           </div>
 
-          <section aria-label="Cấp bậc KOL" aria-busy={tierLoading} className="overflow-hidden rounded-xl border border-[#EEDFC6] bg-white">
+          <section aria-label="Cấp bậc CTV" aria-busy={tierLoading} className="overflow-hidden rounded-xl border border-[#EEDFC6] bg-white">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-[#FBF5EB] px-3 py-2.5">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#EEDFC6] bg-white text-[#8A642C]">
@@ -425,13 +440,17 @@ export default function KolDashboardPage() {
                 <strong className="text-sm font-semibold text-[#1A1612]">
                   {tierStatus?.currentTier
                     ? `${tierStatus.assessmentIncomplete ? 'Hạng đang lưu' : 'Hạng'} ${tierStatus.currentTier.name}`
-                    : tierLoading ? 'Đang tải cấp bậc…' : tierError ? 'Chưa tải được cấp bậc' : 'Hạng Đồng'}
+                    : tierLoading ? 'Đang tải cấp bậc…' : tierError ? 'Chưa tải được cấp bậc' : 'Hạng khởi điểm'}
                 </strong>
               </div>
               {tierStatus?.currentTier && (
                 <div className="flex items-baseline gap-1.5 text-[11px] text-[#715126]">
-                  <span>Thù lao tiêu chuẩn</span>
-                  <strong className="text-sm font-semibold tabular-nums">{commissionPolicy ? +(commissionPolicy.baseRate + Number(tierStatus.currentTier.extraBonusPercentage || 0)).toFixed(2) : '—'}%</strong>
+                  <span>Mức theo ngành</span>
+                  <strong className="text-sm font-semibold tabular-nums">
+                    {Number(tierStatus.currentTier.extraBonusPercentage || 0) > 0
+                      ? `+${Number(tierStatus.currentTier.extraBonusPercentage).toLocaleString('vi-VN')}% bậc`
+                      : 'Cơ bản ngành'}
+                  </strong>
                 </div>
               )}
             </div>
@@ -443,7 +462,7 @@ export default function KolDashboardPage() {
               <div className="grid gap-2 border-t border-[#EEDFC6] px-3 py-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
                   <span className="font-medium text-[#1A1612]">Mốc hạng {nextTier.name}</span>
-                  <span className="text-[#7D715E]">Còn thiếu <strong className="font-semibold text-[#715126] tabular-nums">{Number(tierStatus?.revenueNeeded || 0).toLocaleString('vi-VN')} ₫</strong></span>
+                  <span className="text-[#7D715E]">Còn thiếu <strong className="font-semibold text-[#715126] tabular-nums">{Math.round(Number(tierStatus?.revenueNeeded || 0)).toLocaleString('vi-VN')} ₫</strong></span>
                 </div>
                 <div role="progressbar" aria-label={`Tiến độ lên hạng ${nextTier.name}`} aria-valuenow={tierProgress} className="h-1.5 overflow-hidden rounded-full bg-[#F3EFE6]">
                   <div className="h-full rounded-full bg-[#B88E4F]" style={{ width: `${tierProgress}%` }} />
@@ -459,11 +478,68 @@ export default function KolDashboardPage() {
         </div>
       </div>
 
+      {/* THƯỞNG MỐC THÁNG (PHỤ TRỢ) */}
+      {approvedMonthlyPolicies.length > 0 && (
+        <section aria-label="Thưởng mốc doanh số tháng" className="rounded-2xl border border-[#EEDFC6] bg-white p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-sm font-bold text-[#1A1612]">Thưởng mốc tháng ({rewardMonth.split('-').reverse().join('/')})</h2>
+              <p className="m-0 mt-0.5 text-[11px] text-[#7D715E]">Tính trên doanh số sạch đã qua 14 ngày không hoàn trả (chính sách phụ trợ).</p>
+            </div>
+            <span className="rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[11px] font-semibold text-[#8C6226]">
+              {approvedMonthlyPolicies.length} chương trình
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {approvedMonthlyPolicies.map((policy) => {
+              const member = policy.members?.[0];
+              const revenue = Number(member?.validRevenue || 0);
+              const target = Math.max(1, Number(policy.targetRevenue || 1));
+              const pct = Math.min(100, Math.round((revenue / target) * 100));
+              const rawPct = Math.round((revenue / target) * 100);
+              const statusLabel = member?.grant?.status === 'PAID'
+                ? 'Đã cộng ví'
+                : member?.grant?.status === 'PENDING'
+                  ? 'Chờ duyệt thưởng'
+                  : member?.eligible
+                    ? 'Đủ điều kiện nhận thưởng'
+                    : 'Đang tích lũy';
+              return (
+                <article key={policy.id} className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-3 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <strong className="block truncate text-[#1A1612]">{policy.storeName}</strong>
+                      <span className="text-[11px] text-[#7D715E]">{policy.name}</span>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-semibold text-[#8C6226]">
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                    <span className="text-[#7D715E]">
+                      Đạt <strong className="text-[#1A1612]">{revenue.toLocaleString('vi-VN')} ₫</strong> / {Number(policy.targetRevenue || 0).toLocaleString('vi-VN')} ₫
+                    </span>
+                    <strong className="text-[#895514]">{rawPct}%</strong>
+                  </div>
+                  <div role="progressbar" aria-label={`Tiến độ thưởng tháng ${policy.storeName}`} aria-valuenow={pct} className="h-1.5 overflow-hidden rounded-full bg-[#EAE4D7]">
+                    <div className="h-full rounded-full bg-[#C59B58]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#7D715E] tabular-nums">
+                    <span>Mức thưởng khi đạt mốc</span>
+                    <strong className="text-[#1A1612]">{Number(policy.rewardAmount || 0).toLocaleString('vi-VN')} ₫</strong>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* HƯỚNG DẪN TỐI ƯU HIỂN THỊ TRÊN BẢNG ĐỀ XUẤT CỬA HÀNG */}
       <KolDiscoverabilityCard
-        totalOrders={Number(overview?.metrics?.totalOrders ?? 0)}
+        totalOrders={Math.max(Number(overview?.metrics?.totalOrders ?? 0), Number(tierStatus?.totalOrders ?? 0))}
         conversionRate={Number(overview?.metrics?.conversionRate ?? 0)}
-        hasBio={Boolean(tierStatus?.currentTier)}
+        status={discoverability}
         onNavigate={navigate}
       />
 

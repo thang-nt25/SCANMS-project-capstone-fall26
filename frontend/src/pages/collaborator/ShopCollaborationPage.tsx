@@ -2,6 +2,8 @@ import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { publicWebsiteUrl } from '@/utils/public-url';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { ExclusiveOfferModal } from '../../components/chat/ExclusiveOfferModal';
+import { describeProductDeal, matchProductDealSummary } from '../../components/chat/dealProductStatus';
+import { DealKpiProgress } from '@/components/affiliate/DealKpiProgress';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from '../../components/ui/Modal';
@@ -68,13 +70,13 @@ const SAMPLE_FILTER_GROUPS: {
   { id: 'ALL', label: 'Tất cả' },
   { id: 'PENDING', label: 'Chờ duyệt', statuses: ['PENDING'] },
   { id: 'SHIPPING', label: 'Đang giao', statuses: ['APPROVED', 'SHIPPED', 'DELIVERY_ISSUE'] },
-  { id: 'TO_REVIEW', label: 'Cần review', statuses: ['RECEIVED', 'REVISION_REQUIRED', 'APPEALED', 'OVERDUE'], isWarning: true },
+  { id: 'TO_REVIEW', label: 'Cần đánh giá', statuses: ['RECEIVED', 'REVISION_REQUIRED', 'APPEALED', 'OVERDUE'], isWarning: true },
   { id: 'COMPLETED', label: 'Hoàn tất', statuses: ['VIDEO_SUBMITTED', 'COMPLETED'] },
   { id: 'CLOSED', label: 'Đã đóng', statuses: ['REJECTED', 'CANCELLED'] },
 ];
 
 const sampleVideoStatusLabels: Record<string, string> = {
-  PENDING: 'Chờ Shop duyệt',
+  PENDING: 'Chờ cửa hàng duyệt',
   APPROVED: 'Đã được duyệt',
   REJECTED: 'Cần chỉnh sửa',
 };
@@ -143,31 +145,31 @@ function getChatMessagePreview(messageText?: string, mediaName?: string): string
     const parsed = JSON.parse(messageText);
     if (parsed.type === 'CAMPAIGN_INVITE') {
       const bonus = parsed.bonusCommissionRate ? ` (+${parsed.bonusCommissionRate}%)` : '';
-      return `🎁 Thư mời chiến dịch VIP: ${parsed.campaignName || parsed.title || 'Chiến dịch'}${bonus}`;
+      return `🎁 Thư mời chương trình ưu đãi: ${parsed.campaignName || parsed.title || 'Chương trình'}${bonus}`;
     }
     if (parsed.type === 'CAMPAIGN_ACCEPTED') {
-      return `✅ Đã tham gia chiến dịch: ${parsed.campaignName || parsed.title || 'Chiến dịch'}`;
+      return `✅ Đã tham gia chương trình: ${parsed.campaignName || parsed.title || 'Chương trình'}`;
     }
     if (parsed.type === 'CAMPAIGN_REJECTED') {
-      return `❌ Đã từ chối chiến dịch: ${parsed.campaignName || parsed.title || 'Chiến dịch'}`;
+      return `❌ Đã từ chối chương trình: ${parsed.campaignName || parsed.title || 'Chương trình'}`;
     }
     if (parsed.type === 'COUPON_PROPOSAL') {
-      return `🎟️ Đề xuất mã riêng: ${parsed.code || parsed.couponCode || 'Voucher VIP'}`;
+      return `Đề xuất mã riêng: ${parsed.code || parsed.couponCode || 'Mã ưu đãi riêng'}`;
     }
     if (parsed.type === 'COUPON_PROPOSAL_APPROVED') {
-      return `✅ Đã kích hoạt mã riêng: ${parsed.code || parsed.couponCode || 'Voucher VIP'}`;
+      return `✅ Đã kích hoạt mã riêng: ${parsed.code || parsed.couponCode || 'Mã ưu đãi riêng'}`;
     }
     if (parsed.type === 'EXCLUSIVE_DEAL_PROPOSAL') {
-      return `🤝 Đề xuất deal độc quyền: ${parsed.productTitle || 'Sản phẩm'}`;
+      return `Đề xuất thỏa thuận độc quyền: ${parsed.productTitle || 'Sản phẩm'}`;
     }
     if (parsed.type === 'EXCLUSIVE_DEAL_DECISION') {
-      return parsed.status === 'APPROVED' ? '✅ Đã duyệt deal độc quyền' : '❌ Đã từ chối deal độc quyền';
+      return parsed.status === 'APPROVED' ? '✅ Đã duyệt thỏa thuận độc quyền' : '❌ Đã từ chối thỏa thuận độc quyền';
     }
     if (parsed.type === 'PRODUCT_INQUIRY') {
       return `🛍️ Hỏi về: ${parsed.productTitle || 'sản phẩm'}`;
     }
     if (parsed.type === 'COUPON_VOUCHER') {
-      return `🎟️ Voucher: ${parsed.couponCode || 'ưu đãi'}`;
+      return `Mã ưu đãi: ${parsed.couponCode || 'ưu đãi'}`;
     }
     return messageText;
   } catch {
@@ -288,7 +290,7 @@ export default function ShopCollaborationPage() {
   // Modal 2: Xin Hàng Mẫu 4 Bước (Giải pháp 2)
   const [requestSampleModalProduct, setRequestSampleModalProduct] = useState<any | null>(null);
   const [sampleSocialChannelId, setSampleSocialChannelId] = useState<string>('');
-  const [sampleContentType, setSampleContentType] = useState<string>('Video Review 60s (Routine buổi sáng)');
+  const [sampleContentType, setSampleContentType] = useState<string>('Video đánh giá 60 giây (Quy trình buổi sáng)');
   const [sampleTermsAccepted, setSampleTermsAccepted] = useState(false);
   const [sampleRecipientName, setSampleRecipientName] = useState('');
   const [sampleRecipientPhone, setSampleRecipientPhone] = useState('');
@@ -620,7 +622,7 @@ export default function ShopCollaborationPage() {
             category: st.description?.slice(0, 30) || 'Gian hàng chính hãng',
             defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
             unreadCount: (conv._count?.chatMessages || 0) > 0 || (lastMsg && !lastMsg.isRead && lastMsg.senderId !== viewer?.id) ? 1 : 0,
-            lastMessageText: getChatMessagePreview(lastMsg?.messageText, lastMsg?.mediaName) || (hasDeal ? '🤝 Đã gửi đề xuất deal độc quyền' : ''),
+            lastMessageText: getChatMessagePreview(lastMsg?.messageText, lastMsg?.mediaName) || (hasDeal ? 'Đã gửi đề xuất thỏa thuận độc quyền' : ''),
             lastMessageAt: lastMsg?.createdAt || conv.lastMessageAt || conv.createdAt,
           });
         }
@@ -641,7 +643,7 @@ export default function ShopCollaborationPage() {
             category: st.description?.slice(0, 30) || 'Gian hàng chính hãng',
             defaultCommissionRate: st.defaultCommissionRate ? Number(st.defaultCommissionRate) : 10,
             unreadCount: 0,
-            lastMessageText: '🤝 Đã gửi đề xuất deal độc quyền',
+            lastMessageText: 'Đã gửi đề xuất thỏa thuận độc quyền',
             lastMessageAt: d.updatedAt || d.createdAt,
           });
         }
@@ -959,7 +961,7 @@ export default function ShopCollaborationPage() {
     // Provision missing standard links as soon as the product tab opens.
     // The Link dialog retries this idempotent sync before reading the result.
     void referralLinksService.syncCooperationLinks(storeId).catch((error: any) => {
-      if (current) toast.error(error?.response?.data?.message || 'Chưa tạo được link sản phẩm. Bấm Lấy link để thử lại.');
+      if (current) toast.error(error?.response?.data?.message || 'Chưa tạo được liên kết sản phẩm. Bấm Lấy liên kết để thử lại.');
     });
     return () => { current = false; };
   }, [activeTab, selectedStore?.id, selectedStore?.cooperationStatus]);
@@ -1023,7 +1025,7 @@ export default function ShopCollaborationPage() {
       selectedStore?.cooperationStatus === 'TERMINATED' ||
       selectedStore?.cooperationStatus === 'BLOCKED'
     ) {
-      toast.error('Quan hệ hợp tác hiện đã từ chối hoặc chấm dứt. Vui lòng gửi yêu cầu hợp tác lại trước khi tạo Deal mới.');
+      toast.error('Quan hệ hợp tác hiện đã từ chối hoặc chấm dứt. Vui lòng gửi yêu cầu hợp tác lại trước khi tạo thỏa thuận mới.');
       return;
     }
     let prodsToDeal: any[] = [];
@@ -1038,7 +1040,7 @@ export default function ShopCollaborationPage() {
     }
 
     if (!prodsToDeal.length) {
-      toast.error('Cửa hàng chưa có sản phẩm để tạo đề xuất deal.');
+      toast.error('Cửa hàng chưa có sản phẩm để tạo đề xuất thỏa thuận.');
       return;
     }
 
@@ -1064,15 +1066,15 @@ export default function ShopCollaborationPage() {
       } while (true);
       if (ticket !== linkRequest.current) return;
       const link = existing;
-      if (!link) throw new Error("Sản phẩm này chưa có link tiếp thị đang hoạt động.");
-      if (!link.shortCode) throw new Error('Chưa có mã link tiếp thị hợp lệ.');
+      if (!link) throw new Error("Sản phẩm này chưa có liên kết tiếp thị đang hoạt động.");
+      if (!link.shortCode) throw new Error('Chưa có mã liên kết tiếp thị hợp lệ.');
       const url = publicWebsiteUrl(`/r/${encodeURIComponent(link.shortCode)}`);
       const qrData = await QRCode.toDataURL(`${url}?via=qr`, { width: 512, margin: 2 });
       if (ticket !== linkRequest.current) return;
       setGeneratedShortlink(url);
       setGeneratedQr(qrData);
     } catch (error: any) {
-      if (ticket === linkRequest.current) setLinkError(error?.response?.data?.message || error?.message || 'Không tải được link tiếp thị.');
+      if (ticket === linkRequest.current) setLinkError(error?.response?.data?.message || error?.message || 'Không tải được liên kết tiếp thị.');
     } finally {
       if (ticket === linkRequest.current) setLinkLoading(false);
     }
@@ -1082,7 +1084,7 @@ export default function ShopCollaborationPage() {
     if (!generatedShortlink) return;
     try {
       await navigator.clipboard.writeText(generatedShortlink);
-      toast.success('Đã sao chép link tiếp thị.');
+      toast.success('Đã sao chép liên kết tiếp thị.');
     } catch { toast.error('Không sao chép được. Vui lòng thử lại.'); }
   };
 
@@ -1105,12 +1107,12 @@ export default function ShopCollaborationPage() {
     if (sampleSubmissionInFlight.current) return;
     const editingRequest = requestSampleModalProduct?._editingRequest;
     if (!editingRequest && !canRequestSample) {
-      toast.error(sampleEligibility?.blockReason || 'Cần hoàn tất KYC, liên kết kênh mạng xã hội và không bị Admin khóa quyền nhận mẫu.');
+      toast.error(sampleEligibility?.blockReason || 'Cần hoàn tất xác minh danh tính, liên kết kênh mạng xã hội và không bị Quản trị khóa quyền nhận mẫu.');
       return;
     }
     if (!requestSampleModalProduct) return;
     if (!editingRequest && !approvedPartnerIds.has(requestSampleModalProduct.sampleStoreId)) {
-      toast.error('Cần được Shop duyệt hợp tác trước khi xin mẫu.');
+      toast.error('Cần được cửa hàng duyệt hợp tác trước khi xin mẫu.');
       return;
     }
     const missingAddressIndex = !sampleProvinceId ? 0 : !sampleDistrictId ? 1 : !sampleWardCode ? 2 : -1;
@@ -1124,7 +1126,7 @@ export default function ShopCollaborationPage() {
       return;
     }
     if (!sampleSocialChannelId || !sampleContentType.trim() || !sampleRecipientName.trim() || !sampleRecipientPhone.trim() || !shippingAddress.trim()) {
-      toast.error('Vui lòng điền đủ kênh mạng xã hội, định dạng review và thông tin người nhận.');
+      toast.error('Vui lòng điền đủ kênh mạng xã hội, định dạng đánh giá và thông tin người nhận.');
       return;
     }
     setSampleAddressError('');
@@ -1175,7 +1177,7 @@ setActiveTab('samples');
         updateUrl(selectedStoreId || selectedStore?.id, 'samples');
         void loadStoreSamples(selectedStore.id);
       }
-      toast.success(editingRequest ? 'Đã cập nhật yêu cầu và gửi lại Shop chờ duyệt.' : `Đã gửi yêu cầu nhận mẫu "${requestSampleModalProduct.title}" kèm cam kết video trong 14 ngày sau khi nhận hàng.`);
+      toast.success(editingRequest ? 'Đã cập nhật yêu cầu và gửi lại cửa hàng chờ duyệt.' : `Đã gửi yêu cầu nhận mẫu "${requestSampleModalProduct.title}" kèm cam kết video trong 14 ngày sau khi nhận hàng.`);
     } catch (err: any) {
       const message = String(err?.response?.data?.message || err?.message || 'Không thể gửi yêu cầu xin mẫu.');
       const duplicateRequest = message.includes('Bạn đã có yêu cầu xin mẫu cho sản phẩm này đang được xử lý');
@@ -1199,7 +1201,7 @@ setActiveTab('samples');
   const handleConfirmReceivedSample = async (sampleId: string) => {
     try {
       await api.patch(`/sample-requests/${sampleId}/receive`, {});
-      toast.success('Đã xác nhận nhận hàng! Bạn có 14 ngày để nộp video review.');
+      toast.success('Đã xác nhận nhận hàng! Bạn có 14 ngày để nộp video đánh giá.');
       if (selectedStore?.id) await loadStoreSamples(selectedStore.id);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err.message || 'Không thể xác nhận đã nhận hàng.');
@@ -1211,7 +1213,7 @@ setActiveTab('samples');
     try {
       await api.post('/store-collaborators/request', { storeId: store.id });
       window.dispatchEvent(new Event('scanms_cooperation_changed'));
-      toast.success(`Đã gửi yêu cầu hợp tác tới ${store.name}, chờ Shop duyệt.`);
+      toast.success(`Đã gửi yêu cầu hợp tác tới ${store.name}, chờ cửa hàng duyệt.`);
       setShowDiscoverModal(false);
       await reloadCooperations();
       await loadConversationsAndStores();
@@ -1302,7 +1304,7 @@ setActiveTab('samples');
 
   return (
     <div
-      className="w-full flex flex-col gap-3 max-w-[1600px] mx-auto h-[calc(100dvh-110px)] min-h-[480px] max-h-[900px] [@media(min-width:1024px)]:[&#partner-collaboration-workspace]:flex-1! [@media(min-width:1024px)]:[&#partner-collaboration-workspace]:h-[auto]! [@media(min-width:1024px)]:[&#partner-collaboration-workspace]:min-h-[0]! [@media(min-width:1024px)]:[&#partner-collaboration-workspace]:max-h-[none]!"
+      className="w-full flex flex-col gap-3 max-w-[1600px] mx-auto h-[calc(100dvh-110px)] min-h-[580px] max-h-[900px]"
       id="partner-collaboration-workspace"
     >
       {cooperationError && <div role="alert" className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3 text-sm text-[#1A1612]">
@@ -1315,7 +1317,7 @@ setActiveTab('samples');
           <div className="flex items-center gap-2 text-[#B88E4F]">
             <ShieldAlert className="w-4 h-4 text-[#B88E4F] shrink-0" />
             <span>
-              <strong>Lưu ý:</strong> Cần hoàn tất KYC, liên kết ít nhất một kênh mạng xã hội và không bị khóa quyền nhận mẫu để xin mẫu. Quyết định khóa/mở khóa do Admin xét duyệt.
+              <strong>Lưu ý:</strong> Cần hoàn tất xác minh danh tính, liên kết ít nhất một kênh mạng xã hội và không bị khóa quyền nhận mẫu để xin mẫu. Quyết định khóa/mở khóa do Quản trị xét duyệt.
               {sampleEligibility?.blockReason ? ` ${sampleEligibility.blockReason}` : ''}
             </span>
           </div>
@@ -1324,7 +1326,7 @@ setActiveTab('samples');
             onClick={() => sampleEligibility?.isBlocked ? setActiveTab('messages') : navigate('/collaborator/profile?tab=kyc')}
             className="px-3 py-1 bg-[#EBD08C] hover:bg-[#DEC07A] text-white font-extrabold rounded-xl transition shadow-2xs shrink-0 cursor-pointer"
           >
-            {sampleEligibility?.isBlocked ? 'Liên hệ gian hàng để giải trình' : 'Hoàn tất KYC ngay →'}
+            {sampleEligibility?.isBlocked ? 'Liên hệ gian hàng để giải trình' : 'Xác minh danh tính ngay →'}
           </button>
         </div>
       )}
@@ -1550,10 +1552,10 @@ setActiveTab('samples');
                           </div>
 
                           {st.cooperationStatus === 'PENDING' && (st.requestedByKol
-                            ? <span className="mt-1 inline-flex rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6226]">Chờ Shop duyệt</span>
-                            : <span className="collaboration-invitation-notice" title="Lời mời hợp tác từ Shop"><Handshake size={13} /><span>Lời mời</span><ChevronRight size={12} aria-hidden="true" /></span>)}
+                            ? <span className="mt-1 inline-flex rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6226]">Chờ cửa hàng duyệt</span>
+                            : <span className="collaboration-invitation-notice" title="Lời mời hợp tác từ cửa hàng"><Handshake size={13} /><span>Lời mời</span><ChevronRight size={12} aria-hidden="true" /></span>)}
                           {st.cooperationStatus === 'REJECTED' && <span className="mt-1 inline-flex rounded-md border border-[#FECACA] bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">Đã từ chối</span>}
-                          {st.cooperationStatus === 'CANCELLED' && <span className="mt-1 inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">{st.requestedByKol ? 'Đã rút yêu cầu' : 'Shop đã thu hồi lời mời'}</span>}
+                          {st.cooperationStatus === 'CANCELLED' && <span className="mt-1 inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">{st.requestedByKol ? 'Đã rút yêu cầu' : 'Cửa hàng đã thu hồi lời mời'}</span>}
                           {st.cooperationStatus === 'TERMINATED' && <span className="mt-1 inline-flex rounded-md border border-[#EAE4D7] bg-[#F3EFE6] px-1.5 py-0.5 text-[10px] font-semibold text-[#7D715E]">Đã chấm dứt</span>}
                           {st.cooperationStatus === 'BLOCKED' && <span className="mt-1 inline-flex rounded-md border border-[#FECACA] bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#DC2626]">Đã khóa</span>}
 
@@ -1624,11 +1626,11 @@ setActiveTab('samples');
                     </button>
 
                     <div className="min-w-0">
-                      <div className="collaboration-shop-title-row flex min-w-0 items-center gap-2">
+                      <div className="collaboration-shop-title-row flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
                           type="button"
                           onClick={() => openStorefront(selectedStore)}
-                          className="text-base font-semibold text-[#1A1612] truncate m-0 p-0 bg-transparent border-0 hover:text-[#B88E4F] cursor-pointer"
+                          className="min-w-0 max-w-full text-base font-semibold text-[#1A1612] truncate m-0 p-0 bg-transparent border-0 hover:text-[#B88E4F] cursor-pointer"
                           title={`Mở gian hàng ${selectedStore.name}`}
                         >
                           {selectedStore.name}
@@ -1638,7 +1640,7 @@ setActiveTab('samples');
                             type="button"
                             id="btn-kol-terminate-collab"
                             onClick={() => setTerminateOpen(true)}
-                            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-0 text-[10px] font-semibold text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] transition-colors cursor-pointer"
+                            className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-0 text-[10px] font-semibold text-[#B91C1C] hover:border-[#FCA5A5] hover:bg-[#FEE2E2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626] transition-colors cursor-pointer"
                             title="Kiểm tra điều kiện & yêu cầu chấm dứt hợp tác với cửa hàng"
                           >
                             Chấm dứt hợp tác
@@ -1675,25 +1677,25 @@ setActiveTab('samples');
                     const coopLockTitle = selectedStore.cooperationStatus === 'BLOCKED'
                       ? 'Cửa hàng đã khóa hợp tác'
                       : selectedStore.cooperationStatus === 'PENDING'
-                        ? 'Cần xác nhận lời mời hợp tác trước khi tạo Deal / Mã ưu đãi'
+                        ? 'Cần xác nhận lời mời hợp tác trước khi tạo thỏa thuận / mã ưu đãi'
                         : isClosedRelation(selectedStore.cooperationStatus)
                           ? 'Hợp tác đã từ chối/chấm dứt — cần gửi yêu cầu hợp tác lại trước khi tạo mới'
-                          : 'Cần gửi yêu cầu hợp tác và được Shop duyệt trước khi tạo mới';
+                          : 'Cần gửi yêu cầu hợp tác và được cửa hàng duyệt trước khi tạo mới';
                     return (
                       <div className="collaboration-heading-actions" data-cooperation-locked={isCoopLocked}>
                         {!isCoopLocked && <button type="button"
                           onClick={() => navigate(`/collaborator/marketing?tab=links&storeId=${encodeURIComponent(selectedStore.id)}`)}
                           className="inline-flex items-center gap-1 rounded-lg border border-[#EAE4D7] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[#FBF5EB]">
-                          <Link2 size={14} aria-hidden="true" /> Link tiếp thị
+                          <Link2 size={14} aria-hidden="true" /> Liên kết tiếp thị
                         </button>}
                         <button
                           type="button"
                           disabled={isCoopLocked}
                           onClick={() => setDealPickerStoreId(selectedStore.id)}
-                          title={isCoopLocked ? coopLockTitle : `Đề xuất Deal độc quyền với ${selectedStore.name}`}
+                          title={isCoopLocked ? coopLockTitle : `Đề xuất thỏa thuận độc quyền với ${selectedStore.name}`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-[#8F682E] text-xs font-semibold cursor-pointer hover:bg-[#F3EFE6] disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          <Plus size={13} aria-hidden="true" /> Đề xuất Deal
+                          <Plus size={13} aria-hidden="true" /> Đề xuất thỏa thuận
                         </button>
                         <button
                           type="button"
@@ -1701,7 +1703,7 @@ setActiveTab('samples');
                           onClick={() => setCouponProposalStore({ id: selectedStore.id, name: selectedStore.name })}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-semibold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer shrink-0 select-none disabled:opacity-45 disabled:cursor-not-allowed"
                           aria-label={`Xin mã ưu đãi từ ${selectedStore.name}`}
-                          title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi KOL toàn shop ${selectedStore.name}`}
+                          title={isCoopLocked ? coopLockTitle : `Đề xuất mã ưu đãi CTV toàn cửa hàng ${selectedStore.name}`}
                         >
                           <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
                           <span>Xin mã ưu đãi</span>
@@ -1827,7 +1829,7 @@ setActiveTab('samples');
                               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               <Handshake size={14} />
-                              <span>Đề xuất Deal · {selectedProductIds.length} sản phẩm</span>
+                              <span>Đề xuất thỏa thuận · {selectedProductIds.length} sản phẩm</span>
                             </button>
                           </div>
                         ) : null}
@@ -1857,10 +1859,10 @@ setActiveTab('samples');
                             ].includes(sample.status));
                             const sampleStatusLabels: Record<string, string> = {
                               PENDING: 'Đã xin mẫu · Chờ duyệt', APPROVED: 'Đã duyệt mẫu',
-                              SHIPPED: 'Mẫu đang giao', RECEIVED: 'Đã nhận mẫu · Chờ review',
-                              VIDEO_SUBMITTED: 'Đã nộp review', REVISION_REQUIRED: 'Cần sửa review',
+                              SHIPPED: 'Mẫu đang giao', RECEIVED: 'Đã nhận mẫu · Chờ đánh giá',
+                              VIDEO_SUBMITTED: 'Đã nộp đánh giá', REVISION_REQUIRED: 'Cần sửa đánh giá',
                               APPEALED: 'Đang khiếu nại Trọng tài',
-                              OVERDUE: 'Mẫu quá hạn review', DELIVERY_ISSUE: 'Mẫu có sự cố giao hàng',
+                              OVERDUE: 'Mẫu quá hạn đánh giá', DELIVERY_ISSUE: 'Mẫu có sự cố giao hàng',
                               COMPLETED: 'Đã hoàn thành mẫu', REJECTED: 'Yêu cầu trước bị từ chối',
                               CANCELLED: 'Yêu cầu trước đã hủy',
                             };
@@ -1870,11 +1872,11 @@ setActiveTab('samples');
                               sampleShopApproved && sampleHistoryReady && !activeSample && !hasCompletedSample && canRequestSample && prod.sampleEnabled === true && Number(prod.sampleQuota || 0) > Number(prod.sampleGrantedCount || 0),
                             );
                             const isSelectedForBundle = selectedProductIds.includes(prod.id);
-                            const activeDeal = exclusiveDeals.find(
-                              (d) => (d.productId === prod.id || d.product?.id === prod.id) && (d.status === 'APPROVED' || d.isCurrentDeal)
-                            );
-                            const commRate = activeDeal
-                              ? Number(activeDeal.approvedCommissionRate || activeDeal.proposedCommissionRate || 10)
+                            const matchedDeal = matchProductDealSummary(exclusiveDeals, prod.id, selectedStore.id);
+                            const dealSummary = matchedDeal ? describeProductDeal(matchedDeal) : null;
+                            const isLockedDeal = Boolean(matchedDeal?.isLocked);
+                            const commRate = matchedDeal && matchedDeal.status === 'APPROVED' && matchedDeal.isLocked
+                              ? Number(matchedDeal.approvedRate ?? matchedDeal.effectiveRate)
                               : (prod.commissionRate ? Number(prod.commissionRate) : 10);
                             const commAmount = Math.round((Number(prod.price || 0) * commRate) / 100);
 
@@ -1898,7 +1900,7 @@ setActiveTab('samples');
                               <div
                                 key={prod.id}
                                 className={`collaboration-product-card flex flex-col justify-between min-w-0 p-4 border rounded-[14px] bg-white transition ${
-                                  isSelectedForBundle ? 'border-[#C59B58] ring-1.5 ring-[#C59B58] bg-[#FBF5EB]/30 shadow-xs' : 'border-[#EAE4D7] hover:border-[#C59B58]/60 hover:shadow-xs'
+                                  !isLockedDeal && isSelectedForBundle ? 'border-[#C59B58] ring-1.5 ring-[#C59B58] bg-[#FBF5EB]/30 shadow-xs' : 'border-[#EAE4D7] hover:border-[#C59B58]/60 hover:shadow-xs'
                                 }`}
                               >
                                 <div>
@@ -1909,22 +1911,24 @@ setActiveTab('samples');
                                         alt={prod.title}
                                         className="w-20 h-20 border border-[#EAE4D7] rounded-xl bg-white object-contain"
                                       />
-                                      <label
-                                        className="absolute -top-1 -left-1 p-0.5 rounded-md bg-white border border-[#EAE4D7] shadow-xs cursor-pointer hover:border-[#C59B58] transition"
-                                        title="Chọn vào gói Deal"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={isSelectedForBundle}
-                                          onChange={() => handleToggleProductSelection(prod.id)}
-                                          className="rounded border-[#DEBE85] text-[#C59B58] focus:ring-[#C59B58] w-3.5 h-3.5 block cursor-pointer"
-                                        />
-                                      </label>
+                                      {!isLockedDeal && (
+                                        <label
+                                          className="absolute -top-1 -left-1 p-0.5 rounded-md bg-white border border-[#EAE4D7] shadow-xs cursor-pointer hover:border-[#C59B58] transition"
+                                          title="Chọn vào gói thỏa thuận"
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={isSelectedForBundle}
+                                            onChange={() => handleToggleProductSelection(prod.id)}
+                                            className="rounded border-[#DEBE85] text-[#C59B58] focus:ring-[#C59B58] w-3.5 h-3.5 block cursor-pointer"
+                                          />
+                                        </label>
+                                      )}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                       <div className="flex items-center justify-between gap-1.5 min-w-0 mb-1">
                                         <span className="text-[10px] text-[#7D715E] font-mono font-medium truncate max-w-[85px]">
-                                          {prod.sku || 'SKU'}
+                                          {prod.sku || 'Mã SP'}
                                         </span>
                                       </div>
                                       <h4 className="line-clamp-2 text-[#1A1612] text-sm font-semibold leading-5 min-h-10" title={prod.title}>
@@ -1961,6 +1965,11 @@ setActiveTab('samples');
                                     <div><span>Thù lao áp dụng</span><strong>{commRate}%</strong></div>
                                     <div><span>Ước tính</span><strong>{commAmount.toLocaleString('vi-VN')} ₫</strong></div>
                                   </div>
+                                  {dealSummary && (
+                                    <p className={`mt-2 text-[11px] font-medium ${isLockedDeal ? 'text-[#895514]' : 'text-[#7D715E]'}`}>
+                                      {dealSummary.headline} · {dealSummary.deadline}
+                                    </p>
+                                  )}
                                 </div>
 
                                 {/* Action Buttons */}
@@ -1971,7 +1980,7 @@ setActiveTab('samples');
                                       className="inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226] text-xs font-bold hover:bg-[#F3EFE6] hover:border-[#C59B58] transition cursor-pointer whitespace-nowrap"
                                     >
                                       <Link2 className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
-                                      <span className="whitespace-nowrap">Lấy link</span>
+                                      <span className="whitespace-nowrap">Lấy liên kết</span>
                                     </button>
 
                                     <button
@@ -1982,11 +1991,11 @@ setActiveTab('samples');
                                           return;
                                         }
                                         if (!canRequestSample) {
-                                          toast.error(sampleEligibility?.blockReason || 'Cần hoàn tất KYC và liên kết kênh mạng xã hội trước khi xin mẫu.');
+                                          toast.error(sampleEligibility?.blockReason || 'Cần hoàn tất xác minh danh tính và liên kết kênh mạng xã hội trước khi xin mẫu.');
                                           return;
                                         }
                                         if (!canRequestThisProduct) {
-                                          toast.error('Shop hiện chưa bật cấp mẫu cho sản phẩm này hoặc đã hết hạn mức.');
+                                          toast.error('Cửa hàng hiện chưa bật cấp mẫu cho sản phẩm này hoặc đã hết hạn mức.');
                                           return;
                                         }
                                         setSampleTermsAccepted(false);
@@ -1998,21 +2007,32 @@ setActiveTab('samples');
                                       }}
                                       disabled={!canRequestThisProduct}
                                       className="inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] text-xs font-bold hover:bg-[#FAF8F5] hover:border-[#C59B58] transition cursor-pointer disabled:bg-[#FAF8F5] disabled:text-[#9A8E7C] disabled:cursor-not-allowed whitespace-nowrap"
-                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !sampleShopApproved ? 'Cần được Shop duyệt hợp tác trước khi xin mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất KYC và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Shop chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
+                                      title={!sampleHistoryReady ? 'Cần tải lịch sử mẫu trước khi đăng ký' : activeSample ? 'Bạn đã có yêu cầu đang xử lý. Xem tab Hàng mẫu.' : !sampleShopApproved ? 'Cần được cửa hàng duyệt hợp tác trước khi xin mẫu.' : !canRequestSample ? (sampleEligibility?.blockReason || 'Hoàn tất xác minh danh tính và liên kết kênh mạng xã hội để mở khóa') : !canRequestThisProduct ? 'Cửa hàng chưa bật cấp mẫu hoặc đã hết hạn mức' : 'Xin mẫu dùng thử'}
                                     >
                                       <Package className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
                                       <span className="whitespace-nowrap truncate">{sampleButtonText}</span>
                                     </button>
 
-                                  <button
-                                    type="button"
-                                    disabled={selectedStore.cooperationStatus !== 'APPROVED'}
-                                    onClick={() => handleOpenDealModal(prod)}
-                                    className="w-full inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-[#8C6226] text-xs font-bold hover:bg-[#FBF5EB] hover:border-[#C59B58] hover:text-[#B88E4F] transition cursor-pointer whitespace-nowrap shadow-2xs disabled:opacity-45 disabled:cursor-not-allowed"
-                                  >
-                                    <Handshake className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
-                                    <span className="whitespace-nowrap">Đề xuất Deal</span>
-                                  </button>
+                                  {isLockedDeal && matchedDeal ? (
+                                    <DealKpiProgress
+                                      id={matchedDeal.id}
+                                      product={prod}
+                                      storeName={selectedStore.name}
+                                      triggerLabel="Chi tiết thỏa thuận"
+                                      wrapperClassName="w-full"
+                                      triggerClassName="w-full inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#8C6226] text-xs font-bold hover:border-[#C59B58] hover:bg-[#F5E6CA] transition cursor-pointer shadow-2xs"
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={selectedStore.cooperationStatus !== 'APPROVED'}
+                                      onClick={() => handleOpenDealModal(prod)}
+                                      className="w-full inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-[#8C6226] text-xs font-bold hover:bg-[#FBF5EB] hover:border-[#C59B58] hover:text-[#B88E4F] transition cursor-pointer shadow-2xs disabled:opacity-45 disabled:cursor-not-allowed"
+                                    >
+                                      <Handshake className="w-3.5 h-3.5 text-[#B88E4F] shrink-0" />
+                                      <span className="truncate">Đề xuất thỏa thuận</span>
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -2034,7 +2054,7 @@ setActiveTab('samples');
                         <div className="flex-1">
                           <strong className="block font-bold">Khóa quyền xin mẫu mới do có đơn quá hạn 14 ngày</strong>
                           <p className="mt-0.5 text-[11px] text-[#7D715E] leading-relaxed">
-                            Bạn có <strong className="text-[#DC2626]">{overdueSamplesCount}</strong> đơn mẫu quá hạn chưa nghiệm thu video. Vui lòng bấm "Nộp Link Video Review" ở các đơn bên dưới để mở lại quyền nhận mẫu toàn hệ thống.
+                            Bạn có <strong className="text-[#DC2626]">{overdueSamplesCount}</strong> đơn mẫu quá hạn chưa nghiệm thu video. Vui lòng bấm "Nộp liên kết video đánh giá" ở các đơn bên dưới để mở lại quyền nhận mẫu toàn hệ thống.
                           </p>
                         </div>
                       </div>
@@ -2042,7 +2062,7 @@ setActiveTab('samples');
                       <div className="p-3 rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] text-xs text-[#92400E] flex items-center gap-2.5">
                         <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
                         <div className="flex-1 text-[11px]">
-                          Nhắc nhở: Bạn có <strong className="text-[#D97706]">{urgentSamplesCount}</strong> đơn mẫu sắp hết hạn nộp video review (dưới 3 ngày). Vui lòng nộp video sớm để duy trì quyền nhận mẫu.
+                          Nhắc nhở: Bạn có <strong className="text-[#D97706]">{urgentSamplesCount}</strong> đơn mẫu sắp hết hạn nộp video đánh giá (dưới 3 ngày). Vui lòng nộp video sớm để duy trì quyền nhận mẫu.
                         </div>
                       </div>
                     ) : null}
@@ -2133,10 +2153,10 @@ setActiveTab('samples');
                             : samp.deadlineAt;
                           const deadlineInfo = activeDeadline ? formatDeadlineCountdown(activeDeadline) : null;
                           const statusLabel: Record<string, string> = {
-                            PENDING: 'Chờ Shop duyệt', APPROVED: 'Shop đã duyệt', SHIPPED: 'Đang giao',
-                            RECEIVED: 'Đã nhận · chờ video', VIDEO_SUBMITTED: 'Chờ Shop nghiệm thu',
-                            REVISION_REQUIRED: 'Shop yêu cầu sửa video', APPEALED: 'Đang chờ Trọng tài phân xử', COMPLETED: 'Đã hoàn tất',
-                            OVERDUE: 'Quá hạn video · cần xử lý', REJECTED: 'Shop từ chối',
+                            PENDING: 'Chờ cửa hàng duyệt', APPROVED: 'Cửa hàng đã duyệt', SHIPPED: 'Đang giao',
+                            RECEIVED: 'Đã nhận · chờ video', VIDEO_SUBMITTED: 'Chờ cửa hàng nghiệm thu',
+                            REVISION_REQUIRED: 'Cửa hàng yêu cầu sửa video', APPEALED: 'Đang chờ Trọng tài phân xử', COMPLETED: 'Đã hoàn tất',
+                            OVERDUE: 'Quá hạn video · cần xử lý', REJECTED: 'Cửa hàng từ chối',
                             CANCELLED: 'Đã hủy', DELIVERY_ISSUE: 'Có sự cố giao hàng',
                           };
 
@@ -2184,15 +2204,30 @@ setActiveTab('samples');
                                 </div>
                               </div>
 
-                              <div className="collaboration-sample-dates"><div><span>Ngày yêu cầu</span><strong>{samp.createdAt ? new Date(samp.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa cập nhật'}</strong></div><div><span>Hạn nộp video</span><strong>{(activeDeadline || samp.deadlineAt) ? new Date(activeDeadline || samp.deadlineAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Tính từ khi nhận hàng'}</strong></div></div>
+                              <div className="collaboration-sample-dates">
+                                <div><span>Ngày yêu cầu</span><strong>{samp.createdAt ? new Date(samp.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Chưa cập nhật'}</strong></div>
+                                {samp.receivedAt && <div><span>Ngày nhận hàng</span><strong>{new Date(samp.receivedAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</strong></div>}
+                                <div>
+                                  <span>Hạn nộp video (SLA 14 ngày)</span>
+                                  <strong>
+                                    {(activeDeadline || samp.deadlineAt) ? new Date(activeDeadline || samp.deadlineAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Tính từ khi nhận hàng'}
+                                    {(() => {
+                                      const target = activeDeadline || samp.deadlineAt;
+                                      if (!target || ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(status)) return null;
+                                      const daysLeft = Math.ceil((new Date(target).getTime() - Date.now()) / 86400000);
+                                      return <small className={`ml-1.5 font-semibold ${daysLeft < 0 ? 'text-[#DC2626]' : 'text-[#8C6226]'}`}>({daysLeft < 0 ? `Quá hạn ${Math.abs(daysLeft)} ngày` : `Còn ${daysLeft} ngày`})</small>;
+                                    })()}
+                                  </strong>
+                                </div>
+                              </div>
                               <div className="collaboration-sample-primary-actions"><button type="button" onClick={() => setTrackingSampleId(samp.id)}><Package size={14}/>Xem yêu cầu</button>{samp.videoAssets?.some((asset: any) => asset.urlOrContent) && <button type="button" onClick={() => { setTrackingSampleId(samp.id); }}><Video size={14}/>Xem video</button>}</div>
                               <div className={`sample-lifecycle-actions ${status === 'PENDING' ? 'sample-lifecycle-actions-pending' : ''} flex min-w-0 flex-wrap items-center justify-end gap-1.5 border-t border-[#EAE4D7] pt-2.5`}>
                                 {status === 'APPROVED' && !sandboxShipment && !samp.trackingNumber && (
                                   <div role="status" className="flex w-full items-center gap-2.5 rounded-xl bg-[#FAF8F5] px-3 py-2">
                                     <Truck size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
                                     <div>
-                                      <p className="m-0 text-xs font-semibold text-[#1A1612]">Chờ Shop tạo vận đơn GHN</p>
-                                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-[#7D715E]">Mã vận đơn sẽ xuất hiện sau khi Shop bàn giao bưu cục.</p>
+                                      <p className="m-0 text-xs font-semibold text-[#1A1612]">Chờ cửa hàng tạo vận đơn GHN</p>
+                                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-[#7D715E]">Mã vận đơn sẽ xuất hiện sau khi cửa hàng bàn giao bưu cục.</p>
                                     </div>
                                   </div>
                                 )}
@@ -2227,7 +2262,7 @@ setActiveTab('samples');
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      const reason = window.prompt('Nhập giải trình gửi System Manager trọng tài (tối thiểu 15 ký tự):')?.trim();
+                                      const reason = window.prompt('Nhập giải trình gửi Quản lý vận hành trọng tài (tối thiểu 15 ký tự):')?.trim();
                                       if (!reason) return;
                                       if (reason.length < 15) {
                                         toast.error('Giải trình khiếu nại cần ít nhất 15 ký tự.');
@@ -2235,7 +2270,7 @@ setActiveTab('samples');
                                       }
                                       api.post(`/sample-requests/${samp.id}/appeal`, { reason })
                                         .then(() => {
-                                          toast.success('Đã gửi yêu cầu Trọng tài. Đồng hồ SLA đã tạm đóng băng.');
+                                          toast.success('Đã gửi yêu cầu Trọng tài. Thời hạn đã tạm đóng băng.');
                                           if (selectedStore?.id) void loadStoreSamples(selectedStore.id);
                                         })
                                         .catch((err: any) => toast.error(err?.response?.data?.message || 'Không gửi được khiếu nại.'));
@@ -2264,11 +2299,11 @@ setActiveTab('samples');
                                     className="inline-flex items-center justify-center gap-1.5 min-h-[30px] px-3 py-1 border border-[#C59B58] rounded-lg bg-[#C59B58] text-[#231D15] text-xs font-bold hover:bg-[#B88E4F] transition cursor-pointer shadow-xs"
                                   >
                                     <Video size={13} aria-hidden="true" />
-                                    <span>Nộp Link Video Review</span>
+                                    <span>Nộp liên kết video đánh giá</span>
                                   </button>
                                 )}
                               </div>
-                              {trackingSampleId === samp.id && createPortal(<Modal isOpen stickyHeader className="collaboration-sample-details" onClose={() => setTrackingSampleId(null)} title="Chi tiết yêu cầu mẫu" subtitle="Thông tin đăng ký, giao nhận và review" icon={<Package size={20}/>} maxWidth="4xl" bodyClassName="space-y-5 text-sm" footer={<button type="button" onClick={() => setTrackingSampleId(null)} className="rounded-lg border border-[#EAE4D7] bg-white px-5 py-2 text-xs font-semibold text-[#655846]">Đóng</button>}>
+                              {trackingSampleId === samp.id && createPortal(<Modal isOpen stickyHeader className="collaboration-sample-details" onClose={() => setTrackingSampleId(null)} title="Chi tiết yêu cầu mẫu" subtitle="Thông tin đăng ký, giao nhận và đánh giá" icon={<Package size={20}/>} maxWidth="4xl" bodyClassName="space-y-5 text-sm" footer={<button type="button" onClick={() => setTrackingSampleId(null)} className="rounded-lg border border-[#EAE4D7] bg-white px-5 py-2 text-xs font-semibold text-[#655846]">Đóng</button>}>
                                 <SampleRequestSummary request={samp} storeName={selectedStore.name} statusLabel={statusLabel[status] || status} deadline={activeDeadline} />
                                   {samp.videoRejectionReason && (
                                     <p className="mt-1 text-[11px] text-[#DC2626] leading-normal font-semibold">Lý do cần sửa: {samp.videoRejectionReason}</p>
@@ -2278,7 +2313,7 @@ setActiveTab('samples');
                                   )}
                                   {samp.videoAssets?.length > 0 && (
                                     <details open className="mt-1.5 text-[11px] text-[#7D715E]">
-                                      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 font-semibold text-[#795A2D] [&::-webkit-details-marker]:hidden"><Video size={14} aria-hidden="true" />Video Review đã nộp <span className="ml-auto text-[10px] text-[#7D715E]">{samp.videoAssets.length}</span><ChevronDown size={14} aria-hidden="true" /></summary>
+                                      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] px-3 font-semibold text-[#795A2D] [&::-webkit-details-marker]:hidden"><Video size={14} aria-hidden="true" />Video đánh giá đã nộp <span className="ml-auto text-[10px] text-[#7D715E]">{samp.videoAssets.length}</span><ChevronDown size={14} aria-hidden="true" /></summary>
                                       {samp.videoAssets?.length > 0 && <div className="mt-3 border-t border-[#EAE4D7] pt-2">
                                         <p className="font-semibold text-[#1A1612]">Video đã nộp</p>
                                         <ul className="mt-1 grid gap-2">
@@ -2324,7 +2359,7 @@ setActiveTab('samples');
 
         return (
           <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-            <div role="dialog" aria-modal="true" aria-label="Link và mã QR tiếp thị" className="collaboration-share-dialog bg-white border border-[#EAE4D7] rounded-2xl w-full max-w-[660px] max-h-[88dvh] shadow-xl overflow-y-auto text-left">
+            <div role="dialog" aria-modal="true" aria-label="Liên kết và mã QR tiếp thị" className="collaboration-share-dialog bg-white border border-[#EAE4D7] rounded-2xl w-full max-w-[660px] max-h-[88dvh] shadow-xl overflow-y-auto text-left">
               <div className="p-4 border-b border-[#EAE4D7] flex items-center justify-between bg-[#FAF8F5]">
                 <div className="flex items-center gap-2">
                   <Link2 className="w-4 h-4 text-[#B88E4F]" />
@@ -2370,14 +2405,14 @@ setActiveTab('samples');
 
                 <div>
                   <label className="text-xs font-semibold text-[#1A1612] block mb-1">
-                    Link tiếp thị
+                    Liên kết tiếp thị
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       readOnly
                       value={generatedShortlink}
-                      placeholder={linkLoading ? 'Đang lấy link tiếp thị…' : 'Chưa có link tiếp thị'}
+                      placeholder={linkLoading ? 'Đang lấy liên kết tiếp thị…' : 'Chưa có liên kết tiếp thị'}
                       className="min-w-0 h-11 flex-1 bg-white border border-[#EAE4D7] rounded-xl px-3 text-xs text-[#1A1612] outline-none"
                     />
                     <button
@@ -2392,7 +2427,7 @@ setActiveTab('samples');
                   </div>
                 </div>
 
-                {linkLoading && <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[#7D715E]"><Loader2 size={18} className="animate-spin"/>Đang tải link và mã QR…</div>}
+                {linkLoading && <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[#7D715E]"><Loader2 size={18} className="animate-spin"/>Đang tải liên kết và mã QR…</div>}
                 {linkError && <p role="alert" className="text-sm text-[#DC2626]">{linkError} <button type="button" className="underline" onClick={() => void handleOpenLinkModal(linkModalProduct)}>Thử lại</button></p>}
                 {generatedQr && (
                   <div className="flex items-center justify-center gap-6 p-5 bg-white rounded-xl border border-[#EAE4D7] max-sm:flex-col">
@@ -2416,7 +2451,7 @@ setActiveTab('samples');
                     onClick={() => navigate('/collaborator/links')}
                     className="text-xs text-[#B88E4F] font-semibold hover:underline"
                   >
-                    Quản lý link tiếp thị →
+                    Quản lý liên kết tiếp thị →
                   </button>
                   <button
                     type="button"
@@ -2447,7 +2482,7 @@ setActiveTab('samples');
                     {requestSampleModalProduct._editingRequest ? 'Chỉnh sửa yêu cầu mẫu' : 'Đăng ký nhận mẫu'}
                   </h3>
                   <p className="text-[11px] text-[#7D715E] m-0">
-                    Review sản phẩm · Giao hàng GHN
+                    Đánh giá sản phẩm · Giao hàng GHN
                   </p>
                 </div>
               </div>
@@ -2488,7 +2523,7 @@ setActiveTab('samples');
             {/* Modal Body */}
             <form id="sample-application-form" onSubmit={handleSubmitSampleRequest} className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-4 sm:px-6">
               <fieldset className="m-0 min-w-0 space-y-3 border-0 p-0">
-                <legend className="mb-3 flex items-center gap-2 text-xs font-bold text-[#1A1612]"><Video size={15} className="text-[#B88E4F]" aria-hidden="true" />Nội dung review</legend>
+                <legend className="mb-3 flex items-center gap-2 text-xs font-bold text-[#1A1612]"><Video size={15} className="text-[#B88E4F]" aria-hidden="true" />Nội dung đánh giá</legend>
               {/* Row 1: Kênh MXH & Định dạng */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2514,13 +2549,13 @@ setActiveTab('samples');
 
                 <div>
                   <label className="text-[11px] font-bold text-[#1A1612] block mb-1">
-                    Định dạng review <span className="text-rose-600">*</span>
+                    Định dạng đánh giá <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
                     value={sampleContentType}
                     onChange={(e) => setSampleContentType(e.target.value)}
-                    placeholder="VD: Video Review 60s..."
+                    placeholder="VD: Video đánh giá 60 giây..."
                     className="w-full h-9 px-3 bg-white border border-[#EAE4D7] rounded-xl text-xs text-[#1A1612] outline-none transition placeholder:text-[#A99D8A] focus:border-[#C59B58] focus:ring-1 focus:ring-[#C59B58]"
                     required
                   />
@@ -2698,14 +2733,14 @@ setActiveTab('samples');
                   required
                 />
                 <span className="text-[11.5px] leading-relaxed text-[#1A1612]">
-                  Thông tin nhận hàng chính xác. Tôi cam kết nộp video review trong <strong>14 ngày từ khi nhận hàng</strong>.
+                  Thông tin nhận hàng chính xác. Tôi cam kết nộp video đánh giá trong <strong>14 ngày từ khi nhận hàng</strong>.
                 </span>
               </label>
 
               {/* Modal Footer Actions */}
               <div className="sample-application-footer sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] bg-white py-4">
                 <span className="text-[11px] text-[#7D715E] flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5 text-[#B88E4F]" /> Miễn phí ship GHN
+                  <Truck className="w-3.5 h-3.5 text-[#B88E4F]" /> Miễn phí vận chuyển GHN
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -2771,7 +2806,7 @@ setActiveTab('samples');
               </div>
               <button
                 type="button"
-                aria-label="Đóng danh bạ Shop"
+                aria-label="Đóng danh bạ cửa hàng"
                 onClick={() => setShowDiscoverModal(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-[#7D715E] hover:bg-[#F3EFE6] cursor-pointer"
               >
@@ -2784,7 +2819,7 @@ setActiveTab('samples');
                 <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                 <input
                   type="text"
-                  aria-label="Tìm Shop theo tên hoặc ngành hàng"
+                  aria-label="Tìm cửa hàng theo tên hoặc ngành hàng"
                   autoFocus
                   placeholder="Tìm cửa hàng, ngành hàng…"
                   value={discoverSearch}
@@ -2839,7 +2874,7 @@ setActiveTab('samples');
                             {coopState === 'APPROVED'
                               ? 'Đang hợp tác'
                               : coopState === 'PENDING'
-                                ? (coopRel?.requestedByKol ? 'Chờ Shop duyệt' : 'Shop đang mời')
+                                ? (coopRel?.requestedByKol ? 'Chờ cửa hàng duyệt' : 'Cửa hàng đang mời')
                                 : coopState === 'REJECTED'
                                   ? 'Đã từ chối'
                                   : coopState === 'TERMINATED'
@@ -2863,7 +2898,7 @@ setActiveTab('samples');
                               }}
                               className="shop-discovery-action border border-[#EAE4D7] bg-white text-[#1A1612] hover:bg-[#FBF5EB]"
                             >
-                              <MessageSquare size={13} aria-hidden="true" /> Mở chat
+                              <MessageSquare size={13} aria-hidden="true" /> Nhắn tin
                             </button>
                           ) : (
                             <button

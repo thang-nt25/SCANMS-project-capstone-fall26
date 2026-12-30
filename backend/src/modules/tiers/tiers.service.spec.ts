@@ -551,4 +551,45 @@ describe('TiersService applied tier and previous-month progression', () => {
       expect(status.qualifiedTier.id).toBe(tierId);
     },
   );
+
+  it('includes per-industry total tier commission rates across all 4 categories and honors Admin overrides', async () => {
+    prisma.auditLog.findFirst = jest.fn(async ({ where }: any) => {
+      if (where?.details?.equals === 'COSMETICS') {
+        return {
+          id: 'cosmetics-v1',
+          action: 'CATEGORY_PRODUCT_ENTRY_POLICY_PUBLISHED',
+          createdAt: new Date('2026-12-30'),
+          details: {
+            code: 'COSMETICS',
+            after: {
+              baseRate: 12,
+              shopApprovalMaxRate: 18,
+              adminCeilingRate: 30,
+              maxVoucherRate: 10,
+              maxMonthlyBonusRate: 5,
+              tierMultipliers: { bronze: 1, silver: 1.08, gold: 1.16, diamond: 1.25 },
+            },
+          },
+        };
+      }
+      return null;
+    });
+
+    const status = await service.getMyTierStatus('creator');
+    expect(status.industryTierRates).toHaveLength(4);
+    expect(status.industryTierRates?.find((r: any) => r.code === 'COSMETICS')).toMatchObject({
+      baseRate: 12,
+      shopApprovalMaxRate: 18,
+      adminCeilingRate: 30,
+      isDefault: false,
+      tierRates: { bronze: 12, silver: 13, gold: 13.9, diamond: 15 },
+    });
+    expect(status.industryTierRates?.find((r: any) => r.code === 'ELECTRONICS')).toMatchObject({
+      baseRate: 4,
+      shopApprovalMaxRate: 7,
+      adminCeilingRate: 10,
+      isDefault: true,
+      tierRates: { bronze: 4, silver: 4.3, gold: 4.6, diamond: 5 },
+    });
+  });
 });

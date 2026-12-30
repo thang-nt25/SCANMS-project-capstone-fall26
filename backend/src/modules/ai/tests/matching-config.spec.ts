@@ -5,20 +5,20 @@ import { ROLES_KEY } from '../../../common/decorators/roles.decorator';
 
 describe('matching configuration',()=>{
   it('keeps existing defaults and interpolates modified bands',()=>{
-    expect(defaults.performance).toEqual([[30,25,20,0,25],[20,40,20,0,20],[40,20,15,0,25],[70,0,0,0,30]]);
+    expect(defaults.performance).toEqual([[40,45,15,0,0],[25,60,15,0,0],[60,25,15,0,0],[100,0,0,0,0]]);
     expect(configBands(defaults)).toEqual(reachBands);
     const config=structuredClone(defaults);
     config.bands[0]=[2000,10];
-    config.performance[0]=[35,25,20,0,20];
-    config.potential[0]=[60,0,40];
+    config.performance[0]=[40,40,20,0,0];
+    config.potential[0]=[100,0,0];
     expect(validateConfig({revision:0,config}).config).toMatchObject({
       performance: config.performance,
       potential: config.potential,
       bands: config.bands,
     });
     expect(reachScore(1000,configBands(config))).toBe(5);
-    expect(configWeights(config).semantic).toBe(.35);
-    expect(configWeights(config,'BALANCED',true).semantic).toBe(.6);
+    expect(configWeights(config).semantic).toBe(.4);
+    expect(configWeights(config,'BALANCED',true).semantic).toBe(1);
   });
   it('rejects malformed presets and non-increasing or uncapped bands',()=>{
     for (const [section,i,j,n] of [['performance',0,2,12],['potential',0,1,-10],['bands',1,0,900],['bands',6,1,99]] as const) {

@@ -22,9 +22,9 @@ interface Slide {
 
 const brandSlides: Slide[] = [
   {
-    eyebrow: 'Khám phá cùng nhà sáng tạo',
-    title: 'Chọn sản phẩm hay, cùng KOL bạn thích.',
-    description: 'Mua qua link giới thiệu của KOL.',
+    eyebrow: 'Khám phá cùng cộng tác viên',
+    title: 'Chọn sản phẩm hay, cùng CTV bạn thích.',
+    description: 'Mua qua liên kết giới thiệu của CTV.',
     href: '/search',
     label: 'Xem tất cả sản phẩm',
     scene: 'discovery',
@@ -188,7 +188,7 @@ export function MarketplaceHero({ products }: { products: Product[] }) {
                 <div className="marketplace-hero-shipping absolute right-2.5 top-[237px] flex items-center gap-1 rounded-lg border border-[#B88E4F] bg-[#FBF5EB] px-1.5 py-1 text-[#231D15] shadow-sm sm:right-4 sm:top-4 sm:gap-1.5 sm:px-2">
                   <Truck className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
                   <div className="text-[9px] leading-tight sm:text-[10px]">
-                    <strong className="block text-[10px] sm:text-[12px]">FREESHIP</strong>
+                    <strong className="block text-[10px] sm:text-[12px]">MIỄN PHÍ GIAO</strong>
                     Cho đơn đủ điều kiện
                   </div>
                 </div>

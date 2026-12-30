@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { readCommissionSettings } from './commission-settings';
 import { tierBonusByName } from './commission-policy';
 import { resolveProductCommission, productTierCode } from '../products/applied-product-commission';
-import { entryCategory, validateEntryPolicy, industryReserve } from './category-commission-policy';
+import { defaultEntryPolicy, entryCategory, validateEntryPolicy, industryReserve } from './category-commission-policy';
 import { categoryState } from './category-notice';
 
 export async function readStoreCommissionPolicy(db: Prisma.TransactionClient, store: string | { id: string; categoryName?: string | null }, lock = false) {
@@ -45,20 +45,20 @@ function resolveStorePolicy(record:{id:string}, code:ReturnType<typeof entryCate
   current:Awaited<ReturnType<typeof categoryState>>['current'],
   override?:{id:string;details:unknown}) {
   const limits = (override?.details as {after?:{approval:number; ceiling:number}} | null)?.after;
-  const category = current && {
+  const category = current ? {
     baseRate:current.baseRate, shopApprovalMaxRate:current.shopApprovalMaxRate, adminCeilingRate:current.adminCeilingRate,
     maxVoucherRate:current.maxVoucherRate, maxMonthlyBonusRate:current.maxMonthlyBonusRate, tierMultipliers:current.tierMultipliers
-  };
+  } : defaultEntryPolicy(code);
   if (category) validateEntryPolicy(category);
-  const industryMax = Math.min(25, category?.adminCeilingRate ?? global.maxRate);
-  const industryApproval = Math.min(16, industryMax, category?.shopApprovalMaxRate ?? global.approvalThreshold);
+  const industryMax = Math.min(50, category?.adminCeilingRate ?? global.maxRate);
+  const industryApproval = Math.min(industryMax, category?.shopApprovalMaxRate ?? global.approvalThreshold);
   const base = category?.baseRate ?? global.baseRate;
   const maxRate = Math.min(industryMax, Math.max(base, limits?.ceiling ?? industryMax));
   return {
     industryMax, industryApproval, storeVersion: override?.id ?? 'default', limits,
     ...global, storeId: record.id, categoryCode: code, categoryPolicy: category,
     pricing:industryReserve(code,category,global),
-    version: current?.version ?? global.version,
+    version: current?.version ?? (category ? 'industry-default' : global.version),
     baseRate: category?.baseRate ?? global.baseRate,
     approvalThreshold: Math.min(industryApproval, maxRate, limits?.approval ?? industryApproval),
     maxRate,

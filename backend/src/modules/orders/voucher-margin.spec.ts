@@ -67,7 +67,7 @@ describe('Word section 6 checkout margin protection', () => {
     tx.exclusiveDealProposal.findMany.mockResolvedValue([]);
     await run();
     const data = tx.order.create.mock.calls[0][0].data;
-    expect(data.rawPayload.commissionPolicy).toMatchObject({ ...settings, approvalThreshold:16, maxRate:25, tierBonusRate: 2, standardRate: 14 });
+    expect(data.rawPayload.commissionPolicy).toMatchObject({ ...settings, approvalThreshold:20, maxRate:30, tierBonusRate: 2, standardRate: 14 });
     expect(data.orderItems.create[0]).toMatchObject({ appliedCommissionRate: 14, calculatedCommissionAmount: 35000 });
     expect(data.rawPayload.goodsPricing[0].productCommissionPolicy).toMatchObject({
       tierName:'Silver', standardRate:14, tierBonusRate:2, storeVersion:'default'

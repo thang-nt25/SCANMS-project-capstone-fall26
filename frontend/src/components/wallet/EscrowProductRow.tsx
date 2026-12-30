@@ -19,11 +19,11 @@ export function EscrowProductRow({ line, showIncome, storeName, compact = false 
   const refunded = line.incomeState === 'REFUNDED';
   const label = refunded ? 'Đã hoàn tiền' : line.incomeState === 'HELD' ? 'Tạm giữ'
     : line.incomeState === 'PARTIALLY_REFUNDED' ? 'Hoàn một phần' : line.incomeState === 'EXCHANGED' ? 'Đã đổi hàng' : 'Được tính';
-  const detail = refunded ? 'Đã hoàn tiền cho Customer. Sản phẩm này không còn được tính thù lao KOL.'
+  const detail = refunded ? 'Đã hoàn tiền cho khách hàng. Sản phẩm này không còn được tính thù lao CTV.'
     : line.incomeState === 'HELD' ? 'Hồ sơ đổi trả, tranh chấp hoặc hoàn tiền chưa hoàn tất. Thù lao tiếp tục được tạm giữ để đối soát.'
     : line.incomeState === 'PARTIALLY_REFUNDED' ? `Đã hoàn ${line.refundedQuantity}/${line.quantity} sản phẩm. ${line.remainingQuantity} sản phẩm còn lại tiếp tục được xét thù lao.`
     : line.incomeState === 'EXCHANGED' ? 'Đổi hàng 1–1 đã hoàn tất. Thù lao được bảo lưu và tiếp tục xét điều kiện đối soát.'
-    : 'Sản phẩm này chưa bị loại khỏi phần tính thù lao do hoàn tiền. Tiền chỉ được giải tỏa khi đủ điều kiện đối soát; phần thêm Deal cần đạt KPI.';
+    : 'Sản phẩm này chưa bị loại khỏi phần tính thù lao do hoàn tiền. Tiền chỉ được giải tỏa khi đủ điều kiện đối soát; phần thêm thỏa thuận cần đạt chỉ tiêu.';
   const name = line.product.title.trim();
   const variant = line.variant?.name.trim();
   const title = variant && !name.toLocaleLowerCase('vi').includes(variant.toLocaleLowerCase('vi'))

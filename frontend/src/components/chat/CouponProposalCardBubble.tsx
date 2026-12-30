@@ -38,7 +38,7 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
   const canReview = isShop && card.status === 'PENDING_APPROVAL' && card.couponId;
   const statusLabel = ({ PAUSED: 'Tạm ngừng', EXPIRED: 'Đã hết hạn', BLOCKED: 'Đã ngừng',
     DELETED: 'Đã xóa', PENDING_BLOCK_APPROVAL: 'Chờ duyệt ngừng' } as Record<string, string>)[card.status || '']
-    || (approved ? 'Đã duyệt' : rejected ? 'Đã từ chối' : waitingManager ? 'Chờ Manager' : 'Chờ Shop');
+    || (approved ? 'Đã duyệt' : rejected ? 'Đã từ chối' : waitingManager ? 'Chờ Quản lý' : 'Chờ Cửa hàng');
   const discount = card.discountValue ?? card.discountPercent ?? card.desiredDiscount;
   const discountText = discount === undefined
     ? undefined
@@ -61,7 +61,7 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
     <article className="coupon-chat-proposal w-[300px] max-w-full overflow-hidden rounded-xl border border-[#EAE4D7] bg-white text-left text-[#1A1612]">
       <header className="coupon-chat-proposal-heading">
         <span className="coupon-chat-proposal-icon"><Ticket size={17} aria-hidden="true" /></span>
-        <strong>Mã ưu đãi KOL</strong>
+        <strong>Mã ưu đãi CTV</strong>
         <span className="coupon-chat-proposal-status" data-state={rejected ? 'rejected' : approved ? 'approved' : 'pending'}>
           {statusLabel}
         </span>
@@ -100,7 +100,7 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
         <footer className="coupon-chat-proposal-footer">
           <div className="coupon-chat-proposal-waiting">
             <Clock3 size={14} aria-hidden="true" />
-            {waitingManager ? 'Chờ Manager xét duyệt' : 'Chờ Shop thiết lập ưu đãi'}
+            {waitingManager ? 'Chờ Quản lý xét duyệt' : 'Chờ Cửa hàng thiết lập ưu đãi'}
           </div>
         </footer>
       )}

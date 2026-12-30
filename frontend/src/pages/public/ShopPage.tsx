@@ -78,7 +78,7 @@ export default function ShopPage() {
       })
       .catch(() => {
         if (active)
-          setError('Không tìm thấy Shop hoặc Shop đã ngừng hoạt động.');
+          setError('Không tìm thấy cửa hàng hoặc cửa hàng đã ngừng hoạt động.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -113,7 +113,7 @@ export default function ShopPage() {
         if (active) setResult(unwrap(res));
       })
       .catch(() => {
-        if (active) setError('Không tải được sản phẩm của Shop.');
+        if (active) setError('Không tải được sản phẩm của cửa hàng.');
       })
       .finally(() => {
         if (active) setProductsLoading(false);
@@ -276,10 +276,10 @@ export default function ShopPage() {
                         id="shop-highlights-title"
                         className="text-lg font-bold sm:text-xl"
                       >
-                        Shop gợi ý cho bạn
+                        Cửa hàng gợi ý cho bạn
                       </h2>
                       <p className="mt-1 text-xs text-[#7D715E]">
-                        Sản phẩm bán chạy trong gian hàng
+                        Sản phẩm bán chạy trong cửa hàng
                       </p>
                     </div>
                     <button
@@ -314,7 +314,7 @@ export default function ShopPage() {
                     </div>
                   ) : !highlights.length ? (
                     <p className="py-8 text-center text-sm text-[#7D715E]">
-                      Shop chưa có sản phẩm đang bán.
+                      Cửa hàng chưa có sản phẩm đang bán.
                     </p>
                   ) : (
                     <div
@@ -356,7 +356,7 @@ export default function ShopPage() {
                       <input
                         value={searchInput}
                         onChange={(event) => setSearchInput(event.target.value)}
-                        placeholder="Tìm trong Shop"
+                        placeholder="Tìm trong cửa hàng"
                         className="w-full py-2.5 outline-none bg-transparent text-sm"
                       />
                     </label>

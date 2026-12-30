@@ -12,11 +12,11 @@ export function checkoutVoucherDisabledReason(
   _shippingFee: number,
   now = Date.now(),
 ): string | null {
-  if (voucher.benefitType === 'SHIPPING') return 'Chỉ hỗ trợ mã KOL cho tiền hàng';
+  if (voucher.benefitType === 'SHIPPING') return 'Chỉ hỗ trợ mã CTV cho tiền hàng';
   if (voucher.expiresAt && (!Number.isFinite(Date.parse(voucher.expiresAt)) || Date.parse(voucher.expiresAt) <= now))
-    return 'Voucher đã hết hạn';
+    return 'Mã ưu đãi đã hết hạn';
   if (voucher.remainingUses != null && voucher.remainingUses <= 0)
-    return 'Voucher đã hết lượt sử dụng';
+    return 'Mã ưu đãi đã hết lượt sử dụng';
   if (goodsSubtotal < (voucher.minimumOrderAmount || 0))
     return "Chưa đạt giá trị đơn tối thiểu";
   return null;

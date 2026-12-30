@@ -455,7 +455,11 @@ export class StoreCollaboratorsService {
     };
     const [members, pendingMembers, rawClosedMembers] = await Promise.all([
       this.prisma.storeCollaborator.findMany({
-        where: { storeId: store.id, status: StoreCollaboratorStatus.APPROVED },
+        where: {
+          storeId: store.id,
+          status: StoreCollaboratorStatus.APPROVED,
+          collaborator: { isDeleted: false, isActive: true },
+        },
         include: {
           collaborator: {
             select: {
@@ -473,7 +477,11 @@ export class StoreCollaboratorsService {
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.storeCollaborator.findMany({
-        where: { storeId: store.id, status: StoreCollaboratorStatus.PENDING },
+        where: {
+          storeId: store.id,
+          status: StoreCollaboratorStatus.PENDING,
+          collaborator: { isDeleted: false, isActive: true },
+        },
         include: { collaborator: { select: partnerUserSelect } },
         orderBy: { createdAt: 'desc' },
       }),
@@ -707,7 +715,7 @@ export class StoreCollaboratorsService {
 
   async getMyInvitations(collaboratorId: string) {
     const rows = await this.prisma.storeCollaborator.findMany({
-      where: { collaboratorId },
+      where: { collaboratorId, store: { isDeleted: false } },
       include: { store: { select: { id: true, name: true, logoUrl: true } } },
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
     });

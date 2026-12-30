@@ -51,7 +51,7 @@ export function PolicyHistoryView({title,scope,entries,total,page,pageSize,onPag
             return <div key={item.key} className={`policy-history-diff ${group===item.key?'is-active':''}`} role="tabpanel" id={`${tabsId}-${item.key}-panel`} aria-labelledby={`${tabsId}-${item.key}-tab`} aria-hidden={group!==item.key}><table><caption>{selected.initial?'Thiết lập lần đầu':changed.length?`${changed.length} mục thay đổi`:'Cấu hình đã lưu'}</caption><thead><tr><th>Thiết lập</th><th>Trước</th><th aria-label="Chuyển thành"></th><th>Sau</th></tr></thead><tbody>{values.map(value=><tr key={value.label}><td>{value.label}</td><td>{value.before===undefined?'—':`${value.before}%`}</td><td><ArrowRight size={12}/></td><td>{value.value}%</td></tr>)}</tbody></table>{!values.length&&<p className="policy-history-no-diff">Không có thay đổi trong nhóm này.</p>}</div>;
           })}</div>
 
-          <p className="policy-history-footnote"><Info size={15}/><span>Không thay đổi đơn cũ và Deal đã ký.</span></p>
+          <p className="policy-history-footnote"><Info size={15}/><span>Không thay đổi đơn cũ và thỏa thuận đã ký.</span></p>
         </aside>:<aside className="policy-history-detail policy-history-select-hint"><History size={24}/><p>Chọn một lần lưu để xem chi tiết.</p></aside>}
       </div>}
   </div>;

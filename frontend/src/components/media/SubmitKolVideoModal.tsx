@@ -338,7 +338,7 @@ export function SubmitKolVideoModal({
     setSuccessMsg(null);
 
     if (!selectedProductId) {
-      setErrorMsg('Vui lòng chọn sản phẩm bạn muốn nộp video review.');
+      setErrorMsg('Vui lòng chọn sản phẩm bạn muốn nộp video đánh giá.');
       return;
     }
     if (isUploadingPoster) {
@@ -346,11 +346,11 @@ export function SubmitKolVideoModal({
       return;
     }
     if (!title.trim()) {
-      setErrorMsg('Vui lòng nhập tiêu đề video review.');
+      setErrorMsg('Vui lòng nhập tiêu đề video đánh giá.');
       return;
     }
     if (!videoUrl.trim()) {
-      setErrorMsg('Vui lòng cung cấp URL video review.');
+      setErrorMsg('Vui lòng cung cấp đường dẫn video đánh giá.');
       return;
     }
     if (!isUrlValid) {
@@ -386,8 +386,8 @@ export function SubmitKolVideoModal({
         : await mediaService.submitKolVideo(payload);
 
       setSuccessMsg(
-        sandboxOrderCode ? 'Đã gửi video kiểm thử. Shop có thể nghiệm thu trong hồ sơ sandbox.' : res?.message ||
-          'Video review đã được nộp thành công! Gian hàng sẽ kiểm duyệt trước khi hiển thị trên landing page.',
+        sandboxOrderCode ? 'Đã gửi video kiểm thử. Cửa hàng có thể nghiệm thu trong hồ sơ thử nghiệm.' : res?.message ||
+          'Video đánh giá đã được nộp thành công! Cửa hàng sẽ kiểm duyệt trước khi hiển thị trên trang sản phẩm.',
       );
 
       if (onSuccess) {
@@ -419,7 +419,7 @@ export function SubmitKolVideoModal({
     } catch (err: any) {
       setErrorMsg(
         err?.response?.data?.message ||
-          'Không thể nộp video review lúc này. Vui lòng kiểm tra lại quyền cộng tác viên của bạn với gian hàng.',
+          'Không thể nộp video đánh giá lúc này. Vui lòng kiểm tra lại quyền cộng tác viên của bạn với cửa hàng.',
       );
     } finally {
       setSubmitting(false);
@@ -428,7 +428,7 @@ export function SubmitKolVideoModal({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} stickyHeader
-      title={sandboxOrderCode ? 'Nộp video kiểm thử' : 'Nộp video review'} icon={<Video size={20} />}
+      title={sandboxOrderCode ? 'Nộp video kiểm thử' : 'Nộp video đánh giá'} icon={<Video size={20} />}
       maxWidth="2xl" className="kol-review-dialog" bodyClassName="kol-review-body"
       footer={<div className="kol-review-footer">
             <span className="text-[11px] text-[#7D715E]">
@@ -475,7 +475,7 @@ export function SubmitKolVideoModal({
 
           <div ref={productDropdownRef}>
             <label className="text-xs font-bold text-[#1A1612] block mb-1">
-              Sản phẩm review <span className="text-rose-500">*</span>
+              Sản phẩm đánh giá <span className="text-rose-500">*</span>
             </label>
             {initialProductTitle && initialProductId ? (
               <div className="p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs flex items-center justify-between">
@@ -521,7 +521,7 @@ export function SubmitKolVideoModal({
                         </div>
                       </div>
                     ) : (
-                      <span className="text-[#7D715E]">Chọn sản phẩm muốn làm video review...</span>
+                      <span className="text-[#7D715E]">Chọn sản phẩm muốn làm video đánh giá...</span>
                     )}
                   </div>
 
@@ -549,7 +549,7 @@ export function SubmitKolVideoModal({
                           type="text"
                           value={productSearchQuery}
                           onChange={(e) => setProductSearchQuery(e.target.value)}
-                          placeholder="Tìm theo tên sản phẩm, mã SKU hoặc Shop..."
+                          placeholder="Tìm theo tên sản phẩm, mã hàng hoặc cửa hàng..."
                           className="w-full bg-transparent text-xs text-[#1A1612] placeholder:text-[#9C8F7C] outline-none"
                           autoFocus
                         />
@@ -631,7 +631,7 @@ export function SubmitKolVideoModal({
             )}
             {sampleRequestId ? (
               <p className="text-[11px] text-[#7D715E] mt-1 m-0">
-                {sandboxOrderCode ? 'Video được gửi cho Shop nghiệm thu kiểm thử trên vận đơn sandbox này.' : 'Video sẽ được gắn trực tiếp với yêu cầu nhận mẫu thử này để Shop kiểm duyệt.'}
+                {sandboxOrderCode ? 'Video được gửi cho cửa hàng nghiệm thu kiểm thử trên vận đơn thử nghiệm này.' : 'Video sẽ được gắn trực tiếp với yêu cầu nhận mẫu thử này để cửa hàng kiểm duyệt.'}
               </p>
             ) : (
               <p className="text-[11px] text-[#7D715E] mt-1 m-0">
@@ -789,7 +789,7 @@ export function SubmitKolVideoModal({
                         )}
                       </div>
                       <p className="text-xs font-semibold text-[#1A1612] truncate m-0">
-                        {videoFileName || 'Video review đã chọn'} {videoFileSize ? `(${videoFileSize})` : ''}
+                        {videoFileName || 'Video đánh giá đã chọn'} {videoFileSize ? `(${videoFileSize})` : ''}
                       </p>
                       <div className="flex items-center gap-3 mt-2">
                         <button
@@ -939,17 +939,17 @@ export function SubmitKolVideoModal({
             {isCampaignVideo && (
               <div className="mt-2.5 pt-2.5 border-t border-[#EAE4D7]">
                 <label className="text-[11px] font-bold text-[#1A1612] block mb-1">
-                  Mã ID Chiến dịch (Campaign UUID)
+                  Mã chương trình ưu đãi
                 </label>
                 <input
                   type="text"
                   value={campaignId}
                   onChange={(e) => setCampaignId(e.target.value)}
-                  placeholder="Nhập mã UUID chiến dịch bạn đã được duyệt tham gia..."
+                  placeholder="Nhập mã chương trình bạn đã được duyệt tham gia..."
                   className="w-full p-2.5 bg-white border border-[#EAE4D7] rounded-lg text-xs text-[#1A1612] outline-none focus:border-[#B88E4F]"
                 />
                 <p className="text-[10px] text-[#7D715E] mt-1 m-0">
-                  Nếu là video review thông thường cho Shop, không cần tích chọn mục này.
+                  Nếu là video đánh giá thông thường cho cửa hàng, không cần tích chọn mục này.
                 </p>
               </div>
             )}

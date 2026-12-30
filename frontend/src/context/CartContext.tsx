@@ -32,6 +32,16 @@ export type {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const DEAD_LANDING_KEY = 'scanms_dead_landing_products';
+const deadLandingProducts: Set<string> = (() => {
+  try {
+    const raw = localStorage.getItem(DEAD_LANDING_KEY);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set<string>();
+  }
+})();
+
 // Product photos/stock labels can refresh without changing the persisted basket.
 const cartSyncKey = (items: CartItem[]) => JSON.stringify(items.map((item) => ({
   productId: item.productId,
@@ -252,11 +262,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     const staleProductIds = Array.from(new Set(
       cart
-        .filter(({ imageUrl, productImageUrl, availableVariants }) =>
-          (productImageUrl === undefined && Boolean(availableVariants?.length)) ||
-          availableVariants?.some(variant => variant.imageUrl === undefined) ||
-          imageUrl.includes('/scanms/products/') ||
-          (imageUrl.startsWith('/assets/products/') && !imageUrl.startsWith('/assets/products/real/')),
+        .filter(({ productId, imageUrl, productImageUrl, availableVariants }) =>
+          !deadLandingProducts.has(productId) && (
+            (productImageUrl === undefined && Boolean(availableVariants?.length)) ||
+            availableVariants?.some(variant => variant.imageUrl === undefined) ||
+            imageUrl.includes('/scanms/products/') ||
+            (imageUrl.startsWith('/assets/products/') && !imageUrl.startsWith('/assets/products/real/'))
+          ),
         )
         .map(({ productId }) => productId)
         .filter(Boolean),
@@ -286,7 +298,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             productImageUrl: payload.product.imageUrl?.trim() || payload.images?.[0]?.trim() || null,
             variants,
           });
-        } catch {
+        } catch (err: any) {
+          if (err?.response?.status === 404 || err?.response?.status === 400) {
+            deadLandingProducts.add(productId);
+            try {
+              localStorage.setItem(DEAD_LANDING_KEY, JSON.stringify([...deadLandingProducts]));
+            } catch { /* ignore storage quota errors */ }
+          }
           // Keep the saved cart usable if the catalogue is temporarily offline.
         }
       }));

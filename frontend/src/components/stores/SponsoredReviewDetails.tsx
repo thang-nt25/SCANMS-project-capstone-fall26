@@ -30,7 +30,7 @@ export function SponsoredReviewDetails({ booking, admin, children }: { booking: 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#7D715E]">
           {uploadedImage ? (
             <a href={uploadedImage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-[#795A2D] underline underline-offset-2">
-              Xem ảnh gốc shop tải lên <ExternalLink size={13} aria-hidden="true" />
+              Xem ảnh gốc cửa hàng tải lên <ExternalLink size={13} aria-hidden="true" />
             </a>
           ) : <span>{product?.imageUrl ? 'Dùng ảnh sản phẩm' : 'Chưa có ảnh banner riêng'}</span>}
         </div>

@@ -98,12 +98,23 @@ export class AdminPayoutsController {
     const cached = await this.cacheService?.get<any>(cacheKey);
     if (cached) return cached;
 
+    const cleanedId = search?.replace(/^RT-(?:\d{8}-)?/i, '');
+    const matchedIds =
+      cleanedId && /^[a-f0-9-]{4,36}$/i.test(cleanedId)
+        ? await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT id FROM payout_requests WHERE id::text ILIKE ${`${cleanedId}%`}
+          `
+        : [];
+
     const where: Prisma.PayoutRequestWhereInput = {
       ...period,
       ...(query.status ? { status: query.status } : {}),
       ...(search
         ? {
             OR: [
+              ...(matchedIds.length
+                ? [{ id: { in: matchedIds.map((row) => row.id) } }]
+                : []),
               {
                 collaborator: {
                   fullName: { contains: search, mode: 'insensitive' },
@@ -342,13 +353,13 @@ export class AdminPayoutsController {
       WALLET_CONSISTENCY: [`Khả dụng: ${wallet?.availableBalance.toFixed(2) ?? '0'} đ`, `Chờ giải tỏa: ${wallet?.pendingBalance.toFixed(2) ?? '0'} đ`, `Cần đối soát: ${wallet?.earningsReviewRequired ? 'Có' : 'Không'}`],
       FUNDED_PAYOUT: [`Tiền giữ cho lệnh: ${fundedAmount.abs().toFixed(2)} đ`, ...ledger.map(row => `${row.id} · ${row.amount.toFixed(2)} đ`)],
       TAX_SNAPSHOT: [`Yêu cầu: ${request.amount.toFixed(2)} đ`, `Phí vận hành: ${request.taxAmount.toFixed(2)} đ · Thực nhận: ${request.netAmount.toFixed(2)} đ`],
-      TAX_ID: [`Mã số thuế: ${profile?.taxCode || 'Chưa bổ sung'}`, 'Chỉ kiểm tra đã khai báo; chưa xác minh với cơ quan thuế.'],
+      TAX_ID: [`Mã số thuế (tùy chọn): ${profile?.taxCode || 'Chưa bổ sung'}`, 'Thông tin tùy chọn, chưa xác minh với cơ quan thuế; không bắt buộc cho phí vận hành.'],
     };
     const missing: Record<string, string> = {
       ACTIVE_COLLABORATOR: 'Tài khoản KOL không hoạt động.', VERIFIED_KYC: 'KYC chưa được xác minh; cần bổ sung hoặc chờ duyệt hồ sơ định danh.',
       BENEFICIARY_MATCH: 'Thông tin ngân hàng không khớp hồ sơ KYC.', WALLET_CONSISTENCY: 'Ví cần đối soát; bộ phận vận hành xử lý.',
       FUNDED_PAYOUT: 'Thiếu bút toán giữ tiền; bộ phận kế toán kiểm tra.', TAX_SNAPSHOT: 'Số tiền hoặc phí cần đối soát; bộ phận kế toán kiểm tra.',
-      TAX_ID: 'Chưa khai báo mã số thuế.',
+      TAX_ID: 'Chưa khai báo mã số thuế (tùy chọn).',
     };
     const context = request.taxContext;
     if (context && typeof context === 'object' && !Array.isArray(context) && typeof context.monthlyGrossBefore === 'string')
@@ -356,6 +367,23 @@ export class AdminPayoutsController {
     const lastRequest = await this.prisma.auditLog.findFirst({ where: {
       action: 'PAYOUT_INFORMATION_REQUESTED', details: { path: ['payoutId'], equals: payoutId },
     }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, details: true, user: { select: { fullName: true } } } });
+    const verifiedLog = profile?.id && profile.kycStatus === 'VERIFIED'
+      ? await this.prisma.auditLog.findFirst({
+          where: {
+            action: 'KOL_APPLICATION_REVIEWED',
+            AND: [
+              { details: { path: ['profileId'], equals: profile.id } },
+              { details: { path: ['status'], equals: 'VERIFIED' } },
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { user: { select: { fullName: true } } },
+        })
+      : null;
+    const verifiedByName = verifiedLog?.user?.fullName
+      ?? (profile?.kycStatus === 'VERIFIED' && typeof documents.reviewedById === 'string' && this.prisma.user?.findUnique
+        ? (await this.prisma.user.findUnique({ where: { id: documents.reviewedById }, select: { fullName: true } }))?.fullName ?? null
+        : null);
     return {
       payoutId, collaboratorId: request.collaboratorId, name: request.collaborator.fullName, requestStatus: request.status, rejectedReason: request.rejectedReason, checkedAt: new Date().toISOString(),
       contact: { email: request.collaborator.email ?? null, phone: request.collaborator.phoneNumber ?? null, avatarUrl: profile?.avatarUrl ?? request.collaborator.avatarUrl ?? null },
@@ -373,6 +401,7 @@ export class AdminPayoutsController {
         bankName: profile?.bankName || null, accountNumber: profile?.bankAccountNumber || null, accountName: profile?.bankAccountName || null,
         updatedAt: profile?.updatedAt.toISOString() ?? null,
         verifiedAt: typeof documents.verifiedAt === 'string' && Number.isFinite(Date.parse(documents.verifiedAt)) ? documents.verifiedAt : null,
+        verifiedByName,
       },
       informationRequest: lastRequest ? { sentAt: lastRequest.createdAt.toISOString(), sentBy: lastRequest.user?.fullName ?? 'Vận hành', codes: (lastRequest.details as { codes?: string[] })?.codes ?? [] } : null,
       ...risk,
@@ -394,7 +423,7 @@ export class AdminPayoutsController {
     const allowed = evidence.requestStatus === 'APPROVED' ? ['TAX_ID', 'BENEFICIARY_MATCH']
       : ['PENDING', 'PROCESSING'].includes(evidence.requestStatus) ? ['VERIFIED_KYC', 'BENEFICIARY_MATCH', 'TAX_ID'] : [];
     if (!Array.isArray(dto.codes) || !dto.codes.length || dto.codes.some(code => !allowed.includes(code)))
-      throw new BadRequestException('Lệnh đã chi chỉ được yêu cầu đối chiếu ngân hàng hoặc bổ sung mã số thuế; lệnh đã từ chối không gửi yêu cầu bổ sung.');
+      throw new BadRequestException('Lệnh đã chi chỉ được yêu cầu đối chiếu ngân hàng; lệnh đã từ chối không gửi yêu cầu bổ sung.');
     const codes = [...new Set(dto.codes)].sort();
     const checks = codes.map(code => evidence.checks.find(check => check.code === code && !check.passed));
     if (checks.some(check => !check)) throw new BadRequestException('Điều kiện đã thay đổi. Vui lòng kiểm tra lại trước khi gửi.');

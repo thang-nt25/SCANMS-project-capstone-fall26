@@ -28,7 +28,7 @@ export function notificationTarget(notification: Notification, role: Role): stri
   if (type === 'KOL_REJECTED' || type === 'KOL_NEEDS_INFO')
     return role === 'COLLABORATOR' ? '/collaborator/profile?tab=kyc' : '/customer/upgrade/kol';
   if (type === 'SHOP_APPROVED') return '/merchant/dashboard';
-  if (type === 'SHOP_REJECTED' || type === 'SHOP_NEEDS_INFO') return '/customer/upgrade';
+  if (type === 'SHOP_REJECTED' || type === 'SHOP_NEEDS_INFO') return '/';
   if (type.startsWith('SAMPLE_')) {
     if (admin) return '/admin/sample-requests';
     if (role === 'SHOP_MANAGER') return '/merchant/kol-hub?tab=samples';
@@ -38,7 +38,7 @@ export function notificationTarget(notification: Notification, role: Role): stri
     const payout = param(data.payoutId);
     if (admin) return '/admin/finance' + (payout ? '?payoutId=' + payout : '');
     if (role === 'COLLABORATOR') return '/collaborator/wallet' + (payout ? '?payoutId=' + payout : '');
-    if (role === 'SHOP_MANAGER') return '/merchant/wallet?tab=commissions' + (payout ? '&payoutId=' + payout : '');
+    if (role === 'SHOP_MANAGER') return '/merchant/dashboard';
   }
   if (role === 'COLLABORATOR' && type.startsWith('ORDER_')) return '/customer/orders' + (param(data.orderId) ? '?orderId=' + param(data.orderId) : '');
   return null;

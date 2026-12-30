@@ -1,10 +1,5 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-  Logger,
-  ForbiddenException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, ForbiddenException } from '@nestjs/common';
+import betaQuantile from '@stdlib/stats-base-dists-beta-quantile';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CacheService, NOOP_CACHE_SERVICE } from '../../core/cache/cache.service';
 import { createHash } from 'node:crypto';
@@ -31,7 +26,10 @@ interface IncidentActionRecord {
 
 @Injectable()
 export class AiFraudService {
-  /** Batched observed traffic risk signal for matching; not a fraud probability. */
+  /**
+   * Batched observed traffic risk signal for matching using a Beta-Binomial
+   * 95% lower credible bound with Laplace prior Beta(1, 1) (no hardcoded caps).
+   */
   async matchingRiskSignals(collaboratorIds: string[], since: Date) {
     if (!collaboratorIds.length) return new Map<string, number>();
     const rows = await this.prisma.clickTrafficLog.groupBy({
@@ -47,7 +45,19 @@ export class AiFraudService {
       if (!row.isValid) count.invalid += row._count._all;
       counts.set(row.collaboratorId, count);
     }
-    return new Map([...counts].map(([id, count]) => [id, Math.min(.8, count.invalid / (count.total + 50))]));
+    const out = new Map<string, number>();
+    for (const [id, count] of counts) {
+      if (count.total <= 0 || count.invalid <= 0) {
+        out.set(id, 0);
+        continue;
+      }
+      const alphaPost = 1 + count.invalid;
+      const betaPost = 1 + Math.max(0, count.total - count.invalid);
+      const lower = betaQuantile(0.05, alphaPost, betaPost);
+      const risk = Number.isFinite(lower) ? Math.min(1, Math.max(0, lower)) : 0;
+      out.set(id, risk);
+    }
+    return out;
   }
   private readonly logger = new Logger(AiFraudService.name);
 

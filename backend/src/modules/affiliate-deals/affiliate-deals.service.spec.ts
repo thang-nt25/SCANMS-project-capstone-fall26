@@ -299,8 +299,9 @@ describe('AffiliateDealsService', () => {
     expect(prisma.conversation.create).not.toHaveBeenCalled();
   });
 
-  it.each([{code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:25,rate:17,expected:'PENDING_ADMIN_APPROVAL'},
-    {code:'ELECTRONICS',category:'Điện tử & Gia dụng',base:4,threshold:7,cap:10,rate:8,expected:'PENDING_ADMIN_APPROVAL'}])('routes $code approvals using the current industry threshold',async f=>{
+  it.each([{code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:25,rate:17,expected:'APPROVED'},
+    {code:'COSMETICS',category:'Mỹ phẩm & Chăm sóc da',base:12,threshold:18,cap:30,rate:28,expected:'PENDING_ADMIN_APPROVAL'},
+    {code:'ELECTRONICS',category:'Điện tử & Gia dụng',base:4,threshold:7,cap:10,rate:8,expected:'PENDING_ADMIN_APPROVAL'}])('routes $code approvals ($rate%) using the current industry threshold ($threshold%)',async f=>{
     prisma.store.findUnique.mockResolvedValue({id:storeId,categoryName:f.category,isActive:true});
     tx.auditLog.findFirst.mockResolvedValue({id:'industry-v1',details:{after:{baseRate:f.base,shopApprovalMaxRate:f.threshold,adminCeilingRate:f.cap,maxVoucherRate:5,maxMonthlyBonusRate:2,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}}});
     prisma.exclusiveDealProposal.findUnique.mockResolvedValue({id:proposalId,collaboratorId,storeId,productId,conversationId,status:'PENDING',proposedCommissionRate:f.rate,targetOrders:30,commitmentDays:14,
@@ -733,6 +734,7 @@ describe('AffiliateDealsService', () => {
       expect(prisma.exclusiveDealProposal.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            collaborator: { isDeleted: false },
             store: expect.objectContaining({
               isDeleted: false,
               OR: expect.any(Array),
@@ -757,6 +759,27 @@ describe('AffiliateDealsService', () => {
       expect(
         prisma.exclusiveDealProposal.findMany.mock.calls[1][0].where.storeId,
       ).toEqual({ in: [] });
+    });
+
+    it('prioritizes pending or active deals over expired deals and includes commitmentDays and isExpired metadata', async () => {
+      const now = Date.now();
+      prisma.storeCollaborator.findMany.mockResolvedValue([{ storeId }]);
+      prisma.product.findMany.mockResolvedValue([
+        { id: 'p-pending', title: 'Trà Hoa Cúc', imageUrl: null, price: 135000, storeId, store: { id: storeId, name: 'GreenBio', categoryName: 'Dinh dưỡng & Sức khỏe' } },
+        { id: 'p-expired', title: 'Vitamin C', imageUrl: null, price: 390000, storeId, store: { id: storeId, name: 'GreenBio', categoryName: 'Dinh dưỡng & Sức khỏe' } },
+      ]);
+      prisma.exclusiveDealProposal.findMany.mockResolvedValue([
+        { id: 'deal-expired', storeId, productId: 'p-pending', scopeType: 'SINGLE_PRODUCT', scopeProducts: [], status: 'APPROVED', proposedCommissionRate: 14, approvedCommissionRate: 14, targetOrders: 30, commitmentDays: 14, commitmentStartedAt: new Date(now - 30 * 86400000), commitmentEndsAt: new Date(now - 2 * 86400000), createdAt: new Date(now - 30 * 86400000) },
+        { id: 'deal-pending', storeId, productId: 'p-pending', scopeType: 'SINGLE_PRODUCT', scopeProducts: [], status: 'PENDING', proposedCommissionRate: 25, approvedCommissionRate: null, targetOrders: 30, commitmentDays: 14, commitmentStartedAt: null, commitmentEndsAt: null, createdAt: new Date(now - 86400000) },
+        { id: 'deal-old', storeId, productId: 'p-expired', scopeType: 'SINGLE_PRODUCT', scopeProducts: [], status: 'APPROVED', proposedCommissionRate: 16, approvedCommissionRate: 16, targetOrders: 20, commitmentDays: 30, commitmentStartedAt: new Date(now - 45 * 86400000), commitmentEndsAt: new Date(now - 5 * 86400000), createdAt: new Date(now - 45 * 86400000) },
+      ]);
+      prisma.user.findUnique.mockResolvedValue({ id: collaboratorId, collaboratorProfile: { tier: { name: 'Đồng' } } });
+
+      const rows = await service.getCollaboratorDealProducts(collaboratorId, storeId);
+      const pendingRow = rows.find((r) => r.id === 'p-pending');
+      const expiredRow = rows.find((r) => r.id === 'p-expired');
+      expect(pendingRow?.activeDeal).toMatchObject({ id: 'deal-pending', status: 'PENDING', effectiveRate: 25, commitmentDays: 14, isLocked: true, isExpired: false });
+      expect(expiredRow?.activeDeal).toMatchObject({ id: 'deal-old', status: 'APPROVED', effectiveRate: 16, commitmentDays: 30, isLocked: false, isExpired: true });
     });
 
   });

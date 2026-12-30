@@ -171,7 +171,7 @@ export const KolCouponsPage: React.FC = () => {
         setTimeout(() => fetchCoupons(retryCount + 1), 400);
       }
     } catch (err) {
-      console.error('Lỗi khi tải danh sách coupon của KOL:', err);
+      console.error('Lỗi khi tải danh sách mã ưu đãi của CTV:', err);
       setLoadError('Không tải được danh sách mã giảm giá. Vui lòng thử lại.');
       if (!silent && retryCount < 2) {
         setTimeout(() => fetchCoupons(retryCount + 1), 400);
@@ -199,7 +199,7 @@ export const KolCouponsPage: React.FC = () => {
         setSelectedStoreId('');
       }
     } catch (err) {
-      console.error('Lỗi lấy danh sách gian hàng đủ điều kiện tạo coupon:', err);
+      console.error('Lỗi lấy danh sách gian hàng đủ điều kiện tạo mã ưu đãi:', err);
       setApprovedStores([]);
       setSelectedStoreId('');
     }
@@ -230,7 +230,7 @@ export const KolCouponsPage: React.FC = () => {
       }
       setDeleteTarget(null);
       setDeleteReason('');
-      sonnerToast.success(isCancellation ? 'Đã gửi yêu cầu hủy cho chủ shop và System Manager' : 'Đã xóa mã giảm giá');
+      sonnerToast.success(isCancellation ? 'Đã gửi yêu cầu hủy cho cửa hàng và Quản lý vận hành' : 'Đã xóa mã giảm giá');
       await fetchCoupons();
     } catch (err: any) {
       sonnerToast.error(err.response?.data?.message || err.message || 'Không thể xử lý mã giảm giá');
@@ -271,7 +271,7 @@ export const KolCouponsPage: React.FC = () => {
       showToast(
         'success',
         'Đã gửi đề xuất tên mã thành công!',
-        `Mã "${trimmedCode}" áp dụng toàn cửa hàng đã gửi Shop thiết lập mức giảm và điều kiện, sau đó chuyển System Manager duyệt trước khi có hiệu lực.`,
+        `Mã "${trimmedCode}" áp dụng toàn cửa hàng đã gửi Cửa hàng thiết lập mức giảm và điều kiện, sau đó chuyển Quản lý vận hành duyệt trước khi có hiệu lực.`,
       );
     } catch (err: any) {
       setModalError(
@@ -362,7 +362,7 @@ export const KolCouponsPage: React.FC = () => {
             {isCancellation && (
               <div className="flex items-start gap-2.5 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-3.5 py-3">
                 <ShieldCheck size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-[#79592C]" />
-                <p className="m-0 text-xs leading-5 text-[#665A48]">Chủ shop nhận thông báo. Mã giữ nguyên trạng thái cho đến khi <strong className="text-[#1A1612]">System Manager</strong> quyết định.</p>
+                <p className="m-0 text-xs leading-5 text-[#665A48]">Quản lý cửa hàng nhận thông báo. Mã giữ nguyên trạng thái cho đến khi <strong className="text-[#1A1612]">Quản lý vận hành</strong> quyết định.</p>
               </div>
             )}
           </form>

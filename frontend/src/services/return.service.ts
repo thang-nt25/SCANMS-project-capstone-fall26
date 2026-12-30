@@ -67,6 +67,7 @@ export interface ReturnDetail {
   resolution?: 'REFUND' | 'EXCHANGE' | null;
   partnerIncome?: {
     amount: number;
+    returnedItemsAmount?: number;
     reversedAmount?: number;
     status: 'NOT_POSTED' | 'PENDING' | 'AVAILABLE' | 'REVERSED';
     availableAt?: string | null;

@@ -35,7 +35,7 @@ import { caseProducts, CaseProductImage } from '../../components/returns/ReturnC
 const field = 'mt-1 w-full rounded-xl border border-[#EAE4D7] bg-white p-3 text-sm outline-none focus:border-[#C59B58]';
 const liabilityLabels: Record<string, string> = {
   LOGISTICS_FAULT: 'GHN / vận chuyển',
-  SHOP_FAULT: 'Shop / hàng hóa',
+  SHOP_FAULT: 'Cửa hàng / hàng hóa',
   CUSTOMER_REASON: 'Khách đổi ý',
 };
 const primary = 'rounded-xl bg-[#C59B58] px-4 py-2.5 text-sm font-bold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50';
@@ -165,13 +165,13 @@ function CustomerActions({ request }: { request: ReturnDetail }) {
 
   return <div className="grid gap-3 sm:grid-cols-2 [&>form]:col-span-full [&>div]:col-span-full">
     {inspectionOverdue && <section role="alert" className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm">
-      Shop đã nhận hàng hơn 48 giờ nhưng chưa hoàn tất kiểm tra. Hệ thống đã đưa hồ sơ vào diện cần xử lý; bạn có thể gửi khiếu nại.
+      Cửa hàng đã nhận hàng hơn 48 giờ nhưng chưa hoàn tất kiểm tra. Hệ thống đã đưa hồ sơ vào diện cần xử lý; bạn có thể gửi khiếu nại.
     </section>}
     {(request.status === 'SHOP_APPROVED' || request.customerShipment) && <PickupBookingForm key={request.id} request={request} />}
 
     {(request.inspectionNotes || request.exchangeShipment) && <section className="col-span-full overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white"><h3 className="border-b border-[#EAE4D7] px-4 py-3 text-sm font-bold">Vận chuyển & kiểm tra</h3><div className="grid divide-y divide-[#EAE4D7] sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0">
     {request.inspectionNotes && <section className="min-w-0 p-4">
-      <h3 className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={17} className="text-[#B88E4F]" />Shop kiểm tra</h3>
+      <h3 className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={17} className="text-[#B88E4F]" />Cửa hàng kiểm tra</h3>
       {liabilityEvent?.data?.liability &&
         <p className="mt-2 text-sm font-semibold">Trách nhiệm: {liabilityLabels[liabilityEvent.data.liability] || 'Chưa xác định'}</p>}
       <p className="mt-2 whitespace-pre-wrap text-sm">{request.inspectionNotes}</p>
@@ -186,7 +186,7 @@ function CustomerActions({ request }: { request: ReturnDetail }) {
     {request.status === 'RETURN_SHIPPED' && !request.customerShipment?.provider && <form onSubmit={(event) => void correct(event)}
       className="rounded-2xl border border-[#EAE4D7] bg-white p-4">
       <h3 className="font-bold">Nhập sai vận đơn?</h3>
-      <p className="mt-1 text-xs text-[#7D715E]">Bạn chỉ có thể sửa trước khi Shop xác nhận nhận hàng.</p>
+      <p className="mt-1 text-xs text-[#7D715E]">Bạn chỉ có thể sửa trước khi cửa hàng xác nhận nhận hàng.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">Đơn vị vận chuyển
           <input required minLength={2} maxLength={100} value={carrierName}
@@ -228,12 +228,12 @@ function ShopActions({ request }: { request: ReturnDetail }) {
     {request.ghnClaim && <GhnClaimSummary claim={request.ghnClaim} />}
     {request.inspectionEscalatedAt && ['RETURN_RECEIVED', 'INSPECTING'].includes(request.status) &&
       <p role="alert" className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm font-semibold text-[#8A6736]">
-        Hồ sơ đã quá 48 giờ kiểm tra và được thông báo cho Admin. Vui lòng cập nhật kết quả sớm.
+        Hồ sơ đã quá 48 giờ kiểm tra và được thông báo cho quản trị viên. Vui lòng cập nhật kết quả sớm.
       </p>}
     {request.status === 'REQUESTED' && <ShopReturnDecisionForm key={request.id} orderId={request.orderId} request={request} />}
     {mayEditWarehouse && <ReturnWarehouseCard key={request.id} request={request} />}
     {request.customerShipment && <ShopReturnShipmentPanel key={request.id} request={request} />}
-    {!request.customerShipment && request.status === 'RETURN_SHIPPED' && <div><button type="button" disabled={receiptAction.isPending} onClick={() => void receiptAction.mutateAsync(undefined).catch(() => undefined)} data-case-action="primary" className={primary}>{receiptAction.isPending ? 'Đang cập nhật…' : 'Xác nhận Shop đã nhận hàng trả'}</button><ErrorText error={receiptAction.error} /></div>}
+    {!request.customerShipment && request.status === 'RETURN_SHIPPED' && <div><button type="button" disabled={receiptAction.isPending} onClick={() => void receiptAction.mutateAsync(undefined).catch(() => undefined)} data-case-action="primary" className={primary}>{receiptAction.isPending ? 'Đang cập nhật…' : 'Xác nhận cửa hàng đã nhận hàng trả'}</button><ErrorText error={receiptAction.error} /></div>}
     {!request.customerShipment && request.status === 'RETURN_RECEIVED' && <div><button type="button" disabled={startAction.isPending} onClick={() => void startAction.mutateAsync(undefined).catch(() => undefined)} data-case-action="primary" className={primary}>{startAction.isPending ? 'Đang cập nhật…' : 'Bắt đầu kiểm tra'}</button><ErrorText error={startAction.error} /></div>}
     {request.status === 'INSPECTING' && <ShopReturnInspectionDialog key={request.id} request={request} />}
   </div>;
@@ -253,7 +253,7 @@ function AdminActions({ request }: { request: ReturnDetail }) {
     <h2 className="font-bold">Đã lưu kết luận trách nhiệm</h2>
     <p className="mt-2">Bên chịu trách nhiệm: <strong>{liabilityLabels[savedAssessment.data?.liability || ''] || 'Chưa xác định'}</strong></p>
     {savedAssessment.data?.notes && <p className="mt-1 text-[#7D715E]">Căn cứ: {savedAssessment.data.notes}</p>}
-    <p className="mt-2 text-[#7D715E]">Hồ sơ vẫn ở bước xử lý hiện tại. Khách cần gửi hàng trả về Shop; sau khi nhận và kiểm tra, Shop chọn đổi sản phẩm hoặc hoàn tiền theo kết luận này.</p>
+    <p className="mt-2 text-[#7D715E]">Hồ sơ vẫn ở bước xử lý hiện tại. Khách cần gửi hàng trả về cửa hàng; sau khi nhận và kiểm tra, cửa hàng chọn đổi sản phẩm hoặc hoàn tiền theo kết luận này.</p>
     <Link to="/admin/return-disputes" className="mt-3 inline-block font-semibold text-[#8A6736] underline">Quay lại danh sách đổi trả</Link>
   </section>;
   if (!mayAssess) return <p className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm text-[#7D715E]">
@@ -261,13 +261,13 @@ function AdminActions({ request }: { request: ReturnDetail }) {
   </p>;
   return <ReturnActionDialog title="Xác định bên chịu trách nhiệm" busy={assessment.isPending}><form className="space-y-3 rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4"
     onSubmit={(event) => { event.preventDefault(); if (liability) void assessment.mutateAsync({ liability, notes: notes.trim() }).catch(() => undefined); }}>
-    <h2 className="font-bold">System Manager xác định bên chịu trách nhiệm</h2>
+    <h2 className="font-bold">Quản lý vận hành xác định bên chịu trách nhiệm</h2>
     <p className="text-sm text-[#7D715E]">Đối chiếu ảnh, video mở hộp, biên bản đóng gói và lịch sử vận đơn trước khi kết luận. Nếu chưa đủ chứng cứ, giữ hồ sơ để xác minh thêm.</p>
-    <p className="text-sm text-[#7D715E]">Vận đơn GHN gốc: {request.order.outboundGhnTrackingNumber || 'Chưa có'}. Việc đổi hoặc hoàn cho khách không chờ GHN bồi hoàn cho Shop.</p>
+    <p className="text-sm text-[#7D715E]">Vận đơn GHN gốc: {request.order.outboundGhnTrackingNumber || 'Chưa có'}. Việc đổi hoặc hoàn cho khách không chờ GHN bồi hoàn cho cửa hàng.</p>
     <select value={liability} onChange={(event) => setLiability(event.target.value as typeof liability)} className={field}>
       <option value="">Chọn bên chịu trách nhiệm</option>
       <option value="LOGISTICS_FAULT" disabled={!request.order.outboundGhnTrackingNumber}>GHN / vận chuyển</option>
-      <option value="SHOP_FAULT">Shop / hàng hóa</option>
+      <option value="SHOP_FAULT">Cửa hàng / hàng hóa</option>
       <option value="CUSTOMER_REASON">Khách đổi ý</option>
     </select>
     <textarea required minLength={10} maxLength={2000} rows={3} value={notes}
@@ -288,7 +288,7 @@ function AdminRefundRetry({ request }: { request: ReturnDetail }) {
       !request.refund || !['PENDING', 'FAILED'].includes(request.refund.status)) return null;
   return <section className="rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB] p-4 text-sm">
     <h2 className="font-bold">Hoàn tiền đang chờ xử lý</h2>
-    <p className="mt-2 text-[#7D715E]">Số tiền {money(request.refund.amount)} chưa vào ví khách. Thu nhập KOL chỉ bị thu hồi sau khi hoàn tiền thành công.</p>
+    <p className="mt-2 text-[#7D715E]">Số tiền {money(request.refund.amount)} chưa vào ví khách. Thu nhập CTV chỉ bị thu hồi sau khi hoàn tiền thành công.</p>
     {!request.events.some(event => event.type === 'CUSTOMER_REFUND_CONFIRMED') && <p className="mt-2 text-[#7D715E]">Khách cần mở hồ sơ trong đơn hàng và xác nhận đồng ý hoàn tiền. Manager không thể chuyển tiền trước bước này.</p>}
     {request.events.some(event => event.type === 'CUSTOMER_REFUND_CONFIRMED') && <button type="button" disabled={retry.isPending}
       onClick={() => void retry.mutateAsync(undefined).catch(() => undefined)} className={`${primary} mt-3`}>
@@ -360,13 +360,13 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
             <p className="mt-2 text-xl font-black text-[#8A6736]">{money(detail.data.partnerIncome.amount)}</p>
             <p className="mt-1 text-sm text-[#7D715E]">
               {detail.data.partnerIncome.status === 'REVERSED'
-                ? 'Đã thu hồi toàn bộ thu nhập của đơn sau khi hoàn tiền thành công; ví KOL còn 0 ₫ từ đơn này.'
+                ? 'Đã thu hồi toàn bộ thu nhập của đơn sau khi hoàn tiền thành công; ví CTV còn 0 ₫ từ đơn này.'
                 : detail.data.resolution === 'EXCHANGE'
-                  ? 'Đổi hàng 1-1: khoản thu nhập của KOL được bảo lưu.'
+                  ? 'Đổi hàng 1-1: khoản thu nhập của CTV được bảo lưu.'
                   : detail.data.partnerIncome.status === 'PENDING'
                     ? 'Đang tạm giữ đối soát, chưa thể rút.'
                     : detail.data.partnerIncome.status === 'AVAILABLE'
-                      ? 'Đã giải tỏa vào số dư khả dụng của KOL.'
+                      ? 'Đã giải tỏa vào số dư khả dụng của CTV.'
                       : 'Mức dự kiến theo đơn; hệ thống sẽ ghi ví khi đơn đủ điều kiện.'}
             </p>
           </section>}
@@ -376,14 +376,14 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
               <div><strong>{detail.data.order.storeName}</strong><Link to={`/customer/orders/${encodeURIComponent(detail.data.order.id)}`}>Xem đơn hàng gốc</Link></div></div>
           </section>}
           {detail.data.shopResponse && <section className="rounded-xl border border-[#EEDFC6] bg-white p-4 text-sm">
-            <h2 className="text-sm font-semibold">Phản hồi của Shop</h2>
+            <h2 className="text-sm font-semibold">Phản hồi của cửa hàng</h2>
             {(() => {
               const event = [...detail.data.events].reverse().find(event => ['REQUESTED_TO_SHOP_APPROVED', 'REQUESTED_TO_SHOP_REJECTED'].includes(event.type));
               return event && <time dateTime={event.createdAt} className="mt-1 block text-xs text-[#7D715E]">Phản hồi lúc {new Date(event.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>;
             })()}
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{detail.data.shopResponse}</p>
             {mode === 'customer' && ['SHOP_REJECTED', 'INSPECTION_REJECTED'].includes(detail.data.status) && <p className="mt-3 rounded-lg bg-[#FBF5EB] p-3 text-xs leading-relaxed text-[#7D715E]">
-              Đây là phản hồi của Shop, chưa phải kết quả phân xử của SCANMS. Nếu không đồng ý, bạn có thể yêu cầu SCANMS xem xét hồ sơ và bằng chứng.
+              Đây là phản hồi của cửa hàng, chưa phải kết quả phân xử của SCANMS. Nếu không đồng ý, bạn có thể yêu cầu SCANMS xem xét hồ sơ và bằng chứng.
             </p>}
           </section>}
           {mode !== 'customer' && <ReturnOutcomeCard request={detail.data} />}
@@ -412,14 +412,32 @@ function LegacyReturnDetailPage({ mode }: { mode: 'customer' | 'shop' | 'admin' 
             <dt>Số điện thoại</dt><dd>{detail.data.order.customerPhone || 'Chưa ghi nhận'}</dd>
             <dt>Địa chỉ</dt><dd>{detail.data.order.shippingAddress || 'Chưa ghi nhận'}</dd>
             <dt>Phương án yêu cầu</dt><dd>{detail.data.preferredResolution === 'EXCHANGE' ? 'Đổi sản phẩm mới' : detail.data.preferredResolution === 'REFUND' ? 'Hoàn tiền vào ví' : 'Chưa ghi nhận'}</dd>
-            <dt>Thù lao KOL liên quan</dt><dd>{detail.data.partnerIncome ? money(detail.data.partnerIncome.amount) : 'Chưa ghi nhận'}</dd>
+            <dt>Thù lao CTV liên quan</dt><dd>{detail.data.partnerIncome ? money(detail.data.partnerIncome.amount) : 'Chưa ghi nhận'}</dd>
             <dt>Trạng thái khoản tiền</dt><dd>{detail.data.partnerIncome ? ({ NOT_POSTED: 'Chưa ghi ví', PENDING: 'Chờ đối soát', AVAILABLE: 'Đã khả dụng', REVERSED: 'Đã thu hồi' }[detail.data.partnerIncome.status]) : 'Chưa ghi nhận'}</dd>
             {detail.data.refund && <><dt>Khoản hoàn cho khách</dt><dd>{money(detail.data.refund.amount)}</dd></>}
-          </dl>{detail.data.resolution === 'EXCHANGE' && <p>Đổi hàng 1–1: bảo lưu thù lao trên đơn gốc.</p>}</aside>}
+          </dl>
+          {detail.data.partnerIncome && (() => {
+            const totalComm = detail.data.partnerIncome.amount;
+            const partComm = detail.data.partnerIncome.returnedItemsAmount;
+            const isPartial = partComm != null && partComm > 0 && totalComm > 0 && partComm < totalComm;
+            const affected = isPartial ? partComm : totalComm;
+            return (
+              <div className="mt-3 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs leading-relaxed text-[#715126]">
+                <p className="m-0 font-semibold text-[#1A1612]">
+                  Tác động lên thù lao CTV ({isPartial ? `SP hoàn ${money(affected)} / cả đơn ${money(totalComm)}` : money(totalComm)})
+                </p>
+                <ul className="m-0 mt-1.5 list-disc space-y-1 pl-4">
+                  <li><strong>Đổi hàng 1-1:</strong> Bảo lưu 100% thù lao ({money(affected)}) trên đơn gốc.</li>
+                  <li><strong>Hoàn tiền:</strong> Thu hồi (Clawback) đúng phần thù lao của sản phẩm hoàn trả ({money(affected)}) về <strong>0 ₫</strong>{isPartial ? `; phần còn lại ${money(totalComm - affected)} giữ nguyên` : ''}.</li>
+                </ul>
+              </div>
+            );
+          })()}
+          </aside>}
           </div>
           {detail.data.events.filter((event) => event.type === 'SHOP_EVIDENCE_SUBMITTED').map((event) => <section key={event.id}
             className="rounded-2xl border border-[#EAE4D7] bg-white p-4">
-            <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"><div className="min-w-0"><h2 className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={17} className="text-[#B88E4F]" />Bằng chứng từ Shop</h2>
+            <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"><div className="min-w-0"><h2 className="flex items-center gap-2 text-sm font-bold"><ClipboardCheck size={17} className="text-[#B88E4F]" />Bằng chứng từ cửa hàng</h2>
             <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-[#7D715E]">{event.data?.details}</p></div>
             <div className="flex flex-wrap gap-2">
               {event.data?.evidenceUrls?.map((url, index) => <a key={url} href={url} target="_blank" rel="noreferrer"
@@ -479,7 +497,7 @@ function AdminReturnWorkspace() {
       </h1><p>{request.order.storeName} · {request.order.customerName || 'Chưa có tên khách'}</p></div>
       {request.partnerIncome && <div className="case-income">
         <Wallet size={22} aria-hidden="true"/>
-        <div>Thu nhập KOL {({REVERSED:'đã thu hồi',PENDING:'đang tạm giữ',AVAILABLE:'khả dụng',NOT_POSTED:'dự kiến'})[request.partnerIncome.status]}
+        <div>Thu nhập CTV {({REVERSED:'đã thu hồi',PENDING:'đang tạm giữ',AVAILABLE:'khả dụng',NOT_POSTED:'dự kiến'})[request.partnerIncome.status]}
           <strong>{money(request.partnerIncome.amount)}</strong>
         </div>
       </div>}

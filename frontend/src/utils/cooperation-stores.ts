@@ -29,11 +29,11 @@ export interface PartnerStore {
 function cooperationPreviewText(relation: StoreCooperation): string {
   if (relation.status === 'PENDING') {
     return relation.requestedByKol
-      ? 'Đang chờ Shop duyệt yêu cầu'
-      : 'Lời mời hợp tác từ Shop';
+      ? 'Đang chờ cửa hàng duyệt yêu cầu'
+      : 'Lời mời hợp tác từ cửa hàng';
   }
   if (relation.status === 'APPROVED') return 'Đã liên kết hợp tác';
-  if (relation.status === 'CANCELLED') return relation.requestedByKol ? 'Đã rút yêu cầu hợp tác' : 'Shop đã thu hồi lời mời';
+  if (relation.status === 'CANCELLED') return relation.requestedByKol ? 'Đã rút yêu cầu hợp tác' : 'Cửa hàng đã thu hồi lời mời';
   if (relation.status === 'TERMINATED') return 'Hợp tác đã chấm dứt';
   if (relation.status === 'BLOCKED') return 'Cửa hàng đã khóa hợp tác';
   return 'Hợp tác đã bị từ chối';

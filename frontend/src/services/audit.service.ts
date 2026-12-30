@@ -116,7 +116,9 @@ export const auditService = {
       params: { timeframe: timeframe || "30d" },
       headers: { "x-skip-cache": "1" },
     });
-    return res.data?.data || res.data || res;
+    const body = res.data?.data ?? res.data ?? res;
+    // Backend returns { success: true, data: stats } which TransformInterceptor wraps a second time.
+    return (body?.data && typeof body.data.totalEvents === 'number') ? body.data : body;
   },
 
   /**

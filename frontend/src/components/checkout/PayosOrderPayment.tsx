@@ -167,7 +167,7 @@ export function PayosOrderPayment({ orderCode, storeName, onPaid, showOrderHeadi
                 try { await navigator.clipboard.writeText(link.checkoutUrl!); setCopied(true); }
                 catch { setError('Không sao chép được liên kết. Vui lòng thử lại hoặc mở trang PayOS.'); }
               }} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#EAE4D7] bg-white px-3 py-2 text-xs font-medium text-[#1A1612] hover:bg-[#FBF5EB]">
-                <Copy size={14} />{copied ? 'Đã sao chép liên kết' : 'Sao chép link gửi khách'}
+                <Copy size={14} />{copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết gửi khách'}
               </button>}
             </div>
           </div>

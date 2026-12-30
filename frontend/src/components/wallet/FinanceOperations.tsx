@@ -83,8 +83,8 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
     ? costReport.loading || costReport.error || !costReport.data ? null : costs.exportRows
     : section === 'tax'
     ? !report || reportLoading ? null : async () => ({
-        name: 'Phí vận hành', columns: ['Mã chi trả', 'Đối tác', 'Mã số thuế', 'Thu nhập gộp', 'Phí vận hành', 'Thực nhận', 'Mã ngân hàng'],
-        rows: report.items.map(row => [row.id, row.collaborator.fullName, row.collaborator.collaboratorProfile?.taxCode,
+        name: 'Phí vận hành', columns: ['Mã chi trả', 'Đối tác', 'Thu nhập gộp', 'Phí vận hành', 'Thực nhận', 'Mã ngân hàng'],
+        rows: report.items.map(row => [row.id, row.collaborator.fullName,
           Number(row.amount), Number(row.taxAmount), Number(row.netAmount), row.bankRefCode]),
       })
     : !ledger || ledgerReport.loading ? null : async () => ({
@@ -110,7 +110,6 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
       [
         "Mã chi trả",
         "Đối tác",
-        "Mã số thuế",
         "Thu nhập gộp",
         "Phí vận hành",
         "Thực nhận",
@@ -119,7 +118,6 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
       ...report.items.map((r) => [
         r.id,
         r.collaborator.fullName,
-        r.collaborator.collaboratorProfile?.taxCode,
         r.amount,
         r.taxAmount,
         r.netAmount,
@@ -141,11 +139,11 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
   return (
     <section className="finance-operations space-y-5 rounded-2xl border border-[#EAE4D7] bg-white p-5 text-[#1A1612]" aria-busy={selectedReport.loading}>
       {issuePayoutId && <PayoutEvidenceDialog id={issuePayoutId} focusCode="TAX_ID" onClose={() => setIssuePayoutId(null)}/>}
-      {section === 'costs' ? <CostMetrics rows={costReport.data ? costs.summaryRows : undefined}/> : <section className="kol-metrics" aria-label="Tổng hợp chi trả KOL">
+      {section === 'costs' ? <CostMetrics rows={costReport.data ? costs.summaryRows : undefined}/> : <section className="kol-metrics" aria-label="Tổng hợp chi trả CTV">
         {[
           { label: 'Tổng chi trả', value: report?.gross, icon: Wallet, note: 'Trước khi trừ phí' },
           { label: 'Phí vận hành', value: report?.tax, icon: Coins, note: 'Khấu trừ từ khoản chi trả' },
-          { label: 'KOL thực nhận', value: report?.net, icon: Landmark, note: 'Sau khi trừ phí' },
+          { label: 'CTV thực nhận', value: report?.net, icon: Landmark, note: 'Sau khi trừ phí' },
         ].map(({ label, value, icon: Icon, note }) => <article key={label}>
           <Icon aria-hidden="true"/>
           <h3>{label}</h3>
@@ -170,7 +168,7 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
           {section === 'costs' && <CostFilters table={costs}/>}
           <div className="finance-operation-actions">
         {!reportMonth && <><VietnamMonthPicker compact value={month} max={new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'}).slice(0,7)} label="Kỳ chi trả" disabled={busy} onChange={setMonth}/>
-        <button type="button" className={button} style={{ visibility: section === 'tax' ? 'visible' : 'hidden' }} aria-hidden={section !== 'tax'} tabIndex={section === 'tax' ? 0 : -1} disabled={section !== 'tax' || busy || reportLoading || !report?.items.length} onClick={exportCsv} title={!report?.items.length ? 'Kỳ này chưa có khoản chi trả thực tế để xuất' : 'Tải báo cáo theo kỳ đã chọn'}>Xuất CSV</button></>}
+        <button type="button" className={button} style={{ visibility: section === 'tax' ? 'visible' : 'hidden' }} aria-hidden={section !== 'tax'} tabIndex={section === 'tax' ? 0 : -1} disabled={section !== 'tax' || busy || reportLoading || !report?.items.length} onClick={exportCsv} title={!report?.items.length ? 'Kỳ này chưa có khoản chi trả thực tế để xuất' : 'Tải báo cáo theo kỳ đã chọn'}>Xuất tệp CSV</button></>}
             <label className="fee-selector">
               {section === 'tax' ? <ReceiptText size={16}/> : section === 'costs' ? <Coins size={16}/> : <BookOpen size={16}/>}
               <select aria-label="Nghiệp vụ đối soát" value={section} disabled={busy} onChange={event => {
@@ -210,7 +208,7 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
           </div>}
           <div className="overflow-x-auto">
             <table className="w-full text-left">
-              <thead><tr><th>KOL</th><th>Mã lệnh</th><th>Trước phí</th><th>Phí hệ thống</th><th>Thực nhận</th><th>Chứng từ</th></tr></thead>
+              <thead><tr><th>CTV</th><th>Mã lệnh</th><th>Trước phí</th><th>Phí vận hành</th><th>Thực nhận</th><th>Chứng từ</th></tr></thead>
               <tbody>{report.items.map(row => {
                 const avatar = row.collaborator.avatarUrl?.trim() || row.collaborator.collaboratorProfile?.avatarUrl?.trim();
                 return <tr key={row.id} className="border-t border-[#EAE4D7]">
@@ -254,7 +252,7 @@ export function FinanceOperations({ active = true, reportMonth, exportSlot, onBu
             await api.post(`/admin/payouts/${id}/fee-certificate`, body, {
               headers: { "Content-Type": "multipart/form-data" },
             });
-            setMessage("Đã đính kèm chứng từ. KOL có thể tải PDF tại ví của mình.");
+            setMessage("Đã đính kèm chứng từ. CTV có thể tải PDF tại ví của mình.");
             setCertificateId('');
           } finally {
             setBusy(false);

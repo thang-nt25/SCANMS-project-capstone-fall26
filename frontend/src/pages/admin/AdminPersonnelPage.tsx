@@ -99,7 +99,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'SHOP_MANAGER' | 'SYSTEM_MANAGER' | 'SYSTEM_ADMIN' | 'STORES'>(section === 'stores' ? 'STORES' : 'ALL');
   useEffect(() => { setRoleFilter(section === 'stores' ? 'STORES' : 'ALL'); setSearchQuery(''); }, [section]);
   const [storePage, setStorePage] = useState(1);
-  const [storeStatusFilter, setStoreStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'>('ALL');
+  const [storeStatusFilter, setStoreStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED'>('ACTIVE');
   const [staffStatusFilter, setStaffStatusFilter] = useState('ALL');
   useEffect(() => { setStorePage(1); }, [searchQuery, storeStatusFilter]);
   const [staffDialog, setStaffDialog] = useState<{ staff: InternalStaffMember; mode: StaffDialogMode } | null>(null);
@@ -659,7 +659,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
           ['PAUSED','Tạm ngưng',loading ? undefined : pausedStoresCount,Power],
           ['ARCHIVED','Đã lưu trữ',loading ? undefined : archivedStoresCount,Archive],
         ]}/> :
-        <DirectoryMetrics<'ALL'|'SYSTEM_MANAGER'|'SHOP_MANAGER'|'INACTIVE'>
+          <DirectoryMetrics<'ALL'|'SYSTEM_MANAGER'|'SHOP_MANAGER'|'SYSTEM_ADMIN'|'INACTIVE'>
           active={staffStatusFilter === 'ALL' ? roleFilter : staffStatusFilter}
           onSelect={key=>{
             setSearchQuery(''); setStaffPage(1);
@@ -669,6 +669,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
             ['ALL','Tổng nhân sự',loading ? undefined : staffList.length,UsersRound],
             ['SYSTEM_MANAGER','Vận hành',loading ? undefined : staffList.filter(s=>s.role==='SYSTEM_MANAGER').length,ShieldCheck],
             ['SHOP_MANAGER','Quản lý cửa hàng',loading ? undefined : staffList.filter(s=>s.role==='SHOP_MANAGER').length,Store],
+            ['SYSTEM_ADMIN','Quản trị viên',loading ? undefined : staffList.filter(s=>s.role==='SYSTEM_ADMIN').length,ShieldCheck],
             ['INACTIVE','Ngừng hoạt động',loading ? undefined : staffList.filter(s=>!s.isActive).length,LockKeyhole],
           ]}/>}
       <div className="dir-list">
@@ -877,7 +878,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
             <button type="button" disabled={storeSubmitting} onClick={() => setIsStoreModalOpen(false)} className="h-[42px] rounded-[4px]! border border-[#EAE4D7] bg-white px-5 text-sm disabled:opacity-50">Hủy</button>
             <button type="submit" form="create-store-form" disabled={storeSubmitting || uploadingLogo} className="inline-flex h-[42px] items-center gap-2 rounded-[4px]! bg-[#C59B58]! px-5 text-sm font-semibold text-[#231D15] hover:bg-[#B88E4F]! disabled:opacity-50">{storeSubmitting && <Loader2 size={16} className="animate-spin" />}{storeSubmitting ? 'Đang lưu…' : 'Tạo cửa hàng'}</button>
           </div></div>}>
-<form id="create-store-form" onSubmit={handleCreateStore} className="store-setup-form [&_.store-setup-grid]:gap-4! [&_.store-setup-grid]:bg-transparent! [&_.store-setup-card]:rounded-[6px]! [&_.store-setup-card]:border! [&_.store-setup-card]:border-[#EAE4D7]! [&_.store-setup-card]:p-4! lg:[&_.store-setup-card]:p-5! [&_.store-setup-heading]:mb-0! [&_.store-setup-heading]:min-h-0! [&_.store-setup-heading]:pb-3! [&_.store-setup-heading]:text-base! [&_.store-setup-heading-icon]:size-8! [&_.store-setup-heading-icon]:rounded-[4px]! [&_.store-setup-card_input:not([type=file])]:rounded-[4px]! [&_.store-setup-card_select]:rounded-[4px]! [&_.store-setup-card_textarea]:rounded-[4px]! [&_button[aria-haspopup=listbox]]:rounded-[4px]! [&_.store-setup-card_label]:text-[13px]! [&_.store-setup-card_input]:text-sm! [&_.store-setup-card_select]:text-sm! [&_button[aria-haspopup=listbox]]:text-sm!">
+<form id="create-store-form" onSubmit={handleCreateStore} onInvalid={(e) => { const el = e.target as HTMLInputElement; if (el.validity?.valueMissing) el.setCustomValidity('Vui lòng điền thông tin bắt buộc này.'); else if (el.validity?.typeMismatch) el.setCustomValidity('Định dạng nhập chưa hợp lệ.'); else if (el.validity?.patternMismatch) el.setCustomValidity('Giá trị chưa đúng định dạng yêu cầu.'); }} onInput={(e) => (e.target as HTMLInputElement).setCustomValidity?.('')} className="store-setup-form [&_.store-setup-grid]:gap-4! [&_.store-setup-grid]:bg-transparent! [&_.store-setup-card]:rounded-[6px]! [&_.store-setup-card]:border! [&_.store-setup-card]:border-[#EAE4D7]! [&_.store-setup-card]:p-4! lg:[&_.store-setup-card]:p-5! [&_.store-setup-heading]:mb-0! [&_.store-setup-heading]:min-h-0! [&_.store-setup-heading]:pb-3! [&_.store-setup-heading]:text-base! [&_.store-setup-heading-icon]:size-8! [&_.store-setup-heading-icon]:rounded-[4px]! [&_.store-setup-card_input:not([type=file])]:rounded-[4px]! [&_.store-setup-card_select]:rounded-[4px]! [&_.store-setup-card_textarea]:rounded-[4px]! [&_button[aria-haspopup=listbox]]:rounded-[4px]! [&_.store-setup-card_label]:text-[13px]! [&_.store-setup-card_input]:text-sm! [&_.store-setup-card_select]:text-sm! [&_button[aria-haspopup=listbox]]:text-sm!">
               <div className="store-setup-grid">
                 {/* Cột 1: Thông tin thương hiệu & Logo Upload */}
                 <div className="store-setup-card grid content-start gap-4 space-y-0! lg:grid-rows-[auto_80px_64px_64px_minmax(132px,1fr)]">
@@ -943,6 +944,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                     </label>
                     <input
                       type="text"
+                      required
                       placeholder="Ví dụ: Sora Skincare & Cosmetics"
                       value={storeForm.name}
                       onChange={(e) => setStoreForm((prev) => ({ ...prev, name: e.target.value }))}
@@ -956,7 +958,10 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                       Ngành hàng <span className="text-[#DC2626]">*</span>
                     </label>
 
-                    <CustomSelect value={storeForm.categoryName} onChange={categoryName => setStoreForm(prev => ({...prev, categoryName}))} allowClear={false} options={categories.map(cat => ({value:cat,label:cat}))} />
+                    <div className="space-y-1.5">
+                      <CustomSelect value={storeForm.categoryName} onChange={categoryName => setStoreForm(prev => ({...prev, categoryName}))} allowClear={false} options={categories.map(cat => ({value:cat,label:cat}))} />
+                      <p className="m-0 text-[11px] leading-snug text-[#8C6226]">Ngành hàng sẽ bị <strong>khóa cố định</strong> sau khi tạo cửa hàng để đảm bảo kiểm soát chính sách hoa hồng và giá sàn.</p>
+                    </div>
                   </div>
 
                   {/* Description */}
@@ -1101,6 +1106,7 @@ export const AdminPersonnelPage: React.FC<PersonnelPageProps> = ({ section = 'st
                     </label>
                     <input
                       type="text"
+                      required
                       placeholder="Số nhà, tên đường…"
                       value={storeForm.detailAddress}
                       onChange={(e) => setStoreForm((prev) => ({ ...prev, detailAddress: e.target.value }))}

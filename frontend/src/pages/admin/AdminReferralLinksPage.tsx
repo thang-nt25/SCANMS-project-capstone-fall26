@@ -113,7 +113,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
       const all = await reportRows();
       if (!all.length) return toast.error('Không có liên kết phù hợp.');
       downloadReport('lien-ket-tiep-thi.csv', [
-        ['Mã link','Liên kết','Ngày tạo','Sản phẩm','Cửa hàng','KOL','Kênh','Lượt nhấp','Đơn','Trạng thái'],
+        ['Mã liên kết','Liên kết','Ngày tạo','Sản phẩm','Cửa hàng','CTV','Kênh','Lượt nhấp','Đơn','Trạng thái'],
         ...all.map(row => [row.shortCode,row.shortUrl,new Date(row.createdAt).toLocaleDateString('vi-VN'),
           row.product?.title,row.store?.name,row.collaborator?.fullName,row.channel || 'Chưa gắn',row.totalClicks,row.totalOrders,row.status]),
       ]);
@@ -145,7 +145,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
     } catch (err: any) {
       if(request!==sequence.current) return;
       if (err?.response?.status === 403 || err?.status === 403) {
-        setErrorMsg('Bạn không có quyền quản trị cấp sàn (SYSTEM_ADMIN hoặc SYSTEM_MANAGER) để truy cập dữ liệu liên kết tiếp thị này.');
+        setErrorMsg('Bạn không có quyền quản trị hệ thống để truy cập dữ liệu liên kết tiếp thị này.');
       } else {
         setErrorMsg(err.message || 'Lỗi khi tải danh sách liên kết tiếp thị toàn hệ thống');
       }
@@ -282,7 +282,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
         <form onSubmit={handleSearch} className="flex gap-2 min-w-0">
           <div className="relative min-w-0 flex-1">
             <Search size={15} aria-hidden="true" className="absolute left-3 top-3 text-[#7D715E] pointer-events-none" />
-            <input id="admin-referral-search" aria-label="Tìm liên kết tiếp thị" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã link, sản phẩm, KOL…" className="w-full h-[38px] pl-8.5 pr-2.5 py-2 border border-[#EAE4D7] rounded-lg bg-white text-[#1A1612] text-xs outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]" />
+            <input id="admin-referral-search" aria-label="Tìm liên kết tiếp thị" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm mã liên kết, sản phẩm, CTV…" className="w-full h-[38px] pl-8.5 pr-2.5 py-2 border border-[#EAE4D7] rounded-lg bg-white text-[#1A1612] text-xs outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#FBF5EB]" />
           </div>
         </form>
         <FinancePeriod compactBelow value={period} onChange={value => {setPeriod(value);setPage(1)}} hint="Theo ngày tạo liên kết"/>
@@ -306,9 +306,9 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
                 <caption className="sr-only">Liên kết tiếp thị trên hệ thống SCANMS</caption>
                 <colgroup className="hidden lg:table-column-group"><col style={{width:'16%'}}/><col style={{width:'22%'}}/><col style={{width:'17%'}}/><col style={{width:'9%'}}/><col style={{width:'8%'}}/><col style={{width:'5%'}}/><col style={{width:'11%'}}/><col style={{width:'12%'}}/></colgroup>
                 <thead className="hidden bg-[#FAF8F5] lg:table-header-group"><tr>
-                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">Mã link</th>
-                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">Sản phẩm & gian hàng</th>
-                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">KOL tiếp thị</th>
+                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">Mã liên kết</th>
+                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">Sản phẩm & cửa hàng</th>
+                  <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">CTV tiếp thị</th>
                   <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap">Kênh</th>
                   <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap text-right">Lượt nhấp</th>
                   <th scope="col" className="h-11 px-3 py-2.5 border-b border-[#EAE4D7] text-[#7D715E] text-xs font-medium whitespace-nowrap text-right">Đơn</th>
@@ -322,7 +322,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
                     const statusLabel = link.status === 'BLOCKED' ? 'Bị khóa' : link.status === 'PAUSED' ? 'Tạm dừng' : link.status === 'EXPIRED' ? 'Hết hạn' : 'Hoạt động';
                     return (
                       <tr key={link.id} className="grid min-h-[76px] grid-cols-2 items-center gap-y-1 border-b border-[#EAE4D7] transition-colors last:border-b-0 hover:bg-[#FAF8F5] lg:table-row">
-                        <td data-label="Mã link" className="p-3 text-xs align-middle">
+                        <td data-label="Mã liên kết" className="p-3 text-xs align-middle">
                           <div className="flex min-w-0 items-center gap-1">
                             <button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-xs font-semibold text-[#805B27]" onClick={()=>setDetailLink(link)} title="Xem thông tin liên kết"><code className="whitespace-nowrap">{link.shortCode}</code></button>
                             <button type="button" onClick={() => { void handleCopy(link.shortCode, fullUrl); }} aria-label={'Sao chép liên kết ' + link.shortCode} title="Sao chép liên kết" className="grid place-items-center w-7 h-7 shrink-0 rounded text-[#7D715E] hover:text-[#B88E4F] hover:bg-[#FBF5EB] cursor-pointer">
@@ -342,7 +342,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
                             </div>
                           </div>
                         </td>
-                        <td data-label="KOL tiếp thị" className="p-3 text-xs align-middle">
+                        <td data-label="CTV tiếp thị" className="p-3 text-xs align-middle">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="grid place-items-center w-8 h-8 shrink-0 border border-[#EEDFC6] rounded-full bg-white text-[#B88E4F] text-xs font-medium relative overflow-hidden">{link.collaborator?.avatarUrl && <img className="absolute inset-0 size-full object-cover" alt="" src={link.collaborator.avatarUrl} onError={e=>{e.currentTarget.hidden=true}}/>}{link.collaborator?.fullName?.charAt(0) || <User size={14} />}</span>
                             <div className="min-w-0"><p className="line-clamp-2 text-xs font-medium leading-relaxed" title={link.collaborator?.fullName}>{link.collaborator?.fullName || 'Ẩn danh'}</p><p className="truncate text-[#7D715E] text-[10px]" title={link.collaborator?.email}>{link.collaborator?.email || ''}</p></div>
@@ -389,7 +389,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
       </section>
       </div>
 
-      {detailLink && <Modal isOpen onClose={()=>setDetailLink(null)} title="Thông tin liên kết" subtitle={detailLink.shortCode} maxWidth="lg" stickyHeader><dl className="referral-detail-facts">{[['Tiêu đề',detailLink.label],['Sản phẩm',detailLink.product?.title],['Cửa hàng',detailLink.store?.name],['KOL',detailLink.collaborator?.fullName],['Kênh',detailLink.channel],['UTM source',detailLink.utmSource],['UTM medium',detailLink.utmMedium],['UTM campaign',detailLink.utmCampaign],['UTM content',detailLink.utmContent],['Ngày tạo',new Date(detailLink.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})],['Hết hạn',detailLink.expiresAt?new Date(detailLink.expiresAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Không thiết lập']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'Chưa có thông tin'}</dd></div>)}</dl></Modal>}
+      {detailLink && <Modal isOpen onClose={()=>setDetailLink(null)} title="Thông tin liên kết" subtitle={detailLink.shortCode} maxWidth="lg" stickyHeader><dl className="referral-detail-facts">{[['Tiêu đề',detailLink.label],['Sản phẩm',detailLink.product?.title],['Cửa hàng',detailLink.store?.name],['CTV',detailLink.collaborator?.fullName],['Kênh',detailLink.channel],['Nguồn theo dõi',detailLink.utmSource],['Kênh trung gian',detailLink.utmMedium],['Mã chương trình',detailLink.utmCampaign],['Nội dung',detailLink.utmContent],['Ngày tạo',new Date(detailLink.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})],['Hết hạn',detailLink.expiresAt?new Date(detailLink.expiresAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Không thiết lập']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'Chưa có thông tin'}</dd></div>)}</dl></Modal>}
 
       {isBlockModalOpen && selectedLinkToBlock && (
         <Modal isOpen title="Khóa liên kết tiếp thị" icon={<LockKeyhole size={19}/>}
@@ -415,7 +415,7 @@ export default function AdminReferralLinksPage({actions}: {actions?: HTMLElement
                 </div>
               </div>
               <dl>
-                <div><dt>KOL tiếp thị</dt><dd>{selectedLinkToBlock.collaborator?.fullName || 'Chưa cập nhật'}</dd></div>
+                <div><dt>CTV tiếp thị</dt><dd>{selectedLinkToBlock.collaborator?.fullName || 'Chưa cập nhật'}</dd></div>
                 <div><dt>Mã liên kết</dt><dd>
                   <code>{selectedLinkToBlock.shortCode}</code>
                   <button type="button" aria-label="Sao chép liên kết đang chọn" onClick={() => void handleCopy(selectedLinkToBlock.shortCode, publicWebsiteUrl('/r/' + selectedLinkToBlock.shortCode))}>

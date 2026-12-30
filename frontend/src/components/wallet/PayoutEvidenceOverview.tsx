@@ -11,13 +11,16 @@ export interface PayoutOverviewData {
   name: string;
   requestStatus: string;
   contact?: { email: string | null; phone: string | null; avatarUrl: string | null };
-  profile?: { kycStatus: string; idNumberMasked: string | null; taxCode: string | null; bankName: string | null; accountNumber: string | null; accountName: string | null; updatedAt: string | null; verifiedAt: string | null };
+  profile?: { kycStatus: string; idNumberMasked: string | null; taxCode: string | null; bankName: string | null; accountNumber: string | null; accountName: string | null; updatedAt: string | null; verifiedAt: string | null; verifiedByName?: string | null };
   payout?: { createdAt: string | null; processedAt: string | null; amount: string; taxAmount: string; netAmount: string; bankName: string | null; accountNumber: string | null; accountName: string | null; bankRefCode: string | null; approvedBy: string | null; hasBill: boolean; isTest: boolean };
   checks: { code: string; passed: boolean; documents: { label: string; url: string | null }[] }[];
 }
 export const evidenceDate = (value?: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa ghi nhận';
 const money = (value?: string) => value != null && Number.isFinite(Number(value)) ? `${Number(value).toLocaleString('vi-VN')} đ` : 'Chưa ghi nhận';
-const safeImage = (value?: string | null) => { try { const url = new URL(value || ''); return url.protocol === 'https:' ? url.href : null; } catch { return null; } };
+const safeImage = (value?: string | null) => {
+  if (typeof value === 'string' && value.startsWith('/assets/')) return value;
+  try { const url = new URL(value || ''); return url.protocol === 'https:' ? url.href : null; } catch { return null; }
+};
 const copy = async (value: string) => { try { await navigator.clipboard.writeText(value); toast.success('Đã sao chép'); } catch { toast.error('Chưa sao chép được'); } };
 export function PayoutPerson({ data }: { data: PayoutOverviewData }) {
   const avatar = safeImage(data.contact?.avatarUrl);
@@ -49,8 +52,8 @@ export function PayoutEvidenceOverview({ data, panel, id }: { data: PayoutOvervi
     {panel === 'profile' ?
       <section className="payout-evidence-card"><h3>Thông tin định danh</h3><dl className="payout-evidence-facts">
         <div><dt>Tên hồ sơ</dt><dd>{data.name}</dd></div><div><dt>Số CCCD</dt><dd>{profile?.idNumberMasked || 'Chưa bổ sung'}</dd></div>
-        <div><dt>Mã số thuế</dt><dd>{profile?.taxCode || 'Chưa bổ sung'}</dd></div><div><dt>Trạng thái KYC</dt><dd>{profile?.kycStatus === 'VERIFIED' ? 'Đã xác minh' : profile?.kycStatus === 'REJECTED' ? 'Cần bổ sung' : 'Chưa xác minh'}</dd></div>
-        <div><dt>Xác minh lúc</dt><dd>{evidenceDate(profile?.verifiedAt)}</dd></div><div><dt>Người duyệt KYC</dt><dd>Chưa ghi nhận</dd></div><div><dt>Hồ sơ cập nhật</dt><dd>{evidenceDate(profile?.updatedAt)}</dd></div>
+        <div><dt>Mã số thuế (tùy chọn)</dt><dd>{profile?.taxCode || 'Chưa bổ sung'}</dd></div><div><dt>Trạng thái xác minh</dt><dd>{profile?.kycStatus === 'VERIFIED' ? 'Đã xác minh' : profile?.kycStatus === 'REJECTED' ? 'Cần bổ sung' : 'Chưa xác minh'}</dd></div>
+        <div><dt>Xác minh lúc</dt><dd>{evidenceDate(profile?.verifiedAt)}</dd></div><div><dt>Người duyệt xác minh</dt><dd>{profile?.verifiedByName || 'Chưa ghi nhận'}</dd></div><div><dt>Hồ sơ cập nhật</dt><dd>{evidenceDate(profile?.updatedAt)}</dd></div>
       </dl></section>
       : panel === 'documents' ? <section className="payout-evidence-card"><h3>Ảnh định danh</h3><div className="payout-evidence-documents">{['CCCD mặt trước','CCCD mặt sau'].map((label,index) => {
         const url = safeImage(documents[index]?.url);

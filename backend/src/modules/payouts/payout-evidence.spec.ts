@@ -40,6 +40,16 @@ describe('payout evidence', () => {
     request.collaborator.collaboratorProfile = null as never;
     const result = await controller.evidence('payout');
     expect(result.checks.find(check => check.code === 'VERIFIED_KYC')).toMatchObject({ passed: false, documents: [{ url: null }, { url: null }] });
+    expect(result.profile.verifiedByName).toBeNull();
+  });
+  it('includes the latest verified KYC reviewer name from audit logs', async () => {
+    const { controller, prisma, request } = setup();
+    (request.collaborator.collaboratorProfile as any).id = 'profile-1';
+    prisma.auditLog.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ user: { fullName: 'Lê Thu Trang' } });
+    const result = await controller.evidence('payout');
+    expect(result.profile.verifiedByName).toBe('Lê Thu Trang');
   });
   it('sends missing bank information to the correct KOL without changing payout money', async () => {
     const { controller, prisma, request } = setup();

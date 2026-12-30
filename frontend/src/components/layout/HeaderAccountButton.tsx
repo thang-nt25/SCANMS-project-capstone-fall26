@@ -14,10 +14,10 @@ interface HeaderAccountButtonProps {
 
 const roles = {
   CUSTOMER: { label: 'Khách mua sắm', icon: ShoppingBag },
-  COLLABORATOR: { label: 'KOL', icon: Megaphone },
-  SHOP_MANAGER: { label: 'Chủ shop', icon: Store },
+  COLLABORATOR: { label: 'CTV', icon: Megaphone },
+  SHOP_MANAGER: { label: 'Chủ cửa hàng', icon: Store },
   SYSTEM_MANAGER: { label: 'Vận hành', icon: Shield },
-  SYSTEM_ADMIN: { label: 'Admin', icon: Shield },
+  SYSTEM_ADMIN: { label: 'Quản trị', icon: Shield },
 };
 
 export function HeaderAccountButton({ user, role, expanded, menuId, detail, darkMode = false, onClick }: HeaderAccountButtonProps) {

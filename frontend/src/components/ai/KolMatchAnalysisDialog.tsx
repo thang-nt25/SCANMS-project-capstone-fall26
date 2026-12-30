@@ -1,13 +1,13 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import './kol-match-analysis.css';
 import { createPortal } from 'react-dom';
-import { X, Handshake, Info, ChartNoAxesCombined, Gem, Medal, MessageSquare, ExternalLink } from 'lucide-react';
-import type { KolMatchResult, TargetProductSummary } from '../../services/ai-recommendation.service';
+import { Handshake, ChartNoAxesCombined, Gem, Medal, MessageSquare, ExternalLink, AlertTriangle } from 'lucide-react';
+import type { CampaignGoal, KolMatchResult, TargetProductSummary } from '../../services/ai-recommendation.service';
 import { handleProductImageError, handleAvatarImageError } from '../../utils/image-fallback.utils';
 import { getKolPriceComparison } from '../../utils/ai-price.utils';
 import { Modal } from '../ui/Modal';
-import { defaultAxisWeights } from './matching-settings';
-import { AssessmentGuide, MatchAssessment } from './MatchAssessment';
+import { defaultAxisWeights, extractConditionWarnings, followerTierLabel, isAxisAvailable, resolveMatchBadgeLabel } from './matching-settings';
+import { MatchAssessment } from './MatchAssessment';
 import { MatchingContributions, ScorePanel } from './MatchingContributions';
 import { AiRadarChart } from './AiRadarChart';
 
@@ -19,47 +19,35 @@ function channelUrl(value?: string) {
 }
 const number = (value?: number | null) => value == null ? '—' : value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
-export function KolMatchAnalysisDialog({ kol, product, onClose, onMessage, onInvite }: {
-  kol: KolMatchResult; product?: TargetProductSummary | null; onClose: () => void; onMessage?: () => void; onInvite?: () => void;
+export function KolMatchAnalysisDialog({ kol, product, campaignGoal, onClose, onMessage, onInvite }: {
+  kol: KolMatchResult; product?: TargetProductSummary | null; campaignGoal?: CampaignGoal; onClose: () => void; onMessage?: () => void; onInvite?: () => void;
 }) {
-  const [guide,setGuide] = useState(false);
-  const guideId = useId();
   const [view,setView] = useState(0);
-  const cold = kol.scoringMode === 'COLD_START' || (!kol.scoringMode && (kol.lifetimeStats?.totalOrders ?? 0) < 5);
+  const cold = Boolean(kol.isRisingStar);
   const weights = { ...defaultAxisWeights, ...kol.scoringWeights };
   const axes = [
     { key: 'categoryScore', label: 'Ngành & nội dung' },
-    { key: 'conversionRateScore', label: 'Chuyển đổi' },
+    { key: 'conversionRateScore', label: 'Hiệu suất bán' },
     { key: 'priceFitScore', label: 'Phân khúc giá' },
-    { key: 'trustAndReliabilityScore', label: 'Độ tin cậy vận hành' },
   ] as const;
   const price = getKolPriceComparison(kol.lifetimeStats?.avgSellingPrice, product?.price);
-  const conversion = cold || kol.lifetimeStats?.conversionRate == null ? '—' : number(kol.lifetimeStats.conversionRate)+'%';
+  const hasClicks = (kol.lifetimeStats?.totalClicks ?? 0) > 0;
+  const conversion = !(kol.lifetimeStats?.totalOrders > 0) || !hasClicks || kol.lifetimeStats?.conversionRate == null ? '—' : number(kol.lifetimeStats.conversionRate)+'%';
   const evidence = [
-    ['Theo dõi (lọc phụ trợ)', kol.evidence?.followers != null ? `${number(kol.evidence.followers)} follower${kol.evidence.followerTier ? ` · ${kol.evidence.followerTier}` : ''}` : 'Chưa có dữ liệu'],
+    ['Theo dõi (lọc phụ trợ)', kol.evidence?.followers != null ? `${number(kol.evidence.followers)} người theo dõi${kol.evidence.followerTier ? ` · ${followerTierLabel(kol.evidence.followerTier)}` : ''}` : 'Chưa có dữ liệu'],
     ['Ngành hàng', kol.categoryMatchSource === 'SALES' ? 'Có đơn đã giao/hoàn tất cùng ngành' : kol.categoryMatchSource === 'PROFILE' ? 'Khớp hồ sơ / kênh liên kết' : 'Chưa ghi nhận bằng chứng cùng ngành'],
     ...(kol.evidence?.profileScore != null ? [['Điểm hồ sơ', number(kol.evidence.profileScore)+'/100 · '+number(100*(1-(kol.evidence.industryWeight ?? 0)))+'% tiêu chí ngành và nội dung']] : []),
     ['Đơn ghi nhận', number(kol.lifetimeStats?.totalOrders)],
+    ['Doanh thu sạch', kol.lifetimeStats?.grossRevenue != null ? `${number(kol.lifetimeStats.grossRevenue)} ₫` : '—'],
     ['Chuyển đổi', conversion],
-    ['Giá bán TB', !cold && price.hasData ? `${price.formattedAvgPrice} · ${price.badgeText.replace('Cao hơn SP +', 'Cao hơn ').replace('Thấp hơn SP -', 'Thấp hơn ').replace('Ngang tầm giá SP', 'Ngang tầm sản phẩm')}` : '—'],
+    ['Giá bán TB', price.hasData ? `${price.formattedAvgPrice} · ${price.badgeText.replace('Cao hơn SP +', 'Cao hơn ').replace('Thấp hơn SP -', 'Thấp hơn ').replace('Ngang tầm giá SP', 'Ngang tầm sản phẩm')}` : '—'],
   ];
   return createPortal(<Modal isOpen onClose={onClose} icon={<ChartNoAxesCombined size={18}/>}
-    title={<span className="analysis-title">Phân tích độ phù hợp
-      <button type="button" aria-label="Hướng dẫn đọc điểm" aria-controls={guideId} aria-expanded={guide} onClick={()=>setGuide(!guide)}><Info size={18}/></button>
-    </span>} stickyHeader maxWidth="3xl" className={`kol-match-analysis max-w-[780px]! max-h-[85dvh]! sm:max-h-[90dvh]! ${guide?'with-guide':''}`} bodyClassName="analysis-body"
+    title={<span className="analysis-title">Phân tích độ phù hợp</span>} stickyHeader maxWidth="3xl" className="kol-match-analysis max-w-[780px]! max-h-[85dvh]! sm:max-h-[90dvh]!" bodyClassName="analysis-body"
     footer={(onMessage || onInvite) && <div className="analysis-actions">
       {onMessage && <button type="button" onClick={onMessage}><MessageSquare size={16}/>Nhắn tin</button>}
       {onInvite && <button type="button" className="invite" onClick={onInvite}><Handshake size={17}/>Mời hợp tác</button>}
     </div>}>
-    <aside id={guideId} hidden={!guide} className="analysis-guide">
-      <h3><Info size={18}/> Hướng dẫn đọc điểm
-        <button type="button" aria-label="Đóng hướng dẫn" onClick={()=>setGuide(false)}><X size={18}/></button>
-      </h3>
-      <AssessmentGuide kol={kol} product={product}/>
-      <svg viewBox="0 0 300 58" aria-hidden="true" className="guide-wave">
-        {Array.from({length:10},(_,i)=><path key={i} d={`M0 ${8+i*3} C110 ${2+i*2} 152 ${100-i*6} 300 ${5+i*3}`}/>)}
-      </svg>
-    </aside>
     <div className="analysis-summary">
       <div className="analysis-person">
         <span>{kol.avatarUrl ? <img src={kol.avatarUrl} onError={handleAvatarImageError} alt=""/> : kol.fullName.charAt(0)}</span>
@@ -73,7 +61,7 @@ export function KolMatchAnalysisDialog({ kol, product, onClose, onMessage, onInv
         <div style={{background: 'conic-gradient(#c59b58 '+kol.matchScore+'%, #eae4d7 0)'}}>
           <strong>{number(kol.matchScore)}<small>/100</small></strong>
         </div>
-        {cold ? kol.matchLevel : kol.matchScore>=78 ? 'Rất phù hợp' : kol.matchScore>=65 ? 'Phù hợp' : 'Cần cân nhắc'}
+        {resolveMatchBadgeLabel(kol, campaignGoal)}
       </div>
     </div>
     <div className="analysis-nav" role="group" aria-label="Nội dung phân tích">
@@ -93,22 +81,41 @@ export function KolMatchAnalysisDialog({ kol, product, onClose, onMessage, onInv
     <div className="analysis-overview">
     <section className="analysis-axes">
       <h4>Điểm theo tiêu chí</h4>
-      {axes.filter(axis=>weights[axis.key]>0).map(axis=>{
-        const score=kol.scoreBreakdown[axis.key];
-        return <div key={axis.key}>
-          <span>{axis.label}</span><b>{number(score)}</b>
-          <meter aria-label={axis.label} min={0} max={100} value={score??0}/>
-        </div>
-      })}
-
+      {(() => {
+        const visibleAxes = axes.filter((axis) => weights[axis.key] > 0 && isAxisAvailable(kol, axis.key));
+        const missing = axes.filter((axis) => !isAxisAvailable(kol, axis.key)).map((a) => a.label);
+        const warnings = extractConditionWarnings(kol);
+        return (
+          <>
+            {visibleAxes.map((axis) => {
+              const score = kol.scoreBreakdown[axis.key];
+              return <div key={axis.key}>
+                <span>{axis.label}</span><b>{number(score)}</b>
+                <meter aria-label={axis.label} min={0} max={100} value={score ?? 0}/>
+              </div>;
+            })}
+            {missing.length > 0 && <p className="mt-2 text-xs text-[#7D715E]">Chưa có dữ liệu: {missing.join(', ')}.</p>}
+            {warnings.length > 0 && (
+              <ul className="mt-2.5 space-y-1.5 rounded-[6px] border border-[#F2DFBE] border-l-[3px] border-l-[#D97706] bg-[#FFFDF7] px-3 py-2 text-xs font-medium text-[#92400E]">
+                {warnings.map((warn) => (
+                  <li key={warn} className="flex items-start gap-2">
+                    <AlertTriangle size={13} strokeWidth={2} className="mt-[2px] shrink-0 text-[#D97706]" aria-hidden="true" />
+                    <span>{warn}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        );
+      })()}
     </section>
     <MatchAssessment kol={kol} product={product} cold={cold}/>
     </div>
     </div>
     <div hidden={view!==1} className="space-y-3">
-    {kol.contributionBreakdown && <ScorePanel kol={kol} chart={!cold ? <AiRadarChart scores={kol.scoreBreakdown} expanded size={320} className="analysis-radar"/> : undefined}/>}
+    {kol.contributionBreakdown && <ScorePanel kol={kol} chart={<AiRadarChart scores={kol.scoreBreakdown} expanded size={320} className="analysis-radar"/>}/>}
     <div hidden={!!kol.contributionBreakdown}>
-    {!cold && !kol.contributionBreakdown && <AiRadarChart scores={kol.scoreBreakdown} expanded size={320} className="analysis-radar"/>}
+    {!kol.contributionBreakdown && <AiRadarChart scores={kol.scoreBreakdown} expanded size={320} className="analysis-radar"/>}
     <MatchingContributions kol={kol}/>
 
     <section className="border-t border-[#EAE4D7] pt-3"><h4 className="mb-3 text-xs font-semibold">Điểm và trọng số theo tiêu chí</h4>

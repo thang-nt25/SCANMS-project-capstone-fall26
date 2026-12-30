@@ -50,7 +50,7 @@ const historyDeal = (deal: ExclusiveDealProposal) => Boolean(deal.closedAt) || d
   || Boolean(deal.commitmentEndsAt && Date.parse(deal.commitmentEndsAt) <= Date.now());
 
 const dealFilters = [
-  ['ALL', 'Tất cả'], ['PENDING', 'Đàm phán'], ['PENDING_ADMIN_APPROVAL', 'Chờ Admin'],
+  ['ALL', 'Tất cả'], ['PENDING', 'Đàm phán'], ['PENDING_ADMIN_APPROVAL', 'Chờ Quản trị'],
   ['APPROVED', 'Hiệu lực'], ['HISTORY', 'Kết thúc'],
 ];
 function matchesDealFilter(deal: ExclusiveDealProposal, filter: string) {
@@ -74,7 +74,7 @@ function PartnerName({ member }: { member: TeamMember }) {
 function dealState(deal: ExclusiveDealProposal) {
   if (deal.status === 'REJECTED') return 'Đã từ chối';
   if (historyDeal(deal)) return 'Đã kết thúc';
-  if (deal.status === 'PENDING_ADMIN_APPROVAL') return 'Chờ Admin duyệt';
+  if (deal.status === 'PENDING_ADMIN_APPROVAL') return 'Chờ Quản trị duyệt';
   if (deal.status === 'APPROVED') return deal.isCurrentDeal ? 'Đang hiệu lực' : 'Đã duyệt';
   return 'Đang đàm phán';
 }
@@ -114,43 +114,43 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
   async function copyVoucher(code: string) {
     try {
       await navigator.clipboard.writeText(code);
-      toast.success('Đã sao chép mã voucher.');
+      toast.success('Đã sao chép mã ưu đãi.');
     } catch {
-      toast.error('Không sao chép được mã voucher.');
+      toast.error('Không sao chép được mã ưu đãi.');
     }
   }
 
   return <div className="shop-partner-data" data-kind={kind}>
     <div className="mb-3">
-      {leaderboard ? <ShopWorkspaceToolbar label="Công cụ hiệu quả KOL"
+      {leaderboard ? <ShopWorkspaceToolbar label="Công cụ hiệu quả CTV"
         search={<label className="partner-tools-search relative block min-w-0"><Search size={15} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input aria-label="Tìm KOL hợp tác"
+          <input aria-label="Tìm CTV hợp tác"
             className="w-full min-w-0 border border-[#EAE4D7] bg-white pl-9 pr-3 text-xs outline-none focus:border-[#C59B58]"
             placeholder="Tìm tên, email, kênh…"
             value={search} onChange={event => setSearch(event.target.value)} />
         </label>}
         filters={<div className="grid grid-cols-2 gap-2">
-          <Select aria-label="Lọc cấp bậc KOL" portal value={tierFilter} onChange={event => setTierFilter(event.target.value)}
+          <Select aria-label="Lọc cấp bậc CTV" portal value={tierFilter} onChange={event => setTierFilter(event.target.value)}
             options={[{ value: '', label: 'Cấp bậc' }, ...Array.from(new Set(members.flatMap(member => member.collaborator.collaboratorProfile?.tier?.name ? [member.collaborator.collaboratorProfile.tier.name] : []))).map(value => ({ value, label: value }))]}
             className="min-h-10 w-full py-0 text-xs" />
-          <Select aria-label="Sắp xếp hiệu quả KOL" portal value={sortBy} onChange={event => setSortBy(event.target.value)}
-            options={[{ value: 'revenue', label: 'Doanh số tại Shop' }, { value: 'orders', label: 'Số đơn tại Shop' }]} className="min-h-10 w-full py-0 text-xs" />
+          <Select aria-label="Sắp xếp hiệu quả CTV" portal value={sortBy} onChange={event => setSortBy(event.target.value)}
+            options={[{ value: 'revenue', label: 'Doanh số tại cửa hàng' }, { value: 'orders', label: 'Số đơn tại cửa hàng' }]} className="min-h-10 w-full py-0 text-xs" />
         </div>}
-        action={<button type="button" className="flex items-center justify-center gap-1 whitespace-nowrap border border-[#B88E4F] bg-[#C59B58] px-2 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F]" onClick={onInvite}>
-          <Plus size={15} aria-hidden="true" />Mời KOL hợp tác
-        </button>} /> : <div className="sample-queue-toolbar" role="group" aria-label="Công cụ Deal độc quyền">
+        action={<button type="button" className="flex items-center justify-center gap-1 whitespace-nowrap border border-[#B88E4F] bg-[#C59B58] px-3 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F]" onClick={onInvite}>
+          <Plus size={15} aria-hidden="true" />Mời CTV hợp tác
+        </button>} /> : <div className="sample-queue-toolbar" role="group" aria-label="Công cụ thỏa thuận độc quyền">
           <label className="sample-queue-search"><Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Tìm Deal độc quyền" placeholder="Tìm KOL, sản phẩm, mã voucher…" value={search} onChange={event => setSearch(event.target.value)} />
+            <input type="search" aria-label="Tìm thỏa thuận độc quyền" placeholder="Tìm CTV, sản phẩm, mã ưu đãi…" value={search} onChange={event => setSearch(event.target.value)} />
           </label>
-          <Select aria-label="Lọc trạng thái Deal" portal searchable={false} value={filter}
+          <Select aria-label="Lọc trạng thái thỏa thuận" portal searchable={false} value={filter}
             options={dealFilters.map(([value, label]) => ({ value, label: `${value === 'ALL' ? 'Tất cả trạng thái' : label} (${(deals.data || []).filter(deal => matchesDealFilter(deal, value)).length})` }))}
             onChange={event => setFilter(event.target.value)} className="sample-queue-status w-full" menuClassName="sample-queue-status-menu" />
         </div>}
     </div>
     {activeQuery.isLoading ? <p role="status" className="partner-data-empty">Đang tải dữ liệu…</p>
       : activeQuery.isError ? <div role="alert" className="partner-data-empty">Không tải được dữ liệu.<button type="button" onClick={() => void activeQuery.refetch()}>Thử lại</button></div>
-      : leaderboard ? <div className="partner-data-table-wrap"><table aria-label="Hiệu quả KOL">
-        <thead><tr><th>Hạng</th><th>Nhà sáng tạo</th><th>Kênh & người theo dõi</th><th className="partner-data-number" title="Toàn thời gian · Đơn đã giao hoặc hoàn tất, trừ tiền đã hoàn">Doanh số thực nhận</th><th className="partner-data-number">Đơn hàng</th><th>Bậc KOL</th><th>Thao tác</th></tr></thead>
+      : leaderboard ? <div className="partner-data-table-wrap"><table aria-label="Hiệu quả CTV">
+        <thead><tr><th>Hạng</th><th>Cộng tác viên</th><th>Kênh & người theo dõi</th><th className="partner-data-number" title="Toàn thời gian · Đơn đã giao hoặc hoàn tất, trừ tiền đã hoàn">Doanh số thực nhận</th><th className="partner-data-number">Đơn hàng</th><th>Bậc CTV</th><th>Thao tác</th></tr></thead>
         <tbody>{matchedMembers.map(({ member, rank }) => {
           const channel = member.collaborator.socialChannels?.[0];
           const tier = member.collaborator.collaboratorProfile?.tier?.name;
@@ -162,20 +162,20 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
               <small>{channel?.followerCount != null ? `${channel.followerCount.toLocaleString('vi-VN')} người theo dõi` : '—'}</small></td>
             <td data-label="Doanh số thực nhận" className="partner-data-money">{member.stats?.totalRevenue != null ? money(member.stats.totalRevenue) : '—'}</td>
             <td data-label="Đơn hàng" className="partner-data-number">{member.stats?.totalOrders?.toLocaleString('vi-VN') ?? '—'}</td>
-            <td data-label="Bậc KOL">{tier ? <span className="partner-data-state gap-1.5"><TierIcon size={13} aria-hidden="true" />{tier}</span> : '—'}</td>
-            <td><Link className="partner-data-link" to={`/merchant/kol-hub?kol=${encodeURIComponent(member.collaboratorId)}`}>Xem KOL</Link></td>
+            <td data-label="Bậc CTV">{tier ? <span className="partner-data-state gap-1.5"><TierIcon size={13} aria-hidden="true" />{tier}</span> : '—'}</td>
+            <td><Link className="partner-data-link" to={`/merchant/kol-hub?kol=${encodeURIComponent(member.collaboratorId)}`}>Xem CTV</Link></td>
           </tr>;
         })}
-        {!matchedMembers.length && <tr><td colSpan={7}><div className="partner-data-empty"><Users size={22} aria-hidden="true" /><strong>{query ? 'Không tìm thấy KOL phù hợp' : 'Chưa có KOL hợp tác'}</strong></div></td></tr>}</tbody>
-      </table></div> : <div className="partner-data-table-wrap"><table aria-label="Deal độc quyền">
-        <thead><tr><th>KOL & sản phẩm</th><th className="partner-data-number">Thù lao</th><th className="partner-data-number">KPI cam kết</th><th>Thời hạn</th><th>Voucher</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        {!matchedMembers.length && <tr><td colSpan={7}><div className="partner-data-empty"><Users size={22} aria-hidden="true" /><strong>{query ? 'Không tìm thấy CTV phù hợp' : 'Chưa có CTV hợp tác'}</strong></div></td></tr>}</tbody>
+      </table></div> : <div className="partner-data-table-wrap"><table aria-label="Thỏa thuận độc quyền">
+        <thead><tr><th>CTV & sản phẩm</th><th className="partner-data-number">Thù lao</th><th className="partner-data-number">Chỉ tiêu cam kết</th><th>Thời hạn</th><th>Mã ưu đãi</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
         <tbody>{matchedDeals.map(deal => {
           const code = voucherCode(deal);
           const collaboratorId = deal.collaborator?.id || deal.collaboratorId;
           const isStoreWide = deal.scopeType === 'STORE_WIDE';
           const productTitle = isStoreWide
             ? 'Toàn cửa hàng'
-            : deal.product?.title || deal.productTitle || 'Sản phẩm trong Deal';
+            : deal.product?.title || deal.productTitle || 'Sản phẩm trong thỏa thuận';
           return <tr key={deal.id} data-partner-row>
             <td className="align-middle">
               <div className="flex min-h-10 min-w-0 items-center gap-2.5">
@@ -195,7 +195,7 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
               </div>
             </td>
             <td data-label="Thù lao" className="partner-data-number">{deal.approvedCommissionRate ?? deal.proposedCommissionRate}%</td>
-            <td data-label="KPI cam kết" className="partner-data-number">
+            <td data-label="Chỉ tiêu cam kết" className="partner-data-number">
               {deal.targetOrders != null && <div>{deal.targetOrders.toLocaleString('vi-VN')} đơn</div>}
               {deal.targetRevenue != null && <div>{money(deal.targetRevenue)}</div>}
               {deal.targetOrders == null && deal.targetRevenue == null && '—'}
@@ -205,25 +205,25 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
                 {deal.commitmentDays ? `${deal.commitmentDays} ngày` : '—'}<small>Đề xuất {date(deal.createdAt)}</small>
               </>}
             </td>
-            <td data-label="Voucher">{code ? <span className="inline-flex min-w-0 items-center gap-1">
+            <td data-label="Mã ưu đãi">{code ? <span className="inline-flex min-w-0 items-center gap-1">
               <code className="min-w-0 [overflow-wrap:anywhere]">{code}</code>
-              <button type="button" aria-label={`Sao chép mã voucher ${code}`} title="Sao chép mã voucher"
+              <button type="button" aria-label={`Sao chép mã ưu đãi ${code}`} title="Sao chép mã ưu đãi"
                 onClick={() => void copyVoucher(code)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted hover:bg-brand-soft"><Copy size={14} aria-hidden="true" /></button>
             </span> : <span className="text-muted">Chưa phát hành</span>}</td>
             <td data-label="Trạng thái"><span className="partner-data-state">{dealState(deal)}</span></td>
-            <td><Link className="partner-data-link" to={`/merchant/kol-hub?tab=deals${collaboratorId ? `&kol=${encodeURIComponent(collaboratorId)}` : ''}`}>Xem Deal</Link></td>
+            <td><Link className="partner-data-link" to={`/merchant/kol-hub?tab=deals${collaboratorId ? `&kol=${encodeURIComponent(collaboratorId)}` : ''}`}>Xem thỏa thuận</Link></td>
           </tr>;
         })}
-        {!matchedDeals.length && <tr><td colSpan={7}><div className="partner-data-empty"><strong>{query || filter !== 'ALL' ? 'Không có Deal phù hợp bộ lọc' : 'Chưa có Deal độc quyền'}</strong></div></td></tr>}</tbody>
+        {!matchedDeals.length && <tr><td colSpan={7}><div className="partner-data-empty"><strong>{query || filter !== 'ALL' ? 'Không có thỏa thuận phù hợp bộ lọc' : 'Chưa có thỏa thuận độc quyền'}</strong></div></td></tr>}</tbody>
       </table></div>}
-    {!leaderboard && <div className="mt-3 flex justify-end"><button type="button" onClick={() => { setPartnerSearch(''); setChoosing(true); }} className="flex h-9 items-center justify-center gap-1.5 rounded-[4px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-medium text-[#79592C] hover:bg-[#F3EFE6]"><Plus size={14} aria-hidden="true" />Tạo Deal</button></div>}
-    {choosing && createPortal(<Modal isOpen stickyHeader title="Chọn KOL tạo Deal" maxWidth="xl"
+    {!leaderboard && <div className="mt-3 flex justify-end"><button type="button" onClick={() => { setPartnerSearch(''); setChoosing(true); }} className="flex h-9 items-center justify-center gap-1.5 rounded-[4px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-xs font-medium text-[#79592C] hover:bg-[#F3EFE6]"><Plus size={14} aria-hidden="true" />Tạo thỏa thuận</button></div>}
+    {choosing && createPortal(<Modal isOpen stickyHeader title="Chọn CTV tạo thỏa thuận" maxWidth="xl"
       className="max-w-[600px]!" bodyClassName="max-h-[307px] p-0! [scrollbar-width:thin]"
       onClose={() => setChoosing(false)}
       belowHeader={<div className="shrink-0 border-b border-[#EAE4D7] px-4 py-3 sm:px-6">
         <label className="flex h-11 items-center gap-2 rounded-lg border border-[#EAE4D7] px-3 focus-within:border-[#C59B58]">
           <Search size={16} className="shrink-0 text-[#7D715E]" aria-hidden="true" />
-          <input type="search" aria-label="Tìm KOL theo tên hoặc email" placeholder="Tìm theo tên hoặc email…"
+          <input type="search" aria-label="Tìm CTV theo tên hoặc email" placeholder="Tìm theo tên hoặc email…"
             value={partnerSearch} onChange={event => setPartnerSearch(event.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" />
         </label>
@@ -238,11 +238,11 @@ export function ShopPartnerDataTab({ kind, onInvite }: { kind: 'LEADERBOARD' | '
             onClick={() => { if (selectedPartner) { setCreating(selectedPartner); setChoosing(false); } }}>Tiếp tục</button>
         </div>
       </div>}>
-      {team.isLoading ? <p role="status" className="m-0 px-6 py-5 text-sm text-[#7D715E]">Đang tải KOL…</p>
-        : team.isError ? <p role="alert" className="m-0 px-6 py-5 text-sm text-[#7D715E]">Chưa tải được KOL. <button type="button" className="font-medium text-[#715126] underline" onClick={() => void team.refetch()}>Thử lại</button></p>
-        : !members.length ? <div className="partner-data-empty">Chưa có KOL hợp tác.<button type="button" onClick={() => { setChoosing(false); onInvite(); }}>Mời KOL hợp tác</button></div>
-        : !selectablePartners.length ? <p className="m-0 px-6 py-5 text-center text-sm text-[#7D715E]">Không tìm thấy KOL phù hợp.</p>
-        : <ul aria-label="KOL đã hợp tác" className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
+      {team.isLoading ? <p role="status" className="m-0 px-6 py-5 text-sm text-[#7D715E]">Đang tải danh sách CTV…</p>
+        : team.isError ? <p role="alert" className="m-0 px-6 py-5 text-sm text-[#7D715E]">Chưa tải được CTV. <button type="button" className="font-medium text-[#715126] underline" onClick={() => void team.refetch()}>Thử lại</button></p>
+        : !members.length ? <div className="partner-data-empty">Chưa có CTV hợp tác.<button type="button" onClick={() => { setChoosing(false); onInvite(); }}>Mời CTV hợp tác</button></div>
+        : !selectablePartners.length ? <p className="m-0 px-6 py-5 text-center text-sm text-[#7D715E]">Không tìm thấy CTV phù hợp.</p>
+        : <ul aria-label="CTV đã hợp tác" className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
           {selectablePartners.map(member => {
             const selected = member.collaboratorId === partnerId;
             const tier = member.collaborator.collaboratorProfile?.tier?.name;

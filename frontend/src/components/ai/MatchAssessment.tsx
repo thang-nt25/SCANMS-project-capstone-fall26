@@ -19,7 +19,8 @@ export function MatchAssessment({kol,product,cold,details=false}:{
   else if (category && e?.specialtyMatch === 'PROFILE') positives.push('Từ khóa hồ sơ khớp ngành '+category+'.');
   else if (category) checks.push('Chưa có chuyên môn khai báo khớp với '+category+'. Cần đối chiếu bài đăng thực tế.');
   if (e?.semanticSimilarity != null) {
-    const text = 'Độ tương đồng hồ sơ và sản phẩm từng bán đạt '+fmt(e.semanticSimilarity)+'/100.';
+    const scopeText = stats.totalOrders > 0 ? 'hồ sơ và sản phẩm từng bán' : 'nội dung hồ sơ với sản phẩm';
+    const text = 'Độ tương đồng '+scopeText+' đạt '+fmt(e.semanticSimilarity)+'/100.';
     if (e.semanticSimilarity >= 65) positives.push(text);
     else checks.push(text);
   } else if (e?.semanticSource === 'PROFILE_LEXICAL_FALLBACK') checks.push('Chỉ đối chiếu được từ khóa. Chưa đo được độ tương đồng nội dung.');
@@ -124,20 +125,20 @@ export function MatchAssessment({kol,product,cold,details=false}:{
 export function AssessmentGuide({kol,product}: {kol:KolMatchResult; product?:TargetProductSummary|null}) {
   const e = kol.evidence;
   const avg = kol.lifetimeStats.avgSellingPrice;
-  const cold = kol.scoringMode === 'COLD_START' || (!kol.scoringMode && kol.lifetimeStats.totalOrders < 5);
+  const cold = Boolean(kol.isRisingStar);
   const main = activePerformanceAxes.map(axis=>({...axis,weight:kol.scoringWeights?.[axis.axis] ?? 0}))
     .sort((a,b)=>b.weight-a.weight)[0];
   return <>
     <section><h4><Target size={18}/>Điểm phù hợp</h4>
-      <p>Thang điểm 0–100. Điểm càng cao, CTV càng phù hợp với sản phẩm. Đây là điểm tham khảo.</p>
-      {cold && <p>CTV mới được đánh giá theo tiềm năng, không tính chuyển đổi, giá bán và hạng.</p>}
+      <p>Thang điểm 0–100 chấm chung 3 tiêu chí (Ngành &amp; nội dung, Hiệu suất bán, Khớp giá) cho mọi CTV. Điểm càng cao, CTV càng phù hợp với sản phẩm.</p>
+      {cold && <p>Tiêu chí chưa phát sinh dữ liệu (0 đơn hàng) được ẩn thay vì chấm điểm giả; nếu có vi phạm hạn nộp mẫu, hoàn đơn hoặc lưu lượng bất thường sẽ hiện dòng cảnh báo riêng thay vì cộng/trừ điểm giả.</p>}
     </section>
     <section><h4><Layers size={18}/>Trọng số</h4>
       <p>Mỗi tiêu chí đóng góp theo trọng số được chọn.</p>
       {main.weight>0 ? <><p>{main.label}</p><b>{fmt(kol.scoreBreakdown[main.axis] ?? 0)} × {fmt(main.weight*100)}% ≈ {fmt((kol.scoreBreakdown[main.axis] ?? 0)*main.weight)} điểm</b></> : <b>Ví dụ · 80 × 30% = 24 điểm</b>}
     </section>
     <section><h4><Handshake size={18}/>Gợi ý hợp tác</h4>
-    <p>{e?.fraudPenalty ? 'Xác minh nguồn lượt nhấp trước khi gửi đề nghị.' : cold ? 'Yêu cầu một ý tưởng nội dung cho sản phẩm và thử quy mô nhỏ trước khi đặt mục tiêu đơn hàng.' : product?.price && avg && avg < product.price*0.8 ? 'Kiểm tra khả năng bán ở mức giá cao hơn qua một đợt thử trước khi cam kết doanh số.' : 'Xem nội dung gần nhất trong cùng ngành và thống nhất cách đo lượt nhấp, đơn hợp lệ.'}</p>
+    <p>{e?.fraudPenalty ? 'Xác minh nguồn lượt nhấp trước khi gửi đề nghị.' : cold ? 'Yêu cầu một ý tưởng nội dung hoặc gửi hàng mẫu hạn 14 ngày để tạo đơn đầu tiên.' : product?.price && avg && avg < product.price*0.8 ? 'Kiểm tra khả năng bán ở mức giá cao hơn qua một đợt thử trước khi cam kết doanh số.' : 'Xem nội dung gần nhất trong cùng ngành và thống nhất chỉ tiêu hợp tác minh bạch.'}</p>
       {e?.semanticSimilarity != null && e.semanticSimilarity < 65 && <p>Xem thêm bài đánh giá sản phẩm tương tự.</p>}
     </section>
   </>;

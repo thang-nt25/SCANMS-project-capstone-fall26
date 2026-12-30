@@ -22,8 +22,8 @@ const dateLabel = (value: string | null) => {
 };
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const voucherStatus: Record<string, string> = {
-  ACTIVE: 'Đang hoạt động', PAUSED: 'Tạm dừng', PENDING_APPROVAL: 'Chờ shop duyệt',
-  PENDING_ADMIN_APPROVAL: 'Chờ Admin duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt ngừng mã',
+  ACTIVE: 'Đang hoạt động', PAUSED: 'Tạm dừng', PENDING_APPROVAL: 'Chờ cửa hàng duyệt',
+  PENDING_ADMIN_APPROVAL: 'Chờ Quản trị duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt ngừng mã',
 };
 const sampleStatus: Record<string, string> = {
   PENDING: 'Chờ duyệt mẫu', APPROVED: 'Đã duyệt mẫu', SHIPPED: 'Đang giao mẫu',
@@ -37,20 +37,20 @@ function blockerRows(data: BlockerPage) {
       return data.items.map(item => ({
         id: item.id,
         image: item.scopeType === 'STORE_WIDE' ? null : item.product?.imageUrl,
-        title: item.scopeType === 'STORE_WIDE' ? 'Deal toàn cửa hàng'
+        title: item.scopeType === 'STORE_WIDE' ? 'Thỏa thuận toàn cửa hàng'
           : item.scopeType === 'SELECTED_PRODUCTS' ? (item.product ? `Nhóm sản phẩm · ${item.product.title}` : 'Nhóm sản phẩm') : item.product?.title ?? 'Sản phẩm',
-        status: item.waitingFor ? `Chờ ${{ SHOP: 'shop', KOL: 'KOL', ADMIN: 'Admin' }[item.waitingFor]} duyệt`
-          : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? 'Chờ khép Deal' : 'Đã duyệt',
+        status: item.waitingFor ? `Chờ ${{ SHOP: 'cửa hàng', KOL: 'CTV', ADMIN: 'Quản trị' }[item.waitingFor]} duyệt`
+          : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? 'Chờ đóng thỏa thuận' : 'Đã duyệt',
         facts: [
-          ['Thù lao Deal', `${Number(item.approvedCommissionRate ?? item.proposedCommissionRate).toLocaleString('vi-VN')}%`],
+          ['Thù lao thỏa thuận', `${Number(item.approvedCommissionRate ?? item.proposedCommissionRate).toLocaleString('vi-VN')}%`],
           ['Hạn cam kết', dateLabel(item.commitmentEndsAt)],
           ...(item.settlementEndsAt ? [['Hạn quyết toán', dateLabel(item.settlementEndsAt)]] : []),
         ],
       }));
     case 'KPI':
       return data.items.map(item => ({
-        id: item.id, title: item.order.externalOrderSn, status: 'Chờ quyết toán KPI',
-        facts: [['Thưởng KPI tạm giữ', item.dealBonusAmount === null ? 'Chưa ghi nhận' : money(item.dealBonusAmount)]],
+        id: item.id, title: item.order.externalOrderSn, status: 'Chờ quyết toán chỉ tiêu',
+        facts: [['Thưởng chỉ tiêu tạm giữ', item.dealBonusAmount === null ? 'Chưa ghi nhận' : money(item.dealBonusAmount)]],
         href: item.order.id ? `/merchant/orders?orderId=${encodeURIComponent(item.order.id)}` : undefined, action: 'Xem đơn hàng',
       }));
     case 'VOUCHER':

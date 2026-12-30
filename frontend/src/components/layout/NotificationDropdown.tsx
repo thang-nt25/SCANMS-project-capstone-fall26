@@ -499,7 +499,7 @@ export const NotificationDropdown: React.FC<{ darkMode?: boolean }> = ({ darkMod
                     </button>
                     <div className={`scanms-notification-meta flex items-center justify-between flex-wrap gap-[3px_8px] min-h-[20px] ${productImageUrl ? 'm-[3px_0_0_61px]' : 'm-[3px_0_0_38px]'} text-[color:#8A642C]! text-[10px] leading-[1.5] [&_>_time]:inline-flex [&_>_time]:items-center [&_>_time]:gap-[4px] [&_>_time]:text-[color:#7D715E]! [&_>_time_>_svg]:shrink-0`}>
                       <time dateTime={n.createdAt}><Clock size={10} aria-hidden="true" />{formatTimeAgo(n.createdAt)}</time>
-                      {isLive && <span>Phiên live</span>}
+                      {isLive && <span>Phát trực tiếp</span>}
                       {n.type === 'KOL_NEEDS_INFO' && (
                         <button type="button" onClick={() => void handleNotificationClick(n)} className="cursor-pointer rounded px-1 py-0.5 font-semibold text-[#795A2D] hover:underline">
                           Bổ sung hồ sơ

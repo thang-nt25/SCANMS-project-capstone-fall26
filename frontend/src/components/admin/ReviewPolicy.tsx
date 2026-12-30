@@ -160,7 +160,7 @@ export function ReviewPolicy({ admin, close }: { admin: boolean; close: () => vo
       bodyClassName="kp-body"
       icon={<Settings size={20} />}
       title={admin ? 'Cấu hình xét duyệt' : 'Tiêu chí xét duyệt'}
-      subtitle="Hồ sơ KOL và cộng tác viên"
+      subtitle="Hồ sơ Cộng tác viên (CTV)"
       footer={
         <div className="kr-actions">
           <button disabled={busy} onClick={() => (confirm ? setConfirm(false) : close())}>
@@ -304,7 +304,7 @@ export function ReviewPolicy({ admin, close }: { admin: boolean; close: () => vo
                       </div>
                       {field('phone')}
                       <div className="kp-row">
-                        Xác minh danh tính (eKYC)
+                        Xác minh danh tính
                         <span>
                           <LockKeyhole size={15} /> Bắt buộc
                         </span>

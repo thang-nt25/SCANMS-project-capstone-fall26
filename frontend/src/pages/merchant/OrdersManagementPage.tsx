@@ -585,7 +585,7 @@ export default function OrdersManagementPage({
       setShippingCarrier("GHN");
       setShippingTrackingNumber(trackingNumber);
       setActionSuccessMsg(targetEnvironment === "TEST"
-        ? `Đã tạo vận đơn GHN sandbox ${trackingNumber}. Đây không phải chuyến giao hàng thật; mở Chi tiết đơn để tra cứu trạng thái do GHN trả về.`
+        ? `Đã tạo vận đơn GHN thử nghiệm ${trackingNumber}. Đây không phải chuyến giao hàng thật; mở Chi tiết đơn để tra cứu trạng thái do GHN trả về.`
         : targetEnvironment === "LIVE"
           ? `Đã tạo vận đơn GHN thật thành công. Mã vận đơn: ${trackingNumber}`
           : `Đã lưu vận đơn GHN: ${trackingNumber}. Mở hành trình để kiểm tra môi trường và tiến độ.`);
@@ -649,7 +649,7 @@ export default function OrdersManagementPage({
     if (!shippingTrackingNumber.trim()) {
       setShippingError("Vui lòng nhập mã vận đơn bưu cục!");
       toast.warning("Vui lòng nhập mã vận đơn bưu cục!", {
-        description: "Nhập mã vận đơn do GHN cấp để khách hàng & KOL tra cứu hành trình.",
+        description: "Nhập mã vận đơn do GHN cấp để khách hàng & CTV tra cứu hành trình.",
       });
       trackingInputRef.current?.focus();
       return;
@@ -727,7 +727,7 @@ export default function OrdersManagementPage({
     try {
       await orderService.shopCancelOrder(cancelModalOrder.id, finalReason);
       setActionSuccessMsg(
-        `Đã hủy đơn #${cancelModalOrder.externalOrderSn} — Kho hàng đã được hoàn lại, thu nhập KOL đã thu hồi.`
+        `Đã hủy đơn #${cancelModalOrder.externalOrderSn} — Kho hàng đã được hoàn lại, thu nhập CTV đã thu hồi.`
       );
       setTimeout(() => setActionSuccessMsg(null), 6000);
       setCancelModalOrder(null);
@@ -1025,7 +1025,7 @@ export default function OrdersManagementPage({
     ) {
       setNotice({
         error: true,
-        message: "Phí ship hoặc tổng tiền không hợp lệ",
+        message: "Phí vận chuyển hoặc tổng tiền không hợp lệ",
       });
       return;
     }
@@ -1199,7 +1199,7 @@ export default function OrdersManagementPage({
                 }`}
               >
                 <Package className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                <span>Hàng mẫu KOL</span>
+                <span>Hàng mẫu CTV</span>
               </button>
             </div>
             {activeOrderView === "SAMPLES" ? <div className="merchant-orders-toolbar-actions sample-tools" ref={setSampleActions}/> : (
@@ -1273,7 +1273,7 @@ export default function OrdersManagementPage({
             <div className="merchant-orders-status-select-wrap"><Select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setOrdersPage(1);}} searchable={false} portal aria-label="Lọc trạng thái đơn hàng" className="merchant-orders-status-select w-full" options={[
               {value:'ALL',label:'Tất cả trạng thái'}, {value:'UNPAID',label:'Chờ thanh toán'}, {value:'PENDING',label:'Chờ xử lý'}, {value:'SHIPPING',label:'Đang giao'}, {value:'DELIVERED',label:'Đã giao'}, {value:'RETURNS',label:'Trả hàng / Hoàn tiền'}, {value:'CANCELLED',label:'Đã hủy'},
             ]}/></div>
-            <div role="search" aria-label="Tìm kiếm đơn hàng của Shop" className="flex min-w-0">
+            <div role="search" aria-label="Tìm kiếm đơn hàng của cửa hàng" className="flex min-w-0">
                 {/* Text Input */}
                 <div className="merchant-orders-search relative flex min-w-0 flex-1 items-center">
                   <Search className="size-[17px] text-[#7D715E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1486,8 +1486,14 @@ export default function OrdersManagementPage({
                                     : "bg-[#FBF5EB] text-[#B88E4F] border border-[#EEDFC6]"
                                 }`}
                               >
-                                {({ MANUAL: 'Đơn thủ công', WALLET: 'Ví SCANMS', PAYOS: 'PayOS', COD: 'Thu hộ COD', BANK_TRANSFER: 'Chuyển khoản', E_WALLET: 'Ví điện tử' } as Record<string, string>)[order.paymentMethod] || order.paymentMethod}
+                                {({ MANUAL: 'Đơn thủ công', WALLET: 'Ví SCANMS', PAYOS: 'PayOS', COD: 'Thu hộ khi giao', BANK_TRANSFER: 'Chuyển khoản', E_WALLET: 'Ví điện tử' } as Record<string, string>)[order.paymentMethod] || order.paymentMethod}
                               </span>
+                              {order.attributedCollaborator && (
+                                <span className="inline-flex items-center gap-1 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[10px] font-medium text-[#795A2D] whitespace-nowrap" title={`CTV: ${order.attributedCollaborator.fullName}`}>
+                                  CTV: {order.attributedCollaborator.fullName}
+                                  {order.totalCommission > 0 && ` · TL ${order.totalCommission.toLocaleString('vi-VN')} ₫`}
+                                </span>
+                              )}
                             </div>
                           </td>
 
@@ -1910,7 +1916,7 @@ export default function OrdersManagementPage({
                   <Printer className="w-4 h-4 text-[#B88E4F]" /> Xem trước Phiếu Giao Hàng A6
                 </h3>
                 <p className="text-xs text-[#7D715E] mt-0.5 m-0">
-                  Phiếu chuẩn 105×148mm — gồm Barcode Code-128 và QR tra cứu
+                  Phiếu chuẩn 105×148mm — gồm mã vạch Code-128 và mã QR tra cứu
                 </p>
               </div>
               <button
@@ -1998,7 +2004,7 @@ export default function OrdersManagementPage({
             <span className="shrink-0 text-right text-xs text-[#7D715E]">Tổng số lượng<strong className="mt-1 block text-base font-semibold tabular-nums text-[#1A1612]">{confirmDeliveredOrder.items.reduce((total, item) => total + item.quantity, 0)}</strong></span>
           </div>
           {confirmDeliveredOrder.attributedCollaborator && confirmDeliveredOrder.totalCommission > 0 && (
-            <p className="flex items-center gap-2 text-xs leading-relaxed text-[#7D715E]"><Clock size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />Thù lao KOL chờ đối soát 14 ngày.</p>
+            <p className="flex items-center gap-2 text-xs leading-relaxed text-[#7D715E]"><Clock size={15} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />Thù lao CTV chờ đối soát 14 ngày.</p>
           )}
           {deliveryConfirmationError && <p role="alert" className="text-sm text-danger">{deliveryConfirmationError}</p>}
         </Modal>
@@ -2034,7 +2040,7 @@ export default function OrdersManagementPage({
                 <li>Trạng thái đơn → <strong>ĐÃ HỦY</strong></li>
                 <li>Tồn kho sản phẩm được <strong>hoàn lại tự động</strong></li>
                 <li>Mã giảm giá (nếu có) được <strong>hoàn lượt sử dụng</strong></li>
-                <li>Thu nhập KOL đang tạm giữ bị <strong>thu hồi (Clawback)</strong></li>
+                <li>Thu nhập CTV đang tạm giữ bị <strong>thu hồi</strong></li>
               </ul>
             </div>
 
@@ -2162,7 +2168,7 @@ export default function OrdersManagementPage({
                       </div>
                     </div>
                     {request.shopResponse && <div className="order-detail-response min-w-0 py-3">
-                      <h5 className="mb-1 text-xs font-medium text-[#7D715E]">Phản hồi của Shop</h5>
+                      <h5 className="mb-1 text-xs font-medium text-[#7D715E]">Phản hồi của cửa hàng</h5>
                       <p className="whitespace-pre-wrap break-words leading-relaxed">{request.shopResponse}</p>
                     </div>}
                   </div>
@@ -2314,7 +2320,7 @@ export default function OrdersManagementPage({
                         <section className="manual-order-section space-y-2.5" aria-labelledby="manual-products-heading">
                           <h3 id="manual-products-heading" data-step="03" className="text-sm font-bold">Sản phẩm trong đơn</h3>
                           {loadingProducts && <p role="status" className="text-xs text-muted">Đang tải sản phẩm…</p>}
-                          {!loadingProducts && !products.length && !productError && <p className="text-xs text-muted">Shop chưa có sản phẩm đang bán.</p>}
+                          {!loadingProducts && !products.length && !productError && <p className="text-xs text-muted">Cửa hàng chưa có sản phẩm đang bán.</p>}
                           <div className="divide-y divide-line">
                             {items.map((item, index) => {
                               const product = products.find(p => p.id === item.productId);
@@ -2324,16 +2330,16 @@ export default function OrdersManagementPage({
                                   <div className="min-w-0 flex-1">
                                     <Select id={`${rowId}-productId`} required portal searchable aria-label={`Sản phẩm dòng ${index + 1}`}
                                       disabled={loadingProducts} value={item.productId} className={`${manualSelectClass} mt-0!`}
-                                      searchPlaceholder="Tìm sản phẩm hoặc SKU…" options={manualProductOptions}
+                                      searchPlaceholder="Tìm sản phẩm hoặc mã hàng…" options={manualProductOptions}
                                       triggerContent={product ? <span className="flex min-w-0 items-center gap-2">
                                         <ProductThumbnail key={product.id} src={getItemThumbnail({ productId: product.id })} alt="" />
                                         <span className="min-w-0">
                                           <span className="block truncate text-xs font-semibold">{product.title}</span>
-                                          {product.sku && <span className="block truncate text-[11px] text-muted">SKU {product.sku}</span>}
+                                          {product.sku && <span className="block truncate text-[11px] text-muted">Mã {product.sku}</span>}
                                         </span>
                                       </span> : <span className="flex min-w-0 items-center gap-2 text-muted">
                                         <Search size={15} className="shrink-0" aria-hidden="true" />
-                                        <span className="truncate">Chọn sản phẩm hoặc nhập SKU…</span>
+                                        <span className="truncate">Chọn sản phẩm hoặc nhập mã hàng…</span>
                                       </span>}
                                       onChange={e => {
                                         const selected = products.find(p => p.id === e.target.value);
@@ -2502,7 +2508,7 @@ export default function OrdersManagementPage({
                     }}
                   />
                   <section className="excel-import-guide" aria-label="Cấu trúc file nhập đơn"><h3><Info size={14} aria-hidden="true"/>Thông tin cần có trong file</h3><div>{[
-                    ['order_code','Mã đơn hàng'],['customer_name','Tên khách hàng'],['customer_phone','Số điện thoại'],['shipping_address','Địa chỉ giao hàng'],['sku','Mã sản phẩm (SKU)'],['quantity','Số lượng'],
+                    ['order_code','Mã đơn hàng'],['customer_name','Tên khách hàng'],['customer_phone','Số điện thoại'],['shipping_address','Địa chỉ giao hàng'],['sku','Mã sản phẩm'],['quantity','Số lượng'],
                   ].map(([column,label])=><span key={column} title={`Tên cột trong file mẫu: ${column}`}>{label}</span>)}</div><p>Dùng file mẫu và giữ nguyên tên cột. Đặt số điện thoại ở dạng <strong>Văn bản (Text)</strong> để giữ số 0 đầu.</p></section>
                   {result && (
                     <section className="space-y-4">
@@ -2559,7 +2565,7 @@ export default function OrdersManagementPage({
                       {result.importedOrders.length > 0 && (
                         <details className="rounded-xl border border-line bg-white p-3">
                           <summary className="cursor-pointer font-semibold">
-                            Các đơn đã import ({result.importedOrders.length})
+                            Các đơn đã nhập từ tệp ({result.importedOrders.length})
                           </summary>
                           <ul className="mt-2 space-y-1 text-sm">
                             {result.importedOrders.map((order) => (

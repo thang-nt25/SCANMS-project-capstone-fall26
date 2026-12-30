@@ -33,7 +33,7 @@ export function KolFeeEditor() {
       setCurrent(rate);
       setInput(String(rate / 100).replace('.', ','));
     } catch {
-      toast.error('Không tải được phí rút tiền KOL.');
+      toast.error('Không tải được phí rút tiền CTV.');
     } finally { setBusy(false); }
   }
   async function save() {
@@ -42,7 +42,7 @@ export function KolFeeEditor() {
     try {
       await api.patch('/admin/payouts/kol-fee', { basisPoints, expectedBasisPoints: current });
       setCurrent(null);
-      toast.success('Đã cập nhật phí và gửi thông báo cho KOL.');
+      toast.success('Đã cập nhật phí và gửi thông báo cho CTV.');
     } catch (err) {
       if ((err as {response?: {status: number}}).response?.status === 409) {
         setCurrent(null);
@@ -57,18 +57,18 @@ export function KolFeeEditor() {
   const changed = valid && current !== null && basisPoints !== current;
   const help = <div className="fee-help-content">
     <dl aria-live="polite">
-      <div><dt>Ví dụ KOL rút</dt><dd>1.000.000 ₫</dd></div>
+      <div><dt>Ví dụ CTV rút</dt><dd>1.000.000 ₫</dd></div>
       <div><dt>Phí {valid && percent(basisPoints)}</dt><dd>{valid ? (fee ? '−' : '') + money(fee) : '—'}</dd></div>
-      <div><dt>KOL thực nhận</dt><dd>{valid ? money(1000000 - fee) : '—'}</dd></div>
+      <div><dt>CTV thực nhận</dt><dd>{valid ? money(1000000 - fee) : '—'}</dd></div>
     </dl>
-    <p><Bell size={16} aria-hidden="true" />Khi lưu, hệ thống sẽ thông báo cho các KOL đang hoạt động. Yêu cầu đã gửi vẫn giữ mức phí cũ.</p>
+    <p><Bell size={16} aria-hidden="true" />Khi lưu, hệ thống sẽ thông báo cho các CTV đang hoạt động. Yêu cầu đã gửi vẫn giữ mức phí cũ.</p>
   </div>;
   return <>
     <button type="button" disabled={busy} onClick={open}>
       <PencilLine size={14} aria-hidden="true" /> Chỉnh phí rút tiền
     </button>
     {current !== null && createPortal(<Modal isOpen stickyHeader title={<span className="inline-flex items-center gap-2">
-        Phí rút tiền KOL
+        Phí rút tiền CTV
         <button type="button" aria-label="Cách tính và áp dụng phí" aria-expanded={showInfo}
           onClick={() => setShowInfo(value => !value)}
           className="kol-fee-info-toggle"><Info size={18} /></button>
@@ -105,16 +105,16 @@ export function KolFeeEditor() {
         {!valid && <p role="alert" className="mt-3 mb-0 text-sm text-[#DC2626]">Nhập từ 0 đến 99,99%, tối đa 2 chữ số thập phân.</p>}
         <section className="fee-notice-preview" aria-label="Xem trước thông báo">
           <div className="fee-notice-heading">
-            <span><Bell size={17} aria-hidden="true"/>Thông báo cho KOL</span>
+            <span><Bell size={17} aria-hidden="true"/>Thông báo cho CTV</span>
             <span>Xem trước</span>
           </div>
           <div className="fee-notice-message" aria-live="polite" aria-atomic="true">
             {changed ? <>
-              <strong>Thay đổi phí rút tiền KOL</strong>
-              <p>Phí rút tiền KOL thay đổi từ <b>{percent(current)}</b> sang <b>{percent(basisPoints)}</b>. Áp dụng ngay cho yêu cầu mới. Yêu cầu đã gửi giữ nguyên mức phí.</p>
+              <strong>Thay đổi phí rút tiền CTV</strong>
+              <p>Phí rút tiền CTV thay đổi từ <b>{percent(current)}</b> sang <b>{percent(basisPoints)}</b>. Áp dụng ngay cho yêu cầu mới. Yêu cầu đã gửi giữ nguyên mức phí.</p>
             </> : <>
               <strong>{valid ? 'Mức phí chưa thay đổi' : 'Chưa thể xem trước'}</strong>
-              <p>{valid ? <>Phí rút tiền hiện là <b>{percent(current)}</b>. Khi bạn lưu mức phí mới, các KOL đang hoạt động sẽ nhận thông báo qua biểu tượng chuông.</> : 'Nhập mức phí hợp lệ để xem nội dung thông báo gửi đến KOL.'}</p>
+              <p>{valid ? <>Phí rút tiền hiện là <b>{percent(current)}</b>. Khi bạn lưu mức phí mới, các CTV đang hoạt động sẽ nhận thông báo qua biểu tượng chuông.</> : 'Nhập mức phí hợp lệ để xem nội dung thông báo gửi đến CTV.'}</p>
             </>}
           </div>
         </section>

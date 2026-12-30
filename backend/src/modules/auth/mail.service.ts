@@ -69,7 +69,7 @@ export class MailService {
       sandbox?: boolean;
     },
   ) {
-    const text = `${statement.sandbox ? 'BIDV SANDBOX - Kết quả thử nghiệm trong SCANMS, không chuyển tiền ngoài đời.\n' : ''}SCANMS - Bảng kê chi trả ${statement.id}\nThu nhập trước thuế: ${statement.gross} VND\nThuế khấu trừ: ${statement.tax} VND\n${statement.sandbox ? 'Thực chi thử nghiệm' : 'Thực nhận'}: ${statement.net} VND\n${statement.sandbox ? 'Mã thử nghiệm SCANMS' : 'Mã ngân hàng'}: ${statement.bankRef}\nXem bảng kê tại Ví đối tác SCANMS.`;
+    const text = `${statement.sandbox ? 'BIDV SANDBOX - Kết quả thử nghiệm trong SCANMS, không chuyển tiền ngoài đời.\n' : ''}SCANMS - Bảng kê chi trả ${statement.id}\nThu nhập trước phí: ${statement.gross} VND\nPhí vận hành: ${statement.tax} VND\n${statement.sandbox ? 'Thực chi thử nghiệm' : 'Thực nhận'}: ${statement.net} VND\n${statement.sandbox ? 'Mã thử nghiệm SCANMS' : 'Mã ngân hàng'}: ${statement.bankRef}\nXem bảng kê tại Ví đối tác SCANMS.`;
     return this.sendMail(
       email,
       statement.sandbox ? '[SCANMS · Sandbox] Đã duyệt yêu cầu rút tiền thử nghiệm' : '[SCANMS] Đã chi trả thu nhập đối tác',

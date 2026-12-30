@@ -26,7 +26,7 @@ export function MerchantOrderTrackingCodes({ order, copiedTrackingId, onCopy, on
       <div className="merchant-waybill-line">
       {!(compact && replacement) && <><Truck size={15} className="merchant-waybill-icon" aria-hidden="true" />
       <span className="merchant-waybill-carrier" title={carrier || undefined}>{carrier && /GHN|Giao Hàng Nhanh/i.test(carrier) ? 'GHN' : carrier || 'Vận chuyển'}</span></>}
-      <strong className="merchant-waybill-code" title={tracking}>{tracking}</strong>
+      <strong className="merchant-waybill-code whitespace-nowrap" title={tracking}>{tracking}</strong>
       <button type="button" onClick={event => onCopy(tracking, event)}
       title={`Sao chép mã ${label.toLowerCase()}: ${tracking}${carrier ? ` · ${carrier}` : ''}`}
       aria-label={`Sao chép mã ${label.toLowerCase()}: ${tracking}`}

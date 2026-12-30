@@ -7,11 +7,11 @@ export const MEDIA_USAGE_GUIDE = [
   },
   {
     title: 'Kiểm tra nội dung trước khi đăng',
-    content: 'Đối chiếu đúng sản phẩm, gian hàng, giá và ưu đãi đang áp dụng. Khi chỉnh sửa ảnh, video hoặc kịch bản, giữ thông tin sản phẩm chính xác và kiểm tra quyền sử dụng với Shop khi cần.',
+    content: 'Đối chiếu đúng sản phẩm, gian hàng, giá và ưu đãi đang áp dụng. Khi chỉnh sửa ảnh, video hoặc kịch bản, giữ thông tin sản phẩm chính xác và kiểm tra quyền sử dụng với cửa hàng khi cần.',
   },
   {
-    title: 'Lưu ý với video review của bạn',
-    content: 'Video chờ duyệt hoặc bị từ chối trong mục “Video review của tôi” chưa phải nội dung đã được Shop phê duyệt. Kiểm tra trạng thái và trao đổi với Shop trước khi dùng cho chiến dịch.',
+    title: 'Lưu ý với video đánh giá của bạn',
+    content: 'Video chờ duyệt hoặc bị từ chối trong mục “Video đánh giá của tôi” chưa phải nội dung đã được cửa hàng phê duyệt. Kiểm tra trạng thái và trao đổi với cửa hàng trước khi dùng cho chiến dịch.',
   },
   {
     title: 'Gói tài nguyên tải về',

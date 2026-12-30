@@ -1,5 +1,5 @@
 import { CacheService } from '../../core/cache/cache.service';
-import { ENTRY_CATEGORIES, entryCategory, validateEntryPolicy, entryTierRates, industryReserve, type EntryCategory, type EntryPolicyValues } from '../commissions/category-commission-policy';
+import { CATEGORY_POLICY_ACTION, ENTRY_CATEGORIES, defaultEntryPolicy, entryCategory, validateEntryPolicy, entryTierRates, industryReserve, type EntryCategory, type EntryPolicyValues } from '../commissions/category-commission-policy';
 export { ENTRY_CATEGORIES, entryCategory, validateEntryPolicy, entryTierRates } from '../commissions/category-commission-policy';
 export type { EntryCategory, EntryPolicyValues } from '../commissions/category-commission-policy';
 import { PRODUCT_CATEGORY_POLICY_SCOPE, knownProductTier } from './applied-product-commission';
@@ -10,9 +10,7 @@ import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { readCommissionSettings } from '../commissions/commission-settings';
 import { PricingEstimatePolicyService } from '../pricing/pricing-estimate-policy.service';
 import { calculateMinSafePrice } from '../pricing/pricing-math';
-import { IsNumber, IsObject, IsString, MaxLength, MinLength } from 'class-validator';
-
-import { IsOptional } from 'class-validator';
+import { IsBoolean, IsNumber, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { categoryState, categoryEvents, compareRates, audience, noticeDate, notifyPolicy, SCHEDULE, REVOKE, FEEDBACK } from '../commissions/category-notice';
 const tiers=['bronze','silver','gold','diamond'] as const;
 export class PublishProductEntryPolicyDto implements EntryPolicyValues {
@@ -23,6 +21,7 @@ export class PublishProductEntryPolicyDto implements EntryPolicyValues {
   @IsNumber() maxMonthlyBonusRate:number;
   @IsObject() tierMultipliers:EntryPolicyValues['tierMultipliers'];
   @IsOptional() @IsString() effectiveDate?:string;
+  @IsOptional() @IsBoolean() applyImmediately?:boolean;
   @IsString() expectedVersion:string;
   @IsString() @MinLength(10) @MaxLength(1000) reason:string;
 }
@@ -46,7 +45,8 @@ export class ProductEntryPolicyService {
     const rows=await Promise.all(ENTRY_CATEGORIES.map(async category=>{
       const {current,pending}=await categoryState(this.prisma,category.code);
       const feedback=pending?await this.responses(this.prisma,pending.id):[];
-      return {...category,current,pending,feedback,baseline:current??baseline,earliest:noticeDate(new Date()).toISOString(),
+      const activeDefault=defaultEntryPolicy(category.code)??baseline;
+      return {...category,current,pending,feedback,baseline:current??activeDefault,earliest:noticeDate(new Date()).toISOString(),
         suggested:{...category,tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}}};
     }));
     // A pending announcement can have a different author from the active version.
@@ -167,17 +167,25 @@ export class ProductEntryPolicyService {
     const result=await this.prisma.$transaction(async tx=>{
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`entry-policy:${code}`},0))`;
       const {current:before,pending}=await categoryState(tx,code);
-      if(pending)throw new ConflictException('Ngành đã có chính sách chờ áp dụng. Hãy thu hồi trước khi công bố lại.');
+      if(pending && !dto.applyImmediately)throw new ConflictException('Ngành đã có chính sách chờ áp dụng. Hãy thu hồi hoặc chọn áp dụng ngay.');
       if((before?.version??'unconfigured')!==dto.expectedVersion)throw new ConflictException('Khung ngành vừa thay đổi. Tải lại trước khi lưu.');
-      const previous=before??await this.baseline(tx);
+      const previous=before??defaultEntryPolicy(code as EntryCategory)??await this.baseline(tx);
       const changes=compareRates(previous,after);
       if(before && changes.every(c=>c.delta===0))throw new BadRequestException('Chưa có thay đổi so với chính sách hiện hành.');
-      const createdAt=new Date();
-      const effectiveAt=noticeDate(createdAt,dto.effectiveDate).toISOString();
-      const event=await tx.auditLog.create({data:{userId:actor,action:SCHEDULE,createdAt,
+      const now=new Date();
+      let createdAt=now;
+      if(pending && dto.applyImmediately){
+        await tx.auditLog.create({data:{action:REVOKE,userId:actor,createdAt:now,
+          details:{code,policyId:pending.id,message:'Thay thế bằng chính sách áp dụng ngay bởi Quản trị hệ thống.'}}});
+        createdAt=new Date(now.getTime()+1);
+      }
+      const action=dto.applyImmediately?CATEGORY_POLICY_ACTION:SCHEDULE;
+      const effectiveAt=dto.applyImmediately?createdAt.toISOString():noticeDate(createdAt,dto.effectiveDate).toISOString();
+      const event=await tx.auditLog.create({data:{userId:actor,action,createdAt,
         details:{code,after:after as any,previous:before as any,before:previous as any,changes,effectiveAt,reason:dto.reason.trim(),scope:PRODUCT_CATEGORY_POLICY_SCOPE}}});
       const diff=changes.filter(c=>c.delta).map(c=>c.label+' '+c.before+'% → '+c.after+'%').join(' · ');
-      await notifyPolicy(tx,code,event.id,'Từ '+new Date(effectiveAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' · '+diff+' · '+dto.reason.trim());
+      const prefix=dto.applyImmediately?'Áp dụng ngay':'Từ '+new Date(effectiveAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+      await notifyPolicy(tx,code,event.id,[prefix,diff,dto.reason.trim()].filter(Boolean).join(' · '));
       return {id:event.id,effectiveAt};
     });
     return result;
@@ -192,17 +200,20 @@ export class ProductEntryPolicyService {
     const [actual,globalEstimate]=await Promise.all([readCommissionSettings(client),this.estimates.read(client)]);
     const code=entryCategory(store.categoryName||'');
     const categoryPolicy=code?await this.configured(code,client):null;
-    const pricing=industryReserve(code,categoryPolicy,actual,globalEstimate);
+    const activePolicy=categoryPolicy??defaultEntryPolicy(code);
+    const pricing=industryReserve(code,activePolicy,actual,globalEstimate);
     if(pricing.voucherPercent+pricing.commissionPercent+pricing.monthlyBonusPercent>=100)
       throw new BadRequestException('Tổng dự phòng ngành và trần thực trả phải dưới 100%. Cần Admin điều chỉnh.');
     const actualTierRates=Object.fromEntries(tiers.map(tier=>[tier,Math.min(actual.maxRate,actual.baseRate+actual.tierBonuses[tier]) ]));
+    const activeTierRates=activePolicy?entryTierRates(activePolicy):null;
     return {storeId:store.id,storeName:store.name,categoryName:store.categoryName,categoryCode:code,
-      scope:PRODUCT_CATEGORY_POLICY_SCOPE,version:categoryPolicy?.version??globalEstimate.version,
-      mode:categoryPolicy?'CATEGORY_RESERVE':code?'INDUSTRY_DEFAULT':'CURRENT_POLICY_RESERVE',categoryPolicy,
-      actual:categoryPolicy?{baseRate:categoryPolicy.baseRate,approvalThreshold:categoryPolicy.shopApprovalMaxRate,maxRate:categoryPolicy.adminCeilingRate,version:categoryPolicy.version,tierRates:entryTierRates(categoryPolicy)}:{...actual,tierRates:actualTierRates},
+      scope:PRODUCT_CATEGORY_POLICY_SCOPE,version:categoryPolicy?.version??(activePolicy?'industry-default':globalEstimate.version),
+      mode:categoryPolicy?'CATEGORY_RESERVE':code?'INDUSTRY_DEFAULT':'CURRENT_POLICY_RESERVE',
+      categoryPolicy:activePolicy?{...activePolicy,version:categoryPolicy?.version??'industry-default'}:null,
+      actual:activePolicy?{baseRate:activePolicy.baseRate,approvalThreshold:activePolicy.shopApprovalMaxRate,maxRate:activePolicy.adminCeilingRate,version:categoryPolicy?.version??'industry-default',tierRates:activeTierRates!}:{...actual,tierRates:actualTierRates},
       pricing,
-      categoryTierRates:categoryPolicy?entryTierRates(categoryPolicy):null,
-      note:categoryPolicy?'Sản phẩm kế thừa hoa hồng và hệ số bậc từ chính sách ngành đã được Admin cấu hình.':code?'Giá gợi ý dùng dự phòng mặc định theo ngành, tối thiểu đủ hoa hồng bậc cao nhất. Hoa hồng thực trả vẫn theo chính sách hiện hành.':'Chưa xác định ngành cửa hàng. Đang dùng dự phòng chung.'};
+      categoryTierRates:activeTierRates,
+      note:categoryPolicy?'Sản phẩm kế thừa hoa hồng và hệ số bậc từ chính sách ngành đã được Admin cấu hình.':code?'Sản phẩm áp dụng mức hoa hồng mặc định theo ngành hàng của Admin.':'Chưa xác định ngành cửa hàng. Đang dùng dự phòng chung.'};
   }
   async assertSubmission(actor:string,role:UserRole,storeId:string,rows:Array<{floor:number;price:number;sku?:string}>,client:Prisma.TransactionClient=this.prisma) {
     const checked=await this.check(actor,role,storeId,rows,client);

@@ -143,9 +143,12 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       const originalOverflow = document.body.style.overflow;
+      const originalHtmlOverflow = document.documentElement.style.overflow;
       document.body.style.overflow = 'hidden';
+      document.documentElement.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = originalOverflow;
+        document.documentElement.style.overflow = originalHtmlOverflow;
       };
     }
   }, [isOpen]);
@@ -363,7 +366,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
   const [saveToAddressBook, setSaveToAddressBook] = useState(true);
   const [setAsDefaultAddress, setSetAsDefaultAddress] = useState(false);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
-  const [policyAccepted, setPolicyAccepted] = useState(true);
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const [shopPolicies, setShopPolicies] = useState<Record<string, CheckoutStoreInfo>>({});
   const [policyLoading, setPolicyLoading] = useState(false);
   const [policyError, setPolicyError] = useState<string | null>(null);
@@ -622,7 +625,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
       return [id, response?.data || response] as const;
     }))
       .then((entries) => { if (active) setShopPolicies(Object.fromEntries(entries)); })
-      .catch(() => { if (active) setPolicyError('Không tải được chính sách hiện hành của Shop. Vui lòng thử lại sau.'); })
+      .catch(() => { if (active) setPolicyError('Không tải được chính sách hiện hành của cửa hàng. Vui lòng thử lại sau.'); })
       .finally(() => { if (active) setPolicyLoading(false); });
     return () => { active = false; };
   }, [isOpen, policyStoreIds]);
@@ -678,7 +681,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
       setCustomerName(''); setCustomerPhone(''); setShippingAddress('');
       setProvinceCode(''); setDistrictCode(''); setWardCode('');
       setDeliveryLocation(null);
-      setPolicyAccepted(true);
+      setPolicyAccepted(false);
       const user = authService.getCurrentUser();
 
       if (user) {
@@ -797,10 +800,10 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
     setWardCode(resolved.wardCode);
   };
   const shippingAddressHint = addressError || (addressLoading ? 'Đang tải danh mục địa chỉ…'
-    : !selectedProvince ? 'Chọn Tỉnh/Thành phố để tính phí ship.'
-    : !selectedDistrict ? 'Chọn Quận/Huyện để tính phí ship.'
-    : !selectedWard ? 'Chọn Phường/Xã để tính phí ship.'
-    : shippingAddress.trim().length < 5 ? 'Bổ sung địa chỉ chi tiết (ít nhất 5 ký tự) để tính phí ship.'
+    : !selectedProvince ? 'Chọn Tỉnh/Thành phố để tính phí vận chuyển.'
+    : !selectedDistrict ? 'Chọn Quận/Huyện để tính phí vận chuyển.'
+    : !selectedWard ? 'Chọn Phường/Xã để tính phí vận chuyển.'
+    : shippingAddress.trim().length < 5 ? 'Bổ sung địa chỉ chi tiết (ít nhất 5 ký tự) để tính phí vận chuyển.'
     : null);
 
   useEffect(() => {
@@ -1100,7 +1103,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
     e.preventDefault();
     setErrorMessage(null);
     setAddressValidationField(null);
-    if (couponLoadingStoreId) { setErrorMessage('Đang kiểm tra mã KOL. Vui lòng đợi một chút rồi đặt hàng.'); return; }
+    if (couponLoadingStoreId) { setErrorMessage('Đang kiểm tra mã CTV. Vui lòng đợi một chút rồi đặt hàng.'); return; }
 
     if (!currentUser && (!localStorage.getItem('token') || !authService.getCurrentUser())) {
       setErrorMessage(
@@ -1934,7 +1937,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
                     <div className="flex items-center justify-between text-[#B45309]">
                       <span className="flex items-center gap-1.5 font-bold">
                         <Tag size={13} className="text-[#D97706]" />
-                        Mã ưu đãi KOL ({Object.values(appliedShopCoupons).map((c) => c.code).filter(Boolean).join(', ')})
+                        Mã ưu đãi CTV ({Object.values(appliedShopCoupons).map((c) => c.code).filter(Boolean).join(', ')})
                       </span>
                       <strong className="font-black text-sm tabular-nums">
                         −{formatMoney(totalShopDiscount)}
@@ -1949,7 +1952,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
                     </div>
                     <strong className="text-2xl sm:text-3xl font-black text-[#B45309] tabular-nums tracking-tight">
                       {shippingFee === null || shippingFeeError || shippingAddressHint || shippingFeeLoading ? (
-                        <span className="text-sm text-[#7D715E] font-medium">Chờ tính phí ship</span>
+                        <span className="text-sm text-[#7D715E] font-medium">Chờ tính phí vận chuyển</span>
                       ) : (
                         formatMoney(finalTotal)
                       )}
@@ -1972,7 +1975,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
                 </summary>
                 <div className="grid gap-3 pb-4 pt-1 text-xs leading-relaxed">
                   {policyLoading ? (
-                    <p>Đang tải chính sách Shop…</p>
+                    <p>Đang tải chính sách cửa hàng…</p>
                   ) : policyError ? (
                     <p className="text-[#DC2626]">{policyError}</p>
                   ) : (
@@ -1986,7 +1989,7 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({
                           <h3 className="font-bold text-xs text-[#1A1612] mb-1.5">{group.store.name}</h3>
                           {policy ? (
                             <div className="space-y-1 text-[#7D715E]">
-                              <p>{policy.policyReturn || 'Shop chưa công bố nội dung đổi trả riêng.'}</p>
+                              <p>{policy.policyReturn || 'Cửa hàng chưa công bố nội dung đổi trả riêng.'}</p>
                               {policy.policyWarranty && (
                                 <p><strong>Bảo hành: </strong>{policy.policyWarranty}</p>
                               )}

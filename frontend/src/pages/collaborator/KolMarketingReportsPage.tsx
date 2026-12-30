@@ -57,6 +57,9 @@ export default function KolMarketingReportsPage() {
           </div>
 
           {selectedStore && activeTab === 'orders' && <div className="kol-store-filter">Cửa hàng: {selectedStore.name}<button type="button" onClick={() => { setSelectedStore(null); setOrdersPage(1); }}>Xóa bộ lọc</button></div>}
+          <p className="mt-2 m-0 text-[11px] text-[#7D715E]">
+            Lưu ý đối chiếu: Tab <strong>Đơn hàng</strong> đếm toàn bộ đơn qua liên kết (gồm đơn hủy/hoàn trả). Tab <strong>Sản phẩm</strong> tính theo giá niêm yết từng dòng SP, còn tab <strong>Cửa hàng</strong> tính theo doanh thu thực thu (sau mã giảm giá/hoàn một phần) — tổng <strong>thù lao ghi nhận</strong> vẫn khớp tuyệt đối.
+          </p>
         </div>
 
         {/* Nội dung Tab 1: Đơn hàng tiếp thị */}
@@ -68,14 +71,14 @@ export default function KolMarketingReportsPage() {
             </div>
             <strong className="text-sm font-semibold text-[#1A1612]">Chưa phát sinh đơn hàng qua liên kết</strong>
             <p className="text-xs text-[#7D715E] max-w-md mt-1 mb-3.5">
-              Khi khách hàng nhấp vào link tiếp thị và đặt mua sản phẩm, đơn hàng và hoa hồng tạm tính sẽ xuất hiện ngay tại đây.
+              Khi khách hàng nhấp vào liên kết tiếp thị và đặt mua sản phẩm, đơn hàng và hoa hồng tạm tính sẽ xuất hiện ngay tại đây.
             </p>
             <button
               type="button"
               onClick={() => navigate('/collaborator/marketing?tab=links')}
               className="px-3.5 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition shadow-xs cursor-pointer"
             >
-              Lấy link chia sẻ ngay
+              Lấy liên kết chia sẻ ngay
             </button>
           </div>
         ) : (
@@ -92,7 +95,12 @@ export default function KolMarketingReportsPage() {
               </thead>
               <tbody className="divide-y divide-[#EAE4D7]">
                 {referralOrders.map((order) => {
-                  const isReturned = order.status === 'RETURNED' || order.status === 'REFUNDED';
+                  const isReturned =
+                    order.status === 'RETURNED' ||
+                    order.status === 'REFUNDED' ||
+                    order.status === 'CANCELLED' ||
+                    order.commissionStatus === 'CANCELLED' ||
+                    order.commissionStatus === 'REVERSED';
                   const firstProduct = order.products?.[0];
                   const otherCount = (order.products?.length || 1) - 1;
 
@@ -189,7 +197,7 @@ export default function KolMarketingReportsPage() {
               <tr className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[11px] font-semibold text-[#7D715E]">
                 <th className="py-3 px-4">Cửa hàng</th>
                 <th className="py-3 px-4 text-center">Số đơn</th>
-                <th className="py-3 px-4 text-right">Doanh số (GMV)</th>
+                <th className="py-3 px-4 text-right">Doanh số</th>
                 <th className="py-3 px-4 text-right">Thù lao ghi nhận</th>
                 <th className="py-3 px-4 text-right">Tỷ trọng thù lao</th>
               </tr>

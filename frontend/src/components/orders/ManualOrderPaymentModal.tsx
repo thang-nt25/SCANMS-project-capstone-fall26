@@ -20,7 +20,7 @@ export function ManualOrderPaymentModal({ order, onClose, onPaid }: {
   return createPortal(<dialog ref={dialog} aria-labelledby="manual-payment-title" onCancel={event => { event.preventDefault(); onClose(); }}
     className="m-auto w-[calc(100%-24px)] max-w-[650px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl border border-[#EAE4D7] bg-white p-4 text-left text-[#1A1612] shadow-xl backdrop:bg-[#231D15]/30 sm:p-5">
     <header className="mb-4 flex items-start justify-between gap-3">
-      <div><h2 id="manual-payment-title" className="text-base font-semibold">Thanh toán đơn thủ công</h2><p className="mt-1 text-xs text-[#7D715E]">Đơn đã được lưu. Sao chép link PayOS để gửi khách thanh toán.</p></div>
+      <div><h2 id="manual-payment-title" className="text-base font-semibold">Thanh toán đơn thủ công</h2><p className="mt-1 text-xs text-[#7D715E]">Đơn đã được lưu. Sao chép liên kết PayOS để gửi khách thanh toán.</p></div>
       <button type="button" onClick={onClose} aria-label="Đóng thanh toán" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-[#EAE4D7] bg-white"><X size={17} /></button>
     </header>
     <div className="mb-4 flex min-w-0 items-center justify-between gap-3 rounded-md border border-[#EAE4D7] bg-[#FAF8F5] p-3">

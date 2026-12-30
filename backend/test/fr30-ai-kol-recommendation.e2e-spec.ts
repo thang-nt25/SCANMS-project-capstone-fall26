@@ -268,7 +268,7 @@ describe('FR-30 — Smart KOL Recommendation & Matching Engine E2E Suite (Real P
     // 4. Create Products
     await prisma.product.upsert({
       where: { id: productIdBeauty },
-      update: {},
+      update: { moderationStatus: 'APPROVED', isActive: true, isDeleted: false },
       create: {
         id: productIdBeauty,
         storeId,
@@ -279,12 +279,13 @@ describe('FR-30 — Smart KOL Recommendation & Matching Engine E2E Suite (Real P
         price: 350000,
         stockQuantity: 500,
         isActive: true,
+        moderationStatus: 'APPROVED',
       },
     });
 
     await prisma.product.upsert({
       where: { id: productIdTech },
-      update: {},
+      update: { moderationStatus: 'APPROVED', isActive: true, isDeleted: false },
       create: {
         id: productIdTech,
         storeId,
@@ -295,6 +296,7 @@ describe('FR-30 — Smart KOL Recommendation & Matching Engine E2E Suite (Real P
         price: 690000,
         stockQuantity: 200,
         isActive: true,
+        moderationStatus: 'APPROVED',
       },
     });
 
@@ -433,6 +435,7 @@ describe('FR-30 — Smart KOL Recommendation & Matching Engine E2E Suite (Real P
           productId: productIdBeauty,
           ipAddress: `10.0.1.${i}`,
           isValid: true,
+          isUnique: true,
           createdAt: now,
         },
       });

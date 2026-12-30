@@ -8,7 +8,7 @@ type Coupon = CouponItem & { totalSales?: number; totalCommission?: number };
 type Summary = { totalSales: number; totalCommission: number; totalOrders: number };
 const money = (value: unknown) => value == null ? 'Chưa có dữ liệu' : `${Number(value).toLocaleString('vi-VN')} đ`;
 const date = (value?: string | null, fallback = 'Không giới hạn') => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : fallback;
-const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Shop thiết lập điều kiện', PENDING_ADMIN_APPROVAL: 'Chờ System Manager duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt hủy mã', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
+const labels: Record<CouponStatus, string> = { ACTIVE: 'Đang hoạt động', PENDING_APPROVAL: 'Chờ Cửa hàng thiết lập điều kiện', PENDING_ADMIN_APPROVAL: 'Chờ Quản lý vận hành duyệt', PENDING_BLOCK_APPROVAL: 'Chờ duyệt hủy mã', PAUSED: 'Tạm ngưng', REJECTED: 'Đã từ chối', BLOCKED: 'Đã bị khóa', EXPIRED: 'Hết hạn / Đã thay thế', DELETED: 'Đã xóa' };
 const HISTORY_STATUSES = new Set<CouponStatus>(['EXPIRED', 'REJECTED', 'BLOCKED', 'DELETED']);
 const filters = [
   ['ALL', 'Tất cả'],

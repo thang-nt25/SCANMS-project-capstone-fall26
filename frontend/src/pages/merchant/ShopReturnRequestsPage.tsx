@@ -174,7 +174,7 @@ function Timeline({ dispute, orderDate }: { dispute: DisputeRecord['dispute']; o
     { date: dispute.openedAt, label: 'Khách gửi yêu cầu đổi trả', color: 'bg-amber-400', done: true },
     {
       date: dispute.storeRespondedAt || '',
-      label: 'Shop gửi giải trình',
+      label: 'Cửa hàng gửi giải trình',
       color: dispute.storeRespondedAt ? 'bg-blue-400' : 'bg-gray-200',
       done: !!dispute.storeRespondedAt,
     },
@@ -293,7 +293,7 @@ export const ShopReturnRequestsPage: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-700 mb-2">
               <Scale className="w-3.5 h-3.5" />
-              <span>SCANMS RETURN PORTAL • TIẾP NHẬN ĐỔI TRẢ 14 NGÀY</span>
+              <span>CỔNG ĐỔI TRẢ SCANMS • TIẾP NHẬN ĐỔI TRẢ 14 NGÀY</span>
             </div>
             <h1 className="text-2xl font-black text-[#1A1612]">
               Quản lý Yêu cầu Đổi trả / Hoàn hàng
@@ -513,7 +513,7 @@ export const ShopReturnRequestsPage: React.FC = () => {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[10px] text-blue-600 hover:underline mt-1"
                     >
-                      <ExternalLink className="w-3 h-3" /> Mở link gốc
+                      <ExternalLink className="w-3 h-3" /> Mở liên kết gốc
                     </a>
                   </div>
                 ) : (
@@ -554,7 +554,7 @@ export const ShopReturnRequestsPage: React.FC = () => {
                   </div>
                   {selected.dispute.storeProofImages && selected.dispute.storeProofImages.length > 0 && (
                     <div className="mt-3">
-                      <ImageGallery images={selected.dispute.storeProofImages} label="Ảnh xuất kho của shop" />
+                      <ImageGallery images={selected.dispute.storeProofImages} label="Ảnh xuất kho của cửa hàng" />
                     </div>
                   )}
                 </div>
@@ -601,7 +601,7 @@ export const ShopReturnRequestsPage: React.FC = () => {
                     <div className="p-3 rounded-xl bg-[#FBF5EB] border border-[#EEDFC6] text-[10px] text-[#7D715E]">
                       <strong className="text-[#4A3E2D]">Lưu ý:</strong> Giải trình sẽ được chuyển đến Cổng Trọng tài độc lập SCANMS.
                       Trọng tài sẽ xem xét toàn bộ bằng chứng 2 bên và ban hành phán quyết cuối cùng trong vòng 24h.
-                      Phán quyết hoàn tiền sẽ tự động kích hoạt hoàn kho và thu hồi hoa hồng KOL.
+                      Phán quyết hoàn tiền sẽ tự động kích hoạt hoàn kho và thu hồi hoa hồng CTV.
                     </div>
 
                     <button
@@ -651,7 +651,7 @@ export const ShopReturnRequestsPage: React.FC = () => {
               <div className="bg-white border border-[#EAE4D7] rounded-2xl shadow-xs p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <FileText className="w-4 h-4 text-[#C59B58]" />
-                  <div className="text-xs font-extrabold text-[#1A1612]">Timeline Tranh chấp</div>
+                  <div className="text-xs font-extrabold text-[#1A1612]">Tiến trình khiếu nại</div>
                 </div>
                 <Timeline dispute={selected.dispute} orderDate={selected.createdAt} />
               </div>

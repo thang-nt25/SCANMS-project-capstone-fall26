@@ -23,7 +23,7 @@
 .deal-flat-list { background:white; border:1px solid #EAE4D7; border-top:0; border-radius:0 0 8px 8px; }
 .shop-active-deals .deal-flat-list :is(.deal-grid-heading,.deal-product-row) {
   display:grid; align-items:center; padding:8px 14px; gap:10px;
-  grid-template-columns:minmax(0,1.2fr) minmax(0,1.35fr) 72px minmax(134px,1fr) minmax(0,.85fr) 108px 124px;
+  grid-template-columns:minmax(0,1.2fr) minmax(0,1.35fr) 72px minmax(134px,1fr) minmax(0,.85fr) minmax(134px,auto) 124px;
   text-align:center; overflow-wrap:anywhere;
 }
 .deal-flat-list .deal-grid-heading { background:#F3EFE6; min-height:42px; font-size:13px; font-weight:600; }

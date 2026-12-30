@@ -158,7 +158,7 @@ export default function VipExceptionsPage() {
   const ceiling = selectedLimits && numberFormat.format(selectedLimits.maxRate) + '%';
   const rateOptions = [
     { value:'shop', label: selectedLimits ? 'Tự duyệt ≤ ' + threshold : 'Trong ngưỡng tự duyệt' },
-    { value:'admin', label: selectedLimits ? 'Admin > ' + threshold + ' đến ' + ceiling : 'Cần Admin duyệt' },
+    { value:'admin', label: selectedLimits ? 'Quản trị > ' + threshold + ' đến ' + ceiling : 'Cần Quản trị duyệt' },
     { value:'cap', label: selectedLimits ? 'Đạt trần ' + ceiling : 'Đạt trần thù lao' },
     { value:'above', label: selectedLimits ? 'Vượt trần ' + ceiling : 'Vượt trần hiện hành' },
   ];
@@ -205,8 +205,8 @@ export default function VipExceptionsPage() {
       );
       toast.success(
         approve
-          ? `Đã phê duyệt đặc cách thù lao ${Number(selected.proposedCommissionRate)}% cho KOL ${selected.collaborator?.fullName}!`
-          : `Đã từ chối đề xuất thù lao đặc cách của KOL ${selected.collaborator?.fullName}.`
+          ? `Đã phê duyệt đặc cách thù lao ${Number(selected.proposedCommissionRate)}% cho CTV ${selected.collaborator?.fullName}!`
+          : `Đã từ chối đề xuất thù lao đặc cách của CTV ${selected.collaborator?.fullName}.`
       );
       setSelected(null);
       setDetailItem(null);
@@ -246,8 +246,8 @@ export default function VipExceptionsPage() {
   const unavailable = loading || rateBusy || !!error;
   const cards = [
     {label:'Tổng đề xuất',value:resultCount,caption:activeTab==='all' ? approved+' đã phê duyệt' : currentSection.label,icon:FileText},
-    {label:'Tổng KPI cam kết',value:commitment || '0 đơn',caption:'Theo đề xuất',icon:Target},
-    {label:'Thù lao trung bình',value:averageRate,caption:'Mức thù lao Deal',icon:Percent},
+    {label:'Tổng chỉ tiêu cam kết',value:commitment || '0 đơn',caption:'Theo đề xuất',icon:Target},
+    {label:'Thù lao trung bình',value:averageRate,caption:'Mức thù lao thỏa thuận',icon:Percent},
     {label:'Tỷ lệ phê duyệt',value:count ? numberFormat.format(100*approved/count)+'%' : '—',caption:approved+'/'+count+' đề xuất · Tất cả trạng thái',icon:ChartColumn},
   ];
 
@@ -255,7 +255,7 @@ export default function VipExceptionsPage() {
     <section id="vip-exceptions-workspace" aria-label="Phê duyệt Thỏa thuận Đặc cách" className="@container/exceptions w-full min-w-0 shrink-0 text-ink">
       <div className="exception-head">
         <div className="exception-title">
-          <h1><TitleIcon size={22}/>{currentSection.label}</h1>
+          <h1><TitleIcon size={22}/>Phê duyệt thỏa thuận đặc cách</h1>
           <FinancePeriod value={period} hint="Theo ngày gửi" onChange={value=>{setPeriod(value);setPage(1)}}/>
           <button type="button" aria-haspopup="dialog" onClick={()=>setShowPolicyModal(true)}><ClipboardList size={16}/>Tiêu chí xét duyệt</button>
         </div>
@@ -278,8 +278,8 @@ export default function VipExceptionsPage() {
         <h2>Danh sách đề xuất</h2>
         <div className="relative min-w-0">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Tìm KOL, cửa hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
-            placeholder="Tìm KOL, cửa hàng, sản phẩm…" className={`${filterControl} pl-9`} />
+          <input type="search" aria-label="Tìm CTV, cửa hàng, sản phẩm" value={searchQuery} onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
+            placeholder="Tìm CTV, cửa hàng, sản phẩm…" className={`${filterControl} pl-9`} />
         </div>
         <div className="exception-select min-w-0">
           <label htmlFor="exception-store-filter" className="sr-only">Cửa hàng</label>
@@ -327,7 +327,7 @@ export default function VipExceptionsPage() {
       ) : (
         <div>
           <div className={`exception-table-heading hidden gap-3 bg-canvas px-4 py-2.5 text-xs font-semibold text-muted @min-[850px]/exceptions:grid `} aria-hidden="true">
-            <span>KOL / Cửa hàng</span><span>Sản phẩm</span><span className="text-right">Thù lao</span><span className="text-center">KPI cam kết</span><span className="text-center">Ngày gửi</span><span className="text-center">Trạng thái</span><span className="text-center">Thao tác</span>
+            <span>CTV / Cửa hàng</span><span>Sản phẩm</span><span className="text-right">Thù lao</span><span className="text-center">Chỉ tiêu cam kết</span><span className="text-center">Ngày gửi</span><span className="text-center">Trạng thái</span><span className="text-center">Thao tác</span>
           </div>
           <ul aria-label="Danh sách thỏa thuận đặc cách" className="m-0 list-none divide-y divide-line p-0 @min-[850px]/exceptions:border-t @min-[850px]/exceptions:border-line">
             {visibleItems.map((item) => {
@@ -341,8 +341,8 @@ export default function VipExceptionsPage() {
               return (
                 <li key={item.id} className={`exception-table-row grid min-h-[76px] min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2.5 px-3 py-3 text-sm @min-[560px]/exceptions:px-4 `}>
                   <div className="exception-person">
-                    {item.collaborator?.avatarUrl ? <img alt="" src={item.collaborator.avatarUrl} loading="lazy"/> : <b>{item.collaborator?.fullName?.[0] || 'K'}</b>}
-                    <strong className="block font-semibold">{item.collaborator?.fullName || "Chưa có tên KOL"}</strong>
+                    {item.collaborator?.avatarUrl ? <img alt="" src={item.collaborator.avatarUrl} loading="lazy"/> : <b aria-hidden="true">{item.collaborator?.fullName?.[0] || 'K'}</b>}
+                    <strong className="block font-semibold">{item.collaborator?.fullName || "Chưa có tên CTV"}</strong>
                     <span className="block text-xs text-muted" title={item.store?.name}>{item.store?.name || "Chưa có cửa hàng"}</span>
                   </div>
                   <div className="flex min-w-0 items-center gap-2">
@@ -361,9 +361,14 @@ export default function VipExceptionsPage() {
                   <div className="tabular-nums @min-[850px]/exceptions:text-right">
                     <span className="block text-xs text-muted @min-[850px]/exceptions:sr-only">Thù lao</span>
                     <strong className="font-semibold text-[#805B27]">{Number.isFinite(rate) ? `${numberFormat.format(rate)}%` : "—"}</strong>
+                    {Number.isFinite(rate) && products.length > 0 && Number(products[0]?.price || 0) > 0 && (
+                      <small className="block text-[11px] font-normal text-muted">
+                        ~{formatMoney(Math.round((Number(products[0].price) * rate) / 100))}/đơn
+                      </small>
+                    )}
                   </div>
                   <div className="min-w-0 text-xs font-medium tabular-nums [overflow-wrap:anywhere] @min-[850px]/exceptions:text-right">
-                    <span className="block font-normal text-muted @min-[850px]/exceptions:sr-only">KPI cam kết</span>
+                    <span className="block font-normal text-muted @min-[850px]/exceptions:sr-only">Chỉ tiêu cam kết</span>
                     {kpi || "Theo thỏa thuận"}
                   </div>
                   <div className="text-xs tabular-nums text-muted @min-[850px]/exceptions:text-right">
@@ -374,7 +379,7 @@ export default function VipExceptionsPage() {
                     {item.status==='APPROVED'? <><CheckCircle2 size={15}/>Đã phê duyệt</> : item.status==='REJECTED'? <><XCircle size={15}/>Đã từ chối</> : <><Clock3 size={15}/>Chờ thẩm định</>}
                   </div>
                   <button type="button" data-state={item.status} aria-haspopup="dialog" onClick={()=>setDetailItem(item)}>
-                    {item.status==='APPROVED'? <><FileText size={15}/>Xem thỏa thuận</> : item.status==='REJECTED'? <><FileX2 size={15}/>Xem lý do</> : <><ClipboardList size={15}/>Thẩm định</>}
+                    {item.status==='APPROVED'? <><FileText size={15}/>Xem chi tiết</> : item.status==='REJECTED'? <><FileX2 size={15}/>Xem lý do</> : <><ClipboardList size={15}/>Thẩm định</>}
                   </button>
                 </li>
               );
@@ -406,11 +411,11 @@ export default function VipExceptionsPage() {
             : "Chưa ghi nhận";
         };
         const scope = item.scopeType === "STORE_WIDE" ? "Toàn gian hàng" : item.scopeType === "SELECTED_PRODUCTS" ? `${products.length} sản phẩm` : "Sản phẩm đơn lẻ";
-        const lifecycle = item.closedAt ? "Đã đóng" : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? "Đã kết thúc kỳ KPI" : item.commitmentStartedAt && Date.parse(item.commitmentStartedAt) <= Date.now() ? "Đã bắt đầu kỳ KPI" : "Chưa ghi nhận ngày bắt đầu";
+        const lifecycle = item.closedAt ? "Đã đóng" : item.commitmentEndsAt && Date.parse(item.commitmentEndsAt) <= Date.now() ? "Đã kết thúc kỳ chỉ tiêu" : item.commitmentStartedAt && Date.parse(item.commitmentStartedAt) <= Date.now() ? "Đã bắt đầu kỳ chỉ tiêu" : "Chưa ghi nhận ngày bắt đầu";
         return (
           <Modal isOpen title="Hồ sơ thỏa thuận đặc cách" maxWidth="4xl" stickyHeader
             onClose={() => setDetailItem(null)}
-            subtitle={<span>{item.store?.name || "Chưa có nhãn hàng"} · {item.collaborator?.fullName || "Chưa có tên KOL"}</span>}
+            subtitle={<span>{item.store?.name || "Chưa có nhãn hàng"} · {item.collaborator?.fullName || "Chưa có tên CTV"}</span>}
             footer={<div className="flex flex-wrap items-center justify-end gap-2">
               <button type="button" onClick={() => setDetailItem(null)} className="h-10 rounded-lg border border-line bg-white px-4 text-sm font-medium">Đóng</button>
               {item.status === "PENDING_ADMIN_APPROVAL" && <>
@@ -426,8 +431,8 @@ export default function VipExceptionsPage() {
               </div>
               <dl className="m-0 grid grid-cols-3 divide-x divide-line border-y border-line py-3">
                 {[
-                  [item.approvedCommissionRate != null ? "Thù lao Deal" : "Thù lao đề xuất", Number.isFinite(rate) ? `${numberFormat.format(rate)}%` : "—"],
-                  ["KPI cam kết", formatCommitment(Number(item.targetOrders ?? 0), Number(item.targetRevenue ?? 0)) || "Theo thỏa thuận"],
+                  [item.approvedCommissionRate != null ? "Thù lao thỏa thuận" : "Thù lao đề xuất", Number.isFinite(rate) ? `${numberFormat.format(rate)}%` : "—"],
+                  ["Chỉ tiêu cam kết", formatCommitment(Number(item.targetOrders ?? 0), Number(item.targetRevenue ?? 0)) || "Theo thỏa thuận"],
                   ["Thời hạn", item.commitmentDays ? `${item.commitmentDays} ngày` : "Chưa ghi nhận"],
                 ].map(([label, value], index) => <div key={label} className="min-w-0 px-3 first:pl-0 last:pr-0">
                   <dt className="text-xs text-muted">{label}</dt>
@@ -450,6 +455,36 @@ export default function VipExceptionsPage() {
                   </div>
                 ) : <p className="m-0 text-muted">Chưa gắn thông tin sản phẩm.</p>}
               </section>
+              {(() => {
+                if (!products.length || !Number.isFinite(rate)) return null;
+                const avgPrice = products.reduce((sum: number, p: any) => sum + Number(p.price || 0), 0) / products.length;
+                const avgFloor = products.reduce((sum: number, p: any) => sum + Number(p.floorPrice || 0), 0) / products.length;
+                const maxVoucher = 0.1;
+                const netNoVoucher = Math.round(avgPrice * (1 - rate / 100));
+                const netWithVoucher = Math.round(avgPrice * (1 - rate / 100 - maxVoucher));
+                const minSafe = avgFloor > 0 ? Math.ceil(avgFloor / (1 - rate / 100 - maxVoucher)) : 0;
+                const belowFloor = avgFloor > 0 && netWithVoucher < avgFloor;
+                const ctvPerOrder = Math.round((avgPrice * rate) / 100);
+                const ordersGoal = Number(item.targetOrders || 0);
+                return (
+                  <div className={`rounded-lg border p-3 text-xs leading-relaxed ${belowFloor ? 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#991B1B]' : 'border-[#EAE4D7] bg-[#FAF8F5] text-[#514737]'}`}>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-semibold text-[#1A1612]">
+                      <span>Đối chiếu giá sàn &amp; biên ròng ({products.length} SP)</span>
+                      {avgFloor > 0 && <span className="tabular-nums">Giá sàn{products.length > 1 ? ' TB' : ''}: {formatMoney(avgFloor)}{minSafe > 0 ? ` · An toàn (Deal ${numberFormat.format(rate)}% + mã 10%): ${formatMoney(minSafe)}` : ''}</span>}
+                    </div>
+                    <dl className="m-0 grid grid-cols-1 gap-1.5 sm:grid-cols-3 tabular-nums">
+                      <div><dt className="text-[#7D715E]">Giá bán{products.length > 1 ? ' TB' : ''}</dt><dd className="m-0 font-semibold text-[#1A1612]">{formatMoney(avgPrice)}</dd></div>
+                      <div><dt className="text-[#7D715E]">Thu ròng (trừ {numberFormat.format(rate)}%)</dt><dd className="m-0 font-semibold text-[#1A1612]">{formatMoney(netNoVoucher)}</dd></div>
+                      <div><dt className="text-[#7D715E]">Nếu kèm mã 10%</dt><dd className={`m-0 font-semibold ${belowFloor ? 'text-[#DC2626]' : 'text-[#059669]'}`}>{formatMoney(netWithVoucher)}</dd></div>
+                    </dl>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE4D7] pt-2 text-[#1A1612] tabular-nums">
+                      <span><strong>Thù lao CTV dự kiến:</strong> {formatMoney(ctvPerOrder)}/đơn ({numberFormat.format(rate)}% · không cộng dồn bậc)</span>
+                      {ordersGoal > 0 && <span>Tổng nếu đạt {numberFormat.format(ordersGoal)} đơn: <strong className="text-[#805B27]">{formatMoney(ctvPerOrder * ordersGoal)}</strong></span>}
+                    </div>
+                    {belowFloor && <p className="m-0 mt-1.5 font-semibold">Cảnh báo: Thấp hơn giá sàn {formatMoney(avgFloor - netWithVoucher)}/đơn nếu khách dùng kèm mã 10%.</p>}
+                  </div>
+                );
+              })()}
 
               <dl className="m-0 grid gap-3 border-y border-line py-3 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-line">
                 <div className="min-w-0 sm:pr-4">
@@ -458,9 +493,9 @@ export default function VipExceptionsPage() {
                   <dd className="m-0 mt-1 text-xs leading-5 text-muted">Mở khóa sau 14 ngày và đủ điều kiện đối soát.</dd>
                 </div>
                 <div className="min-w-0 sm:pl-4">
-                  <dt className="text-xs font-semibold text-[#805B27]">Chênh lệch chờ KPI</dt>
-                  <dd className="m-0 mt-1 font-medium">{Number.isFinite(rate) ? `${numberFormat.format(rate)}%` : "Mức Deal"} − mức tiêu chuẩn</dd>
-                  <dd className="m-0 mt-1 text-xs leading-5 text-muted">Mở khóa khi đạt KPI và đủ điều kiện đối soát.</dd>
+                  <dt className="text-xs font-semibold text-[#805B27]">Chênh lệch chờ chỉ tiêu</dt>
+                  <dd className="m-0 mt-1 font-medium">{Number.isFinite(rate) ? `${numberFormat.format(rate)}%` : "Mức thỏa thuận"} − mức tiêu chuẩn</dd>
+                  <dd className="m-0 mt-1 text-xs leading-5 text-muted">Mở khóa khi đạt chỉ tiêu và đủ điều kiện đối soát.</dd>
                 </div>
               </dl>
               {item.salesCommitment && <section><h4 className="m-0 text-xs font-semibold text-muted">Kế hoạch</h4><p className="m-0 mt-1 whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{item.salesCommitment}</p></section>}
@@ -472,8 +507,8 @@ export default function VipExceptionsPage() {
                 <div><dt className="text-muted">Người duyệt</dt><dd className="m-0 mt-1 font-medium">{reviewer?.fullName || "Chưa ghi nhận"}</dd></div>
                 <div><dt className="text-muted">Thời gian duyệt</dt><dd className="m-0 mt-1 tabular-nums">{timestamp(reviewedAt)}</dd></div>
                 {item.status === "APPROVED" && <>
-                  <div><dt className="text-muted">Kỳ KPI</dt><dd className="m-0 mt-1">{lifecycle}</dd></div>
-                  <div><dt className="text-muted">Bắt đầu / Kết thúc KPI</dt><dd className="m-0 mt-1 tabular-nums">{timestamp(item.commitmentStartedAt)} / {timestamp(item.commitmentEndsAt)}</dd></div>
+                  <div><dt className="text-muted">Kỳ chỉ tiêu</dt><dd className="m-0 mt-1">{lifecycle}</dd></div>
+                  <div><dt className="text-muted">Bắt đầu / Kết thúc chỉ tiêu</dt><dd className="m-0 mt-1 tabular-nums">{timestamp(item.commitmentStartedAt)} / {timestamp(item.commitmentEndsAt)}</dd></div>
                 </>}
               </dl>
             </article>
@@ -592,11 +627,11 @@ export default function VipExceptionsPage() {
         >
           <div className="deal-rules">
             <h4><ShieldCheck size={17}/>Thẩm quyền phê duyệt</h4>
-            <p>Cửa hàng tự duyệt đến ngưỡng quy định. Trên ngưỡng này, Admin xét duyệt trong phạm vi trần thù lao của ngành.</p>
+            <p><b>Shop &amp; Vận hành tự duyệt</b> đến ngưỡng quy định của ngành. Trên ngưỡng này, <b>Quản trị hệ thống (Admin)</b> xét duyệt cho CTV quan trọng trong phạm vi trần tối đa của ngành.</p>
             {rules.isLoading ? <p role="status">Đang tải quy định…</p> : rules.isError ?
               <button type="button" className="underline" onClick={()=>void rules.refetch()}>Không tải được quy định. Thử lại</button> :
               <table aria-label="Ngưỡng thù lao hiện hành theo ngành">
-                <thead><tr><th scope="col">Ngành hàng</th><th scope="col">Cửa hàng tự duyệt</th><th scope="col">Trần thù lao</th></tr></thead>
+                <thead><tr><th scope="col">Ngành hàng</th><th scope="col">Shop &amp; Vận hành tự duyệt</th><th scope="col">Trần Admin duyệt</th></tr></thead>
                 <tbody>{rules.data?.map(row=>{
                   const policy = row.current ?? row.baseline;
                   return <tr key={row.code}>
@@ -608,8 +643,8 @@ export default function VipExceptionsPage() {
               </table>}
             <div className="deal-rule-notes">
               <section>
-                <h4><Target size={17}/>KPI và đối soát</h4>
-                <p>Kiểm tra số đơn hoặc doanh thu cam kết. Thù lao tiêu chuẩn được mở khóa sau <b>14 ngày</b> nếu đủ điều kiện đối soát. Phần chênh lệch Deal cần đạt thêm KPI.</p>
+                <h4><Target size={17}/>Chỉ tiêu và đối soát</h4>
+                <p>Kiểm tra số đơn hoặc doanh thu cam kết. Thù lao tiêu chuẩn được mở khóa sau <b>14 ngày</b> nếu đủ điều kiện đối soát. Phần chênh lệch thỏa thuận cần đạt thêm chỉ tiêu.</p>
               </section>
               <section>
                 <h4><ClipboardList size={17}/>Lưu vết xét duyệt</h4>

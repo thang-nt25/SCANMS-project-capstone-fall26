@@ -45,11 +45,11 @@ export default function AdminOversightHubPage() {
     },
     {
       id: 'coupons',
-      label: 'Mã ưu đãi KOL',
+      label: 'Mã ưu đãi CTV',
       icon: Tag,
     },
     { id: 'sponsorship', label: 'Quảng bá gian hàng', icon: Megaphone },
-    { id: 'ai-matching', label: 'AI Matching', icon: Radar,
+    { id: 'ai-matching', label: 'Đề xuất CTV', icon: Radar,
       onIntent: () => { if (!visitedTabs['ai-matching']) void prefetchAdminMatching(client,user.id); } },
   ];
 

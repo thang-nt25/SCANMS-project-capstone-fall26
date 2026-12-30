@@ -86,7 +86,7 @@ export function CampaignCardBubble({ card, isMine, participantId, onRespond, can
         </span>
         <div className="flex flex-col gap-0.5">
           <span className="text-[10px] leading-3.5 text-[#7D715E]">Lời mời hợp tác</span>
-          <strong className="text-[13px] leading-[18px] font-semibold text-[#1A1612]">Chiến dịch VIP</strong>
+          <strong className="text-[13px] leading-[18px] font-semibold text-[#1A1612]">Chiến dịch ưu đãi riêng</strong>
         </div>
         <span className={`ml-auto px-2 py-0.5 border rounded-md text-[9px] font-semibold tracking-wider flex items-center gap-1 ${
           isAccepted
@@ -97,7 +97,7 @@ export function CampaignCardBubble({ card, isMine, participantId, onRespond, can
         }`}>
           {isAccepted && <CheckCircle2 size={11} className="text-[#059669]" />}
           {isRejected && <XCircle size={11} />}
-          {isAccepted ? 'ĐÃ KÍCH HOẠT' : isRejected ? 'ĐÃ TỪ CHỐI' : 'VIP'}
+          {isAccepted ? 'ĐÃ KÍCH HOẠT' : isRejected ? 'ĐÃ TỪ CHỐI' : 'ƯU ĐÃI RIÊNG'}
         </span>
       </header>
       <div className="p-3.5">
@@ -132,7 +132,7 @@ export function CampaignCardBubble({ card, isMine, participantId, onRespond, can
         {isAccepted ? (
           <div className="flex items-center gap-2 p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] font-semibold text-emerald-900">
             <CheckCircle2 size={16} className="text-[#059669] shrink-0" />
-            <span>Đã kích hoạt hợp tác VIP · Thưởng +{card.bonusCommissionRate}%</span>
+            <span>Đã kích hoạt hợp tác ưu đãi · Thưởng +{card.bonusCommissionRate}%</span>
           </div>
         ) : isRejected ? (
           <div className="flex items-center gap-2 p-2 rounded-xl bg-gray-50 border border-gray-200 text-[11px] font-medium text-gray-600">

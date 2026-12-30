@@ -4,7 +4,7 @@ import './directory-controls.css';
 
 export const directorySections = [
   { id: 'staff', label: 'Nhân sự nội bộ', icon: UsersRound },
-  { id: 'kol', label: 'KOL / Cộng tác viên', icon: Handshake },
+  { id: 'kol', label: 'Cộng tác viên (CTV)', icon: Handshake },
   { id: 'customers', label: 'Khách hàng', icon: UserRound },
   { id: 'stores', label: 'Cửa hàng & Kho', icon: Store },
 ] as const;

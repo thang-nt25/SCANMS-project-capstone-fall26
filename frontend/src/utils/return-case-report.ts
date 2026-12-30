@@ -78,7 +78,7 @@ export function buildReturnCaseReport(request: ReturnDetail, generatedAt = new D
     section('Thông tin đơn và yêu cầu', `<dl>
       ${row('Mã hồ sơ', request.id)}
       ${row('Mã đơn', request.order.externalOrderSn)}
-      ${row('Gian hàng', request.order.storeName)}
+      ${row('Cửa hàng', request.order.storeName)}
       ${row('Khách hàng', request.order.customerName)}
       ${row('Số điện thoại', request.order.customerPhone)}
       ${row('Trạng thái', request.status)}
@@ -87,11 +87,11 @@ export function buildReturnCaseReport(request: ReturnDetail, generatedAt = new D
       ${row('Ngày gửi', formatTime(request.submittedAt))}
       ${row('Vận đơn giao ban đầu', request.order.outboundGhnTrackingNumber)}
     </dl><h3>Trình bày của khách</h3><p class="note">${escapeHtml(request.details || 'Không có')}</p>${items}`),
-    section('Bằng chứng hai bên', `<h3>Khách hàng</h3>${evidence(customerEvidence, 'Bằng chứng khách')}<h3>Gian hàng</h3><p class="note">${escapeHtml(request.shopResponse || 'Chưa phản hồi')}</p>${evidence(shopEvidence, 'Bằng chứng Shop')}`),
+    section('Bằng chứng hai bên', `<h3>Khách hàng</h3>${evidence(customerEvidence, 'Bằng chứng khách')}<h3>Cửa hàng</h3><p class="note">${escapeHtml(request.shopResponse || 'Chưa phản hồi')}</p>${evidence(shopEvidence, 'Bằng chứng cửa hàng')}`),
     shipment('Vận đơn khách gửi trả', request.customerShipment),
-    shipment('Vận đơn Shop đổi hàng', request.exchangeShipment),
+    shipment('Vận đơn cửa hàng đổi hàng', request.exchangeShipment),
     section('Kiểm tra và trách nhiệm', `<dl>
-      ${row('Ngày Shop nhận hàng trả', formatTime(request.receivedAt))}
+      ${row('Ngày cửa hàng nhận hàng trả', formatTime(request.receivedAt))}
       ${row('Ngày kiểm tra xong', formatTime(request.inspectionCompletedAt))}
       ${row('Kết quả xử lý', request.resolution)}
       ${row('Bên chịu trách nhiệm', latestAssessment?.data?.liability)}
@@ -101,12 +101,12 @@ export function buildReturnCaseReport(request: ReturnDetail, generatedAt = new D
       ${row('Lý do', request.dispute.reason)}
       ${row('Quyết định', request.dispute.ruling)}
     </dl><p class="note">${escapeHtml(request.dispute.details)}</p><h3>Ghi chú phân xử</h3><p class="note">${escapeHtml(request.dispute.resolutionNotes || 'Chưa có')}</p>` : '<p class="muted">Chưa phát sinh khiếu nại.</p>'),
-    section('Hoàn tiền và thu nhập KOL', `<dl>
+    section('Hoàn tiền và thu nhập CTV', `<dl>
       ${row('Phương thức hoàn', request.refund?.method)}
       ${row('Trạng thái hoàn', request.refund?.status)}
       ${row('Số tiền hoàn', formatMoney(request.refund?.amount))}
       ${row('Ngày hoàn xong', formatTime(request.refund?.processedAt))}
-      ${row('Thu nhập KOL còn lại', formatMoney(request.partnerIncome?.amount))}
+      ${row('Thu nhập CTV còn lại', formatMoney(request.partnerIncome?.amount))}
       ${row('Thu nhập đã thu hồi', formatMoney(request.partnerIncome?.reversedAmount))}
     </dl>${request.refund?.failureReason ? `<p class="note danger">${escapeHtml(request.refund.failureReason)}</p>` : ''}`),
     section('Đối soát GHN', request.ghnClaim ? `<dl>
@@ -121,7 +121,7 @@ export function buildReturnCaseReport(request: ReturnDetail, generatedAt = new D
 
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SCANMS - Hồ sơ đổi trả ${escapeHtml(request.order.externalOrderSn)}</title><style>
     :root{font-family:Arial,sans-serif;color:#1A1612;background:#FAF8F5}*{box-sizing:border-box}body{max-width:960px;margin:0 auto;padding:32px}header{border-bottom:3px solid #C59B58;padding-bottom:20px;margin-bottom:24px}h1{font-size:26px;margin:8px 0}h2{font-size:18px;margin:0 0 14px}h3{font-size:14px;margin:18px 0 8px}p{line-height:1.55}.eyebrow{font-size:12px;font-weight:bold;letter-spacing:.12em;color:#B88E4F}.muted,small{color:#7D715E}.meta{display:flex;flex-wrap:wrap;gap:10px 24px;font-size:12px;color:#7D715E}section{background:#fff;border:1px solid #EAE4D7;border-radius:14px;padding:20px;margin:16px 0;break-inside:avoid}dl{margin:0}.row{display:grid;grid-template-columns:210px 1fr;gap:12px;padding:7px 0;border-bottom:1px solid #EAE4D7}.row:last-child{border:0}dt{color:#7D715E}dd{margin:0;font-weight:600;overflow-wrap:anywhere}.note{white-space:pre-wrap;overflow-wrap:anywhere}.danger{color:#DC2626}table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}th,td{padding:9px;text-align:left;border-bottom:1px solid #EAE4D7}th{background:#F3EFE6}.links{padding-left:20px}.links li{margin:8px 0;overflow-wrap:anywhere}.links small{display:block}.links a{color:#8A6736}.timeline{list-style:none;padding:0}.timeline li{border-left:3px solid #EEDFC6;padding:0 0 18px 16px;break-inside:avoid}.timeline time{display:block;font-size:12px;color:#7D715E}.timeline strong{display:block;margin-top:4px}.timeline pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#FAF8F5;border-radius:8px;padding:10px;font-size:11px}footer{font-size:12px;color:#7D715E;margin-top:24px}.print{border:0;border-radius:8px;background:#C59B58;padding:10px 16px;font-weight:bold;cursor:pointer}@media(max-width:600px){body{padding:16px}.row{grid-template-columns:1fr;gap:2px}table{font-size:11px}}@media print{:root{background:#fff}body{max-width:none;padding:0}section{box-shadow:none;break-inside:avoid}.print{display:none}}
-  </style></head><body><header><div class="eyebrow">SCANMS · FLOW 4 · HỒ SƠ ĐỐI SOÁT</div><h1>Hồ sơ đổi trả / hoàn tiền</h1><div class="meta"><span>Đơn #${escapeHtml(request.order.externalOrderSn)}</span><span>Xuất lúc ${formatTime(generatedAt.toISOString())}</span><span>Dữ liệu tại thời điểm xuất</span></div></header><button class="print" type="button" onclick="window.print()">In hoặc lưu PDF</button>${body}<footer>Hồ sơ tổng hợp từ dữ liệu SCANMS tại thời điểm xuất. Đối chiếu chứng từ gốc trước khi ra quyết định cuối cùng.</footer></body></html>`;
+  </style></head><body><header><div class="eyebrow">SCANMS · LUỒNG 4 · HỒ SƠ ĐỐI SOÁT</div><h1>Hồ sơ đổi trả / hoàn tiền</h1><div class="meta"><span>Đơn #${escapeHtml(request.order.externalOrderSn)}</span><span>Xuất lúc ${formatTime(generatedAt.toISOString())}</span><span>Dữ liệu tại thời điểm xuất</span></div></header><button class="print" type="button" onclick="window.print()">In hoặc lưu PDF</button>${body}<footer>Hồ sơ tổng hợp từ dữ liệu SCANMS tại thời điểm xuất. Đối chiếu chứng từ gốc trước khi ra quyết định cuối cùng.</footer></body></html>`;
 }
 
 export function downloadReturnCaseReport(request: ReturnDetail, findings: ReturnCaseFinding[] = []): void {

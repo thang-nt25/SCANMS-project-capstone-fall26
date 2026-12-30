@@ -19,7 +19,7 @@ export class ProductEvidenceService {
     if (![UserRole.SHOP_MANAGER, UserRole.SYSTEM_MANAGER, UserRole.SYSTEM_ADMIN].includes(viewer.role as any))
       throw new ForbiddenException('Bạn không có quyền xem chứng từ sản phẩm.');
     const store = await this.prisma.store.findFirst({ where: { id: storeId,
-      ...(viewer.role === UserRole.SHOP_MANAGER ? managedStoreWhere(viewer.id) : { isDeleted: false }),
+      ...(viewer.role === UserRole.SHOP_MANAGER ? managedStoreWhere(viewer.id) : {}),
     }, select: { id: true } });
     if (!store) throw new ForbiddenException('Bạn không quản lý cửa hàng của chứng từ này.');
   }

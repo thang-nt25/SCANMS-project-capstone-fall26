@@ -36,10 +36,10 @@ export async function changeKolFee(tx: Prisma.TransactionClient, userId: string,
   const details = { basisPoints, previousBasisPoints: previous.basisPoints };
   await tx.auditLog.create({ data: { userId, action, details, createdAt: new Date() } });
   const percent = (value: number) => (value / 100).toLocaleString('vi-VN') + '%';
-  const message = 'Phí rút tiền KOL thay đổi từ ' + percent(previous.basisPoints) + ' sang ' + percent(basisPoints)
+  const message = 'Phí vận hành khi rút tiền CTV thay đổi từ ' + percent(previous.basisPoints) + ' sang ' + percent(basisPoints)
     + '. Áp dụng ngay cho yêu cầu mới. Yêu cầu đã gửi giữ nguyên mức phí.';
   await tx.$executeRaw`INSERT INTO notifications (user_id, title, message, type, data)
-    SELECT id, 'Thay đổi phí rút tiền KOL', ${message}, 'PAYOUT_FEE_CHANGED',
+    SELECT id, 'Thay đổi phí vận hành rút tiền', ${message}, 'PAYOUT_FEE_CHANGED',
       ${JSON.stringify({ ...details, actionUrl: '/collaborator/wallet' })}::jsonb
     FROM users WHERE role = 'COLLABORATOR' AND is_active AND NOT is_deleted`;
   return { basisPoints };

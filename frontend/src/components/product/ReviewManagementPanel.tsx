@@ -356,7 +356,7 @@ export function ReviewManagementPanel({ fetchReviews, onModerated, exportSlot, a
                   >
                     <div className="flex items-center gap-1.5 text-[#DC2626] font-bold">
                       <AlertTriangle size={13} />
-                      <span>{report.resolved ? 'Báo cáo đã xử lý' : 'Báo cáo vi phạm đang chờ sàn thẩm định'}</span>
+                      <span>{report.resolved ? 'Báo cáo đã xử lý' : 'Báo cáo vi phạm đang chờ hệ thống thẩm định'}</span>
                     </div>
                     <p className="text-[#1A1612] m-0">{report.details}</p>
                   </div>

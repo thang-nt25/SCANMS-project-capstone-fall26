@@ -42,7 +42,6 @@ const ShopDashboardPage = lazyRetry(() => import('../pages/merchant/ShopDashboar
 const ShopSettingsPage = lazyRetry(() => import('../pages/merchant/ShopSettingsPage'));
 const KycApprovalPage = lazyRetry(() => import('../pages/admin/KycApprovalPage'));
 const OrdersManagementPage = lazyRetry(() => import('../pages/merchant/OrdersManagementPage'));
-const ShopRevenueWalletPage = lazyRetry(() => import('../pages/merchant/ShopRevenueWalletPage'));
 
 const WalletPage = lazyRetry(() => import('../pages/collaborator/WalletPage'));
 const OrderTrackingPage = lazyRetry(() => import('../pages/public/OrderTrackingPage'));
@@ -192,21 +191,17 @@ function AppRoutes() {
               <Route path="merchant/products" element={<ProductManagementPage />} />
               <Route path="merchant/orders" element={<OrdersManagementPage />} />
               <Route path="merchant/returns/:id" element={<ReturnDetailPage mode="shop" />} />
-              <Route path="merchant/payouts" element={<Navigate to="/merchant/wallet?tab=commissions" replace />} />
+              <Route path="merchant/payouts" element={<Navigate to="/merchant/dashboard" replace />} />
               <Route path="merchant/campaigns-manage" element={<Navigate to="/merchant/promotions" replace />} />
-              <Route path="merchant/wallet" element={<ShopRevenueWalletPage />} />
-              <Route path="shop/wallet" element={<ShopRevenueWalletPage />} />
-              <Route path="stores/:storeId/payouts" element={<Navigate to="/merchant/wallet?tab=commissions" replace />} />
+              <Route path="merchant/wallet" element={<Navigate to="/merchant/dashboard" replace />} />
+              <Route path="shop/wallet" element={<Navigate to="/merchant/dashboard" replace />} />
+              <Route path="stores/:storeId/payouts" element={<Navigate to="/merchant/dashboard" replace />} />
               <Route path="merchant/settings" element={<ShopSettingsPage />} />
-              <Route path="merchant/kyc-approval" element={<KycApprovalPage />} />
 
               {/* Merchant Consolidated Hubs */}
               <Route path="merchant/kol-hub" element={<ShopKolHubPage />} />
               <Route path="merchant/customer-messages" element={<ChatBoxPage />} />
               <Route path="merchant/promotions" element={<ShopPromotionsHubPage />} />
-              <Route path="merchant/fraud-sentinel" element={<Navigate to="/admin/fraud-sentinel" replace />} />
-              <Route path="merchant/ai-fraud" element={<Navigate to="/admin/fraud-sentinel" replace />} />
-              <Route path="merchant/audit-logs" element={<Navigate to="/admin/audit-logs" replace />} />
               <Route path="merchant/returns" element={<ShopReturnsQueuePage />} />
               <Route path="merchant/return-requests" element={<ShopReturnsQueuePage />} />
 
@@ -222,6 +217,7 @@ function AppRoutes() {
               <Route path="merchant/sample-requests" element={<Navigate to="/merchant/kol-hub?tab=samples" replace />} />
               <Route path="merchant/campaigns" element={<Navigate to="/merchant/promotions" replace />} />
               <Route path="merchant/kol-recommendations" element={<Navigate to="/merchant/kol-hub?tab=radar" replace />} />
+              <Route path="merchant/kol-recommendation" element={<Navigate to="/merchant/kol-hub?tab=radar" replace />} />
               <Route path="merchant/ai-matching" element={<Navigate to="/merchant/kol-hub?tab=radar" replace />} />
               <Route path="merchant/messages" element={<Navigate to="/merchant/kol-hub?tab=messages" replace />} />
               <Route path="merchant/collaboration" element={<Navigate to="/merchant/kol-hub" replace />} />

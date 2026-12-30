@@ -10,6 +10,6 @@ export function isRetiredChatVoucher(coupon: { benefitType?: string; fundingSour
 
 export function chatVoucherHint(coupon: { benefitType?: string; fundingSource?: string }) {
   return isRetiredChatVoucher(coupon)
-    ? 'Ưu đãi cũ đã ngừng hỗ trợ. Chỉ dùng mã độc quyền KOL.'
-    : 'Sao chép mã KOL và tự nhập khi thanh toán. Mã không được lưu vào tài khoản.';
+    ? 'Ưu đãi cũ đã ngừng hỗ trợ. Chỉ dùng mã độc quyền CTV.'
+    : 'Sao chép mã CTV và tự nhập khi thanh toán. Mã không được lưu vào tài khoản.';
 }

@@ -130,7 +130,7 @@ export function ReferralLinkActions({ link, onQr, onDetails, onAnalytics, onVide
             className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#1A1612] rounded-lg hover:bg-[#FAF8F5] transition cursor-pointer"
           >
             <Video className="w-3.5 h-3.5 text-[#B88E4F]" />
-            <span>Nộp video review</span>
+            <span>Nộp video đánh giá</span>
           </button>
           <button
             role="menuitem"

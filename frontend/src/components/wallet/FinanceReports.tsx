@@ -74,7 +74,7 @@ export function StoreFinanceReport({ storeId }: { storeId: string }) {
           <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 my-4">
             {Object.entries({
               "Doanh thu hàng hóa sau hoàn trả": data.netRevenue,
-              "Thu nhập KOL phát sinh": data.commissions,
+              "Thu nhập CTV phát sinh": data.commissions,
               "Hoa hồng đơn chưa hoàn tất (ngoài tỷ lệ)": data.unrecognizedCommissions,
               "Thưởng tháng đã cộng ví": data.monthlyBonuses,
               "Vận chuyển mẫu thử": data.sampleShipping,
@@ -137,25 +137,25 @@ interface MetricDefinition {
 
 const METRIC_DEFINITIONS = {
   gmv: {
-    title: "GMV đơn đã hoàn tất",
+    title: "Doanh số gộp đơn đã hoàn tất",
     badge: "Doanh số gộp",
-    meaning: "Tổng giá trị hàng hóa ghi nhận trên toàn bộ các đơn hàng đã giao thành công trong kỳ (trước khi trừ chiết khấu mã Voucher KOL và các đơn đổi trả).",
-    formula: "GMV = Tổng (Số lượng × Đơn giá bán lẻ niêm yết)",
+    meaning: "Tổng giá trị hàng hóa ghi nhận trên toàn bộ các đơn hàng đã giao thành công trong kỳ (trước khi trừ chiết khấu mã ưu đãi CTV và các đơn đổi trả).",
+    formula: "Doanh số gộp = Tổng (Số lượng × Đơn giá bán lẻ niêm yết)",
     impact: "Đo lường tổng quy mô dòng tiền giao dịch phát sinh qua mạng lưới tiếp thị liên kết.",
   },
   netRevenue: {
     title: "Doanh thu sau hoàn trả",
     badge: "Doanh thu ròng",
-    meaning: "Doanh thu thực thu ròng của doanh nghiệp sau khi đã trừ chiết khấu mã Voucher KOL và các đơn khách hàng trả hàng hoàn tiền trong hạn 14 ngày (không bao gồm phí vận chuyển GHN).",
-    formula: "Doanh thu ròng = GMV - Chiết khấu Voucher Deal KOL - Giá trị đơn hoàn trả",
-    impact: "Cơ sở cốt lõi để tính toán thù lao chuẩn xác và bảo vệ Giá sàn (floorPrice) của nhãn hàng.",
+    meaning: "Doanh thu thực thu ròng của doanh nghiệp sau khi đã trừ chiết khấu mã ưu đãi CTV và các đơn khách hàng trả hàng hoàn tiền trong hạn 14 ngày (không bao gồm phí vận chuyển GHN).",
+    formula: "Doanh thu ròng = Doanh số gộp - Chiết khấu mã ưu đãi CTV - Giá trị đơn hoàn trả",
+    impact: "Cơ sở cốt lõi để tính toán thù lao chuẩn xác và bảo vệ Giá sàn của nhãn hàng.",
   },
   affiliateExpense: {
     title: "Chi phí thu nhập tiếp thị",
     badge: "Nghĩa vụ thù lao",
-    meaning: "Tổng số tiền thù lao (10% Gốc + Thưởng Bậc + Thưởng KPI Deal) đã phát sinh và ghi nhận cho đội ngũ đối tác tiếp thị trên các đơn hàng thành công trong kỳ.",
-    formula: "Chi phí thù lao = Thù lao đơn thành công + Thưởng KPI Deal + Thưởng mốc tháng - Thu hồi Clawback",
-    impact: "Chi phí bán hàng trực tiếp của doanh nghiệp chi trả cho đội ngũ CTV / KOL.",
+    meaning: "Tổng số tiền thù lao (10% Gốc + Thưởng Bậc + Thưởng chỉ tiêu thỏa thuận) đã phát sinh và ghi nhận cho đội ngũ đối tác tiếp thị trên các đơn hàng thành công trong kỳ.",
+    formula: "Chi phí thù lao = Thù lao đơn thành công + Thưởng chỉ tiêu thỏa thuận + Thưởng mốc tháng - Thu hồi",
+    impact: "Chi phí bán hàng trực tiếp của doanh nghiệp chi trả cho đội ngũ CTV.",
   },
   unrecognizedCommissions: {
     title: "Hoa hồng chưa ghi nhận",
@@ -165,7 +165,7 @@ const METRIC_DEFINITIONS = {
     impact: "Chỉ số dự phóng nghĩa vụ thù lao tiềm năng sẽ phát sinh trong tương lai gần.",
   },
   escrowPending: {
-    title: "Bảo chứng hiện tại (Escrow 14 ngày)",
+    title: "Bảo chứng hiện tại (Tạm giữ 14 ngày)",
     badge: "Tạm giữ đối soát",
     meaning: "Khoản tiền thù lao đang bị tạm giữ trong vòng 14 ngày kể từ lúc khách nhận hàng thành công, dùng để đối soát đổi trả và bảo vệ doanh nghiệp.",
     formula: "Tổng thù lao đơn hàng đã giao thành công nhưng chưa qua hết mốc 14 ngày khiếu nại đổi trả",
@@ -174,8 +174,8 @@ const METRIC_DEFINITIONS = {
   availableEarnings: {
     title: "Khả dụng hiện tại",
     badge: "Ví đối tác được rút",
-    meaning: "Tổng số dư thù lao sạch hiện tại trong ví của toàn bộ KOL đã qua mốc 14 ngày an toàn, các đối tác có quyền tạo lệnh rút bất kỳ lúc nào.",
-    formula: "Tiền bảo chứng đã qua 14 ngày + Thưởng KPI đã đạt - Tiền đã rút",
+    meaning: "Tổng số dư thù lao sạch hiện tại trong ví của toàn bộ CTV đã qua mốc 14 ngày an toàn, các đối tác có quyền tạo lệnh rút bất kỳ lúc nào.",
+    formula: "Tiền bảo chứng đã qua 14 ngày + Thưởng chỉ tiêu đã đạt - Tiền đã rút",
     impact: "Nghĩa vụ công nợ thanh toán ngắn hạn tức thời của doanh nghiệp đối với đối tác.",
   },
   netPaid: {
@@ -187,10 +187,10 @@ const METRIC_DEFINITIONS = {
   },
   taxWithheld: {
     title: "Doanh thu phí vận hành trong tháng",
-    badge: "Phí vận hành hệ thống",
+    badge: "Phí vận hành",
     meaning: "Tổng phí vận hành đã thu trên các lệnh rút tiền hoàn tất trong kỳ.",
     formula: "Doanh thu phí = Tổng phí lưu trên các lệnh chi trả thực tế đã hoàn tất",
-    impact: "Doanh thu phí vận hành hệ thống từ các khoản chi trả đã hoàn tất.",
+    impact: "Doanh thu phí vận hành từ các khoản chi trả đã hoàn tất.",
   },
   sandboxNetPaid: {
     title: "Chi trả thử nghiệm trong tháng",
@@ -328,7 +328,7 @@ export function ExecutiveFinanceReport({ renderHeader }: { renderHeader?: (contr
               <section className="finance-period" aria-label={period}>
                 <h3>Doanh thu và tiếp thị</h3>
                 <dl>
-                  {renderMetric("gmv", "GMV đơn hoàn tất", money(data.gmv))}
+                  {renderMetric("gmv", "Doanh số gộp hoàn tất", money(data.gmv))}
                   {renderMetric("netRevenue", "Doanh thu sau hoàn trả", money(data.netRevenue))}
                   {renderMetric("affiliateExpense", "Chi phí tiếp thị", money(data.affiliateExpense))}
                   {renderMetric("affiliateExpenseRatio", "Tỷ lệ chi phí tiếp thị", data.affiliateExpenseRatio == null ? null : `${Number(data.affiliateExpenseRatio).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`)}
@@ -342,7 +342,7 @@ export function ExecutiveFinanceReport({ renderHeader }: { renderHeader?: (contr
               </section>
               <section className="finance-wallet" aria-labelledby="finance-current-balances">
                 <header>
-                  <h3 id="finance-current-balances"><Wallet size={21} aria-hidden="true" />Ví KOL</h3>
+                  <h3 id="finance-current-balances"><Wallet size={21} aria-hidden="true" />Ví CTV</h3>
                   <span>Hiện tại</span>
                 </header>
                 <div className="finance-wallet-total">
@@ -382,7 +382,7 @@ export function ExecutiveFinanceReport({ renderHeader }: { renderHeader?: (contr
                 {[
                   ['Doanh thu', 'Đơn hoàn tất trong kỳ. Trừ giảm giá và tiền hàng đã hoàn; không gồm phí giao hàng.'],
                   ['Chi phí tiếp thị', 'Thù lao và thưởng đã ghi nhận, sau điều chỉnh thu hồi. Tỷ lệ = Chi phí ÷ Doanh thu sau hoàn trả × 100%.'],
-                  ['Số dư ví', `Số dư khả dụng và tiền đang giữ tại lần cập nhật, không giới hạn theo kỳ. Hết ${data.holdDays} ngày trả hàng mới xét đối soát; phần chênh lệch Deal còn phụ thuộc KPI và điều kiện giải ngân.`],
+                  ['Số dư ví', `Số dư khả dụng và tiền đang giữ tại lần cập nhật, không giới hạn theo kỳ. Hết ${data.holdDays} ngày trả hàng mới xét đối soát; phần chênh lệch thỏa thuận còn phụ thuộc chỉ tiêu và điều kiện giải ngân.`],
                   ['Chi trả & phí vận hành', 'Tiền thực nhận và phí vận hành từ các lệnh chi trả hoàn tất. Giao dịch thử nghiệm được theo dõi riêng.'],
                 ].map(([label, description], index) => (
                   <div key={label} className={`min-w-0 p-5 ${index > 0 ? 'border-t border-[#EAE4D7]' : ''} ${index === 1 ? 'sm:border-t-0 sm:border-l' : index === 3 ? 'sm:border-l' : ''}`}>
@@ -572,7 +572,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
       page, from, to, reviewOnly: reviewOnly || undefined, state: reviewOnly ? undefined : statusFilter,
       search: searchQuery || undefined, storeId: storeId || undefined, yearMonth: yearMonth || undefined,
     }, true));
-    return { name: 'Đối soát thù lao', columns: ['Mã đơn', 'Ngày đặt', 'Cửa hàng', 'KOL', 'Thù lao tiêu chuẩn', 'Deal đang giữ', 'Ngày giải tỏa', 'Trạng thái'],
+    return { name: 'Đối soát thù lao', columns: ['Mã đơn', 'Ngày đặt', 'Cửa hàng', 'CTV', 'Thù lao tiêu chuẩn', 'Thỏa thuận đang giữ', 'Ngày giải tỏa', 'Trạng thái'],
       rows: rows.map(item => [item.order.externalOrderSn || item.order.id, localDate(item.order.createdAt), item.order.store.name,
         item.order.attributedCollaborator?.fullName, escrowStandardDisplayAmount(item), escrowAmounts(item).deal,
         localDate(item.availableAt), escrowSettlementStatus(item, now)]) };
@@ -630,7 +630,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
       .catch(() => {
         if (live) {
           if (!background) setData(null);
-          setError(background ? "Chưa cập nhật được dữ liệu mới. Bảng đang hiển thị lần tải thành công gần nhất." : "Không tải được dữ liệu Escrow.");
+          setError(background ? "Chưa cập nhật được dữ liệu mới. Bảng đang hiển thị lần tải thành công gần nhất." : "Không tải được dữ liệu đối soát.");
         }
       })
       .finally(() => {
@@ -677,7 +677,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
         <span>Đang tạm giữ</span>
       </article>
       <article>
-        <Handshake aria-hidden="true"/><h3>Chênh lệch Deal</h3>
+        <Handshake aria-hidden="true"/><h3>Chênh lệch thỏa thuận</h3>
         <strong>{data?.summary ? escrowMoney(data.summary.pendingDealAmount) : '—'}</strong>
         <span>Đang tạm giữ</span>
       </article>
@@ -687,7 +687,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
         <h3>Đối soát thù lao</h3>
         <label className="escrow-search">
           <Search size={17} aria-hidden="true"/>
-          <input type="search" aria-label="Tìm mã đơn, tên KOL hoặc sản phẩm" placeholder="Tìm mã đơn, KOL, sản phẩm…"
+          <input type="search" aria-label="Tìm mã đơn, tên CTV hoặc sản phẩm" placeholder="Tìm mã đơn, CTV, sản phẩm…"
             maxLength={200} value={search} onChange={event=>setSearch(event.target.value)}/>
         </label>
         <div className="escrow-store-filter">
@@ -702,7 +702,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
             options={[
               {value:'all',label:'Tất cả trạng thái'},
               {value:'waiting',label:'Chờ đủ 14 ngày'},
-              {value:'kpi',label:'Đã đủ ngày, chờ KPI'},
+              {value:'kpi',label:'Đã đủ ngày, chờ chỉ tiêu'},
               {value:'review',label:'Cần xem xét'},
             ]}
             onChange={event=>{
@@ -723,7 +723,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
         {data.items.some(item=>escrowAmounts(item).standard===null)&&<p role="alert" className="escrow-notice">Chưa có dữ liệu tiền chờ đối soát. <button type="button" onClick={()=>setRefresh(value=>value+1)}>Tải lại dữ liệu</button></p>}
         {!!data.items.length&&<div className="escrow-table-scroll"><table className="escrow-reconciliation-table">
           <colgroup><col/><col/><col style={{width:'14%'}}/><col style={{width:'14%'}}/><col style={{width:'14%'}}/><col style={{width:'12%'}}/><col style={{width:175}}/></colgroup>
-          <thead><tr><th>Đơn hàng / KOL</th><th>Sản phẩm / Cửa hàng</th><th className="escrow-money">Thù lao tiêu chuẩn</th><th className="escrow-money">Chênh lệch Deal</th><th>Mốc đủ 14 ngày</th><th>Đổi trả</th><th className="escrow-actions">Thao tác</th></tr></thead>
+          <thead><tr><th>Đơn hàng / CTV</th><th>Sản phẩm / Cửa hàng</th><th className="escrow-money">Thù lao tiêu chuẩn</th><th className="escrow-money">Chênh lệch thỏa thuận</th><th>Mốc đủ 14 ngày</th><th>Đổi trả</th><th className="escrow-actions">Thao tác</th></tr></thead>
           <tbody>{data.items.map(item=>{
             const available = Date.parse(item.availableAt);
             const maturity = Number.isFinite(available) ? new Date(available) : null;
@@ -769,7 +769,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
         belowHeader={historyItem && <div className="escrow-detail-overview shrink-0 px-4 pt-4 sm:px-7 sm:pt-5">
           <div className="escrow-detail-summary grid grid-cols-3 divide-x divide-[#EAE4D7] border border-[#EAE4D7] bg-white py-3 text-left">
             <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Thù lao tiêu chuẩn</span><strong className="mt-1.5 block text-base font-semibold tabular-nums sm:text-xl">{escrowMoney(escrowStandardDisplayAmount(historyItem))}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowStandardStatus(historyItem) || (historyItem.status === 'PENDING' ? 'Chờ giải tỏa' : 'Chưa có trạng thái giải tỏa')}</span></div>
-            <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Chênh lệch Deal đang giữ</span><strong className="mt-1.5 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowDealStatus(historyItem, now)}</span></div>
+            <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Chênh lệch thỏa thuận đang giữ</span><strong className="mt-1.5 block text-base font-semibold tabular-nums text-[#B88E4F] sm:text-xl">{escrowMoney(escrowAmounts(historyItem).deal)}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{escrowDealStatus(historyItem, now)}</span></div>
             <div className="min-w-0 px-3 sm:px-4"><span className="text-xs text-[#7D715E]">Mốc đủ 14 ngày</span><strong className="mt-1.5 block text-base font-semibold tabular-nums sm:text-xl">{Number.isFinite(Date.parse(historyItem.availableAt)) ? new Date(historyItem.availableAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa ghi nhận'}</strong><span className="mt-1 block text-[11px] text-[#7D715E] sm:text-xs">{Number.isFinite(Date.parse(historyItem.availableAt)) ? `${new Date(historyItem.availableAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })} · Giờ Việt Nam` : 'Giờ Việt Nam'}</span></div>
           </div>
           <div className="escrow-detail-status my-3 flex items-center gap-2 text-xs text-[#7D715E]"><span className="min-w-0 flex-1">{escrowSettlementStatus(historyItem, now)}</span>
@@ -784,7 +784,7 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
                 )}
               </div>
             )}
-            <span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch Deal cần đạt thêm KPI."><Info size={15} /></span></div>
+            <span tabIndex={0} aria-label="Điều kiện giải tỏa" title="Thù lao tiêu chuẩn chuyển vào ví khả dụng khi đủ 14 ngày và không còn hồ sơ đổi trả, tranh chấp hoặc thẩm định chưa giải quyết. Chênh lệch thỏa thuận cần đạt thêm chỉ tiêu."><Info size={15} /></span></div>
           <div role="tablist" aria-label="Chi tiết đối soát" className="escrow-detail-tabs grid grid-cols-2 gap-1 rounded-md border border-[#EAE4D7] p-1">
             {([{ id: 'money', label: 'Biến động tiền' }, { id: 'order', label: 'Tiến trình đơn' }] as const).map(tab => <button key={tab.id} id={`escrow-tab-${tab.id}`} aria-controls={`escrow-panel-${tab.id}`} role="tab" type="button" aria-selected={historyTab === tab.id} onClick={() => setHistoryTab(tab.id)} className={`h-9 rounded text-sm font-medium ${historyTab === tab.id ? 'bg-[#FBF5EB] text-[#795A2D]' : 'text-[#7D715E]'}`}>{tab.label}</button>)}
           </div>
@@ -796,16 +796,16 @@ export function EscrowFinanceReport({ range, exportSlot, onChanged, reviewCount 
           {historyTab === 'order' && <>
           <dl className="escrow-order-timeline m-0 grid gap-x-6 divide-y divide-[#EAE4D7] sm:grid-cols-2">
             {([
-              ['Tạo link', historyItem.order.referralLink?.createdAt],
-              ['Khách mở link', historyItem.order.clickedAt],
+              ['Tạo liên kết', historyItem.order.referralLink?.createdAt],
+              ['Khách mở liên kết', historyItem.order.clickedAt],
               ['Đặt hàng', historyItem.order.createdAt],
-              ['Shop xác nhận', historyItem.order.shopConfirmedAt],
+              ['Cửa hàng xác nhận', historyItem.order.shopConfirmedAt],
               ['Tạo vận đơn', historyItem.order.handedToShippingAt],
               ['Giao thành công', historyItem.order.deliveredAt],
               ['Khách xác nhận hoàn tất', historyItem.order.completedAt],
             ] as const).filter(([, value]) => value && Number.isFinite(Date.parse(value))).map(([label, value]) => <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-3"><dt className="text-sm text-[#7D715E]">{label}</dt><dd className="m-0 text-sm font-medium tabular-nums text-[#1A1612]">{timestamp(value)}</dd></div>)}
           </dl>
-          <p className="m-0 text-xs text-[#7D715E]">Chỉ hiện mốc đã ghi nhận · Giờ Việt Nam. Ngày tạo link không phải ngày chia sẻ.</p>
+          <p className="m-0 text-xs text-[#7D715E]">Chỉ hiện mốc đã ghi nhận · Giờ Việt Nam. Ngày tạo liên kết không phải ngày chia sẻ.</p>
           </>}
         </div>}
       </Modal>
@@ -853,9 +853,9 @@ function ReferralReview({ orderId, signals, onReviewed, compact = false }: { ord
           <div className="rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] p-3"><strong>{(evidence.recordedSignals.length ? evidence.recordedSignals : signals).map(label).join(' · ')}</strong><p className="mt-1 text-xs text-[#7D715E]">Dấu hiệu cần kiểm tra, chưa phải kết luận tự mua.</p></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <section className="min-w-0 rounded-xl border border-[#EAE4D7] p-4"><h3 className="mb-2 font-semibold">Người nhận đơn hàng</h3><p>{evidence.customerName || 'Chưa có tên'}</p><p className="mt-2 text-xs leading-relaxed text-[#7D715E]">{evidence.shippingAddress || 'Chưa có địa chỉ'}</p></section>
-            <section className="min-w-0 rounded-xl border border-[#EAE4D7] p-4"><h3 className="mb-2 font-semibold">Hồ sơ KOL hiện tại</h3><p>{evidence.collaboratorName || 'Chưa có thông tin'}</p>{evidence.matchedAddresses.length ? evidence.matchedAddresses.map(address => <p key={address} className="mt-2 text-xs leading-relaxed text-[#7D715E]">{address}</p>) : <p className="mt-2 text-xs text-[#7D715E]">Không có địa chỉ khớp trong hồ sơ hiện tại.</p>}</section>
+            <section className="min-w-0 rounded-xl border border-[#EAE4D7] p-4"><h3 className="mb-2 font-semibold">Hồ sơ CTV hiện tại</h3><p>{evidence.collaboratorName || 'Chưa có thông tin'}</p>{evidence.matchedAddresses.length ? evidence.matchedAddresses.map(address => <p key={address} className="mt-2 text-xs leading-relaxed text-[#7D715E]">{address}</p>) : <p className="mt-2 text-xs text-[#7D715E]">Không có địa chỉ khớp trong hồ sơ hiện tại.</p>}</section>
           </div>
-          {evidence.recordedSignals.includes('SHARED_VERIFIED_BANK_ACCOUNT') && <section className="rounded-xl border border-[#EAE4D7] p-4"><h3 className="mb-2 font-semibold">Ngân hàng đã xác minh</h3><p>Người mua: {evidence.customerBank ? `${evidence.customerBank.name} · ${evidence.customerBank.account}` : 'Chưa có dữ liệu'}</p><p className="mt-1">KOL: {evidence.collaboratorBank ? `${evidence.collaboratorBank.name} · ${evidence.collaboratorBank.account}` : 'Chưa có dữ liệu'}</p></section>}
+          {evidence.recordedSignals.includes('SHARED_VERIFIED_BANK_ACCOUNT') && <section className="rounded-xl border border-[#EAE4D7] p-4"><h3 className="mb-2 font-semibold">Ngân hàng đã xác minh</h3><p>Người mua: {evidence.customerBank ? `${evidence.customerBank.name} · ${evidence.customerBank.account}` : 'Chưa có dữ liệu'}</p><p className="mt-1">CTV: {evidence.collaboratorBank ? `${evidence.collaboratorBank.name} · ${evidence.collaboratorBank.account}` : 'Chưa có dữ liệu'}</p></section>}
           <p className="text-xs leading-relaxed text-[#7D715E]">Đối chiếu bằng hồ sơ hiện tại, không phải bản chụp tại lúc đặt hàng. {evidence.currentSignals.length ? 'Hiện vẫn có dấu hiệu trùng.' : 'Hiện không còn dữ liệu trùng; cần xác minh thêm trước khi kết luận.'}</p>
           {evidence.reviewRequired ? <>
             <label className="block font-semibold" htmlFor={`review-reason-${orderId}`}>Căn cứ kết luận</label>
@@ -939,22 +939,18 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
       >(await api.get(`/wallets/payout-statements/${id}`));
       const doc = popup.document;
       const sandbox = data.transferProvider === 'BIDV_SANDBOX';
-      doc.title = sandbox ? 'SCANMS - Bảng kê Sandbox' : 'SCANMS - Bảng kê chi trả';
+      doc.title = sandbox ? 'SCANMS - Bảng kê thử nghiệm' : 'SCANMS - Bảng kê chi trả';
       const style = doc.createElement("style");
       style.textContent =
         "body{font:16px Arial;color:#1A1612;margin:48px}h1{color:#B88E4F}td{padding:12px;border-bottom:1px solid #EAE4D7}table{width:100%;border-collapse:collapse}button{padding:12px;background:#C59B58;border:0;color:white}@media print{button{display:none}}";
       doc.head.append(style);
       const title = doc.createElement("h1");
-      title.textContent = sandbox ? 'SCANMS · Bảng kê chi trả thử nghiệm Sandbox' : 'SCANMS · Bảng kê chi trả thu nhập';
+      title.textContent = sandbox ? 'SCANMS · Bảng kê chi trả thử nghiệm' : 'SCANMS · Bảng kê chi trả thu nhập';
       doc.body.append(title);
       const table = doc.createElement("table");
       for (const [label, value] of [
         ["Mã chi trả", data.id],
         ["Đối tác", data.collaborator.fullName],
-        [
-          "Mã số thuế",
-          data.collaborator.collaboratorProfile?.taxCode ?? "Chưa cung cấp",
-        ],
         ["Tài khoản nhận", data.bankAccountNumber],
         [
           "Ngày chi trả",
@@ -965,7 +961,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
         ["Thu nhập trước phí", money(data.amount)],
         ["Phí vận hành", money(data.taxAmount)],
         ["Thực nhận", money(data.netAmount)],
-        [sandbox ? 'Mã Sandbox SCANMS' : 'Mã ngân hàng', data.bankRefCode ?? '—'],
+        [sandbox ? 'Mã thử nghiệm SCANMS' : 'Mã ngân hàng', data.bankRefCode ?? '—'],
       ]) {
         const row = doc.createElement("tr");
         for (const text of [label, value]) {
@@ -978,7 +974,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
       doc.body.append(table);
       const note = doc.createElement("p");
       note.textContent = sandbox
-        ? 'BIDV Sandbox: hoàn tất yêu cầu rút tiền thử nghiệm trong SCANMS. Không chuyển tiền ngoài đời. Đây không phải chứng từ ngân hàng hoặc chứng từ phí vận hành.'
+        ? 'BIDV thử nghiệm: hoàn tất yêu cầu rút tiền thử nghiệm trong SCANMS. Không chuyển tiền ngoài đời. Đây không phải chứng từ ngân hàng hoặc chứng từ phí vận hành.'
         : 'Bảng kê nội bộ SCANMS: số tiền yêu cầu, phí vận hành và thực nhận.';
       doc.body.append(note);
       const print = doc.createElement("button");
@@ -1039,7 +1035,7 @@ export function PartnerTaxStatements({ payoutId, taxAmount = '0', sandbox = fals
                       {item.processedAt
                         ? new Date(item.processedAt).toLocaleDateString("vi-VN")
                         : "—"}
-                      {item.transferProvider === 'BIDV_SANDBOX' && <span className="block text-xs text-[#7D715E]">BIDV Sandbox</span>}
+                      {item.transferProvider === 'BIDV_SANDBOX' && <span className="block text-xs text-[#7D715E]">BIDV thử nghiệm</span>}
                     </td>
                     <td className="p-2">{money(item.amount)}</td>
                     <td className="p-2">{money(item.taxAmount)}</td>

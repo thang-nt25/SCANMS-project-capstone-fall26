@@ -220,7 +220,7 @@ export function ShopPricePromotionsTab({
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder="Tìm sản phẩm, SKU hoặc lý do đề xuất..."
+              placeholder="Tìm sản phẩm, mã hàng hoặc lý do đề xuất..."
             />
           </div>
           <div className="w-full lg:w-[190px]">

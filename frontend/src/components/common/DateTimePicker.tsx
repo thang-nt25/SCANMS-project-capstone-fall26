@@ -7,7 +7,6 @@ import {
   ChevronRight,
   X,
   Check,
-  Sparkles,
 } from 'lucide-react';
 
 export interface DateTimePickerProps {
@@ -526,15 +525,15 @@ export function DateTimePicker({
               {popoverTitle || (mode === 'datetime' ? 'Chọn ngày & giờ phát sóng' : 'Chọn ngày')}
             </span>
             {displayLabel && !compact && (
-              <span className="text-[11px] font-extrabold text-[#B88E4F] bg-[#FAF8F5] px-2.5 py-0.5 rounded-lg border border-[#EEDFC6] flex items-center gap-1 shadow-2xs">
-                <Sparkles className="w-3 h-3 text-[#B88E4F]" />
+              <span className="text-[11px] font-bold text-[#8C6226] bg-[#FAF8F5] px-2.5 py-0.5 rounded-[6px] border border-[#EEDFC6] flex items-center gap-1.5 tabular-nums">
+                <Calendar className="w-3 h-3 text-[#B88E4F]" strokeWidth={2} />
                 {displayLabel}
               </span>
             )}
             {compact && (
               <button
                 type="button"
-                className="grid place-items-center w-[26px] h-[26px] border-0 rounded-lg bg-[#FAF8F5] text-[#7D715E] hover:bg-[#FBF5EB] hover:text-[#B88E4F] transition-colors cursor-pointer"
+                className="grid place-items-center w-[26px] h-[26px] border-0 rounded-[6px] bg-[#FAF8F5] text-[#7D715E] hover:bg-[#FBF5EB] hover:text-[#B88E4F] transition-colors cursor-pointer"
                 aria-label="Đóng lịch"
                 onClick={() => { setIsOpen(false); triggerRef.current?.focus(); }}
               >

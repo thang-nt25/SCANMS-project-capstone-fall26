@@ -293,7 +293,7 @@
 .product-management.product-workspace-v2 .product-identity strong { @apply text-[15px]; @apply [line-height:1.5]; }
 .product-management.product-workspace-v2 .product-identity .product-row-sku { @apply text-[13px]; @apply text-[#7D715E]; }
 .product-management.product-workspace-v2 .product-identity .product-row-sku + span { @apply hidden; }
-.product-management.product-workspace-v2 .product-table td[data-label="Giá bán"] > div:not(:first-child) { @apply hidden; }
+.product-management.product-workspace-v2 .product-table td[data-label="Giá bán"] > div:not(:first-child) { @apply block; }
 .product-management.product-workspace-v2 .product-table td[data-label="Giá bán"] > div:first-child { @apply text-[15px]; @apply [font-weight:500]; }
 .product-management.product-workspace-v2 .product-table td[data-label="Giá bán"] { @apply [cursor:default]; }
 .product-management.product-workspace-v2 .product-base-commission { @apply text-[14px]; @apply whitespace-nowrap; @apply text-[#1A1612]; }
@@ -2773,7 +2773,7 @@ body:has(.review-reply-reference) .review-reference-overlay { @apply [background
 .shop-catalog .catalog-tools > * {@apply min-w-[0]}
 .shop-catalog .catalog-tools :is(.product-search,button[aria-haspopup]) {@apply h-[44px];@apply rounded-[5px]!;@apply text-[13px]}
 .shop-catalog.product-workspace-v2 .product-table .product-row-actions button.catalog-detail {
-  @apply inline-flex;@apply w-[95px];@apply h-[32px];@apply min-h-[32px];@apply gap-[6px];@apply p-[0];@apply text-[#79592c];@apply text-[12px];@apply whitespace-nowrap;
+  @apply inline-flex;@apply w-auto;@apply px-[10px];@apply h-[32px];@apply min-h-[32px];@apply gap-[5px];@apply text-[#79592c];@apply text-[12px];@apply whitespace-nowrap;
 }
 .shop-catalog .product-base-commission > span {@apply block;@apply text-[#7d715e];@apply text-[12px]}
 .shop-catalog.product-workspace-v2 .product-table .product-status-cell > div > span:first-child {

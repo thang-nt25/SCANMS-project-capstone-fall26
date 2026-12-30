@@ -84,7 +84,12 @@ export class WalletSummaryService {
         : Promise.resolve([]),
       this.prisma.commission?.findMany
         ? this.prisma.commission.findMany({
-            where: { collaboratorId, dealBonusStatus: 'PENDING_KPI', dealBonusAmount: { gt: 0 } },
+            where: {
+              collaboratorId,
+              dealBonusStatus: 'PENDING_KPI',
+              dealBonusAmount: { gt: 0 },
+              status: { not: 'REVERSED' },
+            },
             select: { dealBonusAmount: true, order: { select: { storeId: true } } },
           })
         : Promise.resolve(null),
@@ -230,14 +235,34 @@ export class WalletSummaryService {
     };
     const search = query.search?.trim();
     if (search) {
-      const matchingOrders = await this.prisma.order.findMany({
-        where: { externalOrderSn: { contains: search, mode: 'insensitive' }, OR: [{ customerId: collaboratorId }, { attributedCollaboratorId: collaboratorId }, { commissions: { some: { collaboratorId } } }] },
-        select: { id: true },
-      });
+      const [matchingOrders, matchingStores] = await Promise.all([
+        this.prisma.order.findMany({
+          where: { externalOrderSn: { contains: search, mode: 'insensitive' }, OR: [{ customerId: collaboratorId }, { attributedCollaboratorId: collaboratorId }, { commissions: { some: { collaboratorId } } }] },
+          select: { id: true },
+        }),
+        this.prisma.store.findMany({
+          where: { name: { contains: search, mode: 'insensitive' } },
+          select: { id: true },
+        }),
+      ]);
       const orderIds = matchingOrders.map(order => order.id);
-      const commissions = orderIds.length ? await this.prisma.commission.findMany({ where: { collaboratorId, orderId: { in: orderIds } }, select: { id: true } }) : [];
+      const storeIds = matchingStores.map(store => store.id);
+      const commissions = orderIds.length || storeIds.length ? await this.prisma.commission.findMany({
+        where: {
+          collaboratorId,
+          OR: [
+            ...(orderIds.length ? [{ orderId: { in: orderIds } }] : []),
+            ...(storeIds.length ? [{ order: { storeId: { in: storeIds } } }] : []),
+          ],
+        },
+        select: { id: true },
+      }) : [];
       const references = [...orderIds, ...commissions.map(commission => commission.id)];
-      where.OR = [{ referenceId: { in: references } }, ...(isUUID(search) ? [{ id: search }, { referenceId: search }] : [])];
+      where.OR = [
+        { referenceId: { in: references } },
+        ...(storeIds.length ? [{ storeId: { in: storeIds } }] : []),
+        ...(isUUID(search) ? [{ id: search }, { referenceId: search }] : []),
+      ];
     }
     const [entries, total] = await this.prisma.$transaction([
       this.prisma.financialLedger.findMany({

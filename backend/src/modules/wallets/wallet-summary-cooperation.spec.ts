@@ -19,7 +19,12 @@ describe('wallet cooperation visibility', () => {
     const service = new WalletSummaryService(prisma, { minimumAmount: d(200000) } as any);
     const result = await service.getMyWallet('kol');
     expect(prisma.commission.findMany).toHaveBeenCalledWith({
-      where: { collaboratorId: 'kol', dealBonusStatus: 'PENDING_KPI', dealBonusAmount: { gt: 0 } },
+      where: {
+        collaboratorId: 'kol',
+        dealBonusStatus: 'PENDING_KPI',
+        dealBonusAmount: { gt: 0 },
+        status: { not: 'REVERSED' },
+      },
       select: { dealBonusAmount: true, order: { select: { storeId: true } } },
     });
     expect(result.cooperationStores.map(store => store.conditionalDealEscrowBalance)).toEqual(['100.00', '30.00']);

@@ -76,9 +76,9 @@ export function PickupBookingForm({ request }: { request: ReturnDetail }) {
           <p className="pickup-note">Cân sau khi đóng gói.</p>
         </fieldset>
       </div>
-      {(unavailable || waiting || overdue) && <p role="status" className="pickup-notice"><Info size={16} />{overdue ? 'Đã quá hạn đặt lấy hàng.' : waiting ? 'Chờ Shop bổ sung kho nhận hàng và hạn đặt.' : 'Chưa thể đặt lấy hàng lúc này.'} <Link to="/chat">Liên hệ hỗ trợ</Link></p>}
+      {(unavailable || waiting || overdue) && <p role="status" className="pickup-notice"><Info size={16} />{overdue ? 'Đã quá hạn đặt lấy hàng.' : waiting ? 'Chờ cửa hàng bổ sung kho nhận hàng và hạn đặt.' : 'Chưa thể đặt lấy hàng lúc này.'} <Link to="/chat">Liên hệ hỗ trợ</Link></p>}
       {booking.error && <p role="alert" className="pickup-error">{booking.error instanceof Error ? booking.error.message : 'Không đặt được lấy hàng. Vui lòng thử lại.'}</p>}
-      <footer className="pickup-footer"><div className="pickup-destination"><span>Gửi về: {request.returnWarehouse ? `Kho Shop tại ${request.returnWarehouse.provinceName}` : 'Chờ Shop cập nhật'}</span>{request.returnWarehouse && <div className="pickup-warehouse"><strong>{request.returnWarehouse.name} · {request.returnWarehouse.phone}</strong><p>{fullAddress(request.returnWarehouse)}</p></div>}</div>
+      <footer className="pickup-footer"><div className="pickup-destination"><span>Gửi về: {request.returnWarehouse ? `Kho cửa hàng tại ${request.returnWarehouse.provinceName}` : 'Chờ cửa hàng cập nhật'}</span>{request.returnWarehouse && <div className="pickup-warehouse"><strong>{request.returnWarehouse.name} · {request.returnWarehouse.phone}</strong><p>{fullAddress(request.returnWarehouse)}</p></div>}</div>
         <button type="submit" disabled={booking.isPending || !complete(address) || overdue || unavailable || waiting || addresses.isPending} className="pickup-primary">{booking.isPending ? 'Đang đặt…' : 'Xác nhận đặt lấy hàng'}</button>
       </footer>
     </form>

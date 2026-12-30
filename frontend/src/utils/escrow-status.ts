@@ -11,13 +11,13 @@ export function escrowStandardStatus(item: EscrowAmounts): string {
 export function escrowDealStatus(item: EscrowState, now: number): string {
   if (item.status === 'REVERSED' || item.dealBonusStatus === 'CLAWED_BACK') return 'Đã thu hồi';
   if (item.dealBonusStatus === 'FORFEITED') return 'Không được giải ngân';
-  if (item.dealBonusStatus === 'RELEASED') return 'Đã giải tỏa chênh lệch Deal';
-  if (escrowAmounts(item).deal === 0) return 'Không có chênh lệch Deal đang giữ';
+  if (item.dealBonusStatus === 'RELEASED') return 'Đã giải tỏa chênh lệch thỏa thuận';
+  if (escrowAmounts(item).deal === 0) return 'Không có chênh lệch thỏa thuận đang giữ';
   const deadline = Date.parse(item.availableAt);
   const mature = Number.isFinite(deadline) && deadline <= now;
-  if (item.dealBonusStatus === 'QUALIFIED') return mature ? 'Đủ KPI · chờ giải tỏa' : 'Đủ KPI · chờ đủ 14 ngày';
-  if (item.dealBonusStatus === 'PENDING_KPI') return mature ? 'Deal chờ KPI' : 'Chờ KPI & đủ 14 ngày';
-  return 'Chưa xác định trạng thái Deal';
+  if (item.dealBonusStatus === 'QUALIFIED') return mature ? 'Đủ chỉ tiêu · chờ giải tỏa' : 'Đủ chỉ tiêu · chờ đủ 14 ngày';
+  if (item.dealBonusStatus === 'PENDING_KPI') return mature ? 'Thỏa thuận chờ chỉ tiêu' : 'Chờ chỉ tiêu & đủ 14 ngày';
+  return 'Chưa xác định trạng thái thỏa thuận';
 }
 
 export function escrowSettlementStatus(item: EscrowState, now: number): string {

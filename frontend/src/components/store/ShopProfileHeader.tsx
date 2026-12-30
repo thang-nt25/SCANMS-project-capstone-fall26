@@ -102,7 +102,7 @@ export function ShopProfileHeader({
                   <BadgeCheck
                     size={20}
                     className="ml-1.5 inline-block align-middle text-[#B88E4F]"
-                    aria-label="Shop đã xác minh"
+                    aria-label="Cửa hàng đã xác minh"
                   />
                 )}
               </h1>
@@ -134,7 +134,7 @@ export function ShopProfileHeader({
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#C59B58] bg-white px-2 py-1.5 text-xs font-semibold text-[#B88E4F] transition hover:bg-[#F3EFE6] sm:gap-2 sm:px-3 sm:text-sm"
             >
               <MessageSquare size={16} aria-hidden="true" />
-              Chat ngay
+              Nhắn ngay
             </button>
           </div>
           <StoreCooperationAction storeId={shop.id} storeName={shop.name} className="mt-3 w-full" />
@@ -167,7 +167,7 @@ export function ShopProfileHeader({
           </ShopFact>
           <ShopFact
             icon={MessageSquare}
-            label="Tỷ lệ phản hồi chat"
+            label="Tỷ lệ phản hồi tin nhắn"
             hint={responseHint}
           >
             {performance?.responseRate == null ? (

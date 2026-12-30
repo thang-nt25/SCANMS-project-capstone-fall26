@@ -803,7 +803,7 @@ export function KolUpgradeForm({
           {currentStep === 2 && (
             <div className="flex flex-1 flex-col p-4 sm:p-5 rounded-2xl border border-[#EAE4D7] bg-white">
               <div className="partner-creator-tabs partner-identity-tabs" role="tablist" aria-label="Định danh và nhận tiền">
-                {['Định danh eKYC', 'Tài khoản nhận tiền'].map((label, index) => (
+                {['Xác minh danh tính', 'Tài khoản nhận tiền'].map((label, index) => (
                   <button key={label} type="button" role="tab" id={`identity-tab-${index}`} aria-selected={identityTab === index}
                     title={index === 1 ? 'Có thể bổ sung thông tin ngân hàng khi rút tiền' : undefined}
                     aria-controls={`identity-panel-${index}`} onClick={() => setIdentityTab(index)}>
@@ -1094,7 +1094,7 @@ export function KolUpgradeForm({
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-[#1A1612]">
-                    Số người theo dõi (Followers)
+                    Số người theo dõi
                   </label>
                   <div className="relative">
                     <input

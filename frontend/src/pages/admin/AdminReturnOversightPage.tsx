@@ -17,11 +17,11 @@ import { caseProducts, CaseProductImage, claimLabels, returnDate, returnMoney } 
 
 const groups = [
   { id:'ruled',label:'Đã phân xử',key:'return-resolved-disputes',help:'Lịch sử phân xử' },
-  { id:'rejected', label:'Shop từ chối', key:'rejected-return-reviews', help:'Xem hồ sơ và bằng chứng trước khi mở phân xử. Mở phân xử chưa phải kết luận Shop hay GHN có lỗi.' },
+  { id:'rejected', label:'Cửa hàng từ chối', key:'rejected-return-reviews', help:'Xem hồ sơ và bằng chứng trước khi mở phân xử. Mở phân xử chưa phải kết luận cửa hàng hay GHN có lỗi.' },
   { id:'active', label:'Đang xử lý', key:'active-return-oversight', help:'Kiểm tra bằng chứng, xác định trách nhiệm và theo dõi đổi hàng hoặc hoàn tiền.' },
-  { id:'ghn', label:'Bồi hoàn GHN', key:'ghn-claims', help:'Theo dõi phản hồi GHN và chứng từ thanh toán cho Shop. Kết quả xử lý cho khách được theo dõi riêng.' },
-  { id:'stalled', label:'Quá 48 giờ', key:'stalled-return-inspections', help:'Hồ sơ đã nhận hàng nhưng Shop chưa hoàn tất kiểm tra trong 48 giờ. Kiểm tra diễn biến và bằng chứng trước khi can thiệp.' },
-  { id:'disputes', label:'Cần phân xử', key:'return-disputes', help:'Đọc bằng chứng của khách và Shop, chọn bên chịu trách nhiệm rồi ghi rõ căn cứ. Không hoàn tiền hoặc kết luận lỗi khi chưa đủ chứng cứ.' },
+  { id:'ghn', label:'Bồi hoàn GHN', key:'ghn-claims', help:'Theo dõi phản hồi GHN và chứng từ thanh toán cho cửa hàng. Kết quả xử lý cho khách được theo dõi riêng.' },
+  { id:'stalled', label:'Quá 48 giờ', key:'stalled-return-inspections', help:'Hồ sơ đã nhận hàng nhưng cửa hàng chưa hoàn tất kiểm tra trong 48 giờ. Kiểm tra diễn biến và bằng chứng trước khi can thiệp.' },
+  { id:'disputes', label:'Cần phân xử', key:'return-disputes', help:'Đọc bằng chứng của khách và cửa hàng, chọn bên chịu trách nhiệm rồi ghi rõ căn cứ. Không hoàn tiền hoặc kết luận lỗi khi chưa đủ chứng cứ.' },
   { id:'history', label:'Đã kết thúc', key:'return-history', help:'Hồ sơ hoàn tất được giữ lại để đối chiếu kết quả đổi hàng, hoàn tiền và phân xử.' },
 ] as const;
 type Group = typeof groups[number]['id'];
@@ -103,7 +103,13 @@ export default function AdminReturnOversightPage({actions}:{actions?:HTMLDivElem
             <td data-label="Khách / Cửa hàng"><strong>{request.order.customerName||'Chưa có tên khách'}</strong><p>{request.order.storeName}</p></td>
             <td data-label="Trạng thái"><span className={`return-status-badge ${group==='stalled'?'is-overdue':''}`}>{group==='disputes'&&<Clock3 size={14}/>}{returnStatusLabel(request.status)}</span>{group==='ghn'&&<small className="return-ghn-status">GHN: {claimLabels[request.ghnClaim?.status||'']||'Chờ đối soát'}</small>}</td>
             <td data-label="Ngày gửi"><time>{returnDate(request.submittedAt)}</time>{group!=='history'&&group!=='ruled'&&<small className={group==='stalled'?'text-red-600':''}>{group==='stalled'?'Đã nhận':'Đã gửi'} {waitingSince(group==='stalled'?request.receivedAt:request.submittedAt)}</small>}</td>
-            <td data-label="Tiền hoàn"><strong className="return-money">{request.refund?returnMoney(request.refund.amount):request.resolution==='EXCHANGE'?'0 ₫ (Đổi 1-1)':'0 ₫'}</strong></td>
+            <td data-label="Tiền hoàn"><strong className="return-money">{(() => {
+              if (request.refund) return returnMoney(request.refund.amount);
+              if (request.resolution === 'EXCHANGE') return '0 ₫ (Đổi 1-1)';
+              const estimated = caseProducts(request).reduce((sum, p) => sum + Number(p.unitPrice || 0) * Number(p.quantity || 1), 0);
+              if (estimated > 0) return `${returnMoney(estimated)}`;
+              return 'Chưa chốt';
+            })()}</strong>{!request.refund && request.resolution !== 'EXCHANGE' && caseProducts(request).reduce((sum, p) => sum + Number(p.unitPrice || 0) * Number(p.quantity || 1), 0) > 0 && <small className="block text-[10px] font-normal text-[#7D715E]">{request.preferredResolution === 'EXCHANGE' ? 'Đề nghị đổi 1-1 · ước tính' : 'Ước tính giá trị hàng'}</small>}</td>
             <td data-label="Thao tác"><Link className="return-row-action" data-primary={group==='disputes'} to={`/admin/returns/${request.id}${dispute&&group==='disputes'?'?panel=handling':''}`} state={{returnTo:location.pathname+location.search}}>{dispute&&group==='disputes'?'Phân xử':'Xem hồ sơ'}<ArrowRight size={13}/></Link></td>
           </tr>;
         })}</tbody></table></div>

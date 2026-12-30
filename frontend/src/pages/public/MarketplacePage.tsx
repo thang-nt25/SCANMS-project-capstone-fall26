@@ -250,7 +250,7 @@ export default function MarketplacePage() {
               className="m-0 text-base sm:text-[17px] uppercase tracking-[0.04em] select-none"
               style={{ color: '#B88E4F', fontWeight: 500 }}
             >
-              <span className="sm:hidden">Gợi ý hôm nay</span><span className="hidden sm:inline">ĐƠN HÀNG HÔM NAY</span>
+              <span className="sm:hidden">Gợi ý hôm nay</span><span className="hidden sm:inline">GỢI Ý HÔM NAY</span>
             </h2>
           </div>
         </div>
@@ -322,7 +322,7 @@ export default function MarketplacePage() {
               <ScanMSLogo size="sm" />
             </div>
             <p className="m-0 text-xs leading-relaxed text-[#7D715E]">
-              Hệ thống quản lý tiếp thị liên kết và bán hàng trực thuộc, kết nối đội ngũ Cộng tác viên / KOL với các nhãn hàng chính hãng.
+              Hệ thống quản lý tiếp thị liên kết và bán hàng trực thuộc, kết nối đội ngũ Cộng tác viên (CTV) với các nhãn hàng chính hãng.
             </p>
           </div>
 
@@ -361,7 +361,7 @@ export default function MarketplacePage() {
             <ul className="m-0 list-none space-y-2 p-0 text-[11px] text-[#7D715E]">
               <li>
                 <Link to="/collaborator/dashboard" className="hover:text-[#B88E4F] transition font-medium">
-                  Cộng tác viên và KOL
+                  Cộng tác viên (CTV)
                 </Link>
               </li>
               <li>
@@ -394,7 +394,7 @@ export default function MarketplacePage() {
                 <Shield className="h-3 w-3" /> 256-bit SSL
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-md border border-[#EAE4D7] bg-[#FAF7F2] px-2.5 py-1 text-[10px] font-bold text-[#B88E4F]">
-                <BadgeCheck className="h-3 w-3" /> KYC Verified
+                <BadgeCheck className="h-3 w-3" /> Đã xác minh danh tính
               </span>
             </div>
           </div>
@@ -438,7 +438,7 @@ export default function MarketplacePage() {
               Chính Sách Mua Sắm An Tâm Tại ScanMS
             </h3>
             <p className="text-xs text-[#7D715E] mt-1 mb-5">
-              ScanMS cam kết bảo vệ quyền lợi người tiêu dùng thông qua mạng lưới gian hàng đối tác xác minh 100% KYC.
+              ScanMS cam kết bảo vệ quyền lợi người tiêu dùng thông qua mạng lưới cửa hàng trực thuộc xác minh 100%.
             </p>
 
             <div className="space-y-4 text-xs text-[#7D715E] leading-relaxed">
@@ -460,7 +460,7 @@ export default function MarketplacePage() {
                 <strong className="text-xs font-bold text-[#1A1612] block mb-1">
                   3. Cam kết chính hãng & Tra cứu hành trình minh bạch
                 </strong>
-                Mọi thương hiệu và gian hàng đều có hồ sơ pháp nhân được System Admin duyệt trên hệ thống. Quý khách có thể sử dụng Số điện thoại hoặc Mã vận đơn để tra cứu tiến độ bưu kiện bất kỳ lúc nào.
+                Mọi thương hiệu và cửa hàng trực thuộc đều có hồ sơ pháp nhân được Quản trị hệ thống phê duyệt. Quý khách có thể sử dụng Số điện thoại hoặc Mã vận đơn để tra cứu tiến độ bưu kiện bất kỳ lúc nào.
               </div>
             </div>
 

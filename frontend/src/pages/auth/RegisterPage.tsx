@@ -11,7 +11,7 @@ import {
   Clock,
   RefreshCw,
   ShoppingBag,
-  Sparkles,
+  UserRound,
   Check,
   CheckCircle2,
 } from 'lucide-react';
@@ -166,7 +166,7 @@ export default function RegisterPage() {
         if (registerIntent === 'COLLABORATOR') {
           setShowOtpModal(false);
           setOnboardingStep('kol_kyc');
-          toast.success('Đã xác thực tài khoản! Hãy hoàn tất hồ sơ KOL & eKYC ở Bước 3.');
+          toast.success('Đã xác thực tài khoản! Hãy hoàn tất hồ sơ CTV & xác minh ở Bước 3.');
         } else if (returnTo) {
           navigate(returnTo);
         } else {
@@ -197,7 +197,7 @@ export default function RegisterPage() {
       await authService.googleLogin(idToken, 'CUSTOMER');
       if (registerIntent === 'COLLABORATOR') {
         setOnboardingStep('kol_kyc');
-        toast.success('Đã xác thực Google! Hãy hoàn tất hồ sơ KOL & eKYC ở Bước 3.');
+        toast.success('Đã xác thực Google! Hãy hoàn tất hồ sơ CTV & xác minh ở Bước 3.');
       } else {
         toast.success('Đăng ký & xác thực Google thành công!');
         if (returnTo) {
@@ -249,11 +249,11 @@ export default function RegisterPage() {
                     <span className="w-5 h-5 rounded-full bg-[#C59B58] text-white inline-flex items-center justify-center text-[10px] font-bold">
                       3
                     </span>
-                    Hồ sơ KOL &amp; eKYC
+                    Hồ sơ CTV &amp; xác minh
                   </span>
                 </div>
                 <h1 className="text-xl sm:text-2xl font-bold text-[#1A1612] m-0">
-                  Hoàn tất hồ sơ Cộng tác viên / KOL
+                  Hoàn tất hồ sơ Cộng tác viên (CTV)
                 </h1>
                 <p className="text-xs text-[#7D715E] m-0 leading-relaxed max-w-2xl">
                   Tài khoản Khách hàng của bạn đã được tạo và xác thực thành công. Hãy điền thông tin kênh mạng xã hội và CCCD bên dưới để gửi Ban Quản Trị xét duyệt nâng cấp lên Cộng tác viên.
@@ -297,7 +297,7 @@ export default function RegisterPage() {
                 </li>
                 <li aria-current={showOtpModal ? 'step' : undefined}><b aria-hidden="true">2</b> Xác thực</li>
                 {registerIntent === 'COLLABORATOR' && (
-                  <li><b aria-hidden="true">3</b> Hồ sơ KOL</li>
+                  <li><b aria-hidden="true">3</b> Hồ sơ CTV</li>
                 )}
               </ol>
             </div>
@@ -310,7 +310,7 @@ export default function RegisterPage() {
             >
               {([
                 { id: 'CUSTOMER', label: 'Khách hàng', Icon: ShoppingBag },
-                { id: 'COLLABORATOR', label: 'Cộng tác viên / KOL', Icon: Sparkles },
+                { id: 'COLLABORATOR', label: 'Cộng tác viên (CTV)', Icon: UserRound },
               ] as const).map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -325,6 +325,10 @@ export default function RegisterPage() {
                 </button>
               ))}
             </div>
+
+            <p className="m-0 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 text-[11px] leading-relaxed text-[#715126]">
+              Mô hình nội bộ: Tài khoản <strong>Quản lý cửa hàng</strong> do Quản trị viên cấp trực tiếp, không tự đăng ký tại đây.
+            </p>
 
             <GoogleOfficialButton
               text="signup_with"
@@ -477,7 +481,7 @@ export default function RegisterPage() {
             <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Mã kiểm thử (Demo): <strong className="font-mono text-sm tracking-wider text-amber-900">{mockOtpHint}</strong></span>
+                <span>Mã kiểm thử: <strong className="font-mono text-sm tracking-wider text-amber-900">{mockOtpHint}</strong></span>
               </div>
               <button
                 type="button"

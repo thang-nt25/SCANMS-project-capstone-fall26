@@ -56,13 +56,18 @@ export function resolveEffectiveConfig(
 
 export function configWeights(config: MatchingConfig, goal: CampaignGoal = 'BALANCED', cold = false) {
   const i = goals.indexOf(goal);
-  const [content, reach, reliability] = config.potential[i];
-  const [semantic, conversion, priceFit, social, trust] = config.performance[i];
-  // Fold any legacy non-zero social weight into semantic so active 4/2 axes always total 100%.
-  const values = cold
-    ? [content + reach, 0, 0, 0, reliability]
-    : [semantic + social, conversion, priceFit, 0, trust];
-  return Object.fromEntries(WEIGHT_KEYS.map((key, j) => [key, values[j] / 100])) as MatchingWeights;
+  if (cold) {
+    return Object.fromEntries(WEIGHT_KEYS.map((key, j) => [key, j === 0 ? 1 : 0])) as MatchingWeights;
+  }
+  const [semantic, conversion, priceFit, social] = config.performance[i];
+  // Fold any legacy social/trust weights onto active 3 axes cleanly so sum always equals 100%.
+  const sem = semantic + social;
+  const activeSum = sem + conversion + priceFit;
+  const values =
+    activeSum > 0
+      ? [sem / activeSum, conversion / activeSum, priceFit / activeSum, 0, 0]
+      : [0.4, 0.45, 0.15, 0, 0];
+  return Object.fromEntries(WEIGHT_KEYS.map((key, j) => [key, values[j]])) as MatchingWeights;
 }
 
 export function configBands(config: MatchingConfig): [number, number][] {
@@ -113,7 +118,29 @@ export class MatchingConfigService {
 
   async current(): Promise<Version> {
     const [row] = await this.db.$queryRaw<Version[]>`SELECT revision, config FROM matching_config_versions ORDER BY revision DESC LIMIT 1`;
-    return row ?? { revision: 0, config: defaults };
+    if (!row) return { revision: 0, config: defaults };
+    const cfg = row.config;
+    const isLegacyPolicy =
+      cfg?.formula?.usePureTopsis === true ||
+      cfg?.formula?.industryWeightCap === 0.65 ||
+      (Array.isArray(cfg?.performance) &&
+        cfg.performance.some((r) => (r?.[3] ?? 0) > 0 || (r?.[4] ?? 0) > 0));
+    if (isLegacyPolicy) {
+      return {
+        revision: row.revision,
+        config: {
+          ...defaults,
+          byStore: cfg.byStore,
+          formula: {
+            ...defaults.formula,
+            halfLifeDays: cfg.formula?.halfLifeDays ?? defaults.formula!.halfLifeDays,
+            useEntropyWeights: false,
+            usePureTopsis: false,
+          },
+        },
+      };
+    }
+    return row;
   }
 
   history() {
@@ -159,8 +186,8 @@ export class MatchingConfigService {
         Math.round(payload.weights.semantic),
         Math.round(payload.weights.conversion),
         Math.round(payload.weights.priceFit),
-        Math.round(payload.weights.social),
-        Math.round(payload.weights.trust),
+        0,
+        0,
       ];
       const diff = 100 - vals.reduce((a, b) => a + b, 0);
       vals[0] += diff;

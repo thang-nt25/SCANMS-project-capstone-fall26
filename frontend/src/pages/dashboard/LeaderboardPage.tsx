@@ -192,7 +192,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
   };
 
   const metricLabels: Record<LeaderboardMetric, string> = {
-    REVENUE: 'Doanh số GMV',
+    REVENUE: 'Doanh số',
     ORDERS: 'Đơn hàng',
     CONVERSION_RATE: 'Đơn / lượt nhấp',
     COMMISSION: 'Hoa hồng đã duyệt',
@@ -201,7 +201,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
     if (!item) return 'Chưa có dữ liệu';
     switch (metric) {
       case 'ORDERS': return `${formatNumber(item.totalOrders)} đơn`;
-      case 'CONVERSION_RATE': return item.totalClicks > 0 ? `${formatNumber(item.conversionRate)}%` : '—';
+      case 'CONVERSION_RATE': return item.totalClicks > 0 && item.totalOrders <= item.totalClicks ? `${formatNumber(item.conversionRate)}%` : '—';
       case 'COMMISSION': return formatVND(item.totalCommission);
       case 'REVENUE':
       default: return formatVND(item.grossRevenue);
@@ -239,7 +239,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
           </div>
         </div>}
         <div>
-          <span>{renderHeader && <Award size={15} aria-hidden="true" />}KOL được xếp hạng</span>
+          <span>{renderHeader && <Award size={15} aria-hidden="true" />}CTV được xếp hạng</span>
           <strong>{!loading && !loadError && data ? formatNumber(data.totalParticipants) : '—'}</strong>
         </div>
         <div>
@@ -364,7 +364,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
             </div>
           </div>
           <strong className="leaderboard-personal-value">{metric === 'REVENUE' ? formatVND(myRank.myRevenue) : metric === 'ORDERS' ? `${formatNumber(myRank.myOrders)} đơn` : metric === 'CONVERSION_RATE' ? `${formatNumber(myRank.myConversionRate)}%` : formatVND(myRank.myCommission)}</strong>
-          {metric === 'REVENUE' && myRank.myRank !== null && myRank.myRank > 10 && <div className="flex flex-col gap-0.5 text-right"><span className="text-[11px] text-[#7D715E]">Chênh lệch doanh số với Top 10</span><strong className="text-xs font-semibold text-[#1A1612]">{formatVND(myRank.gapToTop10Revenue)}</strong></div>}
+          {metric === 'REVENUE' && myRank.myRank !== null && myRank.myRank > 10 && <div className="flex flex-col gap-0.5 text-right"><span className="text-[11px] text-[#7D715E]">Chênh lệch doanh số với nhóm 10 dẫn đầu</span><strong className="text-xs font-semibold text-[#1A1612]">{formatVND(myRank.gapToTop10Revenue)}</strong></div>}
         </section>
       )}
 
@@ -378,7 +378,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
       ) : loadError ? null : !podiumEntries.length ? (
         <div className="p-8 text-center text-xs sm:text-sm text-[#7D715E] border border-[#EAE4D7] rounded-[15px] bg-white space-y-2">
           <Trophy aria-hidden="true" className="w-7 h-7 mx-auto text-[#B88E4F]" />
-          <h2 className="text-base font-semibold text-[#1A1612]">Chưa có Creator đủ điều kiện vinh danh</h2>
+          <h2 className="text-base font-semibold text-[#1A1612]">Chưa có cộng tác viên đủ điều kiện vinh danh</h2>
           <p className="max-w-md mx-auto">Kỳ này chưa có kết quả theo tiêu chí {metricLabels[metric].toLowerCase()}. Chọn khoảng thời gian khác để xem thành tích.</p>
           {timeRange === 'this_month' && (
             <button
@@ -418,7 +418,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
                   <div>Đơn hàng<strong>{formatNumber(creator.totalOrders)}</strong></div>
                   <div>Lượt nhấp<strong>{formatNumber(creator.totalClicks)}</strong></div>
                   <div title="Đơn đã giao/hoàn tất chia lượt nhấp hợp lệ trong kỳ, có thể vượt 100%.">
-                    Đơn / lượt nhấp<strong>{creator.totalClicks > 0 ? formatNumber(creator.conversionRate) + '%' : '—'}</strong>
+                    Đơn / lượt nhấp<strong title={creator.totalOrders > creator.totalClicks ? 'Có đơn đặt qua mã ưu đãi hoặc trực tiếp không qua lượt nhấp liên kết' : undefined}>{creator.totalClicks > 0 && creator.totalOrders <= creator.totalClicks ? formatNumber(creator.conversionRate) + '%' : '—'}</strong>
                   </div>
                 </div>
               </article>
@@ -427,18 +427,18 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
         </div>
       )}
 
-      {(loading || loadError || rankings.length > 0) && <section className="leaderboard-ranking-table border border-[#EAE4D7] rounded-[15px] bg-white overflow-hidden" aria-label="Bảng xếp hạng Creator">
-        <div className="overflow-x-auto" role="region" aria-label="Danh sách Creator tiếp theo" tabIndex={0}>
+      {(loading || loadError || rankings.length > 0) && <section className="leaderboard-ranking-table border border-[#EAE4D7] rounded-[15px] bg-white overflow-hidden" aria-label="Bảng xếp hạng cộng tác viên">
+        <div className="overflow-x-auto" role="region" aria-label="Danh sách cộng tác viên tiếp theo" tabIndex={0}>
           <table className="w-full min-w-[900px] border-collapse text-xs text-[#7D715E] text-left">
             <thead className="bg-[#FAF8F5]"><tr>
               <th scope="col" className="text-center px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Hạng</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Đối tác</th><th scope="col" className="px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Cấp bậc</th>
               <th scope="col" className="text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Lượt nhấp</th><th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'ORDERS' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Đơn hàng</th>
               <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'CONVERSION_RATE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Đơn / lượt nhấp</th>
-              <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'REVENUE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Doanh số GMV</th>
+              <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'REVENUE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Doanh số</th>
               <th scope="col" className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap ${metric === 'COMMISSION' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>Hoa hồng đã duyệt</th><th scope="col" className="text-center px-3.5 py-3 border-t border-[#EAE4D7] font-medium text-[11px] whitespace-nowrap">Hồ sơ</th>
             </tr></thead>
             <tbody>
-              {loading || loadError || !rankings.length ? <tr><td colSpan={9} className="py-8 px-4 text-center text-xs sm:text-sm text-[#7D715E]">{loading ? 'Đang tải danh sách KOL…' : loadError ? 'Chưa tải được danh sách. Vui lòng tải lại trang.' : 'Chưa có Creator được xếp hạng.'}</td></tr> : rankings.map(item => (
+              {loading || loadError || !rankings.length ? <tr><td colSpan={9} className="py-8 px-4 text-center text-xs sm:text-sm text-[#7D715E]">{loading ? 'Đang tải danh sách CTV…' : loadError ? 'Chưa tải được danh sách. Vui lòng tải lại trang.' : 'Chưa có cộng tác viên được xếp hạng.'}</td></tr> : rankings.map(item => (
                 <tr key={item.collaboratorId} className={`hover:bg-[#FDFBF7] transition-colors ${item.isCurrentUser ? 'bg-[#FDFAF4]' : ''}`}>
                   <td className="text-center px-3.5 py-3 border-t border-[#EAE4D7]">
                     <div className="inline-flex items-center justify-center gap-1.5"><strong className="text-xs sm:text-[13px] font-semibold text-[#1A1612]">#{item.rank < 10 ? `0${item.rank}` : item.rank}</strong>
@@ -455,7 +455,7 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
                   <td className="px-3.5 py-3 border-t border-[#EAE4D7]"><span className="inline-flex items-center px-2 py-0.5 border border-[#EAE4D7] rounded-md bg-white text-[11px] font-medium text-[#7D715E]">{item.tierName}</span></td>
                   <td className="text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap">{formatNumber(item.totalClicks)}</td>
                   <td className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap ${metric === 'ORDERS' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>{formatNumber(item.totalOrders)} đơn</td>
-                  <td className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap ${metric === 'CONVERSION_RATE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>{item.totalClicks > 0 ? `${formatNumber(item.conversionRate)}%` : '—'}</td>
+                  <td title={item.totalOrders > item.totalClicks ? 'Có đơn đặt qua mã ưu đãi hoặc trực tiếp không qua lượt nhấp liên kết' : undefined} className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap ${metric === 'CONVERSION_RATE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>{item.totalClicks > 0 && item.totalOrders <= item.totalClicks ? `${formatNumber(item.conversionRate)}%` : '—'}</td>
                   <td className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap ${metric === 'REVENUE' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>{formatVND(item.grossRevenue)}</td>
                   <td className={`text-right px-3.5 py-3 border-t border-[#EAE4D7] tabular-nums whitespace-nowrap ${metric === 'COMMISSION' ? 'bg-[#FBF5EB] text-[#1A1612] font-semibold' : ''}`}>{formatVND(item.totalCommission)}</td>
                   <td className="text-center px-3.5 py-3 border-t border-[#EAE4D7]"><button className="inline-flex items-center justify-center gap-1 px-2.5 py-1 border border-[#EAE4D7] rounded-md bg-white text-[#7D715E] text-xs hover:bg-[#FBF5EB] hover:text-[#1A1612] transition-colors cursor-pointer" onClick={() => handleOpenCreatorModal(item.collaboratorId)}>Xem <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" /></button></td>
@@ -473,11 +473,11 @@ export default function LeaderboardPage({ alignToContainer = false, renderHeader
             <div className="flex items-center justify-between border-b border-[#EAE4D7] pb-4">
               <div className="flex items-center space-x-2">
                 <Trophy className="w-6 h-6 text-[#8F682E]" />
-                <h3 id="creator-hall-profile-title" className="text-lg font-bold text-[#1A1612]">Hồ sơ vinh danh Creator</h3>
+                <h3 id="creator-hall-profile-title" className="text-lg font-bold text-[#1A1612]">Hồ sơ vinh danh CTV</h3>
               </div>
               <button
                 onClick={handleCloseModal}
-                aria-label="Đóng hồ sơ Creator"
+                aria-label="Đóng hồ sơ CTV"
                 className="p-1.5 rounded-xl text-[#7D715E] hover:text-[#1A1612] hover:bg-[#F3EFE6] transition-colors"
               >
                 <X className="w-5 h-5" />

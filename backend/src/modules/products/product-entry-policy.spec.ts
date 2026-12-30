@@ -23,12 +23,18 @@ describe('category product entry reserves',()=>{
     expect(entryCategory('Điện tử & Gia dụng thông minh')).toBe('ELECTRONICS');
     expect(entryCategory('Khác')).toBeNull();
   });
-  it('does not activate proposal rates when no administrator has saved a category reserve',async()=>{
+  it('activates industry default rates immediately when no administrator override exists and falls back for unknown categories',async()=>{
     const policy=await service.forStore('owner',UserRole.SHOP_MANAGER,'store-1');
-    expect(policy.categoryPolicy).toBeNull();expect(policy.actual.baseRate).toBe(10);
-    expect(policy.pricing).toEqual({voucherPercent:5,commissionPercent:13,monthlyBonusPercent:2});
+    expect(policy.mode).toBe('INDUSTRY_DEFAULT');
+    expect(policy.categoryPolicy).toMatchObject({baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,version:'industry-default'});
+    expect(policy.actual).toMatchObject({baseRate:4,approvalThreshold:7,maxRate:10});
+    expect(policy.pricing).toEqual({voucherPercent:5,commissionPercent:10,monthlyBonusPercent:2});
     expect(prisma.auditLog.create).not.toHaveBeenCalled();
     expect(prisma.store.findFirst.mock.calls[0][0].where).toEqual(expect.objectContaining({id:'store-1'}));
+    prisma.store.findFirst.mockResolvedValueOnce({id:'store-unknown',name:'Other',categoryName:'Khác'});
+    const fallback=await service.forStore('owner',UserRole.SHOP_MANAGER,'store-unknown');
+    expect(fallback.categoryPolicy).toBeNull();
+    expect(fallback.actual.baseRate).toBe(10);
   });
   it('uses the published category policy and includes monthly bonus once',async()=>{
     prisma.auditLog.findFirst.mockResolvedValue({id:'category-v1',createdAt:new Date(),details:{after:values,reason:'Budget approved'}});
@@ -51,18 +57,19 @@ describe('category product entry reserves',()=>{
     await expect(service.assertSubmission('owner',UserRole.SHOP_MANAGER,'store-1',[{floor:100000,price:180000,sku:'SKU-1'}])).rejects.toThrow('181.819');
     await expect(service.assertSubmission('owner',UserRole.SHOP_MANAGER,'store-1',[{floor:100000,price:200000,sku:'SKU-1'}])).resolves.toEqual(expect.objectContaining({storeId:'store-1'}));
   });
-  it.each([['Mỹ phẩm',40],['Sức khỏe',34],['Thời trang',29],['Điện tử',20]] as const)('uses industry reserve for %s without changing payouts',async(categoryName,reserve)=>{
+  it.each([['Mỹ phẩm',40,12],['Sức khỏe',34,10],['Thời trang',29,8],['Điện tử',17,4]] as const)('uses industry defaults and reserve for %s',async(categoryName,reserve,expectedBase)=>{
     prisma.store.findFirst.mockResolvedValue({id:'store-1',categoryName});
     const row={floor:(100-reserve)*1000,price:100000};
     const {policy,rows}=await service.check('owner',UserRole.SHOP_MANAGER,'store-1',[row]);
-    expect(policy.actual.baseRate).toBe(10);
+    expect(policy.actual.baseRate).toBe(expectedBase);
     expect(rows[0].retained).toBe(row.floor);
     expect(rows[0].minSafePrice).toBe(row.price);
     await expect(service.assertSubmission('owner',UserRole.SHOP_MANAGER,'store-1',[{...row,price:99999}])).rejects.toThrow();
   });
-  it('uses one-decimal tier rounding and rejects inconsistent or unbounded policies',()=>{
+  it('uses one-decimal tier rounding, allows configurable thresholds up to 50%, and rejects invalid policies',()=>{
     expect(entryTierRates(values)).toEqual({bronze:4,silver:4.3,gold:4.6,diamond:5});
-    for(const invalid of [{...values,adminCeilingRate:26},{...values,baseRate:11},{...values,tierMultipliers:{...values.tierMultipliers,gold:.9}},{...values,maxVoucherRate:NaN}])
+    expect(()=>validateEntryPolicy({...values,baseRate:12,shopApprovalMaxRate:18,adminCeilingRate:30})).not.toThrow();
+    for(const invalid of [{...values,adminCeilingRate:51},{...values,baseRate:11},{...values,tierMultipliers:{...values.tierMultipliers,gold:.9}},{...values,maxVoucherRate:NaN}])
       expect(()=>validateEntryPolicy(invalid)).toThrow();
   });
   it('preserves directly entered percentage rates using precise internal multipliers',()=>{
@@ -155,5 +162,22 @@ describe('category product entry reserves',()=>{
   });
   it.each([{rows:[]},{rows:[null]},{rows:[{floor:0,price:100}]},{rows:[{floor:100,price:Infinity}]}])('rejects invalid price requests %o',async({rows}:any)=>{
     await expect(service.check('owner',UserRole.SHOP_MANAGER,'store-1',rows)).rejects.toThrow();
+  });
+  it('applies Admin category threshold changes immediately when requested and supersedes a pending schedule',async()=>{
+    const events:any[]=[];
+    prisma.auditLog.create.mockImplementation(async({data}:any)=>{const row={id:`ev-${events.length+1}`,...data,createdAt:data.createdAt??new Date()};events.push(row);return row;});
+    prisma.auditLog.findFirst.mockImplementation(async({where}:any)=>{
+      const actions=where?.action?.in??(where?.action?[where.action]:[]);
+      return [...events].reverse().find(e=>actions.includes(e.action)&&(!where?.details?.path||
+        (where.details.path[0]==='code'?e.details?.code===where.details.equals:e.details?.policyId===where.details.equals)))??null;
+    });
+    const custom={...values,baseRate:12,shopApprovalMaxRate:18,adminCeilingRate:30};
+    await service.publish('admin',UserRole.SYSTEM_ADMIN,'COSMETICS',{...values,expectedVersion:'unconfigured',reason:'Scheduled change first'});
+    expect((await categoryState(prisma,'COSMETICS')).pending).not.toBeNull();
+    const applied=await service.publish('admin',UserRole.SYSTEM_ADMIN,'COSMETICS',{...custom,expectedVersion:'unconfigured',reason:'Áp dụng ngay cho ngành mỹ phẩm',applyImmediately:true});
+    const state=await categoryState(prisma,'COSMETICS');
+    expect(state.pending).toBeNull();
+    expect(state.current).toMatchObject({version:applied.id,baseRate:12,shopApprovalMaxRate:18,adminCeilingRate:30});
+    expect(events.some(e=>e.action===REVOKE)).toBe(true);
   });
 });

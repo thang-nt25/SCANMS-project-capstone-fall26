@@ -9,8 +9,8 @@ type Role = UserProfile['role'];
 
 const roleNames: Record<Role, string> = {
   CUSTOMER: 'Khách hàng',
-  COLLABORATOR: 'Nhà sáng tạo KOL',
-  SHOP_MANAGER: 'Chủ gian hàng',
+  COLLABORATOR: 'Cộng tác viên',
+  SHOP_MANAGER: 'Chủ cửa hàng',
   SYSTEM_MANAGER: 'Nhân viên vận hành',
   SYSTEM_ADMIN: 'Quản trị viên',
 };

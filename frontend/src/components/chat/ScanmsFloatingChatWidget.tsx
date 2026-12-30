@@ -242,7 +242,17 @@ export function ScanmsFloatingChatWidget() {
   const isMerchantOrChatRoute =
     location.pathname.startsWith('/merchant') ||
     location.pathname.startsWith('/admin') ||
+    location.pathname.startsWith('/collaborator/collaboration') ||
     location.pathname.startsWith('/collaborator/shop-collaboration') ||
+    location.pathname.startsWith('/customer/upgrade') ||
+    location.pathname.startsWith('/customer/orders') ||
+    location.pathname.startsWith('/customer/returns') ||
+    location.pathname.startsWith('/cart') ||
+    location.pathname.startsWith('/tracking') ||
+    location.pathname.startsWith('/collaborator/marketing') ||
+    location.pathname.startsWith('/collaborator/dashboard') ||
+    location.pathname.startsWith('/collaborator/wallet') ||
+    location.pathname.startsWith('/products/') ||
     location.pathname.startsWith('/chat');
 
   const {
@@ -351,7 +361,7 @@ export function ScanmsFloatingChatWidget() {
       })
       .catch((error: any) => {
         if (isCurrent) {
-          setShopProductLoadError(error?.message || 'Không tải được sản phẩm của Shop.');
+          setShopProductLoadError(error?.message || 'Không tải được sản phẩm của cửa hàng.');
         }
       })
       .finally(() => {
@@ -496,7 +506,7 @@ export function ScanmsFloatingChatWidget() {
 
     const maxBytes = type === 'IMAGE' ? 5 * 1024 * 1024 : type === 'VIDEO' ? 50 * 1024 * 1024 : 20 * 1024 * 1024;
     if (file.size > maxBytes) {
-      toast.error(type === 'IMAGE' ? 'Ảnh chat tối đa 5 MB.' : type === 'VIDEO' ? 'Video chat tối đa 50 MB.' : 'Tài liệu chat tối đa 20 MB.');
+      toast.error(type === 'IMAGE' ? 'Ảnh trò chuyện tối đa 5 MB.' : type === 'VIDEO' ? 'Video trò chuyện tối đa 50 MB.' : 'Tài liệu trò chuyện tối đa 20 MB.');
       return;
     }
 
@@ -572,7 +582,7 @@ export function ScanmsFloatingChatWidget() {
     try {
       setStoreProducts(await fetchProductsForStore(storeId));
     } catch (error: any) {
-      setShopProductLoadError(error?.message || 'Không tải được sản phẩm của Shop.');
+      setShopProductLoadError(error?.message || 'Không tải được sản phẩm của cửa hàng.');
     } finally {
       setIsLoadingShopProducts(false);
     }
@@ -590,7 +600,7 @@ export function ScanmsFloatingChatWidget() {
     try {
       setShopCoupons(await couponService.getShareableStoreCoupons(storeId));
     } catch (error: any) {
-      setShopCouponLoadError(error?.message || 'Không tải được mã giảm giá của Shop.');
+      setShopCouponLoadError(error?.message || 'Không tải được mã giảm giá của cửa hàng.');
     } finally {
       setIsLoadingShopCoupons(false);
     }
@@ -681,7 +691,7 @@ export function ScanmsFloatingChatWidget() {
           e.preventDefault();
           localStorage.removeItem('scanms_chat_launcher_pos');
           setLauncherPos(null);
-          toast.info('Đã đặt lại vị trí nút Chat về góc phải');
+          toast.info('Đã đặt lại vị trí nút nhắn tin về góc phải');
         }}
         style={
           isCustomPositioned
@@ -704,8 +714,8 @@ export function ScanmsFloatingChatWidget() {
             ? 'cursor-grabbing scale-105 transition-none'
             : 'cursor-grab transition-all duration-200 active:scale-95'
         }`}
-        title="Bấm để mở Chat • Giữ & kéo để di chuyển vị trí bất kỳ (Chuột phải để về mặc định)"
-        aria-label="Chat"
+        title="Bấm để mở trò chuyện • Giữ & kéo để di chuyển vị trí bất kỳ (Chuột phải để về mặc định)"
+        aria-label="Trò chuyện"
       >
         <div className="flex items-center gap-2 pointer-events-none">
           <GripVertical className="hidden sm:block text-[#9B8B72] w-3.5 h-3.5 shrink-0" />
@@ -717,7 +727,7 @@ export function ScanmsFloatingChatWidget() {
               </span>
             )}
           </div>
-          <span className="hidden sm:inline text-[13px] font-semibold leading-5 text-[#231D15]">Chat</span>
+          <span className="hidden sm:inline text-[13px] font-semibold leading-5 text-[#231D15]">Nhắn tin</span>
         </div>
       </button>
     );
@@ -744,7 +754,7 @@ export function ScanmsFloatingChatWidget() {
           </div>
           <span className="w-2 h-2 rounded-full bg-[#10B981] inline-block shrink-0" />
           <strong className="text-xs font-bold text-[#1A1612] truncate">
-            {activeConversation?.store.name || 'Chat với Shop'}
+            {activeConversation?.store.name || 'Nhắn với cửa hàng'}
           </strong>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -752,7 +762,7 @@ export function ScanmsFloatingChatWidget() {
             type="button"
             onClick={toggleMinimize}
             className="p-1 text-[#7D715E] hover:text-[#1A1612] hover:bg-[#F3EFE6] rounded transition cursor-pointer"
-            title="Mở rộng khung chat"
+            title="Mở rộng khung trò chuyện"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
@@ -760,7 +770,7 @@ export function ScanmsFloatingChatWidget() {
             type="button"
             onClick={closeChat}
             className="p-1 text-[#7D715E] hover:text-[#DC2626] hover:bg-[#F3EFE6] rounded transition cursor-pointer"
-            title="Đóng chat"
+            title="Đóng trò chuyện"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -786,7 +796,7 @@ export function ScanmsFloatingChatWidget() {
           >
             <header className="flex shrink-0 items-center justify-between border-b border-[#EAE4D7] px-4 py-3">
               <div>
-                <h3 id="chat-coupon-picker-title" className="m-0 text-base font-bold text-[#1A1612]">Mã giảm giá của Shop</h3>
+                <h3 id="chat-coupon-picker-title" className="m-0 text-base font-bold text-[#1A1612]">Mã giảm giá của cửa hàng</h3>
                 <p className="m-0 mt-0.5 text-xs text-[#7D715E]">Chọn ưu đãi còn hiệu lực để gửi vào cuộc trò chuyện.</p>
               </div>
               <button type="button" aria-label="Đóng danh sách mã giảm giá" onClick={() => setIsCouponPickerOpen(false)} className="rounded-lg p-2 text-[#7D715E] hover:bg-[#F3EFE6]">
@@ -795,7 +805,7 @@ export function ScanmsFloatingChatWidget() {
             </header>
             <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF8F5] p-4">
               {isLoadingShopCoupons ? (
-                <div className="py-14 text-center text-sm text-[#7D715E]">Đang tìm ưu đãi của Shop…</div>
+                <div className="py-14 text-center text-sm text-[#7D715E]">Đang tìm ưu đãi của cửa hàng…</div>
               ) : shopCouponLoadError ? (
                 <div className="py-14 text-center text-sm text-[#7D715E]">
                   <p className="mb-3">{shopCouponLoadError}</p>
@@ -804,7 +814,7 @@ export function ScanmsFloatingChatWidget() {
               ) : shopCoupons.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#EAE4D7] bg-white px-5 py-12 text-center">
                   <Ticket className="mx-auto h-8 w-8 text-[#C59B58]" />
-                  <p className="mb-1 mt-3 text-sm font-semibold text-[#1A1612]">Shop chưa có mã giảm giá còn hiệu lực</p>
+                  <p className="mb-1 mt-3 text-sm font-semibold text-[#1A1612]">Cửa hàng chưa có mã giảm giá còn hiệu lực</p>
                   <p className="m-0 text-xs leading-relaxed text-[#7D715E]">Các mã hết hạn hoặc hết lượt sử dụng đã được ẩn khỏi danh sách.</p>
                 </div>
               ) : (
@@ -892,14 +902,14 @@ export function ScanmsFloatingChatWidget() {
             {/* Scrollable Products List (Chuẩn Ảnh 1 & Ảnh 3) */}
             <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
               {isLoadingShopProducts ? (
-                <div className="py-12 text-center text-xs text-[#7D715E]">Đang tải sản phẩm của Shop…</div>
+                <div className="py-12 text-center text-xs text-[#7D715E]">Đang tải sản phẩm của cửa hàng…</div>
               ) : shopProductLoadError ? (
                 <div className="py-12 text-center text-xs text-[#7D715E]">
                   <p className="mb-3">{shopProductLoadError}</p>
                   <button type="button" onClick={() => void retryLoadShopProducts()} className="rounded-lg bg-[#C59B58] px-3 py-2 font-semibold text-white hover:bg-[#B88E4F]">Thử tải lại</button>
                 </div>
               ) : currentShopProducts.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#7D715E]">Shop hiện chưa có sản phẩm đang kinh doanh để chia sẻ.</div>
+                <div className="py-12 text-center text-xs text-[#7D715E]">Cửa hàng hiện chưa có sản phẩm đang kinh doanh để chia sẻ.</div>
               ) : filteredShopProducts.length === 0 ? (
                 <div className="py-12 text-center text-xs text-[#7D715E]">Không tìm thấy sản phẩm phù hợp.</div>
               ) : (
@@ -1057,18 +1067,18 @@ export function ScanmsFloatingChatWidget() {
                       if (parsed.type === 'COUPON_VOUCHER') return '[Mã giảm giá]';
                       const deal = parseExclusiveDealMessage(msg);
                       if (deal?.type === 'EXCLUSIVE_DEAL_PROPOSAL') {
-                        if (!canSeeAffiliateDeals) return 'Shop đã gửi tin nhắn';
-                        return `Đề xuất Exclusive Deal: ${deal.productTitle || 'sản phẩm'} · ${deal.proposedCommissionRate ?? '—'}%`;
+                        if (!canSeeAffiliateDeals) return 'Cửa hàng đã gửi tin nhắn';
+                        return `Đề xuất thỏa thuận độc quyền: ${deal.productTitle || 'sản phẩm'} · ${deal.proposedCommissionRate ?? '—'}%`;
                       }
                       if (deal?.type === 'EXCLUSIVE_DEAL_DECISION') {
-                        if (!canSeeAffiliateDeals) return 'Shop đã gửi tin nhắn';
+                        if (!canSeeAffiliateDeals) return 'Cửa hàng đã gửi tin nhắn';
                         const decision = deal.status === 'APPROVED' ? 'đã được duyệt' : deal.status === 'REJECTED' ? 'đã bị từ chối' : 'đang cập nhật';
-                        return `Exclusive Deal ${deal.productTitle || 'sản phẩm'} · ${decision}`;
+                        return `Thỏa thuận độc quyền ${deal.productTitle || 'sản phẩm'} · ${decision}`;
                       }
                     } catch {}
                   }
                   if (!canSeeAffiliateDeals && /^(Đề xuất|Cập nhật) Exclusive Deal:/i.test(msg)) {
-                    return 'Shop đã gửi tin nhắn';
+                    return 'Cửa hàng đã gửi tin nhắn';
                   }
                   return msg;
                 })();
@@ -1177,7 +1187,7 @@ export function ScanmsFloatingChatWidget() {
               type="button"
               onClick={toggleMinimize}
               className="flex items-center gap-1 px-1.5 py-1 text-xs hover:text-[#1A1612] hover:bg-[#FAF8F5] rounded transition cursor-pointer select-none"
-              title="Thu nhỏ khung chat"
+              title="Thu nhỏ khung trò chuyện"
             >
               <span className="text-[12px] font-medium">Thu nhỏ</span>
               <ChevronUp className="w-3.5 h-3.5" />
@@ -1186,7 +1196,7 @@ export function ScanmsFloatingChatWidget() {
               type="button"
               onClick={closeChat}
               className="p-1 text-[#757575] hover:text-[#DC2626] hover:bg-[#FAF8F5] rounded transition cursor-pointer"
-              title="Đóng chat"
+              title="Đóng trò chuyện"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1213,7 +1223,7 @@ export function ScanmsFloatingChatWidget() {
                 href="#rules"
                 onClick={(e) => {
                   e.preventDefault();
-                  toast.info('Chính sách bảo vệ người mua SCANMS: Giao dịch được bảo đảm 100% khi thanh toán qua sàn.');
+                  toast.info('Chính sách bảo vệ người mua SCANMS: Giao dịch được bảo đảm 100% khi thanh toán qua hệ thống.');
                 }}
                 className="text-[#0055AA] hover:underline font-semibold ml-0.5"
               >
@@ -1292,8 +1302,8 @@ export function ScanmsFloatingChatWidget() {
                     <p className="mt-2 text-[11px] font-medium text-[#8F682E]">{chatVoucherHint(coupon)}</p>
                     {coupon.minimumOrderAmount && <div className="mt-1 text-[11px] text-[#7D715E]">Đơn tối thiểu {coupon.minimumOrderAmount.toLocaleString('vi-VN')}₫</div>}
                     {coupon.maximumDiscountAmount && coupon.discountType === 'PERCENTAGE' && <div className="text-[11px] text-[#7D715E]">Giảm tối đa {coupon.maximumDiscountAmount.toLocaleString('vi-VN')}₫</div>}
-                    {coupon.scopeType === 'PRODUCTS' && <div className="mt-1 text-[11px] text-[#7D715E]">Áp dụng cho {coupon.products?.length || 0} sản phẩm trong danh sách Shop.</div>}
-                    {coupon.scopeType === 'CATEGORIES' && <div className="mt-1 text-[11px] text-[#7D715E]">Danh mục: {coupon.categories?.join(', ') || 'theo điều kiện của Shop'}.</div>}
+                    {coupon.scopeType === 'PRODUCTS' && <div className="mt-1 text-[11px] text-[#7D715E]">Áp dụng cho {coupon.products?.length || 0} sản phẩm trong danh sách cửa hàng.</div>}
+                    {coupon.scopeType === 'CATEGORIES' && <div className="mt-1 text-[11px] text-[#7D715E]">Danh mục: {coupon.categories?.join(', ') || 'theo điều kiện của cửa hàng'}.</div>}
                     {coupon.expiresAt && <div className="mt-1 text-[11px] text-[#7D715E]">Hạn đến {new Date(coupon.expiresAt).toLocaleDateString('vi-VN')}</div>}
                     <div className="mt-2 border-t border-[#F3EFE6] pt-2 text-right text-[10px] text-[#7D715E]">{msg.timestamp}</div>
                   </article>
@@ -1380,11 +1390,11 @@ export function ScanmsFloatingChatWidget() {
                 >
                   {msg.mediaUrl && msg.mediaType === 'IMAGE' && (
                     <a href={msg.mediaUrl} target="_blank" rel="noreferrer" className="block">
-                      <img src={msg.mediaUrl} alt={msg.mediaName || 'Ảnh được gửi trong chat'} className="max-h-64 max-w-full object-contain" />
+                      <img src={msg.mediaUrl} alt={msg.mediaName || 'Ảnh gửi trong trò chuyện'} className="max-h-64 max-w-full object-contain" />
                     </a>
                   )}
                   {msg.mediaUrl && msg.mediaType === 'VIDEO' && (
-                    <video src={msg.mediaUrl} controls preload="metadata" className="max-h-64 max-w-full" aria-label={msg.mediaName || 'Video gửi trong chat'} />
+                    <video src={msg.mediaUrl} controls preload="metadata" className="max-h-64 max-w-full" aria-label={msg.mediaName || 'Video gửi trong trò chuyện'} />
                   )}
                   {msg.mediaUrl && msg.mediaType === 'DOCUMENT' && (
                     <a href={msg.mediaUrl} target="_blank" rel="noreferrer" download={msg.mediaName || true} className="flex items-center gap-2.5 px-3.5 py-3 text-[#1A1612] hover:bg-[#FAF8F5]">
@@ -1478,25 +1488,25 @@ export function ScanmsFloatingChatWidget() {
             {/* Gợi ý nhanh câu hỏi chuẩn giao diện SCANMS */}
             <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-[#EAE4D7]/70 overflow-x-auto text-[11px]">
               <span className="text-[#7D715E] font-medium shrink-0 flex items-center gap-1">
-                <span>✨ Gợi ý:</span>
+                <span>Gợi ý:</span>
               </span>
               <button
                 type="button"
-                onClick={() => handleQuickSuggestion('Chào Shop, mình quan tâm đến sản phẩm này và muốn xin mẫu thử để làm nội dung đánh giá.')}
+                onClick={() => handleQuickSuggestion('Chào cửa hàng, mình quan tâm đến sản phẩm này và muốn xin mẫu thử để làm nội dung đánh giá.')}
                 className="px-2 py-0.5 bg-white border border-[#EAE4D7] hover:border-[#B88E4F] hover:text-[#B88E4F] rounded-full text-[#1A1612] whitespace-nowrap transition cursor-pointer shadow-2xs"
               >
-                Xin mẫu thử (Sample)
+                Xin mẫu thử
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickSuggestion('Chào Shop, sản phẩm này hiện còn sẵn hàng trong kho không ạ?')}
+                onClick={() => handleQuickSuggestion('Chào cửa hàng, sản phẩm này hiện còn sẵn hàng trong kho không ạ?')}
                 className="px-2 py-0.5 bg-white border border-[#EAE4D7] hover:border-[#B88E4F] hover:text-[#B88E4F] rounded-full text-[#1A1612] whitespace-nowrap transition cursor-pointer shadow-2xs"
               >
                 Kiểm tra còn hàng
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickSuggestion('Chào Shop, mình muốn tư vấn kỹ hơn về công dụng và cách dùng sản phẩm này.')}
+                onClick={() => handleQuickSuggestion('Chào cửa hàng, mình muốn tư vấn kỹ hơn về công dụng và cách dùng sản phẩm này.')}
                 className="px-2 py-0.5 bg-white border border-[#EAE4D7] hover:border-[#B88E4F] hover:text-[#B88E4F] rounded-full text-[#1A1612] whitespace-nowrap transition cursor-pointer shadow-2xs"
               >
                 Tư vấn chi tiết
@@ -1580,7 +1590,7 @@ export function ScanmsFloatingChatWidget() {
                 onClick={() => videoInputRef.current?.click()}
                 disabled={isUploadingAttachment}
                 className="hover:text-[#B88E4F] transition cursor-pointer p-0.5 disabled:opacity-50"
-                title="Gửi video review (MP4/MOV/WEBM, tối đa 50 MB)"
+                title="Gửi video đánh giá (MP4/MOV/WEBM, tối đa 50 MB)"
               >
                 <Video className="w-4 h-4" />
               </button>
@@ -1590,7 +1600,7 @@ export function ScanmsFloatingChatWidget() {
                 type="button"
                 onClick={() => void openCouponPicker()}
                 className="hover:text-[#B88E4F] transition cursor-pointer p-0.5"
-                title="Xem và gửi mã giảm giá của Shop"
+                title="Xem và gửi mã giảm giá của cửa hàng"
               >
                 <Ticket className="w-4 h-4" />
               </button>
@@ -1600,7 +1610,7 @@ export function ScanmsFloatingChatWidget() {
                 type="button"
                 onClick={openProductPicker}
                 className="hover:text-[#B88E4F] transition cursor-pointer p-0.5"
-                title="Chọn sản phẩm thật của Shop để gửi trong chat"
+                title="Chọn sản phẩm thật của cửa hàng để gửi trong trò chuyện"
               >
                 <Package className="w-4 h-4" />
               </button>
@@ -1653,7 +1663,7 @@ export function ScanmsFloatingChatWidget() {
         onClose={() => setIsClearMessagesModalOpen(false)}
         onConfirm={handleConfirmClearMessages}
         title="Xóa lịch sử tin nhắn?"
-        message={`Bạn có chắc muốn xóa toàn bộ lịch sử tin nhắn trong cuộc trò chuyện với "${activeConversation?.store?.name || 'Shop'}"? Hành động này không thể hoàn tác.`}
+        message={`Bạn có chắc muốn xóa toàn bộ lịch sử tin nhắn trong cuộc trò chuyện với "${activeConversation?.store?.name || 'Cửa hàng'}"? Hành động này không thể hoàn tác.`}
         confirmText="Xóa sạch tin nhắn"
         cancelText="Hủy"
         variant="danger"
@@ -1665,8 +1675,8 @@ export function ScanmsFloatingChatWidget() {
         isOpen={isClearAllConversationsModalOpen}
         onClose={() => setIsClearAllConversationsModalOpen(false)}
         onConfirm={handleConfirmClearAll}
-        title="Xóa toàn bộ lịch sử chat?"
-        message="Bạn có chắc muốn xóa tất cả các cuộc trò chuyện và lịch sử chat trên thiết bị này? Hành động này sẽ dọn sạch danh sách tin nhắn."
+        title="Xóa toàn bộ lịch sử trò chuyện?"
+        message="Bạn có chắc muốn xóa tất cả các cuộc trò chuyện và lịch sử tin nhắn trên thiết bị này? Hành động này sẽ dọn sạch danh sách tin nhắn."
         confirmText="Xóa tất cả"
         cancelText="Hủy"
         variant="danger"

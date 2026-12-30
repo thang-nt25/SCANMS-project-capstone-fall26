@@ -11,7 +11,7 @@ export class CategoryCheckDto {
 }
 type Content = { title?:string|null; productGroup?:string|null; description?:string|null };
 const rules: Record<EntryCategory,RegExp> = {
-  COSMETICS: /\b(my pham|serum|kem (duong|chong nang|nen|tri mun|mat)|sua (rua mat|tam|duong the)|toner|nuoc tay trang|son (moi|li|duong|kem)|mascara|phan (phu|nen|trang diem)|dau goi|mat na (giay|duong da)|skincare|sunscreen|cleanser|lipstick)\b/,
+  COSMETICS: /\b(my pham|serum|kem (duong|chong nang|nen|tri mun|mat)|sua (rua mat|tam|duong the)|toner|nuoc tay trang|son (moi|li|duong|kem)|mascara|phan (phu|nen|trang diem)|dau goi|mat na( (giay|duong( da| am)?|phuc hoi|dat set|ngu))?|duong am|phuc hoi da|skincare|sunscreen|cleanser|lipstick)\b/,
   HEALTH: /\b(thuc pham (chuc nang|bo sung)|vien (uong|nang|nen|sui)|dau ca|men vi sinh|bot protein|whey protein|sua bot|nuoc uong collagen|omega 3|supplements?)\b/,
   FASHION: /\b(thoi trang|quan ao|ao (thun|so mi|khoac|polo|phong|the thao|dai)|quan (jean[s]?|kaki|short|tay|the thao)|giay (chay bo|the thao|cao got|sneaker)|chan vay|tui xach|hoodie|sneakers?|t shirt|leggings?)\b/,
   ELECTRONICS: /\b(do dien tu|thiet bi dien tu|dien thoai|iphone\s*\d*|smartphone|laptop|macbook|may tinh|tai nghe|loa bluetooth|sac du phong|pin du phong|ban phim|noi chien|noi com dien|robot hut bui|may hut bui|tu lanh|may giat|tivi|smart tv|air fryer|headphones?|earbuds?)\b/,

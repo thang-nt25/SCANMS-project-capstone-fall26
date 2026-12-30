@@ -1,8 +1,10 @@
-import { Matrix } from 'ml-matrix';
 import { BadRequestException } from '@nestjs/common';
 import betaQuantile from '@stdlib/stats-base-dists-beta-quantile';
-import { quantileRank } from 'simple-statistics';
+import { median, quantile, quantileRank, standardDeviation } from 'simple-statistics';
 import MiniSearch from 'minisearch';
+
+/** Single source of truth shared between matching engine and API cache key. */
+export const MATCHING_MODEL_VERSION = 'WSM_UNIFIED_V14';
 
 export const AXES = [
   'categoryScore',
@@ -28,10 +30,10 @@ export const WEIGHT_KEYS = [
   'trust',
 ] as const;
 export const CAMPAIGN_PRESETS = {
-  BALANCED: [0.3, 0.25, 0.2, 0, 0.25],
-  CONVERSION: [0.2, 0.4, 0.2, 0, 0.2],
-  AWARENESS: [0.4, 0.2, 0.15, 0, 0.25],
-  COLD_START: [0.7, 0, 0, 0, 0.3],
+  BALANCED: [0.4, 0.45, 0.15, 0, 0],
+  CONVERSION: [0.25, 0.6, 0.15, 0, 0],
+  AWARENESS: [0.6, 0.25, 0.15, 0, 0],
+  COLD_START: [1, 0, 0, 0, 0],
 } as const;
 export type CampaignGoal = keyof typeof CAMPAIGN_PRESETS;
 
@@ -44,25 +46,28 @@ export interface FormulaParams {
   smoothingOrders: number;
   specialtyShare: number;
   industryWeightCap: number;
+  /** @deprecated Legacy field retained for stored DB JSON compatibility. */
   coldStartNeutralTrust: number;
+  /** @deprecated Unified 4-axis WSM no longer splits scoring at a 5-order cliff. */
   minOrdersForPerformance: number;
   useEntropyWeights: boolean;
+  /** @deprecated Default scoring is WSM (Weighted Sum Model). */
   usePureTopsis: boolean;
 }
 
 export const MATCHING_CONFIG: FormulaParams = {
   halfLifeDays: 45,
-  priorClicks: 50,
-  fallbackConversion: 0.03,
+  priorClicks: 20,
+  fallbackConversion: 0.05,
   conversionScale: 0.05,
   priceSigma: 0.7,
   smoothingOrders: 5,
-  specialtyShare: 0.6,
-  industryWeightCap: 0.65,
-  coldStartNeutralTrust: 78,
+  specialtyShare: 0.5,
+  industryWeightCap: 1.0,
+  coldStartNeutralTrust: 50,
   minOrdersForPerformance: 5,
   useEntropyWeights: false,
-  usePureTopsis: true,
+  usePureTopsis: false,
 };
 
 export const DEFAULT_FORMULA_PARAMS: FormulaParams = { ...MATCHING_CONFIG };
@@ -71,17 +76,17 @@ export function resolveFormulaParams(partial?: Partial<FormulaParams>): FormulaP
   if (!partial) return { ...DEFAULT_FORMULA_PARAMS };
   return {
     halfLifeDays: clampRange(partial.halfLifeDays, 7, 365, DEFAULT_FORMULA_PARAMS.halfLifeDays),
-    priorClicks: clampRange(partial.priorClicks, 5, 500, DEFAULT_FORMULA_PARAMS.priorClicks),
+    priorClicks: clampRange(partial.priorClicks, 2, 500, DEFAULT_FORMULA_PARAMS.priorClicks),
     fallbackConversion: clampRange(partial.fallbackConversion, 0.001, 0.5, DEFAULT_FORMULA_PARAMS.fallbackConversion),
     conversionScale: clampRange(partial.conversionScale, 0.01, 0.5, DEFAULT_FORMULA_PARAMS.conversionScale),
     priceSigma: clampRange(partial.priceSigma, 0.15, 3, DEFAULT_FORMULA_PARAMS.priceSigma),
     smoothingOrders: clampRange(partial.smoothingOrders, 1, 50, DEFAULT_FORMULA_PARAMS.smoothingOrders),
     specialtyShare: clampRange(partial.specialtyShare, 0, 1, DEFAULT_FORMULA_PARAMS.specialtyShare),
-    industryWeightCap: clampRange(partial.industryWeightCap, 0.1, 0.9, DEFAULT_FORMULA_PARAMS.industryWeightCap),
+    industryWeightCap: clampRange(partial.industryWeightCap, 0.1, 1, DEFAULT_FORMULA_PARAMS.industryWeightCap),
     coldStartNeutralTrust: clampRange(partial.coldStartNeutralTrust, 50, 90, DEFAULT_FORMULA_PARAMS.coldStartNeutralTrust),
     minOrdersForPerformance: Math.round(clampRange(partial.minOrdersForPerformance, 1, 50, DEFAULT_FORMULA_PARAMS.minOrdersForPerformance)),
-    useEntropyWeights: Boolean(partial.useEntropyWeights ?? DEFAULT_FORMULA_PARAMS.useEntropyWeights),
-    usePureTopsis: partial.usePureTopsis ?? DEFAULT_FORMULA_PARAMS.usePureTopsis,
+    useEntropyWeights: false,
+    usePureTopsis: false,
   };
 }
 
@@ -121,23 +126,21 @@ export function resolveMatchingWeights(
   ) as MatchingAxes;
 }
 
-// Potential is assessed without sales, conversion, tier or follower count.
+// Potential is assessed strictly on category/content (operational risks surface as warnings, never a synthetic score).
 export const POTENTIAL_PRESETS = {
-  BALANCED: [75, 0, 25],
-  CONVERSION: [70, 0, 30],
-  AWARENESS: [80, 0, 20],
-  COLD_START: [85, 0, 15],
+  BALANCED: [100, 0, 0],
+  CONVERSION: [100, 0, 0],
+  AWARENESS: [100, 0, 0],
+  COLD_START: [100, 0, 0],
 } as const;
 
-export function potentialWeights(goal: CampaignGoal = 'BALANCED', custom?: MatchingWeights): MatchingAxes {
-  const [content, , reliability] = POTENTIAL_PRESETS[goal];
-  const total = custom ? custom.semantic + custom.trust : 0;
+export function potentialWeights(_goal: CampaignGoal = 'BALANCED', _custom?: MatchingWeights): MatchingAxes {
   return {
-    categoryScore: custom && total ? custom.semantic / total : content / 100,
+    categoryScore: 1,
     conversionRateScore: 0,
     priceFitScore: 0,
     tierAndSocialScore: 0,
-    trustAndReliabilityScore: custom && total ? custom.trust / total : reliability / 100,
+    trustAndReliabilityScore: 0,
   };
 }
 
@@ -168,6 +171,10 @@ export function bayesianConversion(
 ) {
   const n = Math.max(0, clicks);
   const k = Math.min(Math.max(0, orders), n);
+  if (n <= 0 || k <= 0) {
+    // Zero observed conversions yields 0 lower-bound and no credible error band (Wilson, 1927).
+    return { adjusted: 0, conservativeRate: 0, marginOfError: null as number | null, score: 0 };
+  }
   const p0 = Math.min(0.999, Math.max(0.001, clamp(prior, 1)));
   const alpha0 = p0 * params.priorClicks;
   const beta0 = (1 - p0) * params.priorClicks;
@@ -175,25 +182,45 @@ export function bayesianConversion(
   const betaPost = beta0 + (n - k);
   const adjusted = alphaPost / (alphaPost + betaPost);
   const rawLower = betaQuantile(0.05, alphaPost, betaPost);
+  const ciLow = betaQuantile(0.025, alphaPost, betaPost);
+  const ciHigh = betaQuantile(0.975, alphaPost, betaPost);
+  const marginOfError =
+    Number.isFinite(ciLow) && Number.isFinite(ciHigh)
+      ? Math.max(0, (ciHigh - ciLow) / 2)
+      : null;
   const conservativeRate = Number.isFinite(rawLower)
     ? Math.min(adjusted, Math.max(0, rawLower))
     : 0;
   return {
     adjusted,
     conservativeRate,
+    marginOfError,
     score: 100 * (1 - Math.exp(-conservativeRate / Math.max(0.005, params.conversionScale))),
   };
 }
 
-/** Beta-smoothed trust score: neutral when there are zero observations. */
+/**
+ * Beta Reputation System (Jøsang & Ismail, 2002):
+ * trust = 100 * ((r + alpha0) / (r + s + alpha0 + beta0)) * (1 - fraudPenalty)
+ * Defaults to Laplace uniform prior Beta(1, 1) -> 50.0 when no events exist.
+ * Supports optional weighted/time-decayed evidence (goodWeight / badWeight).
+ */
 export function smoothedTrustScore(options: {
   delivered: number;
   refunded: number;
   sampleDue: number;
   sampleOnTime: number;
   fraudPenalty: number;
+  dealViolations?: number;
+  goodWeight?: number;
+  badWeight?: number;
+  priorRate?: number;
+  priorStrength?: number;
+  /** @deprecated Kept for backward compatibility with older callers/specs. */
   rubricDelta?: number;
+  /** @deprecated Kept for backward compatibility with older callers/specs. */
   violationPenalty?: number;
+  /** @deprecated Kept for backward compatibility with older callers/specs. */
   neutralTrust?: number;
 }) {
   const {
@@ -202,34 +229,155 @@ export function smoothedTrustScore(options: {
     sampleDue,
     sampleOnTime,
     fraudPenalty,
-    rubricDelta = 0,
-    violationPenalty = 0,
-    neutralTrust = MATCHING_CONFIG.coldStartNeutralTrust,
+    dealViolations = 0,
+    goodWeight,
+    badWeight,
+    priorRate,
+    priorStrength = 2,
   } = options;
-  const hasOrders = delivered > 0;
-  const hasSamples = sampleDue > 0;
-  if (!hasOrders && !hasSamples) {
-    return clamp(neutralTrust * (1 - clamp(fraudPenalty, 0.9)) + rubricDelta - violationPenalty);
-  }
-  const cleanRate = hasOrders
-    ? (Math.max(0, delivered - refunded) + 8) / (delivered + 10)
-    : neutralTrust / 100;
-  const slaRate = hasSamples
-    ? Math.max(0.5, (sampleOnTime + 1.6) / (sampleDue + 2))
-    : 1;
-  return clamp(100 * cleanRate * slaRate * (1 - clamp(fraudPenalty, 0.9)) + rubricDelta - violationPenalty);
+  const cleanOrders = Math.max(0, delivered - refunded);
+  const sampleLate = Math.max(0, sampleDue - sampleOnTime);
+  const r =
+    typeof goodWeight === 'number' && Number.isFinite(goodWeight)
+      ? Math.max(0, goodWeight)
+      : cleanOrders + Math.max(0, sampleOnTime);
+  const s =
+    typeof badWeight === 'number' && Number.isFinite(badWeight)
+      ? Math.max(0, badWeight)
+      : Math.max(0, refunded) + sampleLate + Math.max(0, dealViolations);
+  const useEmpirical =
+    typeof priorRate === 'number' && Number.isFinite(priorRate) && priorRate > 0 && priorRate < 1;
+  const alpha0 = useEmpirical ? priorRate * priorStrength : 1;
+  const beta0 = useEmpirical ? (1 - priorRate) * priorStrength : 1;
+  const expected = (r + alpha0) / (r + s + alpha0 + beta0);
+  // Allow full penalty down to 0.0 when fraudPenalty reaches 1.0.
+  return clamp(100 * expected * (1 - clamp(fraudPenalty, 1)));
 }
 
-/** Slightly asymmetric log-ratio Gaussian price fit (less penalty when down-selling). */
+/** Symmetric log-ratio Gaussian price fit (sigma derived from category order data when available). */
 export function gaussianPriceFit(
   target: number,
   average: number,
   priceSigma = MATCHING_CONFIG.priceSigma,
 ) {
-  if (!(target > 0 && average > 0)) return 50;
+  if (!(target > 0 && average > 0)) return 0;
   const logRatio = Math.log(target / average);
-  const sigma = logRatio < 0 ? priceSigma * 1.15 : priceSigma;
+  const sigma = Math.max(0.15, priceSigma);
   return 100 * Math.exp(-(logRatio ** 2) / (2 * sigma ** 2));
+}
+
+export type DynamicParamResult = {
+  value: number;
+  source: 'DATA_DRIVEN' | 'CONFIG_FALLBACK';
+  sampleSize: number;
+};
+
+/** Filter extreme price outliers via Tukey IQR fences when >= 20 orders exist. */
+export function resolveLogPriceSigma(
+  prices: number[],
+  fallback = MATCHING_CONFIG.priceSigma,
+): DynamicParamResult {
+  const valid = prices.filter((p) => Number.isFinite(p) && p > 0);
+  if (valid.length < 5) {
+    return { value: fallback, source: 'CONFIG_FALLBACK', sampleSize: valid.length };
+  }
+  const filtered =
+    valid.length >= 20
+      ? (() => {
+          const q1 = quantile(valid, 0.25);
+          const q3 = quantile(valid, 0.75);
+          const iqr = Math.max(0, q3 - q1);
+          const lo = q1 - 1.5 * iqr;
+          const hi = q3 + 1.5 * iqr;
+          const inliers = valid.filter((p) => p >= lo && p <= hi);
+          return inliers.length >= 5 ? inliers : valid;
+        })()
+      : valid;
+  const logs = filtered.map((p) => Math.log(p));
+  const sd = standardDeviation(logs);
+  if (!Number.isFinite(sd) || sd <= 0) {
+    return { value: fallback, source: 'CONFIG_FALLBACK', sampleSize: filtered.length };
+  }
+  return {
+    value: Math.min(2, Math.max(0.15, sd)),
+    source: 'DATA_DRIVEN',
+    sampleSize: filtered.length,
+  };
+}
+
+/** Compute dynamic log-price sigma from observed order prices (fallback if < 5 prices). */
+export function dynamicLogPriceSigma(prices: number[], fallback = MATCHING_CONFIG.priceSigma): number {
+  return resolveLogPriceSigma(prices, fallback).value;
+}
+
+/**
+ * Derive empirical conversion prior (rate + prior strength M) without hardcoded 3%/50.
+ * Uses cohort pooled CR when interactions exist; falls back to Laplace Beta(1, 1) -> 0.5, M=2.
+ * Prior strength follows Rule of 1/p0 (expected trials for 1 conversion, capped safely).
+ */
+export function resolveEmpiricalConversionPrior(
+  rows: Array<{ orders: number; interactions: number }>,
+): { priorRate: number; priorClicks: number; source: 'DATA_DRIVEN' | 'LAPLACE_FALLBACK' } {
+  const active = rows.filter((r) => r.interactions > 0);
+  const totalInteractions = active.reduce((s, r) => s + r.interactions, 0);
+  if (totalInteractions <= 0) {
+    return { priorRate: 0.5, priorClicks: 2, source: 'LAPLACE_FALLBACK' };
+  }
+  const totalCappedOrders = active.reduce((s, r) => s + Math.min(Math.max(0, r.orders), r.interactions), 0);
+  // Laplace-smoothed cohort mean avoids 0 or 1 edge priors when orders are 0 or 100%.
+  const priorRate = (totalCappedOrders + 1) / (totalInteractions + 2);
+  // Expected trials per conversion (Rule of 1/p0), bounded cleanly within [5, 100].
+  const priorClicks = Math.min(100, Math.max(5, Math.round(1 / Math.max(0.01, priorRate))));
+  return { priorRate, priorClicks, source: 'DATA_DRIVEN' };
+}
+
+/**
+ * IMDb / Dirichlet Smoothing prior order count m0 = median effective orders of active creators.
+ * Falls back to Laplace prior m0 = 1 when fewer than 3 active creators exist.
+ */
+export function resolveCategorySmoothingOrders(
+  effectiveOrders: number[],
+  fallback = 1,
+): DynamicParamResult {
+  const valid = effectiveOrders.filter((v) => Number.isFinite(v) && v > 0);
+  if (valid.length < 3) {
+    return { value: Math.max(1, fallback), source: 'CONFIG_FALLBACK', sampleSize: valid.length };
+  }
+  const med = median(valid);
+  if (!Number.isFinite(med) || med <= 0) {
+    return { value: Math.max(1, fallback), source: 'CONFIG_FALLBACK', sampleSize: valid.length };
+  }
+  return {
+    value: Math.max(1, med),
+    source: 'DATA_DRIVEN',
+    sampleSize: valid.length,
+  };
+}
+
+/**
+ * Compute dynamic conversion scale S = median(r_low) / ln(2) so the cohort median
+ * maps exactly to 50.0/100 under 100 * (1 - exp(-r_low / S)).
+ * Backward compatible when explicitly passed a positive fallback in tests with < 5 samples.
+ */
+export function dynamicConversionScale(
+  rLowValues: number[],
+  fallback = MATCHING_CONFIG.conversionScale,
+  calibrateToMedian50 = false,
+): DynamicParamResult {
+  const valid = rLowValues.filter((v) => Number.isFinite(v) && v > 0);
+  if (valid.length < 5) {
+    return { value: fallback, source: 'CONFIG_FALLBACK', sampleSize: valid.length };
+  }
+  const med = median(valid);
+  if (!Number.isFinite(med) || med <= 0) {
+    return { value: fallback, source: 'CONFIG_FALLBACK', sampleSize: valid.length };
+  }
+  const rawScale = calibrateToMedian50 ? med / Math.LN2 : med;
+  return {
+    value: Math.min(0.35, Math.max(0.01, rawScale)),
+    source: 'DATA_DRIVEN',
+    sampleSize: valid.length,
+  };
 }
 
 export type FollowerTier = 'NANO' | 'MICRO' | 'MID' | 'MACRO' | 'MEGA';
@@ -310,112 +458,110 @@ export function computeBm25Scores(
   return out;
 }
 
+/** Detailed RRF rank breakdown per creator for transparent UI explanation. */
+export interface RrfRankDetail {
+  score: number;
+  ranks: Array<number | undefined>;
+  activeSources: number;
+  poolSizes: number[];
+}
+
+export function rrfBlendWithDetails(
+  rankings: Array<Map<string, number>>,
+  ids: string[],
+  k = 60,
+): Map<string, RrfRankDetail> {
+  const idSet = new Set(ids);
+  const filteredRankings = rankings.map((m) => {
+    const sub = new Map<string, number>();
+    for (const [id, val] of m.entries()) {
+      if (idSet.has(id)) sub.set(id, val);
+    }
+    return sub;
+  });
+  const activeFlags = filteredRankings.map((m) => m.size > 0);
+  const activeCount = activeFlags.filter(Boolean).length;
+  const out = new Map<string, RrfRankDetail>();
+  if (!activeCount || !ids.length) return out;
+  const rankMaps = filteredRankings.map((scores) => {
+    if (!scores.size) return new Map<string, number>();
+    const sorted = [...scores.entries()].sort(
+      ([idA, scoreA], [idB, scoreB]) => scoreB - scoreA || (idA < idB ? -1 : idA > idB ? 1 : 0),
+    );
+    return new Map(sorted.map(([id], idx) => [id, idx + 1]));
+  });
+  const poolSizes = rankMaps.map((m) => m.size);
+  const maxPossible = activeCount / (k + 1);
+  for (const id of ids) {
+    let raw = 0;
+    const ranks = rankMaps.map((rMap) => {
+      const rank = rMap.get(id);
+      if (rank !== undefined) raw += 1 / (k + rank);
+      return rank;
+    });
+    if (raw > 0) {
+      out.set(id, {
+        score: clamp((raw / maxPossible) * 100),
+        ranks,
+        activeSources: activeCount,
+        poolSizes,
+      });
+    }
+  }
+  return out;
+}
+
 /** Reciprocal Rank Fusion (Cormack, Clarke & Büttcher, SIGIR 2009), normalized 0–100. */
 export function rrfBlend(
   rankings: Array<Map<string, number>>,
   ids: string[],
   k = 60,
 ): Map<string, number> {
-  const active = rankings.filter((m) => m.size > 0);
+  const details = rrfBlendWithDetails(rankings, ids, k);
   const out = new Map<string, number>();
-  if (!active.length || !ids.length) return out;
-  const rankMaps = active.map((scores) => {
-    const sorted = [...scores.entries()].sort(
-      ([idA, scoreA], [idB, scoreB]) => scoreB - scoreA || (idA < idB ? -1 : idA > idB ? 1 : 0),
-    );
-    return new Map(sorted.map(([id], idx) => [id, idx + 1]));
-  });
-  const maxPossible = active.length / (k + 1);
-  for (const id of ids) {
-    let score = 0;
-    for (const rMap of rankMaps) {
-      const rank = rMap.get(id);
-      if (rank !== undefined) score += 1 / (k + rank);
-    }
-    if (score > 0) out.set(id, clamp((score / maxPossible) * 100));
-  }
+  for (const [id, d] of details.entries()) out.set(id, d.score);
   return out;
 }
 
-/**
- * Objective Shannon Entropy weights combined with goal weights (Chen 2020,
- * MDPI Entropy, DOI 10.3390/e22020259).
- */
-export function shannonEntropyWeights(
-  rows: MatchingAxes[],
-  goalWeights: MatchingAxes,
-): MatchingAxes {
-  if (rows.length < 2) return goalWeights;
-  const m = rows.length;
-  const mat = new Matrix(rows.map((r) => AXES.map((a) => clamp(r[a]))));
-  const k = 1 / Math.log(m);
-  const entropyW = AXES.map((_, j) => {
-    const col = mat.getColumn(j);
-    const sum = col.reduce((a, b) => a + b, 0);
-    if (sum <= 0) return 0;
-    let e = 0;
-    for (const v of col) {
-      const p = v / sum;
-      if (p > 0) e -= p * Math.log(p);
-    }
-    return Math.max(0, 1 - k * e);
-  });
-  const combined = AXES.map((axis, j) => goalWeights[axis] * (entropyW[j] + 0.01));
-  const total = combined.reduce((a, b) => a + b, 0);
-  if (total <= 0) return goalWeights;
-  return Object.fromEntries(AXES.map((axis, j) => [axis, combined[j] / total])) as MatchingAxes;
+export function normalizeWeightsForNoTarget(_weights: MatchingAxes): MatchingAxes {
+  return {
+    categoryScore: 0,
+    conversionRateScore: 1,
+    priceFitScore: 0,
+    tierAndSocialScore: 0,
+    trustAndReliabilityScore: 0,
+  };
 }
 
 /**
- * Rank the eligible cohort using pure TOPSIS (Hwang & Yoon, 1981) by default.
- * Absolute 0/100 reference rows handle singletons and equal vectors.
+ * Rank the eligible cohort using unified 3-axis WSM (Weighted Sum Model) on [0, 100].
  * Weighted contributions are returned separately for linear interpretability.
  */
 export function rankMatchingCohort(
   rows: MatchingAxes[],
   weights: MatchingAxes,
-  options?: { usePureTopsis?: boolean; useEntropyWeights?: boolean },
 ) {
   if (!rows.length) return [];
-  const effectiveWeights = options?.useEntropyWeights
-    ? shannonEntropyWeights(rows, weights)
-    : weights;
-  const usePureTopsis = options?.usePureTopsis ?? MATCHING_CONFIG.usePureTopsis;
-  const matrix = new Matrix([
-    ...rows.map((row) => AXES.map((axis) => clamp(row[axis]))),
-    AXES.map(() => 0),
-    AXES.map(() => 100),
-  ]);
-  const norms = {} as MatchingAxes;
-  // All axes are already on the common [0, 100] scale. Use fixed-scale normalization
-  // (divide by 100) instead of L2 column norm so low-mean axes (like priceFit) are
-  // never artificially over-penalized when cohort size is small.
-  for (let j = 0; j < AXES.length; j++) {
-    norms[AXES[j]] = 100;
-    matrix.mulColumn(j, effectiveWeights[AXES[j]] / 100);
-  }
-  const ideal = AXES.map((_, j) => Math.max(...matrix.getColumn(j)));
-  const worst = AXES.map((_, j) => Math.min(...matrix.getColumn(j)));
-  return rows.map((row, i) => {
-    const plus = Math.hypot(...ideal.map((v, j) => matrix.get(i, j) - v));
-    const minus = Math.hypot(...worst.map((v, j) => matrix.get(i, j) - v));
-    const closeness = plus + minus ? minus / (plus + minus) : 0;
+  const effectiveWeights = weights;
+  const norms = Object.fromEntries(AXES.map((axis) => [axis, 100])) as MatchingAxes;
+  return rows.map((row) => {
+    // Keep full precision internally for weighted sum; round displayed contributions to 1 decimal place.
+    const rawWeighted = AXES.reduce(
+      (sum, axis) => sum + clamp(row[axis]) * effectiveWeights[axis],
+      0,
+    );
     const contributions = Object.fromEntries(
       AXES.map((axis) => [
         axis,
-        Math.round(clamp(row[axis]) * effectiveWeights[axis] * 100) / 100,
+        Math.round(clamp(row[axis]) * effectiveWeights[axis] * 10) / 10,
       ]),
     ) as MatchingAxes;
-    const weighted = AXES.reduce((sum, axis) => sum + contributions[axis], 0);
-    const trustMultiplier = 1;
-    const rawScore = usePureTopsis
-      ? clamp(closeness * 100)
-      : clamp((closeness * 100 + weighted) / 2);
+    const weighted = Math.round(rawWeighted * 10) / 10;
+    const rawScore = clamp(rawWeighted);
     return {
       score: Math.round(rawScore),
-      calculation: { norms, weighted, rawScore, distanceToBest: plus, distanceToWorst: minus },
-      topsisScore: Math.round(closeness * 10000) / 100,
-      trustMultiplier,
+      calculation: { norms, weighted, rawScore, distanceToBest: 0, distanceToWorst: 100 },
+      trustMultiplier: 1,
       contributions,
       effectiveWeights,
     };

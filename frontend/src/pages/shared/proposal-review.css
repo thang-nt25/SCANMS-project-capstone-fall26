@@ -76,6 +76,6 @@
   .proposal-review .price-details-footer > div {
     @apply w-full;
     @apply grid;
-    @apply grid-cols-[repeat(auto-fit,_minmax(122px,_1fr))];
+    @apply grid-cols-[repeat(auto-fit,_minmax(148px,_1fr))];
   }
 }

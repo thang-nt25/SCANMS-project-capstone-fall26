@@ -8,7 +8,7 @@ import api from '../../services/api';
 
 type Values = {first:number; second:number};
 type Rule = Values & {id:string; kind:'tier'|'store'; name:string; version:string;
-  logoUrl?:string|null; categoryName?:string|null; approval?:number; ceiling?:number; base?:number};
+  logoUrl?:string|null; categoryName?:string|null; approval?:number; ceiling?:number; base?:number; industryApproval?:number; industryMax?:number};
 type Schedule = {startMonth?:string;pending?:{review:number;demote:number}[];savedAt?:number;version:string;day:number;grace:number;enabled:boolean};
 type Revision = {id:string;createdAt:string;user?:{fullName:string};details:{name:string;kind:string;before?:Partial<Schedule & Values>;after:Schedule & Values}};
 type Demotion={id:string;createdAt:string;user?:{fullName:string};details:{month:string;from:string;to:string;reason:string;revenue:number;maintenanceThreshold:number}};
@@ -70,7 +70,7 @@ function TierLimits({rule,tiers}:{rule:Rule;tiers:Rule[]}) {
       </label>
     </div>
     <div className="flex items-center gap-2 text-[13px] text-[#795522]" role="status"><Info size={16} className="shrink-0"/>
-      {base?'Bậc Đồng là bậc thấp nhất. KOL không bị hạ xuống bậc thấp hơn.':
+      {base?'Bậc Đồng là bậc thấp nhất. CTV không bị hạ xuống bậc thấp hơn.':
         valid?<span>Doanh thu cần duy trì sau khi lưu <strong>{money(Math.round(+amount * +percent/100))}</strong></span>:
         'Kiểm tra tỷ lệ và ngưỡng doanh thu giữa các bậc.'}
     </div>
@@ -88,7 +88,7 @@ function StoreLimits({rule}:{rule:Rule}) {
         <span className="text-[#795522]">{rule.version==='default'?'Theo ngành':'Tùy chỉnh'}</span>
       </div>
       <dl className="grid grid-cols-3 divide-x divide-[#EEDFC6]">
-        {([['Cơ bản',rule.base],['Shop tự duyệt',rule.approval],['Trần hoa hồng',rule.ceiling]] as const).map(([name,value])=>
+        {([['Cơ bản ngành',rule.base],['Shop & Vận hành tự duyệt',rule.approval],['Trần Admin duyệt',rule.ceiling]] as const).map(([name,value])=>
           <div key={name} className="px-2 first:pl-0 last:pr-0 sm:px-4">
             <dt className="text-xs text-[#705637]">{name}</dt>
             <dd className="mt-1 text-lg font-bold">{value==null?'—':value+'%'}</dd>
@@ -96,8 +96,8 @@ function StoreLimits({rule}:{rule:Rule}) {
       </dl>
     </section>
     <div className="grid gap-3 sm:grid-cols-2">
-      {([{name:'first',label:'Shop tự duyệt',value:approval,set:setApproval,min:0,max:16},
-        {name:'second',label:'Trần hoa hồng',value:ceiling,set:setCeiling,min:rule.base??0,max:25}]).map(item=>
+      {([{name:'first',label:'Shop & Vận hành tự duyệt',value:approval,set:setApproval,min:0,max:rule.industryApproval??rule.approval??50},
+        {name:'second',label:'Trần Admin duyệt (KOL quan trọng)',value:ceiling,set:setCeiling,min:rule.base??0,max:rule.industryMax??rule.ceiling??50}]).map(item=>
         <label key={item.name} className="min-w-0 text-[13px] font-semibold">
           {item.label}
           <span className="relative mt-1.5 block">
@@ -113,7 +113,7 @@ function StoreLimits({rule}:{rule:Rule}) {
     {invalid && <p role="alert" className="text-xs text-[#DC2626]">Mức tự duyệt không được vượt trần hoa hồng.</p>}
     <p className="flex items-start gap-2 text-xs leading-5 text-[#705637]">
       <Info size={15} className="mt-0.5 shrink-0 text-[#B88E4F]"/>
-      Hệ thống áp dụng giới hạn thấp hơn giữa ngành và cửa hàng. Deal vượt mức tự duyệt cần Admin phê duyệt.
+      Hệ thống áp dụng giới hạn thấp hơn giữa ngành và cửa hàng. Thỏa thuận vượt mức tự duyệt cần Quản trị phê duyệt.
     </p>
   </>;
 }
@@ -195,7 +195,7 @@ export function PartnerRules({tiersOnly}:{tiersOnly:boolean}){
         {!changes.length ? <div className="grid min-h-64 place-content-center justify-items-center gap-3 px-5 text-center">
           <ClipboardList size={68} strokeWidth={1.4} className="text-[#B88E4F]"/>
           <strong className="text-lg">Chưa có thay đổi</strong>
-          <p className="text-sm text-[#7D715E]">Các lần chỉnh sửa bậc KOL và lịch xét hạng sẽ xuất hiện tại đây.</p>
+          <p className="text-sm text-[#7D715E]">Các lần chỉnh sửa bậc CTV và lịch xét hạng sẽ xuất hiện tại đây.</p>
         </div> : <div className="overflow-x-auto p-4">
           <table className="w-full min-w-[740px] text-left text-sm [&_th]:p-3 [&_td]:p-3">
             <thead className="bg-[#F3EFE6]"><tr><th>Thời gian</th><th>Người chỉnh sửa</th><th>Nội dung</th><th className="text-right">Trước</th><th className="text-right">Sau</th></tr></thead>
@@ -237,11 +237,11 @@ export function PartnerRules({tiersOnly}:{tiersOnly:boolean}){
       <div className="overflow-x-auto">
         <table className="w-full min-w-[960px] table-fixed text-left text-[13px]">
           <colgroup>
-            <col className="w-[26%]"/><col/><col className="w-[132px]"/><col className="w-[140px]"/><col className="w-[134px]"/><col className="w-[138px]"/>
+            <col className="w-[23%]"/><col/><col className="w-[200px]"/><col className="w-[155px]"/><col className="w-[125px]"/><col className="w-[138px]"/>
           </colgroup>
           <thead className="whitespace-nowrap bg-[#F3EFE6] [&_th]:h-11 [&_th]:font-semibold"><tr>
             <th className="pl-4">Cửa hàng</th><th className="px-3">Ngành hàng</th>
-            {rateHeading('approval','Shop tự duyệt')}{rateHeading('ceiling','Trần hoa hồng')}
+            {rateHeading('approval','Shop & Vận hành tự duyệt')}{rateHeading('ceiling','Trần Admin duyệt')}
             <th className="px-3">Chính sách</th><th className="px-3 text-center">Thao tác</th>
           </tr></thead>
           <tbody>{rows.slice(start,start+perPage).map(row=><tr key={row.id} className="border-b border-[#EAE4D7] transition-colors hover:bg-[#FBF5EB] focus-within:bg-[#FBF5EB] [&_td]:px-3 [&_td]:py-2.5">
@@ -272,7 +272,7 @@ export function PartnerRules({tiersOnly}:{tiersOnly:boolean}){
       <header className="flex items-center gap-3 border-b border-[#EAE4D7] pb-3">
         {edit && <span className="grid size-10 shrink-0 place-items-center rounded-[6px] bg-[#FBF5EB] text-[#996628]">{edit.kind==='store'?<Store size={21}/>:<Medal size={22}/>}</span>}
         <div className="min-w-0 flex-1">
-          <h3 id="rule-title" className="text-base font-bold">{edit?.kind==='store'?'Thiết lập giới hạn Deal':'Điều kiện xếp hạng KOL'}</h3>
+          <h3 id="rule-title" className="text-base font-bold">{edit?.kind==='store'?'Thiết lập giới hạn thỏa thuận':'Điều kiện xếp hạng CTV'}</h3>
           {edit?.kind==='tier' && <p className="mt-1 text-xs text-[#705637]">Bậc {edit.name}</p>}
           {edit?.kind==='store' && <p className="mt-1 break-words text-xs text-[#705637]">{edit.name} · {edit.categoryName?.trim() || 'Chưa phân ngành'}</p>}
         </div>
@@ -415,15 +415,15 @@ function TierSchedule({initial,reload,rules,editRule,historyPanel}:{editRule:(ro
       {day>28 && <p className="mt-2 text-xs text-[#705637]">Tháng thiếu ngày đã chọn sẽ xét vào ngày cuối tháng.</p>}
     </div>
     {!invalid && enabled && <div className="mt-4">
-      <h4 className="text-base font-bold">KOL có nguy cơ hạ bậc {impact>0 && <span className="text-[#805721]">({impact})</span>}</h4>
-      <p className="my-2 text-[#655A49]">KOL từ bậc Bạc trở lên sẽ xuống một bậc nếu doanh thu tháng {revenueMonth} dưới mức duy trì.
+      <h4 className="text-base font-bold">CTV có nguy cơ hạ bậc {impact>0 && <span className="text-[#805721]">({impact})</span>}</h4>
+      <p className="my-2 text-[#655A49]">CTV từ bậc Bạc trở lên sẽ xuống một bậc nếu doanh thu tháng {revenueMonth} dưới mức duy trì.
         {grace?' Hệ thống báo trước vào ngày xét. Doanh thu tháng mới không được cộng vào kỳ này.':' Không có thời gian chờ hoặc thông báo trước.'}</p>
       {forecast.isError?<button className="font-semibold text-[#805721]" onClick={()=>void forecast.refetch()}>Không tải được dự kiến · Thử lại</button>
-        :!forecast.data?'Đang kiểm tra…':forecast.data.future?'Tháng doanh thu chưa bắt đầu. Chưa thể xác định KOL bị ảnh hưởng.':<>
+        :!forecast.data?'Đang kiểm tra…':forecast.data.future?'Tháng doanh thu chưa bắt đầu. Chưa thể xác định CTV bị ảnh hưởng.':<>
         {forecast.data.partial&&<p className="mb-2 text-xs text-[#805721]">Tạm tính đến hôm nay · Kết quả có thể thay đổi khi chốt kỳ.</p>}
-        {!impact?'Chưa có KOL nào dưới mức duy trì.':<div className="max-h-80 overflow-auto">
+        {!impact?'Chưa có CTV nào dưới mức duy trì.':<div className="max-h-80 overflow-auto">
           <table className="w-full whitespace-nowrap text-right [&_th]:p-3 [&_td]:p-3">
-            <thead className="sticky top-0 bg-[#F3EFE6]"><tr><th className="text-left">KOL</th><th>Hiện tại</th><th>Đơn hợp lệ</th><th>Doanh thu</th><th>Mức duy trì</th><th>Còn thiếu</th><th>Hạ xuống</th></tr></thead>
+            <thead className="sticky top-0 bg-[#F3EFE6]"><tr><th className="text-left">CTV</th><th>Hiện tại</th><th>Đơn hợp lệ</th><th>Doanh thu</th><th>Mức duy trì</th><th>Còn thiếu</th><th>Hạ xuống</th></tr></thead>
             <tbody>{risks.map(r=><tr key={r.id} className="border-b border-[#EAE4D7]">
               <td className="text-left font-semibold">{r.name}</td><td>{r.current}</td><td>{r.orders}</td><td>{vnd(r.revenue)}</td>
               <td>{vnd(r.threshold)}</td><td className="font-semibold text-[#A04418]">{vnd(r.missing)}</td><td className="font-bold">↓ {r.target}</td>
@@ -433,7 +433,7 @@ function TierSchedule({initial,reload,rules,editRule,historyPanel}:{editRule:(ro
       </>}
     </div>}
     {needsConfirmation && <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-[5px] bg-[#FBF5EB] p-3">
-      <span className="mr-auto">{impact} KOL có nguy cơ xuống một bậc ngày {date(upcoming.demote)}. Lưu lịch chưa làm thay đổi bậc ngay.</span>
+      <span className="mr-auto">{impact} CTV có nguy cơ xuống một bậc ngày {date(upcoming.demote)}. Lưu lịch chưa làm thay đổi bậc ngay.</span>
       <button onClick={()=>setConfirming('')}>Hủy</button>
       <button disabled={busy||forecast.isFetching} className="rounded-[5px] bg-[#C59B58] px-4 py-2 font-semibold" onClick={save}>Xác nhận lưu</button>
     </div>}
@@ -450,7 +450,7 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
 }){
   const [scope,setScope]=useState('');
   const [search,setSearch]=useState('');
-  const titles={list:'Kết quả xếp hạng KOL dự kiến',history:'Lịch sử bậc KOL',conditions:'Điều kiện xếp hạng',schedule:'Lịch xét hạng'};
+  const titles={list:'Kết quả xếp hạng CTV dự kiến',history:'Lịch sử bậc CTV',conditions:'Điều kiện xếp hạng',schedule:'Lịch xét hạng'};
   const [view,setView]=useState<keyof typeof titles>('list');
   const [tier,setTier]=useState('');
   const [page,setPage]=useState(0);
@@ -472,7 +472,7 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
   const start=current*perPage;
   const firstPage=Math.max(0,Math.min(current-2,pages-5));
   const button='inline-flex items-center justify-center gap-2 rounded-[5px]! border border-[#EAE4D7] bg-white px-3 h-10 font-semibold hover:bg-[#FBF5EB] disabled:opacity-40';
-  const cards=[['','Tổng KOL'],['up','Lên bậc'],['keep','Giữ bậc'],['down',enabled?'Nguy cơ hạ bậc':'Chưa đạt mức duy trì']];
+  const cards=[['','Tổng CTV'],['up','Lên bậc'],['keep','Giữ bậc'],['down',enabled?'Nguy cơ hạ bậc':'Chưa đạt mức duy trì']];
   return <>
     <div className="pm-cards policy-metrics mb-[12px]! grid-cols-2! lg:grid-cols-4!">
       {cards.map(([key,label])=><button key={key} type="button" aria-pressed={scope===key} className="flex flex-col justify-center gap-1"
@@ -501,7 +501,7 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
       <div hidden={view!=='conditions'} id="kol-tier-conditions">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[740px] whitespace-nowrap text-right [&_tr>*:first-child]:text-left [&_tr>*:last-child]:text-center [&_td]:font-semibold [&_th]:p-3 [&_td]:p-3">
-            <thead className="bg-[#F3EFE6]"><tr>{['Bậc KOL','Doanh thu lên bậc','Tỷ lệ duy trì','Doanh thu duy trì','Nếu không đạt','Thao tác'].map(title=><th key={title}>{title}</th>)}</tr></thead>
+            <thead className="bg-[#F3EFE6]"><tr>{['Bậc CTV','Doanh thu lên bậc','Tỷ lệ duy trì','Doanh thu duy trì','Nếu không đạt','Thao tác'].map(title=><th key={title}>{title}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#EAE4D7]">{rules.map((row,i)=>{
               const Icon=[Medal,Award,Crown,Gem][i]??Award;
               return <tr key={row.id} className="hover:bg-[#FAF8F5]">
@@ -511,7 +511,7 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
                 <td>{row.first && row.second ? vnd(Math.round(row.first*row.second/100)) : <span className="font-normal text-[#7D715E]">Không yêu cầu</span>}</td>
                 <td className="text-[#805721]">{i? "↓ "+rules[i-1].name:"Không hạ"}</td>
                 <td>{row.first===0
-                  ? <span title="Bậc khởi đầu của KOL, cố định ở 0 ₫" className="inline-flex h-10 items-center justify-center gap-2 rounded-[5px] bg-[#F3EFE6] px-3 text-xs text-[#655A49]"><LockKeyhole size={15}/>Bậc mặc định</span>
+                  ? <span title="Bậc khởi đầu của CTV, cố định ở 0 ₫" className="inline-flex h-10 items-center justify-center gap-2 rounded-[5px] bg-[#F3EFE6] px-3 text-xs text-[#655A49]"><LockKeyhole size={15}/>Bậc mặc định</span>
                   : <button className={button} onClick={()=>editRule(row)}><Pencil size={15}/>Chỉnh sửa</button>}</td>
               </tr>
             })}</tbody>
@@ -523,14 +523,14 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
         {data?.partial&&!data.future&&<span className="mr-auto text-xs text-[#7D715E]">Tạm tính đến hôm nay</span>}
         <label className="flex h-10 min-w-0 items-center gap-2 rounded-[5px] border border-[#EAE4D7] px-3 focus-within:border-[#B88E4F]">
           <Search size={16} className="text-[#7D715E]"/>
-          <input type="search" aria-label="Tìm KOL" placeholder="Tìm KOL..." value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} className="h-7! min-h-0! min-w-0 border-0! p-0! outline-none shadow-none! lg:w-56"/>
+          <input type="search" aria-label="Tìm CTV" placeholder="Tìm CTV..." value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} className="h-7! min-h-0! min-w-0 border-0! p-0! outline-none shadow-none! lg:w-56"/>
         </label>
         <div className="w-44"><Select aria-label="Lọc theo bậc" portal searchable={false} value={tier} className="flex! h-10! items-center! rounded-[5px]! py-0!"
           options={[{value:'',label:'Tất cả các bậc'},...rules.map(r=>({value:r.name,label:r.name}))]} onChange={e=>{setTier(e.target.value);setPage(0)}}/></div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[740px] text-center [&_th]:h-11 [&_th]:font-semibold [&_td]:px-3 [&_td]:py-2.5">
-          <thead className="bg-[#F3EFE6]"><tr><th className="pl-4 text-left">KOL</th><th>Bậc hiện tại</th><th>Doanh thu</th><th>Mức duy trì</th><th>Kết quả dự kiến</th></tr></thead>
+          <thead className="bg-[#F3EFE6]"><tr><th className="pl-4 text-left">CTV</th><th>Bậc hiện tại</th><th>Doanh thu</th><th>Mức duy trì</th><th>Kết quả dự kiến</th></tr></thead>
           <tbody>{rows.slice(start,start+perPage).map(r=>{
             const i=rules.findIndex(t=>t.name===r.current);
             const Icon=[Medal,Award,Crown,Gem][i]??Award;
@@ -548,8 +548,8 @@ function TierPreview({month,rules,enabled,editRule,historyPanel,schedulePanel}:{
           })}</tbody>
         </table>
       </div>
-      {!rows.length&&<div className="p-6 text-center text-[#7D715E]">{isError?<button onClick={()=>void refetch()}>Không tải được dữ liệu · Thử lại</button>:!data?'Đang tính kết quả…':data.future?'Tháng doanh thu chưa bắt đầu.':'Không tìm thấy KOL phù hợp.'}</div>}
-      {pages>1 && <nav aria-label="Phân trang KOL" className="flex justify-end gap-1.5 px-3 py-3 text-xs [&_button]:size-9 [&_button]:p-0!">
+      {!rows.length&&<div className="p-6 text-center text-[#7D715E]">{isError?<button onClick={()=>void refetch()}>Không tải được dữ liệu · Thử lại</button>:!data?'Đang tính kết quả…':data.future?'Tháng doanh thu chưa bắt đầu.':'Không tìm thấy CTV phù hợp.'}</div>}
+      {pages>1 && <nav aria-label="Phân trang CTV" className="flex justify-end gap-1.5 px-3 py-3 text-xs [&_button]:size-9 [&_button]:p-0!">
         <button aria-label="Trang trước" className={button} disabled={!current} onClick={()=>setPage(current-1)}><ChevronLeft size={15}/></button>
         {Array.from({length:Math.min(5,pages)},(_,i)=>firstPage+i).map(n=>
           <button key={n} aria-label={'Trang '+(n+1)} aria-current={n===current?'page':undefined}

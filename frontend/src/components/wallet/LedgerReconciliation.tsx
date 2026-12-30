@@ -13,8 +13,8 @@ export const accountLabels: Record<string, string> = {
   CUSTOMER_WITHDRAWAL_RESERVED: 'Tiền giữ rút của khách',
   AFFILIATE_MARKETING_EXPENSE: 'Chi phí tiếp thị',
   PARTNER_EARNINGS_PAYABLE: 'Thu nhập khả dụng', AFFILIATE_ESCROW: 'Thu nhập bảo chứng',
-  CUSTOMER_FUNDS: 'Tiền mua hàng', PAYOUT_RESERVED: 'Tiền giữ chi trả KOL',
-  CORPORATE_BANK: 'Chi trả KOL và khách hàng', PIT_TAX_PAYABLE: 'Doanh thu phí vận hành', OPERATING_FEE_REVENUE: 'Doanh thu phí vận hành', SANDBOX_OPERATING_FEE: 'Phí thử nghiệm',
+  CUSTOMER_FUNDS: 'Tiền mua hàng', PAYOUT_RESERVED: 'Tiền giữ chi trả CTV',
+  CORPORATE_BANK: 'Chi trả CTV và khách hàng', PIT_TAX_PAYABLE: 'Doanh thu phí vận hành', OPERATING_FEE_REVENUE: 'Doanh thu phí vận hành', SANDBOX_OPERATING_FEE: 'Phí thử nghiệm',
   BIDV_SANDBOX_BANK: 'Chi trả thử nghiệm cũ', SANDBOX_PIT_PAYABLE: 'Phí thử nghiệm cũ',
 };
 export type Reconciliation = { yearMonth?: string; balanced: boolean; items: { account: string; walletAmount: string; bookAmount: string; difference: string }[] };
@@ -23,7 +23,7 @@ type Details = { yearMonth: string; account: string; page: number; book: Evidenc
 const ROWS_PER_VIEW = 4;
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const referenceLabels: Record<string, string> = { PAYOUT_REQUEST: 'Rút tiền KOL', PAYOUT_SANDBOX: 'Chi trả thử nghiệm cũ', CUSTOMER_WITHDRAWAL: 'Rút tiền Customer', COMMISSION: 'Thù lao', MONTHLY_BONUS: 'Thưởng tháng', ORDER_PAYMENT: 'Thanh toán đơn', ORDER_REFUND: 'Hoàn tiền đơn', WALLET_RECONCILIATION: 'Điều chỉnh ví', TOPUP_PAYOS: 'Nạp ví', TOPUP_DEMO: 'Nạp ví thử nghiệm' };
+const referenceLabels: Record<string, string> = { PAYOUT_REQUEST: 'Rút tiền CTV', PAYOUT_SANDBOX: 'Chi trả thử nghiệm cũ', CUSTOMER_WITHDRAWAL: 'Rút tiền khách hàng', COMMISSION: 'Thù lao', MONTHLY_BONUS: 'Thưởng tháng', ORDER_PAYMENT: 'Thanh toán đơn', ORDER_REFUND: 'Hoàn tiền đơn', WALLET_RECONCILIATION: 'Điều chỉnh ví', TOPUP_PAYOS: 'Nạp ví', TOPUP_DEMO: 'Nạp ví thử nghiệm' };
 
 function PayoutTimes({ payout }: { payout: NonNullable<EvidenceRow['payout']> }) {
   const [visible, setVisible] = useState(false);

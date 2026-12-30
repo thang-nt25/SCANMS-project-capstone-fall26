@@ -9,7 +9,7 @@ export const productReportReasons = {
 
 export const productReportStatuses = {
   PENDING: 'Chờ xử lý',
-  ESCALATED: 'Chờ Admin xem xét',
+  ESCALATED: 'Chờ Quản trị xem xét',
   DISMISSED: 'Không phát hiện vi phạm',
   CORRECTION_REQUESTED: 'Đã yêu cầu chỉnh sửa',
   HIDDEN: 'Đã ẩn sản phẩm',

@@ -43,7 +43,7 @@ export function PayoutStatement({ item, name, email, avatar, customer = false }:
   const bank = findBankByQuery(item.bankName);
   const copy = (text: string) => navigator.clipboard.writeText(text)
     .then(() => toast.success('Đã sao chép')).catch(() => toast.error('Không thể sao chép'));
-  const fee = payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext).replace('Phí vận hành', 'Phí hệ thống');
+  const fee = payoutTableTaxLabel(item.amount, item.taxAmount, item.taxContext);
   return <div className="kol-statement-body">
     <div className="kol-statement-meta">
       <PayoutStatus status={item.status} customer={customer}/>
@@ -80,8 +80,8 @@ export function PayoutStatement({ item, name, email, avatar, customer = false }:
     </div>
     <dl className="kol-statement-totals">
       <div><dt>Số tiền yêu cầu</dt><dd>{formatMoney(item.amount)}</dd></div>
-      <div><dt>{customer || rejected ? 'Phí hệ thống' : fee}</dt><dd>{customer || rejected ? 'Không thu phí' : (Number(item.taxAmount) > 0 ? '−' : '') + formatMoney(item.taxAmount)}</dd></div>
-      <div><dt>{rejected ? (Number(item.refundedAmount) > 0 ? 'Đã hoàn về ví' : 'Hoàn về ví') : item.status === 'APPROVED' ? (customer ? 'Khách hàng thực nhận' : 'KOL thực nhận') : 'Thực nhận dự kiến'}</dt>
+      <div><dt>{customer || rejected ? 'Phí vận hành' : fee}</dt><dd>{customer || rejected ? 'Không thu phí' : (Number(item.taxAmount) > 0 ? '−' : '') + formatMoney(item.taxAmount)}</dd></div>
+      <div><dt>{rejected ? (Number(item.refundedAmount) > 0 ? 'Đã hoàn về ví' : 'Hoàn về ví') : item.status === 'APPROVED' ? (customer ? 'Khách hàng thực nhận' : 'CTV thực nhận') : 'Thực nhận dự kiến'}</dt>
         <dd>{rejected ? (Number(item.refundedAmount) > 0 ? formatMoney(item.refundedAmount!) : <small>Chưa xác nhận bút toán hoàn</small>) : formatMoney(item.netAmount)}</dd></div>
     </dl>
     {item.bankRefCode && <div className="kol-statement-meta"><span>Mã giao dịch</span>

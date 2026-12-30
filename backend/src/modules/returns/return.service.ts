@@ -421,6 +421,7 @@ export class ReturnService {
       ...(showPartnerIncome
         ? {
             partnerIncome: {
+              returnedItemsAmount: snapshotIncome,
               amount:
                 order.refundedAmount.greaterThanOrEqualTo(order.finalAmount) ||
                 (commissions.length > 0 &&

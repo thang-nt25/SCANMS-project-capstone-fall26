@@ -1,7 +1,7 @@
 import type { ReturnAddress } from '../services/return.service';
 import { getVietnamLocalities, type Locality } from '../services/vietnam-localities.service';
 
-const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\bthanh pho\b|\btp\.?|\btinh\b|\bquan\b|\bhuyen\b|\bphuong\b|\bxa\b/g, '').replace(/[.\s]+/g, ' ').trim();
+const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/(?:^|\s)(?:thanh pho|tp\.?|tinh|quan|huyen|phuong|xa)(?=\s|$)/g, ' ').replace(/[.\s]+/g, ' ').trim();
 const same = (a: string, b: string) => normalize(a) === normalize(b);
 export const returnStreet = (value: ReturnAddress) => value.address.split(',').map(part => part.trim()).filter(part => ![value.wardName, value.districtName, value.provinceName].some(region => region && same(region, part))).join(', ');
 export const returnFullAddress = (value: ReturnAddress) => [returnStreet(value), value.wardName, value.districtName, value.provinceName].filter(Boolean).join(', ');

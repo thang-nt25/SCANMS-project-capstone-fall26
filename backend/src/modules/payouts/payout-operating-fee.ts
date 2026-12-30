@@ -21,5 +21,5 @@ export function payoutAmountsBalance({ amount, taxAmount, operatingFeeAmount, ne
 export function payoutDeductionText({ taxAmount, operatingFeeAmount }: Pick<PayoutAmounts, 'taxAmount' | 'operatingFeeAmount'>): string {
   return operatingFeeAmount?.gt(0)
     ? `Phí vận hành ${operatingFeeAmount.toFixed(2)} VND.`
-    : `Thuế khấu trừ ${taxAmount.toFixed(2)} VND.`;
+    : `Phí vận hành ${taxAmount.toFixed(2)} VND.`;
 }

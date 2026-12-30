@@ -33,7 +33,7 @@ export default function PayoutBillUpload({
     if (disabled || !files?.length) return;
     const message =
       files.length > 1
-        ? "Chỉ chọn một file bill cho mỗi payout."
+        ? "Chỉ chọn một hóa đơn cho mỗi lệnh chi trả."
         : validatePayoutBill(files[0], maxBytes);
     setError(message);
 

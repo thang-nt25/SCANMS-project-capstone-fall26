@@ -20,7 +20,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
   // Keep the current submission first, even when its media record is delayed.
   const current = assets.find(asset => asset.urlOrContent === item.reviewVideoUrl);
   const videos = item.reviewVideoUrl
-    ? [current || {id:item.id,title:item.videoTitle || 'Video review đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}, ...assets.filter(asset => asset.urlOrContent !== item.reviewVideoUrl)]
+    ? [current || {id:item.id,title:item.videoTitle || 'Video đánh giá đã nộp',urlOrContent:item.reviewVideoUrl,status:'',createdAt:item.videoSubmittedAt,rejectionReason:null}, ...assets.filter(asset => asset.urlOrContent !== item.reviewVideoUrl)]
     : assets;
   const liveCharges = item.shippingCharges?.filter(charge => charge.environment !== 'TEST') || [];
   const testTracking = item.shippingCharges?.some(charge => charge.environment === 'TEST' && charge.trackingNumber === item.trackingCode);
@@ -32,7 +32,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
         <SampleSandboxWaybills charges={item.shippingCharges} role="shop" compact productId={item.product.id} productTitle={item.product.title} sampleRequestId={item.id}/>
         {item.trackingCode && !testTracking && <div className="partner-live-waybill">
           <div className="flex min-w-0 items-center gap-2"><strong className="min-w-0 break-all">{item.carrier || 'Vận chuyển'} · {item.trackingCode}</strong><button type="button" title="Sao chép vận đơn" aria-label="Sao chép vận đơn" onClick={()=>void copyTracking()} className="grid size-7 shrink-0 place-items-center rounded text-[#90682F] hover:bg-[#FBF5EB]">{copied?<Check size={14}/>:<Copy size={14}/>}</button></div>
-          <dl><div><dt>Cước Shop đã ghi nhận</dt><dd>{sampleFreightLabel(sampleFreightSummary(liveCharges,'LIVE'))}</dd></div><div><dt>Thu hộ KOL</dt><dd>{Math.max(0,...liveCharges.map(charge=>Number(charge.codAmount || 0))).toLocaleString('vi-VN')} ₫</dd></div></dl>
+          <dl><div><dt>Cước cửa hàng đã ghi nhận</dt><dd>{sampleFreightLabel(sampleFreightSummary(liveCharges,'LIVE'))}</dd></div><div><dt>Thu hộ CTV</dt><dd>{Math.max(0,...liveCharges.map(charge=>Number(charge.codAmount || 0))).toLocaleString('vi-VN')} ₫</dd></div></dl>
         </div>}
         {!item.trackingCode && !item.shippingCharges?.some(charge=>charge.environment==='TEST') && <p className="partner-sample-muted">Chưa có vận đơn</p>}
       </section>
@@ -68,7 +68,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
             </span>
           </div>
           <div className="partner-video-info">
-            <strong title={asset.title}>{asset.title || 'Video review đã nộp'}</strong>
+            <strong title={asset.title}>{asset.title || 'Video đánh giá đã nộp'}</strong>
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#7D715E]">
               {invalid ? (
                 <span title={`Ngày nộp đã lưu: ${submitted} · Ngày yêu cầu: ${item.createdAt}`} className="inline-flex items-center gap-1.5 rounded-md bg-[#FBF5EB] px-1.5 py-0.5 font-medium text-[#79592C]">
@@ -88,7 +88,7 @@ export function PartnerSampleDetails({ item }: { item: SampleRequestItem }) {
             </div>
             {asset.rejectionReason && <p className="text-xs text-[#DC2626]">{asset.rejectionReason}</p>}
           </div>
-          {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Xem video ${asset.title || 'review đã nộp'}`} className="partner-video-open">
+          {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Xem video ${asset.title || 'đánh giá đã nộp'}`} className="partner-video-open">
             Xem video<ExternalLink size={13} aria-hidden="true"/>
           </a>}
         </div>;

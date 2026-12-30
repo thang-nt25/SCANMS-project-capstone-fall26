@@ -5,7 +5,7 @@ import { formatMoney, getSafeProductImageUrl } from '../../utils/marketplace.uti
 import { handleProductImageError } from '../../utils/image-fallback.utils';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
-import { Info, Coins, Sparkles } from 'lucide-react';
+import { Info, Coins, Users } from 'lucide-react';
 
 export function ProductPreviewDialog({ product, onClose, onEdit, onCost, onSuggestKol }: { product: Product; onClose: () => void; onEdit?: () => void; onCost?: () => void; onSuggestKol?: () => void }) {
   const [selectedImage, setSelectedImage] = useState(0);
@@ -19,11 +19,11 @@ export function ProductPreviewDialog({ product, onClose, onEdit, onCost, onSugge
   const floor = floors.length ? Math.min(...floors) : Number(product.floorPrice || 0);
   const status = product.moderationStatus === 'DRAFT' ? 'Chờ duyệt' : product.moderationStatus === 'REJECTED' ? 'Bị từ chối' : product.isActive === false ? 'Tạm ngừng' : product.stockQuantity === 0 ? 'Hết hàng' : 'Đang bán';
   const unavailable = product.moderationStatus && product.moderationStatus !== 'APPROVED'
-    ? 'Gợi ý KOL khả dụng sau khi sản phẩm được duyệt và bật bán.'
-    : product.isActive === false ? 'Bật bán lại sản phẩm để xem gợi ý KOL.' : '';
+    ? 'Gợi ý CTV khả dụng sau khi sản phẩm được duyệt và bật bán.'
+    : product.isActive === false ? 'Bật bán lại sản phẩm để xem gợi ý CTV.' : '';
   return <Modal isOpen onClose={onClose} title="Xem trước sản phẩm" subtitle={product.moderationStatus === 'DRAFT' ? 'Bản xem trước trước khi gửi duyệt' : 'Bản xem trước thông tin sản phẩm'} maxWidth="5xl" stickyHeader overlayClassName="product-preview-overlay" className="product-preview-v2 product-dialog-v2 product-preview-reference" bodyClassName="product-preview-body" footer={<div className="product-dialog-buttons">{onSuggestKol && unavailable && <p id="match-reason">{unavailable}</p>}
     {onCost && <button type="button" onClick={onCost}><Coins size={16}/>Giá vốn sản phẩm</button>}
-    {onSuggestKol && <button type="button" disabled={!!unavailable} aria-describedby={unavailable ? "match-reason" : undefined} onClick={onSuggestKol}><Sparkles size={16}/>Gợi ý KOL bằng AI</button>}
+    {onSuggestKol && <button type="button" disabled={!!unavailable} aria-describedby={unavailable ? "match-reason" : undefined} onClick={onSuggestKol}><Users size={16} strokeWidth={2}/>Gợi ý CTV phù hợp</button>}
     {!onCost && !onSuggestKol && <>    {onEdit && <button type="button" onClick={onEdit}>Quay lại chỉnh sửa</button>}<button type="button" className="product-primary" onClick={onClose}>Đóng xem trước</button></>}</div>}>
     <div className="product-preview-layout">
       <div className="product-preview-gallery"><img src={getSafeProductImageUrl(images[selectedImage])} alt={product.title} onError={handleProductImageError}/><div className="product-preview-thumbnails">{images.map((url,index) => <button type="button" key={url} aria-label={`Xem ảnh ${index + 1}`} aria-pressed={selectedImage === index} onClick={() => setSelectedImage(index)}><img src={url} alt="" onError={handleProductImageError}/></button>)}</div></div>

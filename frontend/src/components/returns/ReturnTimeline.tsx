@@ -6,36 +6,36 @@ import { returnStatusLabel } from '@/utils/return-status.utils';
 
 const eventLabels: Record<string, string> = {
   REQUEST_CREATED: 'Khách đã gửi yêu cầu đổi trả',
-  REQUESTED_TO_SHOP_APPROVED: 'Shop chấp thuận yêu cầu',
-  REQUESTED_TO_SHOP_REJECTED: 'Shop từ chối yêu cầu',
-  PICKUP_WAREHOUSE_READY: 'Shop đã cấu hình kho nhận hàng trả',
-  SHOP_APPROVED_TO_PICKUP_BOOKED: 'Khách đã đặt shipper lấy hàng',
-  PICKUP_BOOKED_TO_RETURN_SHIPPED: 'Shipper đã lấy hàng',
+  REQUESTED_TO_SHOP_APPROVED: 'Cửa hàng chấp thuận yêu cầu',
+  REQUESTED_TO_SHOP_REJECTED: 'Cửa hàng từ chối yêu cầu',
+  PICKUP_WAREHOUSE_READY: 'Cửa hàng đã cấu hình kho nhận hàng trả',
+  SHOP_APPROVED_TO_PICKUP_BOOKED: 'Khách đã đặt bưu tá lấy hàng',
+  PICKUP_BOOKED_TO_RETURN_SHIPPED: 'Bưu tá đã lấy hàng',
   PICKUP_PROVIDER_STATUS: 'Đơn vị vận chuyển đã cập nhật trạng thái',
-  RETURN_INSTRUCTIONS_SET: 'Shop đã cung cấp hướng dẫn gửi hàng',
+  RETURN_INSTRUCTIONS_SET: 'Cửa hàng đã cung cấp hướng dẫn gửi hàng',
   SHOP_APPROVED_TO_RETURN_SHIPPED: 'Khách xác nhận đã gửi hàng',
   TRACKING_CORRECTED: 'Khách đã sửa mã vận đơn',
-  RETURN_SHIPPED_TO_RETURN_RECEIVED: 'Shop xác nhận đã nhận hàng',
-  RETURN_RECEIVED_TO_INSPECTING: 'Shop bắt đầu kiểm tra',
+  RETURN_SHIPPED_TO_RETURN_RECEIVED: 'Cửa hàng xác nhận đã nhận hàng',
+  RETURN_RECEIVED_TO_INSPECTING: 'Cửa hàng bắt đầu kiểm tra',
   INSPECTION_SLA_ESCALATED: 'Quá 48 giờ chưa hoàn tất kiểm tra',
-  INSPECTING_TO_REFUND_PENDING: 'Shop chấp thuận hoàn tiền',
-  DISPUTED_TO_REFUND_PENDING: 'Manager duyệt phương án hoàn tiền',
+  INSPECTING_TO_REFUND_PENDING: 'Cửa hàng chấp thuận hoàn tiền',
+  DISPUTED_TO_REFUND_PENDING: 'Quản lý vận hành duyệt phương án hoàn tiền',
   REFUND_PENDING_TO_AWAITING_CUSTOMER_CONFIRMATION: 'Chờ khách xác nhận đồng ý hoàn tiền',
   CUSTOMER_REFUND_CONFIRMED: 'Khách đồng ý nhận tiền hoàn vào Ví SCANMS',
-  EXCHANGE_BOOKING_REQUESTED: 'Shop đặt giao hàng thay thế và giữ tồn kho',
+  EXCHANGE_BOOKING_REQUESTED: 'Cửa hàng đặt giao hàng thay thế và giữ tồn kho',
   EXCHANGE_BOOKING_REJECTED: 'Tạo vận đơn bị từ chối; đã trả lại hàng giữ kho',
   EXCHANGE_BOOKING_RETRY_REQUIRED: 'Đang đối chiếu vận đơn giao hàng đổi',
   EXCHANGE_PROVIDER_STATUS: 'Cập nhật vận chuyển hàng đổi',
   EXCHANGE_INCOME_PRESERVED: 'Đổi hàng trên đơn gốc; không phát sinh thù lao mới',
-  INSPECTING_TO_EXCHANGE_PENDING: 'Shop chấp thuận đổi hàng',
-  INSPECTING_TO_INSPECTION_REJECTED: 'Shop từ chối sau kiểm tra',
+  INSPECTING_TO_EXCHANGE_PENDING: 'Cửa hàng chấp thuận đổi hàng',
+  INSPECTING_TO_INSPECTION_REJECTED: 'Cửa hàng từ chối sau kiểm tra',
   EXCHANGE_PENDING_TO_EXCHANGE_SHIPPED: 'Đã ghi nhận vận đơn hàng đổi',
   EXCHANGE_SHIPPED_TO_COMPLETED: 'Khách xác nhận hoàn tất',
   AWAITING_CUSTOMER_CONFIRMATION_TO_COMPLETED: 'Khách xác nhận hoàn tất',
   SHIPMENT_DEADLINE_EXPIRED: 'Quá hạn gửi hàng trả',
-  SHOP_EVIDENCE_SUBMITTED: 'Shop đã gửi bằng chứng cho Manager',
+  SHOP_EVIDENCE_SUBMITTED: 'Cửa hàng đã gửi bằng chứng cho Quản lý vận hành',
   GHN_COMPENSATION_CLAIM_OPENED: 'Đã mở hồ sơ bồi hoàn GHN',
-  GHN_COMPENSATION_CLAIM_UPDATED: 'Manager cập nhật đối soát GHN',
+  GHN_COMPENSATION_CLAIM_UPDATED: 'Quản lý vận hành cập nhật đối soát GHN',
 };
 const ghnClaimStatusLabels: Record<string, string> = {
   DRAFT: 'Chờ gửi GHN', SUBMITTED: 'Đã gửi GHN', NEEDS_MORE_EVIDENCE: 'Cần bổ sung bằng chứng',
@@ -73,7 +73,7 @@ export function ReturnTimeline({ request, compact = false }: { request: ReturnDe
   const active = currentStep(request.status);
   const isExchange = request.resolution === 'EXCHANGE' || ['EXCHANGE_PENDING', 'EXCHANGE_SHIPPED'].includes(request.status);
   const isRefund = request.resolution === 'REFUND' || ['REFUND_PENDING', 'REFUND_PROCESSING', 'REFUND_FAILED', 'REFUNDED'].includes(request.status);
-  const steps = ['Shop phản hồi', 'Lấy hàng trả', 'Shop kiểm tra', isExchange ? 'Giao hàng đổi' : isRefund ? 'Hoàn tiền' : 'Đổi hàng / Hoàn tiền', 'Hoàn tất'];
+  const steps = ['Cửa hàng phản hồi', 'Lấy hàng trả', 'Cửa hàng kiểm tra', isExchange ? 'Giao hàng đổi' : isRefund ? 'Hoàn tiền' : 'Đổi hàng / Hoàn tiền', 'Hoàn tất'];
   const icons = [MessageSquare, Truck, PackageSearch, isExchange ? Truck : isRefund ? Wallet : Repeat2, CircleCheck];
   const finished = ['COMPLETED', 'REFUNDED'].includes(request.status);
   const interrupted = ['SHOP_REJECTED', 'EXPIRED', 'INSPECTION_REJECTED', 'REFUND_FAILED', 'DISPUTED', 'CLOSED'].includes(request.status);

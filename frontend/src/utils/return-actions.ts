@@ -1,6 +1,6 @@
 export function buildShopApprovalResponse(preferred: 'EXCHANGE' | 'REFUND' | null | undefined, note: string) {
   const action = preferred === 'EXCHANGE' ? 'đổi sản phẩm' : preferred === 'REFUND' ? 'trả hàng/hoàn tiền' : 'đổi trả';
-  return `Shop chấp nhận yêu cầu ${action}. Khách gửi hàng trả để Shop kiểm tra và xử lý.${note.trim() ? `\nGhi chú: ${note.trim()}` : ''}`;
+  return `Cửa hàng chấp nhận yêu cầu ${action}. Khách gửi hàng trả để cửa hàng kiểm tra và xử lý.${note.trim() ? `\nGhi chú: ${note.trim()}` : ''}`;
 }
 
 export function canConfirmReturnCompletion(request: {

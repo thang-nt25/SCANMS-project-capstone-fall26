@@ -27,7 +27,7 @@ export function appliedProductPolicy(attributes:unknown) {
   if(!policy)return null;
   const multipliers=PRODUCT_TIERS.map(key=>policy.tierMultipliers?.[key]);
   if(!Number.isFinite(policy.baseRate)||policy.baseRate<=0||!Number.isFinite(policy.adminCeilingRate)||
-    policy.adminCeilingRate<policy.baseRate||policy.adminCeilingRate>25||
+    policy.adminCeilingRate<policy.baseRate||policy.adminCeilingRate>50||
     multipliers.some(n=>!Number.isFinite(n)||n<1||n>2))
     throw new BadRequestException('Chính sách ngành lưu trên sản phẩm không hợp lệ. Cần quản trị kiểm tra.');
   return {version:String(snapshot.version),categoryCode:String(snapshot.categoryCode),baseRate:Number(policy.baseRate),

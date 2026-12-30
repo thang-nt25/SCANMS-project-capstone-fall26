@@ -28,7 +28,7 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
 }) {
   const selected = stores.find(s => (s.id || s.storeId) === storeId);
   const close = () => { if (!busy) onClose(); };
-  return <Modal isOpen={open} onClose={close} title="Đề xuất mã ưu đãi KOL" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader overlayClassName="z-[120]" className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={close} disabled={busy}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !selected || note.length > COUPON_PROPOSAL_NOTE_LIMIT}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> : 'Gửi đề xuất đến Shop'}</button></div>}>
+  return <Modal isOpen={open} onClose={close} title="Đề xuất mã ưu đãi CTV" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader overlayClassName="z-[120]" className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={close} disabled={busy}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !selected || note.length > COUPON_PROPOSAL_NOTE_LIMIT}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> : 'Gửi đề xuất đến cửa hàng'}</button></div>}>
     <form id="kol-coupon-proposal-form" onSubmit={onSubmit} className="kc-proposal-form">
       {error && <p role="alert" className="kc-proposal-error">{error}</p>}
       {success && <p role="status" className="kc-proposal-success">{success}</p>}
