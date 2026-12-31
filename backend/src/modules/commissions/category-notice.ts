@@ -23,6 +23,11 @@ export const categoryEvents = (code:string) => ({
   action:{in:[CATEGORY_POLICY_ACTION,SCHEDULE]},details:{path:['code'],equals:code}
 });
 export type Snapshot = EntryPolicyValues & {version:string;updatedAt:string;reason:string};
+// Older published snapshots allowed a 30% ceiling. Keep the audit record intact.
+function effectiveSnapshot(snapshot: Snapshot): Snapshot {
+  if (snapshot.adminCeilingRate !== 30) return snapshot;
+  return { ...snapshot, adminCeilingRate: 25 };
+}
 // Resolve at read time, including after a restart. A withdrawn announcement never becomes active.
 export async function categoryState(db:Pick<Prisma.TransactionClient,'auditLog'>,code:string) {
   const latest=await db.auditLog.findFirst({where:categoryEvents(code),orderBy:[{createdAt:'desc'},{id:'desc'}]});
@@ -32,14 +37,14 @@ export async function categoryState(db:Pick<Prisma.TransactionClient,'auditLog'>
     if(!Number.isFinite(Date.parse(d?.effectiveAt)))throw new BadRequestException('Thiếu thời điểm áp dụng chính sách.');
     const withdrawn=await db.auditLog.findFirst({where:{action:REVOKE,details:{path:['policyId'],equals:latest.id}},select:{id:true}});
     if(withdrawn || Date.parse(d.effectiveAt)>Date.now())return {
-      current:(d.previous??null) as Snapshot|null,
+      current:d.previous ? effectiveSnapshot(d.previous) : null,
       pending:withdrawn?null:{id:latest.id,code,name:ENTRY_CATEGORIES.find(c=>c.code===code)!.name,
         publishedAt:latest.createdAt.toISOString(),effectiveAt:d.effectiveAt as string,reason:d.reason as string,
         changes:d.changes as ReturnType<typeof compareRates>,after:d.after as EntryPolicyValues}
     };
   }
   if(!d?.after)throw new BadRequestException('Dữ liệu chính sách ngành không hợp lệ.');
-  return {current:{...d.after,version:latest.id,updatedAt:d.effectiveAt??latest.createdAt?.toISOString(),reason:d.reason} as Snapshot,pending:null};
+  return {current:effectiveSnapshot({...d.after,version:latest.id,updatedAt:d.effectiveAt??latest.createdAt?.toISOString(),reason:d.reason}),pending:null};
 }
 
 export function compareRates(before:EntryPolicyValues,after:EntryPolicyValues) {

@@ -44,7 +44,7 @@ test('completed product row opens a dedicated order page with saved totals, revi
     await page.goto(origin + '/customer/orders', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[data-order-detail-link]', { visible: true });
     assert.equal(await page.$('[data-order-code] [data-order-product-link]'), null, 'completed card should open the order instead of public product details');
-    await page.click('[data-order-detail-link]');
+    await page.locator('[data-order-detail-link]').click();
     await page.waitForSelector('.purchase-detail-progress');
     assert.equal(new URL(page.url()).pathname, '/customer/orders/' + order.id);
     assert.equal(await page.$('.customer-order-detail-dialog'), null);
@@ -65,8 +65,13 @@ test('completed product row opens a dedicated order page with saved totals, revi
     const actionSizes = await page.$$eval('.purchase-detail-actions > div > *', els => els.map(el => { const r = el.getBoundingClientRect(); return { width: r.width, height: r.height }; }));
     assert.equal(actionSizes.length, 4);
     assert.ok(actionSizes.every(size => Math.abs(size.width - actionSizes[0].width) < 1 && size.height === 42), JSON.stringify(actionSizes));
-    const panels = await page.$$eval('.purchase-detail-body > :is(.purchase-detail-products, .purchase-detail-payment)', els => els.map(el => el.getBoundingClientRect().top));
-    assert.equal(panels[0], panels[1], 'products and payment share one desktop row');
+    const [address, shipment, products, payment] = await page.$$eval('.purchase-overview > section',
+      nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    assert.equal(address.top, shipment.top);
+    assert.ok(shipment.left > address.right);
+    assert.equal(products.left, payment.left);
+    assert.equal(products.width, payment.width);
+    assert.ok(products.top > address.bottom && payment.top > products.bottom);
     await page.screenshot({ path: join(tmpdir(), 'scanms-completed-order-desktop.png') });
     await page.click('.purchase-product-review');
     await page.waitForSelector('[aria-labelledby="order-reviews-title"][open]');
@@ -81,7 +86,7 @@ test('completed product row opens a dedicated order page with saved totals, revi
     await page.click('.purchase-detail-top > a');
     await page.waitForSelector('[data-order-detail-link]', { visible: true });
     assert.equal(new URL(page.url()).pathname, '/customer/orders');
-    await page.click('[data-order-detail-link]');
+    await page.locator('[data-order-detail-link]').click();
     await page.waitForSelector('.purchase-detail-progress');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.purchase-detail-progress');

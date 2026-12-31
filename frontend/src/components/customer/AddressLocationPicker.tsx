@@ -20,6 +20,8 @@ interface Props {
   addressQuery: string;
   onChange: (location: AddressLocationResult) => void;
   nationwide?: boolean;
+  editorLabel?: string;
+  areaCenter?: [number, number];
   resetKey?: number;
   allowDeviceLocation?: boolean;
   areaOnly?: boolean;
@@ -30,29 +32,40 @@ const DEFAULT_POSITION: [number, number] = [10.8231, 106.6297];
 const NOMINATIM_URL = import.meta.env.VITE_NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 const PHOTON_URL = 'https://photon.komoot.io';
 
-function MapTiles({ revision, onError }: { revision: number; onError: (failed: boolean) => void }) {
-  const [fallback, setFallback] = useState(false);
+// Reuse the working tile source when opening the editor from a preview.
+let preferFranceUntil = 0;
+
+export function MapTiles({ revision, onError }: { revision: number; onError: (failed: boolean) => void }) {
+  const [initialFrance] = useState(() => revision === 0 && Date.now() < preferFranceUntil);
+  const [retried, setRetried] = useState(false);
+  const fallback = initialFrance !== retried;
   const loaded = useRef(false);
   useEffect(() => {
     loaded.current = false;
     onError(false);
     const timer = window.setTimeout(() => {
       if (!loaded.current) {
-        if (!fallback) setFallback(true);
+        if (!retried) setRetried(true);
         else onError(true);
       }
-    }, 8000);
+    }, retried ? 8000 : 3000);
     return () => window.clearTimeout(timer);
-  }, [fallback, revision, onError]);
+  }, [retried, revision, onError]);
   return <TileLayer key={`${fallback}-${revision}`}
     url={fallback ? 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
     attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' + (fallback ? ' · <a href="https://www.openstreetmap.fr/">OpenStreetMap France</a>' : '')}
     maxZoom={19}
     eventHandlers={{
       loading: () => { loaded.current = false; },
-      load: () => { if (fallback) onError(!loaded.current); },
-      tileload: () => { loaded.current = true; onError(false); },
-      tileerror: () => { if (!fallback) setFallback(true); else if (!loaded.current) onError(true); },
+      load: () => { if (retried) onError(!loaded.current); },
+      tileload: () => {
+        if (!loaded.current) {
+          preferFranceUntil = fallback ? Date.now() + 5 * 60_000 : 0;
+          loaded.current = true;
+          onError(false);
+        }
+      },
+      tileerror: () => { if (!retried) setRetried(true); },
     }} />;
 }
 
@@ -67,10 +80,12 @@ function MapInteraction({
   position,
   onPick,
   selected,
+  approximate,
 }: {
   position: [number, number];
   onPick: (latitude: number, longitude: number) => void;
   selected: boolean;
+  approximate?: boolean;
 }) {
   const map = useMap();
   const [latitude, longitude] = position;
@@ -82,9 +97,10 @@ function MapInteraction({
 
   useEffect(() => {
     if (selected) map.setView([latitude, longitude], Math.max(map.getZoom(), 16), { animate: true });
+    else if (approximate) map.setView([latitude, longitude], 16);
     const timer = window.setTimeout(() => map.invalidateSize(), 200);
     return () => window.clearTimeout(timer);
-  }, [map, latitude, longitude, selected]);
+  }, [map, latitude, longitude, selected, approximate]);
 
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
@@ -129,7 +145,7 @@ function fromPhoton(feature: any) {
   };
 }
 
-export function AddressLocationPicker({ latitude, longitude, addressQuery, onChange, nationwide = false, resetKey = 0, allowDeviceLocation = true, areaOnly = false, fallbackAddressQuery }: Props) {
+export function AddressLocationPicker({ latitude, longitude, addressQuery, onChange, editorLabel, areaCenter, nationwide = false, resetKey = 0, allowDeviceLocation = true, areaOnly = false, fallbackAddressQuery }: Props) {
   const [draftPosition, setDraftPosition] = useState<[number, number] | null>(
     latitude != null && longitude != null ? [Number(latitude), Number(longitude)] : null,
   );
@@ -143,7 +159,7 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
   const lastLookupAt = useRef(0);
   const locationSequence = useRef(0);
   const locationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const position = draftPosition || (nationwide ? [16.1, 106.2] as [number, number] : DEFAULT_POSITION);
+  const position = draftPosition || areaCenter || (nationwide ? [16.1, 106.2] as [number, number] : DEFAULT_POSITION);
   useEffect(() => () => {
     lookupSequence.current += 1;
     locationSequence.current += 1;
@@ -214,7 +230,7 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
       const result = toResult(payload, nextLatitude, nextLongitude);
       if (fromDevice) {
         setDeviceSuggestion(result);
-        setMessage('Đây là vị trí thiết bị. Địa chỉ giao hàng chỉ đổi khi bạn xác nhận bên dưới.');
+        setMessage(null);
       } else {
         onChange(result);
         setMessage('Đã tìm được vị trí. Kiểm tra địa chỉ tìm được trước khi dùng để giao hàng.');
@@ -332,6 +348,25 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
     [draftPosition],
   );
 
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (deviceSuggestion) feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [deviceSuggestion]);
+
+  const feedback = (
+    <>
+        {message && !deviceSuggestion && <p role="status" aria-live="polite" className="mt-3 text-xs leading-relaxed text-[#7D715E]">{message}</p>}
+        {deviceSuggestion && <div className="mt-3 rounded-xl border border-[#EEDFC6] bg-white p-3 text-xs" data-device-location-suggestion role="region" aria-label="Vị trí thiết bị">
+          <strong className="flex items-center gap-2 font-semibold text-[#1A1612]"><Crosshair size={16} color="#B88E4F" />Vị trí thiết bị</strong>
+          <p aria-live="polite" className="mt-1 leading-relaxed text-[#7D715E]">{deviceSuggestion.formattedAddress || [deviceSuggestion.detailAddress, deviceSuggestion.wardName, deviceSuggestion.districtName, deviceSuggestion.provinceName].filter(Boolean).join(', ')}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={() => { onChange(deviceSuggestion); setDeviceSuggestion(null); setMessage('Đã dùng vị trí thiết bị. Bạn vẫn có thể nhập địa chỉ khác hoặc chọn lại ghim.'); }} className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 font-medium text-[#1A1612]">Dùng vị trí này</button>
+            <button type="button" onClick={() => { setDeviceSuggestion(null); setDraftPosition(latitude != null && longitude != null ? [Number(latitude), Number(longitude)] : null); setMessage('Đã giữ địa chỉ đang nhập.'); }} className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-[#7D715E]">Giữ địa chỉ đang nhập</button>
+          </div>
+        </div>}
+    </>
+  );
+
   return (
     <section className="address-location-picker shrink-0 overflow-hidden rounded-2xl border border-[#EEDFC6] bg-[#FBF5EB]">
       <div className="address-location-header p-3.5 sm:p-4">
@@ -350,26 +385,18 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
             </button>
             {allowDeviceLocation && <button type="button" onClick={locateMe} disabled={isLocating || isResolving} className="address-location-locate rounded-xl bg-[#C59B58] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#B88E4F] disabled:opacity-50 flex items-center gap-1.5">
               {isLocating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Crosshair className="w-3.5 h-3.5" />}
-              Vị trí
+              {editorLabel !== undefined ? 'Vị trí của tôi' : 'Vị trí'}
             </button>}
           </div>
         </div>
-        {message && <p role="status" aria-live="polite" className="mt-3 text-xs leading-relaxed text-[#7D715E]">{message}</p>}
-        {deviceSuggestion && <div className="mt-3 rounded-xl border border-[#EEDFC6] bg-white p-3 text-xs" data-device-location-suggestion>
-          <strong className="font-semibold text-[#1A1612]">Địa chỉ gợi ý từ thiết bị</strong>
-          <p className="mt-1 leading-relaxed text-[#7D715E]">{deviceSuggestion.formattedAddress || [deviceSuggestion.detailAddress, deviceSuggestion.wardName, deviceSuggestion.districtName, deviceSuggestion.provinceName].filter(Boolean).join(', ')}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" onClick={() => { onChange(deviceSuggestion); setDeviceSuggestion(null); setMessage('Đã dùng vị trí thiết bị. Bạn vẫn có thể nhập địa chỉ khác hoặc chọn lại ghim.'); }} className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-2 font-medium text-[#1A1612]">Dùng vị trí này</button>
-            <button type="button" onClick={() => { setDeviceSuggestion(null); setDraftPosition(latitude != null && longitude != null ? [Number(latitude), Number(longitude)] : null); setMessage('Đã giữ địa chỉ đang nhập.'); }} className="rounded-lg border border-[#EAE4D7] px-3 py-2 text-[#7D715E]">Giữ địa chỉ đang nhập</button>
-          </div>
-        </div>}
+        {editorLabel === undefined && feedback}
         {mapError && <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#7D715E]"><AlertCircle size={15} />Chưa tải được nền bản đồ. Kiểm tra kết nối rồi thử lại.<button type="button" onClick={() => { setMapError(false); setTileRevision(value => value + 1); }} className="flex items-center gap-1 font-semibold text-[#B88E4F]"><RefreshCw size={13} />Tải lại bản đồ</button></div>}
       </div>
 
       <div className="address-location-map relative h-56 border-y border-[#EEDFC6] bg-[#F3EFE6]">
-        <MapContainer center={position} zoom={draftPosition ? 16 : nationwide ? 5 : 11} scrollWheelZoom={false} className={addressMapClassName} attributionControl>
+        <MapContainer center={position} zoom={draftPosition || areaCenter ? 16 : nationwide ? 5 : 11} scrollWheelZoom={false} className={addressMapClassName} attributionControl>
           <MapTiles key={tileRevision} revision={tileRevision} onError={setMapError} />
-          <MapInteraction position={position} onPick={reverseGeocode} selected={Boolean(draftPosition)} />
+          <MapInteraction position={position} onPick={reverseGeocode} selected={Boolean(draftPosition)} approximate={!!areaCenter} />
           {draftPosition && (
             <Marker
               position={draftPosition}
@@ -384,6 +411,12 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
             />
           )}
         </MapContainer>
+        {editorLabel !== undefined && !isLocating && !isResolving && (deviceSuggestion || message) && (
+          <div ref={feedbackRef} className="delivery-map-feedback">
+            {feedback}
+            {!deviceSuggestion && <button type="button" aria-label="Đóng thông báo" onClick={() => setMessage(null)}>×</button>}
+          </div>
+        )}
         {(isLocating || isResolving) && (
           <div className="absolute inset-0 z-[500] grid place-items-center bg-white/55 backdrop-blur-[1px] pointer-events-none">
             <div className="rounded-full bg-white px-3 py-2 shadow-lg text-[11px] font-bold text-[#B88E4F] flex items-center gap-2">
@@ -394,7 +427,7 @@ export function AddressLocationPicker({ latitude, longitude, addressQuery, onCha
       </div>
 
       <div className="address-location-status flex items-start justify-end gap-3 px-4 py-3 text-[10px]">
-        <span className="font-mono text-[#7D715E] shrink-0">{coordinateLabel}</span>
+        <span className="font-mono text-[#7D715E] shrink-0">{editorLabel !== undefined ? <><MapPin size={16}/>{draftPosition ? editorLabel || coordinateLabel : areaCenter ? 'Khu vực ước tính · Chọn điểm giao hàng' : 'Chọn điểm giao hàng trên bản đồ'}</> : coordinateLabel}</span>
       </div>
     </section>
   );

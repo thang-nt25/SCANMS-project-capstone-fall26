@@ -1,0 +1,338 @@
+/* Shared dimensions for the marketing workspace. */
+body :is(.kol-create-link-modal, .kol-deal-product-picker, .kol-review-dialog, .sc-deal.sc-offer, .kc-proposal-dialog) {
+  --gutter:clamp(14px,3vw,24px);
+  width:min(840px,calc(100vw - 32px));
+  max-width:840px;
+  max-height:calc(100dvh - 32px);
+  border-radius:14px;
+  background:#fff;
+  box-shadow:0 12px 36px #231d1521;
+  scrollbar-color:#dec9a6 transparent;
+  scrollbar-width:thin;
+}
+body .kc-proposal-dialog.kc-proposal-dialog {max-width:600px}
+body .sc-deal.sc-offer {width:min(840px,calc(100vw - 32px));height:min(552px,calc(100dvh - 32px))}
+body .kol-create-link-modal:not(.kol-link-success-modal) {height:min(620px,calc(100dvh - 32px))}
+body :is(.kol-deal-product-picker,.kc-proposal-dialog,.kol-review-dialog,.sc-deal.sc-offer,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-header,.exclusive-deal-header,.kol-create-link-heading) {
+  min-height:64px;height:auto;padding:9px var(--gutter);background:white;gap:12px;
+}
+body :is(.kol-deal-product-picker,.kc-proposal-dialog,.kol-review-dialog,.sc-deal.sc-offer,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-header h3,.exclusive-deal-header h2,#create-link-title) {
+  font-size:clamp(18px,2.5vw,22px);font-weight:700;line-height:1.3;
+}
+body :is(.kol-deal-product-picker,.kc-proposal-dialog,.kol-review-dialog,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-header,.kol-create-link-heading)>div:first-child>div:first-child:has(>svg) {
+  width:24px;height:24px;border:none;background:none;color:#b88e4f;box-shadow:none;
+}
+body :is(.kol-deal-product-picker,.kc-proposal-dialog,.kol-review-dialog,.kol-create-link-modal) :is(.modal-header,.kol-create-link-heading)>div:first-child svg {width:23px;height:23px}
+body :is(.kol-deal-product-picker,.kc-proposal-dialog,.kol-review-dialog,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-scroll-body,.kol-create-link-body) {padding:16px var(--gutter)}
+body :is(.kol-review-dialog,.kc-proposal-dialog,.sc-deal.sc-offer,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-footer,.exclusive-deal-footer,.kol-create-link-footer) {
+  background:white;padding:10px var(--gutter);min-height:64px;height:auto;
+}
+body :is(.kol-review-dialog,.kc-proposal-dialog,.sc-deal.sc-offer,.kol-create-link-modal:not(.kol-link-success-modal)) :is(.modal-footer,.exclusive-deal-footer,.kol-create-link-footer) button {
+  min-height:42px;height:auto;border-radius:8px!important;font-size:14px;font-weight:600;padding:8px 18px;
+}
+body .kc-proposal-dialog .kc-proposal-actions {display:flex;justify-content:flex-end;gap:10px}
+body .kc-proposal-dialog .kc-proposal-actions button:first-child {min-width:100px;color:#231d15}
+body .kc-proposal-dialog .kc-proposal-actions button[type=submit],
+body .kol-create-link-modal .kol-create-link-footer>div:last-child>button:last-child {background:#c59b58;border-color:#c59b58;color:#1a1612}
+body .kc-proposal-dialog .kc-proposal-form {gap:14px}
+body .kc-proposal-dialog .kc-proposal-form label {font-size:14px;font-weight:600}
+body .kc-proposal-dialog .kc-proposal-suggestions button {font-weight:600;color:#70542f;background:#fbf5eb}
+body .kol-create-link-modal nav[aria-label] >div {display:flex;justify-content:center;gap:clamp(6px,2vw,18px)}
+body .kol-create-link-modal nav[aria-label] >div>div {display:block;max-width:156px}
+body .kol-create-link-modal nav[aria-label] button:last-child::before {display:none}
+body .kol-create-link-modal nav[aria-label] button[aria-current=step] {background:none;border:none}
+body .kol-create-link-modal nav[aria-label] button {min-height:36px;font-size:14px;font-weight:600}
+body .kol-create-link-modal nav[aria-label] button>span:first-child {width:26px;height:26px;flex:none}
+body .kol-create-link-modal .kol-create-product-row,body .kol-deal-product-picker .kol-deal-picker-list>button {
+  min-height:70px;padding:9px 14px;box-shadow:none;text-align:left;
+}
+body .kol-create-link-modal .kol-create-product-title {font-size:14px}
+body .kol-create-link-modal [aria-pressed=true] .kol-create-product-check::after {content:"";background:#b88e4f;width:12px;height:12px;border-radius:50%}
+body .kol-deal-product-picker .kol-deal-picker-list {max-height:min(55dvh,360px)}
+body .kol-deal-product-picker .kol-deal-picker-list img,body .sc-deal.sc-offer .exclusive-deal-product img {width:48px;height:48px;border-radius:8px}
+body .sc-deal.sc-offer .exclusive-deal-columns {grid-template-columns:43% 57%}
+body .sc-deal.sc-offer :is(.exclusive-deal-terms,.exclusive-deal-catalog) {padding:14px 16px}
+body .sc-deal.sc-offer .exclusive-deal-terms {margin:0;border:0;min-inline-size:0}
+body .sc-deal.sc-offer .exclusive-deal-terms:disabled :is(input,select,textarea) {background:#faf8f5;color:#7d715e;cursor:not-allowed}
+.sc-offer .deal-change-store {display:flex;align-items:center;gap:9px;margin:12px 4px;padding:6px;color:#805617;font-weight:600;text-decoration:underline}
+body .sc-deal.sc-offer input[type=number] {appearance:textfield}
+.sc-offer input::-webkit-inner-spin-button {appearance:none}
+body .kol-review-dialog .kol-review-form .kol-review-modes {border-top:none;margin-bottom:12px}
+body .kol-review-dialog .kol-review-form .kol-review-modes button {height:42px;flex:1 1 0}
+body .kol-review-dialog .sc-review-extra>div {grid-template-rows:auto 1fr;align-content:start}
+body .kol-review-dialog .sc-review-extra>div>:first-child {min-height:22px;margin:0 0 6px}
+body .kol-review-dialog .sc-review-extra>div>:is(button,textarea) {height:104px;margin:0}
+body .kol-review-dialog .kol-review-form input:not([type=file],[type=checkbox]),body .kol-review-dialog .kol-review-video-upload,
+body .kol-create-link-modal .kol-create-link-filters :is(input,button[aria-haspopup=listbox]),body .kol-deal-product-picker .modal-scroll-body>input,
+body .sc-deal.sc-offer :is(select,#deal-days,.exclusive-deal-unit input,.exclusive-deal-search),body .kc-proposal-dialog .kc-proposal-form :is(input,button[aria-haspopup=listbox]) {
+  min-height:42px;height:42px;border-radius:8px!important;
+}
+@media(max-width:640px){
+  body .kol-create-link-modal nav[aria-label] button {font-size:12px;gap:4px}
+  body .kol-create-link-modal nav[aria-label] {padding-inline:10px}
+  body .kol-create-link-modal .kol-create-link-body[data-step="1"] {overflow-y:auto}
+  body .kol-create-link-modal .kol-create-link-body[data-step="1"] .kol-create-link-products {min-height:150px}
+  body .kc-proposal-dialog .kc-proposal-actions button:first-child {min-width:64px}
+  body .kc-proposal-dialog .kc-proposal-actions button {padding-inline:10px}
+  body .kol-review-dialog .kol-review-video-upload {height:auto;flex-wrap:wrap}
+}
+/* Keep actions anchored to the row and size the menu to its longest option. */
+body .kt-pager[aria-label="Phân trang liên kết"] {justify-content:flex-end}
+body .tm-panel .tm-menu-anchor .tm-menu,body .kt-actions-menu[role=menu] {
+  width:max-content;min-width:0;max-width:calc(100vw - 24px);padding:4px;
+  border:1px solid #eae4d7;border-radius:10px!important;
+  background:white;box-shadow:0 2px 5px #231d1508,0 8px 22px #231d1514;
+}
+body .tm-panel .tm-menu-anchor .tm-menu button,body .kt-actions-menu button[role=menuitem] {
+  min-height:32px;gap:8px;padding:6px 10px;border-radius:6px;line-height:18px;
+  font-size:13px;font-weight:550;white-space:nowrap;justify-content:flex-start;
+}
+body .tm-panel .tm-menu-anchor .tm-menu button:is(:hover,:focus-visible),body .kt-actions-menu button[role=menuitem]:is(:hover,:focus-visible) {background:#fbf5eb}
+body .tm-panel .tm-menu-anchor .tm-menu button svg,body .kt-actions-menu button svg {width:16px;height:16px}
+body .tm-panel .tm-actions .tm-menu-anchor button.tm-more {width:36px;height:36px;min-height:36px;padding:0;border-radius:8px}
+body .tm-panel .tm-actions .tm-menu-anchor button.tm-more[aria-expanded=true] {background:#fbf5eb;color:#805617;box-shadow:inset 0 0 0 1px #eedfc6}
+body .tm-panel .tm-coupons .tm-actions>button:first-child {width:112px;height:36px;padding-inline:6px;border-radius:8px}
+@container (min-width:941px) {
+  body .tm-panel .tm-coupons .tm-row {grid-template-columns:1.45fr 1.95fr 1.75fr .77fr 1fr 1.25fr 158px}
+  body .tm-panel .tm-samples .tm-row {grid-template-columns:2.7fr 1.05fr 1.15fr 1.95fr 88px}
+}
+body .kol-create-link-overlay:has(.kol-create-link-modal:not(.kol-link-success-modal)),
+body .exclusive-deal-overlay:has(.sc-offer) {padding:16px}
+
+body .kol-create-link-modal .kol-create-link-footer button:disabled {opacity:.5;cursor:not-allowed}
+body .sc-deal.sc-offer .exclusive-deal-search input {height:100%;min-width:0}
+@media(max-width:760px){
+  body .sc-deal.sc-offer {height:calc(100dvh - 32px)}
+  body .sc-deal.sc-offer .exclusive-deal-columns {display:block;overflow-y:auto}
+  body .sc-deal.sc-offer :is(.exclusive-deal-catalog,.exclusive-deal-terms) {overflow:visible}
+  body .sc-deal.sc-offer .exclusive-deal-products {max-height:220px}
+}
+@media(max-height:520px){
+  body .kol-create-link-modal .kol-create-link-body[data-step="1"] {overflow-y:auto}
+  body .kol-create-link-modal .kol-create-link-body[data-step="1"] .kol-create-link-products {min-height:148px}
+}
+/* Two-step referral wizard */
+body .kol-create-link-modal:not(.kol-link-success-modal) .kol-create-link-heading {border:0;min-height:58px;padding-block:6px}
+body .kol-create-link-modal nav.link-steps[aria-label] {
+  display:grid;grid-template-columns:1fr 1fr;margin:0 var(--gutter);padding:0;border-bottom:1px solid #eae4d7;
+}
+body .kol-create-link-modal nav.link-steps[aria-label] button {
+  padding:8px 12px 12px;border:0;border-radius:0;text-align:left;
+  color:#7d715e;font-size:16px;font-weight:650;cursor:pointer;
+}
+body .kol-create-link-modal nav.link-steps[aria-label] button:disabled {cursor:default}
+body .kol-create-link-modal nav.link-steps[aria-label] button[aria-current=step] {
+  color:#996621;box-shadow:inset 0 -2px #c59b58;
+}
+body .kol-create-link-modal .kol-create-link-filters {
+  margin:0 0 16px;gap:10px;grid-template-columns:minmax(0,2.2fr) repeat(2,minmax(0,1fr));
+}
+.kol-create-link-filters .link-filter {position:relative}
+body .kol-create-link-modal .kol-create-link-filters>div>svg {
+  position:absolute;display:block;left:12px;top:50%;transform:translateY(-50%);color:#7d715e;
+  height:17px;width:17px;pointer-events:none;z-index:1;
+}
+body .kol-create-link-modal .kol-create-link-filters :is(input,button[aria-haspopup=listbox]) {
+  padding-inline:37px 27px;text-align:left;justify-content:flex-start;font-size:14px;box-shadow:none;
+}
+body .kol-create-link-modal .kol-create-link-products {border:none;border-radius:7px 7px 0 0;scrollbar-width:thin}
+body .kol-create-link-products :is(.link-columns,.kol-create-product-row) {
+  display:grid;grid-template-columns:minmax(0,1fr) 128px 100px;align-items:center;
+  gap:12px;width:100%;padding:7px 12px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;
+}
+body .kol-create-link-products .link-columns {
+  position:sticky;top:0;background:#f3efe6;font-weight:700;min-height:36px;z-index:1;
+}
+.link-columns span:first-child {text-align:left}
+body .kol-create-link-modal .kol-create-link-products button.kol-create-product-row {
+  min-height:64px;border-bottom:1px solid #eae4d7;cursor:pointer;box-shadow:none;
+}
+.kol-create-product-row:hover {background:#faf8f5}
+.kol-create-product-row[aria-pressed=true] {background:#fbf5eb}
+.kol-create-product-row .link-item,.link-selected {display:flex;align-items:center;gap:12px;text-align:left;min-width:0;color:#1a1612}
+.link-item>span:last-child {min-width:0}
+.link-item img,.link-item .kol-create-product-check {flex:none;border:1px solid #eae4d7}
+.link-item strong,.link-item small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link-item small {font-size:12px;color:#635b51;margin-top:2px}
+.link-rate,.link-selected svg {color:#996621}
+.link-rate {font-size:16px;font-weight:700}
+.link-selected {font-size:13px;gap:7px}
+body .kol-create-link-modal .kol-create-link-footer {margin-inline:var(--gutter);padding:12px 0}
+body .kol-create-link-modal .kol-create-link-footer>div:last-child>button:first-child {color:#1a1612}
+.kol-create-link-modal .kol-link-setup-product {background:#fbf5eb;border:0;padding:12px;border-radius:8px}
+.kol-create-link-modal .kol-link-setup-product strong {font-size:14px}
+.kol-create-link-modal .kol-link-setup-product-actions>span {padding:0;border:none;font-size:14px;font-weight:700}
+.kol-create-link-modal .kol-link-setup-product-actions button {font-size:12px;text-decoration:underline;cursor:pointer}
+.kol-create-link-modal .kol-link-setup-fields {padding:0;border:0;border-radius:0}
+.kol-create-link-modal .kol-link-setup-fields label {font-size:13px;color:#231d15}
+.kol-create-link-modal .kol-link-setup-fields :is(input,button[aria-haspopup=listbox]) {min-height:42px;height:42px;border-radius:8px;font-size:14px}
+@media(max-width:700px){
+  body .kol-create-link-modal .kol-create-link-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kol-create-link-modal .kol-create-link-filters>div:first-child {grid-column:1/-1}
+  body .kol-create-link-modal nav.link-steps[aria-label] button {font-size:13px;padding-inline:3px}
+  body .kol-create-link-modal .kol-create-link-products :is(.link-columns,.kol-create-product-row) {grid-template-columns:minmax(0,1fr) 98px 68px;gap:6px;padding-inline:4px;font-size:12px}
+  .kol-create-product-row .link-item {gap:6px}
+  .link-rate {font-size:13px}
+}
+@media(max-width:500px){
+  body .kol-create-link-modal .kol-create-link-products :is(.link-columns,.kol-create-product-row) {grid-template-columns:minmax(0,1fr) 94px}
+  .link-columns span:nth-child(2) {display:none}
+  .link-item {grid-row:span 2}
+  .link-item strong {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .link-columns span:last-child::before {content:"Giá / "}
+  .kol-create-link-modal .kol-create-product-row .link-item img {width:34px;height:34px}
+}
+body .kol-create-link-modal .kol-create-link-filters>div>svg {translate:none}
+body .kol-create-link-modal:not(.kol-link-success-modal) .kol-create-link-footer {padding:11px 0}
+.kol-create-link-modal .kol-link-setup {gap:14px}
+@layer base {
+  body .kol-create-link-modal .kol-create-link-footer>div:last-child>button:last-child:enabled {
+    background:#c59b58!important;color:#1a1612!important;border-color:#c59b58!important;
+  }
+  body .kol-create-link-modal .kol-create-link-footer>div:last-child>button:last-child:enabled:hover {background:#b88e4f!important}
+}
+/* Referral confirmation */
+body .kol-create-link-modal.kol-link-success-modal {
+  color:#1a1612;
+}
+.kol-link-success-modal .kol-create-link-heading {
+  padding:14px 24px;background:#fff;min-height:64px;
+}
+.kol-link-success-modal .kol-create-link-heading>div>div:first-child {
+  width:24px;height:24px;background:none;box-shadow:none;border:none;
+}
+.kol-link-success-modal #create-link-title {font-size:22px}
+.link-ready {overflow:auto;min-height:0;font-size:14px}
+.link-ready-grid {display:grid;grid-template-columns:minmax(0,1fr) 192px;gap:26px;padding:22px 24px}
+.link-ready-share {align-self:center;min-width:0}
+.link-ready-product {display:flex;align-items:center;gap:14px}
+.link-ready-product img {width:48px;height:48px;object-fit:contain;border:1px solid #eae4d7;border-radius:10px;flex:none}
+.link-ready-product strong {font-size:16px;overflow-wrap:anywhere;line-height:1.45}
+.link-ready-product p,.link-ready-note,.link-ready-qr small {color:#706451;font-size:13px}
+.link-ready-product p {margin-top:4px}
+.link-ready-share h4 {margin:22px 0 8px;font-weight:600}
+.link-ready-url,.link-ready-note {display:flex;align-items:center;gap:10px}
+.link-ready-note {margin-top:15px}
+.link-ready-share svg {flex:none;color:#996621}
+.link-ready-url {padding:4px 4px 4px 13px;background:#fbf5eb;border:1px solid #eedfc6;border-radius:8px}
+.link-ready-url span {font:600 14px/1.5 monospace;user-select:all;overflow-wrap:anywhere;flex:1;min-width:0}
+.link-ready button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:38px;padding:0 14px;font-size:13px;font-weight:600;cursor:pointer;
+  background:#fff;border:1px solid #eae4d7;border-radius:8px;white-space:nowrap;
+}
+.link-ready button:hover {background:#fbf5eb;border-color:#c59b58}
+.link-ready button:disabled {opacity:.65;cursor:wait}
+.link-ready-url button svg {color:inherit}
+.link-ready-qr {display:flex;flex-direction:column;align-items:center;border-left:1px solid #eae4d7;padding-left:26px}
+.link-ready-qr>div {width:140px;height:140px;display:grid;place-items:center;align-content:center;gap:8px}
+.link-ready-qr img {width:100%;height:100%;object-fit:contain}
+.link-ready-qr>button {width:140px;margin-top:7px;color:#805617;border-color:#eedfc6}
+.link-ready-qr small {font-size:12px;margin-top:5px}
+.link-ready-qr [role=alert] {font-size:12px;color:#dc2626;overflow-wrap:anywhere}
+.link-ready-actions {display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #eae4d7;padding:11px 24px}
+.link-ready-actions button {min-height:42px;min-width:162px;font-size:14px}
+@layer base {
+  .kol-link-success-modal .link-ready-url button,.kol-link-success-modal .link-ready-actions button:last-child {
+    background:#c59b58!important;color:#1a1612!important;border-color:#c59b58!important;
+  }
+  .kol-link-success-modal .link-ready-url button:hover,.kol-link-success-modal .link-ready-actions button:last-child:hover {background:#b88e4f!important}
+}
+@container (max-width:640px) {
+  .link-ready-grid {grid-template-columns:1fr}
+  .link-ready-qr {border:0;padding:0}
+  .link-ready-actions {flex-wrap:wrap}
+}
+.kol-link-success-modal {container-type:inline-size}
+@media (min-width:761px) {
+  body .kol-create-link-modal .kol-create-link-body[data-step="2"] {
+    flex:1 1 auto;
+    padding-block:18px 20px;
+    scrollbar-gutter:auto;
+  }
+  .kol-create-link-modal .kol-link-setup {min-height:100%;align-content:space-between;gap:16px;grid-template-columns:minmax(0,1fr)}
+  .kol-create-link-modal .kol-link-setup-fields .kol-link-setup-main {
+    display:grid;
+    grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
+    column-gap:16px;
+  }
+  .kol-create-link-modal .kol-link-setup-fields .kol-link-setup-main>div {min-width:0}
+  .kol-create-link-modal .kol-link-setup-fields :is(input,button[aria-haspopup=listbox]) {
+    display:flex;align-items:center;width:100%;box-sizing:border-box;box-shadow:none;text-overflow:ellipsis;
+  }
+  .kol-create-link-modal .kol-link-setup-fields label {line-height:20px;margin:0 0 6px;font-weight:600}
+  .kol-create-link-modal .kol-link-setup-product-actions button {text-decoration:none;color:#805617}
+  .kol-create-link-modal .kol-link-setup-product-actions button:hover {text-decoration:underline}
+  body .kol-create-link-modal .kol-create-link-footer>div:last-child>button {height:42px;padding-block:0}
+  body .kol-create-link-modal .kol-create-link-footer>div:last-child>button:last-child {min-width:158px;
+  }
+}
+
+.kol-create-link-modal .kol-link-setup-fields {display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.link-name-field {display:grid;grid-template-columns:1fr auto}
+.link-name-field input {grid-column:1/-1}
+.kol-link-setup-fields label span {color:#dc2626}
+.kol-link-setup-fields small {color:#7d715e;font-size:12px;font-weight:400;margin-left:6px}
+.kol-create-link-modal .kol-link-setup-fields h4 {
+  display:flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:700;
+}
+.kol-link-setup-fields h4 svg {color:#b88e4f}
+.kol-link-setup-fields h4 small {border-left:1px solid #eae4d7;padding-left:12px}
+.kol-create-link-modal .kol-link-setup-fields {gap:12px}
+.kol-create-link-modal .kol-link-setup-fields+.kol-link-setup-fields {padding-top:20px;border-top:1px solid #eae4d7}
+.kol-link-setup-fields button[aria-haspopup] {justify-content:space-between}
+.kol-link-setup-fields :is(input,button):focus-visible {outline:2px solid #b88e4f;outline-offset:1px}
+.link-setup-note {font-size:13px;color:#706451;line-height:20px}
+body .link-settings-menu[role=listbox] {
+  padding:4px;border-radius:8px;border-color:#eae4d7;box-shadow:0 5px 20px #231d151a;
+}
+body .link-settings-menu [role=option] {font-size:14px;padding:7px 10px;min-height:34px;border-radius:5px}
+
+/* Match the link action menu while keeping the height content-driven. */
+body .tm-panel :is(.tm-deals,.tm-samples,.tm-coupons) .tm-menu-anchor .tm-menu,
+body .kt-actions-menu[role=menu] {min-width:min(162px,calc(100vw - 24px))}
+ .tm-panel :is(.tm-deals,.tm-samples,.tm-coupons) .tm-menu-anchor .tm-menu > * + * {margin-top:2px}
+body .tm-panel :is(.tm-deals,.tm-samples,.tm-coupons) .tm-actions .tm-menu-anchor button.tm-more {
+  width:32px;height:32px;min-height:32px;border:0;border-radius:6px;color:#1a1612;box-shadow:none
+}
+body .tm-panel :is(.tm-deals,.tm-samples,.tm-coupons) .tm-actions .tm-menu-anchor button.tm-more:is(:hover,[aria-expanded=true]) {
+  background:#f7e9cf;color:#1a1612;box-shadow:none
+}
+body .kol-deal-product-picker {height:min(552px,calc(100dvh - 32px))}
+body .kol-deal-product-picker .modal-scroll-body {display:flex;flex-direction:column;gap:14px}
+.kol-deal-product-picker .deal-filters {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.deal-filters label {display:flex;align-items:center;gap:10px;padding:0 12px;height:42px;border:1px solid #eae4d7;border-radius:8px;color:#7d715e}
+.deal-filters label:focus-within {border-color:#b88e4f}
+.deal-filters :is(input,select) {min-width:0;flex:1;background:white;color:#1a1612;font-size:14px;outline:none}
+body .kol-deal-product-picker .kol-deal-picker-list {flex:1;min-height:0;max-height:none;overflow:auto;border-radius:8px;scroll-padding-top:38px}
+.kol-deal-picker-list :is(.deal-columns,.deal-choice) {display:grid;grid-template-columns:48px minmax(0,1fr) 112px 116px;align-items:center;gap:12px;width:100%}
+.deal-columns {position:sticky;top:0;background:#f3efe6;padding:0 14px;height:38px;font-size:13px;font-weight:650;text-align:right}
+.deal-columns span:first-child {grid-column:span 2;text-align:left}
+.deal-choice {border-bottom:1px solid #eae4d7;font-size:14px;cursor:pointer}
+.deal-choice:is(:hover,:focus-visible):enabled {background:#fbf5eb;outline-offset:-2px}
+.deal-price {text-align:right;font-variant-numeric:tabular-nums}
+.deal-columns span:last-child {text-align:center}
+.deal-choice-state {
+  display:flex;align-items:center;justify-content:center;gap:5px;height:32px;
+  border-radius:6px;background:#c59b58;color:#1a1612;font-size:13px;font-weight:650;white-space:nowrap;
+}
+.deal-choice:enabled:is(:hover,:focus-visible) .deal-choice-state {background:#b88e4f}
+.deal-choice-state.is-pending {background:#fff2dc;color:#984600}
+.deal-choice-state.is-pending svg {color:#d97706}
+.deal-choice-state.is-active {background:#f3efe6;color:#231d15}
+.deal-choice-state.is-active svg {color:#059669}
+.deal-choice:disabled {cursor:not-allowed;color:#7d715e;background:#faf8f5}
+
+body .tm-panel .tm-samples .tm-menu-anchor .tm-menu a {
+  display:flex;width:100%;min-height:32px;justify-content:flex-start;gap:8px;
+  padding:6px 10px;border:0;line-height:18px;color:#231d15;
+}
+.tm-samples .tm-menu a svg {width:16px;height:16px}
+.tm-samples [data-attention=true] .tm-more {position:relative}
+.tm-samples [data-attention=true] .tm-more::after {
+  content:'';position:absolute;top:3px;right:2px;width:7px;height:7px;
+  background:#dc2626;border-radius:50%;box-shadow:0 0 0 2px white;pointer-events:none;
+}
+
+.tm-panel .tm-coupons .tm-menu button:not(.tm-danger) {color:#231d15}
+.tm-panel .tm-coupons .tm-menu button:not(.tm-danger) svg {color:#996621}

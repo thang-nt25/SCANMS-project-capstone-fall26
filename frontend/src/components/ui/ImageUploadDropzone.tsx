@@ -40,6 +40,12 @@ export const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const openPicker = () => {
+    const input = fileInputRef.current;
+    if (!input || uploading) return;
+    if (input.showPicker) input.showPicker();
+    else input.click();
+  };
   const fileNames = useRef(new Map<string, string>());
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -54,6 +60,12 @@ export const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
       return;
     }
 
+    if (variant === 'channel') {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        toast.error('Vui lòng chọn ảnh PNG, JPG hoặc WEBP.');
+        return;
+      }
+    }
     setUploading(true);
     try {
       // 1. Tải lên Cloudinary qua uploadService
@@ -62,6 +74,10 @@ export const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
       onChange(secureUrl);
       toast.success('Tải ảnh từ máy lên thành công!');
     } catch (err: any) {
+      if (variant === 'channel') {
+        toast.error('Chưa tải được ảnh quản trị kênh. Vui lòng thử lại.');
+        return;
+      }
       console.warn('Lỗi upload server, chuyển sang đọc FileReader:', err);
       // 2. Fallback FileReader Data URL nếu mạng/server upload tạm bận
       const reader = new FileReader();
@@ -98,10 +114,36 @@ export const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
       <label className="partner-channel-proof-label">{label}{required && <span> *</span>}</label>
       <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileSelected} className="hidden" aria-label={label}/>
       <div className="partner-channel-proof-control">
-        {value ? <button type="button" className="partner-channel-proof-preview" onClick={() => window.open(value, '_blank', 'noopener,noreferrer')} aria-label="Xem ảnh minh chứng"><img src={value} alt="Ảnh minh chứng quản trị kênh"/></button> : <span aria-hidden="true">{renderIcon()}</span>}
-        <div className="partner-channel-proof-file"><strong title={value ? fileNames.current.get(value) : undefined}>{uploading ? 'Đang tải ảnh…' : value ? fileNames.current.get(value) || 'Ảnh quản trị đã đính kèm' : 'Tải ảnh quản trị'}</strong>{value && <small>Đã đính kèm</small>}</div>
-        <button type="button" className="partner-channel-proof-pick" disabled={uploading} onClick={() => fileInputRef.current?.click()}>{uploading ? <Loader2 size={15} className="animate-spin"/> : value ? 'Thay ảnh' : 'Chọn ảnh'}</button>
-        {value && <button type="button" disabled={uploading} className="partner-channel-proof-remove" onClick={() => onChange('')} aria-label={`Xóa ${label}`}><Trash2 size={14}/></button>}
+        {uploading ? (
+          <div role="status" className="flex w-full items-center justify-center gap-2 text-sm">
+            <Loader2 size={16} className="animate-spin text-[#B88E4F]" aria-hidden="true" />
+            Đang tải ảnh…
+          </div>
+        ) : <>
+        {value && (
+          <>
+            <button type="button" className="partner-channel-proof-preview" onClick={() => window.open(value, '_blank', 'noopener,noreferrer')} aria-label="Xem ảnh minh chứng">
+              <img src={value} alt="Ảnh minh chứng quản trị kênh"/>
+            </button>
+            <div className="partner-channel-proof-file">
+              <strong title={fileNames.current.get(value)}>{fileNames.current.get(value) || 'Ảnh quản trị kênh'}</strong>
+              <small>Đã đính kèm</small>
+            </div>
+          </>
+        )}
+        <button type="button" className="partner-channel-proof-pick" onClick={openPicker}>
+          {value ? 'Thay ảnh' : <><Camera size={19} color="#B88E4F" />Chọn ảnh</>}
+        </button>
+        {value && (
+          <button type="button" className="partner-channel-proof-remove" aria-label={`Xóa ${label}`}
+            onClick={() => {
+              onChange('');
+              toast.success('Đã gỡ ảnh quản trị kênh.');
+            }}>
+            <Trash2 size={14} />
+          </button>
+        )}
+        </>}
       </div>
       <p className="partner-channel-proof-hint">PNG, JPG, WEBP · Tối đa 5 MB</p>
     </div>;
@@ -133,7 +175,7 @@ export const ImageUploadDropzone: React.FC<ImageUploadDropzoneProps> = ({
 
         <div
           onClick={() => !value && fileInputRef.current?.click()}
-          className={`flex items-center p-3 rounded-xl transition-all duration-200 ${conciseDocument ? 'min-h-[88px] flex-wrap gap-x-3 gap-y-2 border border-[#EAE4D7] bg-white' : 'min-h-[72px] gap-3.5'} ${
+          className={`document-upload-box flex items-center p-3 rounded-xl transition-all duration-200 ${conciseDocument ? 'min-h-[88px] flex-wrap gap-x-3 gap-y-2 border border-[#EAE4D7] bg-white' : 'min-h-[72px] gap-3.5'} ${
             conciseDocument ? '' :
             value
               ? 'bg-white border border-[#EAE4D7] shadow-2xs'

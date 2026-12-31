@@ -3,7 +3,8 @@ import { DealApprovalInfo } from './DealRateInfo';
 import { DealDatePreview, DealTermField, useDealTerm, validDealDays } from './DealDatePreview';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCommissionPolicy } from '../../services/commission-policy.service';
-import { useState, useRef } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { useState, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Handshake,
@@ -24,6 +25,7 @@ interface Props {
   collaboratorName: string;
   storeId?: string;
   preferredProductId?: string;
+  onBack?: () => void;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -70,6 +72,7 @@ export function CreateExclusiveDealModal({
   collaboratorName,
   storeId,
   preferredProductId,
+  onBack,
   onClose,
   onSuccess,
 }: Props) {
@@ -100,7 +103,6 @@ export function CreateExclusiveDealModal({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setError] = useState<string | null>(null);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const submitInFlight = useRef(false);
 
   const selectedPolicyProducts=products.filter(product=>selectedProductIds.includes(product.id));
@@ -192,16 +194,10 @@ export function CreateExclusiveDealModal({
   const isDaysInvalid = !validDealDays(numDays);
 
   const inputClass = 'h-[42px] w-full rounded-lg border border-[#EAE4D7] bg-white px-3 pr-12 text-sm font-semibold tabular-nums outline-none focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/10';
-  const modalContent = (
-    <div role="dialog" aria-modal="true" aria-labelledby="deal-modal-title" className="fixed inset-0 z-[120] flex items-center justify-center bg-[#231D15]/50 p-3 backdrop-blur-xs sm:p-4">
-      <div ref={dialogRef} className="shop-deal-offer-dialog flex w-full max-w-[960px] max-h-[90dvh] flex-col overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-xl">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EAE4D7] px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]"><Handshake size={20}/></span>
-            <div className="min-w-0"><h2 id="deal-modal-title" className="text-base font-semibold">Đề xuất thỏa thuận độc quyền</h2><p className="mt-0.5 truncate text-xs text-[#7D715E]">{collaboratorName}{tierName && ' · Bậc '+tierName}</p></div>
-          </div>
-          <button type="button" onClick={onClose} disabled={submitting} aria-label="Đóng" className="grid size-9 shrink-0 place-items-center rounded-lg text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-40"><X size={20}/></button>
-        </header>
+  return (
+    <DealDialogFrame title="Đề xuất thỏa thuận độc quyền"
+      subtitle={collaboratorName + (tierName ? ' · Bậc ' + tierName : '')}
+      onClose={onClose} busy={submitting}>
         {error && <div role="alert" className="mx-5 mt-3 flex shrink-0 items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#DC2626]"><AlertCircle size={16} className="shrink-0"/><span>{error}</span>{productQuery.isError && <button type="button" className="underline" onClick={() => void productQuery.refetch()}>Thử lại</button>}</div>}
         <div className="deal-offer-body grid auto-rows-max min-h-0 grid-cols-1 overflow-y-auto overscroll-y-contain min-[910px]:grid-rows-[minmax(0,1fr)] min-[910px]:overflow-hidden min-[910px]:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]">
           <section className="deal-offer-catalog flex min-h-0 min-w-0 flex-col border-b border-[#EAE4D7] md:border-r md:border-b-0">
@@ -244,8 +240,31 @@ export function CreateExclusiveDealModal({
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] bg-white px-5 py-4">
           <div className="exclusive-deal-summary text-xs tabular-nums text-[#7D715E]">{selectedProductIds.length} sản phẩm · {commissionRate === '' ? '—' : commissionRate+'%'} · {targetOrders || 0} đơn · {isDaysInvalid?'Chưa chọn thời hạn':commitmentDays+' ngày'}</div>
-          <div className="flex items-center gap-2"><button type="button" onClick={onClose} disabled={submitting} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-4 text-xs font-semibold hover:bg-[#FAF8F5] disabled:opacity-40">Quay lại</button><button type="button" onClick={handleSubmit} disabled={!policy || submitting || !selectedProductIds.length || loadingProducts || isRateInvalid || isOrdersInvalid || isDaysInvalid} className="flex h-[42px] items-center justify-center gap-2 rounded-lg border border-[#B88E4F] bg-[#C59B58] px-5 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:opacity-40">{submitting ? <Loader2 size={15} className="animate-spin"/> : <Handshake size={16}/>}<span>{submitting?'Đang gửi…':'Gửi đề xuất'}</span></button></div>
+          <div className="flex items-center gap-2"><button type="button" onClick={onBack ?? onClose} disabled={submitting} className="h-[42px] rounded-lg border border-[#EAE4D7] bg-white px-4 text-xs font-semibold hover:bg-[#FAF8F5] disabled:opacity-40">{onBack ? 'Quay lại' : 'Hủy'}</button><button type="button" onClick={handleSubmit} disabled={!policy || submitting || !selectedProductIds.length || loadingProducts || isRateInvalid || isOrdersInvalid || isDaysInvalid} className="flex h-[42px] items-center justify-center gap-2 rounded-lg border border-[#B88E4F] bg-[#C59B58] px-5 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:cursor-not-allowed disabled:opacity-40">{submitting ? <Loader2 size={15} className="animate-spin"/> : <Handshake size={16}/>}<span>{submitting?'Đang gửi…':'Gửi đề xuất'}</span></button></div>
         </footer>
+    </DealDialogFrame>
+  );
+}
+
+export function DealDialogFrame({ title, subtitle, onClose, busy = false, children }: {
+  title: string;
+  subtitle: string;
+  onClose: () => void;
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  const { dialog } = useDialogFocus(true, () => { if (!busy) onClose(); });
+  const modalContent = (
+    <div role="dialog" aria-modal="true" aria-labelledby="deal-modal-title" className="fixed inset-0 z-[120] flex items-center justify-center bg-[#231D15]/50 p-3 backdrop-blur-xs sm:p-4">
+      <div ref={dialog} tabIndex={-1} className="shop-deal-offer-dialog flex w-full max-w-[960px] max-h-[90dvh] flex-col overflow-hidden outline-none border border-[#EAE4D7] bg-white text-[#1A1612] shadow-xl">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EAE4D7] px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]"><Handshake size={20}/></span>
+            <div className="min-w-0"><h2 id="deal-modal-title" className="text-base font-semibold">{title}</h2><p className="mt-0.5 truncate text-xs text-[#7D715E]">{subtitle}</p></div>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Đóng" className="grid size-9 shrink-0 place-items-center rounded-lg text-[#7D715E] hover:bg-[#FAF8F5] disabled:opacity-40"><X size={20}/></button>
+        </header>
+        {children}
       </div>
     </div>
   );

@@ -21,7 +21,19 @@ export interface EligibleProduct {
   estimatedCommissionAmount: number;
 }
 
+export function linkShareWarning(link: ReferralLinkItem): string | null {
+  if (link.destinationWarning || link.destinationLabel) return link.destinationWarning || link.destinationLabel || null;
+  if (link.status === 'PAUSED') return 'Liên kết đang tạm ngừng.';
+  if (link.status === 'EXPIRED' || (link.expiresAt && Date.parse(link.expiresAt) <= Date.now())) return 'Liên kết đã hết hạn.';
+  if (link.status === 'BLOCKED') return 'Liên kết bị khóa.';
+  if (link.status !== 'ACTIVE') return 'Chưa xác định trạng thái liên kết.';
+  return link.shortUrl ? null : 'Thiếu địa chỉ liên kết.';
+}
+
 export interface ReferralLinkItem {
+  updatedAt?: string;
+  destinationWarning?: string | null;
+  destinationLabel?: string | null;
   id: string;
   collaboratorId: string;
   storeId: string;
@@ -48,12 +60,16 @@ export interface ReferralLinkItem {
   qrCodeUrl: string | null;
   qrDownloadCount?: number;
   totalClicks: number;
+  validClicks?: number;
   uniqueClicks: number;
   totalOrders: number;
   createdAt: string;
   commissionRate?: number | null;
   commissionType?: 'OPEN_OFFER' | 'CAMPAIGN' | 'EXCLUSIVE_DEAL';
   product: {
+    isDeleted?: boolean;
+    deletedAt?: string | null;
+    isActive?: boolean;
     id: string;
     title: string;
     imageUrl: string | null;
@@ -66,6 +82,9 @@ export interface ReferralLinkItem {
     };
   };
   store: {
+    isDeleted?: boolean;
+    deletedAt?: string | null;
+    isActive?: boolean;
     id: string;
     name: string;
     slug: string;
@@ -94,6 +113,10 @@ export interface CreateReferralLinkPayload {
 }
 
 export interface ExclusiveDealProposal {
+  initiatedById?: string | null;
+  initiatorRole?: 'SHOP_MANAGER' | 'COLLABORATOR';
+  categoryEffectiveAt?: string | null;
+  standardRate?: number;
   approvalThreshold?:number;maxRate?:number;maxVoucherRate?:number;policyVersion?:string;
   scopeType?: 'SINGLE_PRODUCT' | 'SELECTED_PRODUCTS' | 'STORE_WIDE';
   targetRevenue?: number | string | null;
@@ -143,6 +166,7 @@ export type LinkReportRow = Pick<ReferralLinkItem,
 };
 
 export interface QueryReferralLinksParams {
+  days?: number;
   from?: string;
   to?: string;
   remuneration?: string;
@@ -214,7 +238,7 @@ export const referralLinksService = {
 
   async getShopExclusiveDeals(): Promise<ExclusiveDealProposal[]> {
     return readDealPages(async (page, after) => {
-      const res: any = await api.get('/affiliate-deals/shop', { params: { page, after } });
+      const res: any = await api.get('/affiliate-deals/shop', { params: { page, after }, headers: { 'x-skip-cache': '1' } });
       return (res?.data ?? res) as DealPage<ExclusiveDealProposal>;
     });
   },
@@ -262,19 +286,22 @@ export const referralLinksService = {
     return res?.data || res || [];
   },
 
-  async syncCooperationLinks(storeId?: string): Promise<void> {
+  async syncCooperationLinks(storeId?: string): Promise<number> {
     try {
-      await api.post('/collaborator/referral-links/sync-cooperation', {}, { params: { storeId } });
+      const result = await api.post('/collaborator/referral-links/sync-cooperation', {}, { params: { storeId } });
+      const payload = result.data?.data ?? result.data ?? result;
+      return Number(payload.created ?? 0);
     } catch (error) {
       // Existing links remain usable while a server runs the previous API release.
       const status = (error as { status?: number; response?: { status?: number } }).status
         ?? (error as { response?: { status?: number } }).response?.status;
       if (status !== 404 && status !== 405) throw error;
+      return 0;
     }
   },
 
-  async getMyLinks(params?: QueryReferralLinksParams): Promise<{ data: ReferralLinkItem[]; meta: any; summary?: { totalClicks: number; uniqueClicks: number; totalOrders: number } }> {
-    const res: any = await api.get('/collaborator/referral-links', { params });
+  async getMyLinks(params?: QueryReferralLinksParams): Promise<{ data: ReferralLinkItem[]; meta: any; summary?: { totalClicks: number; uniqueClicks: number; totalOrders: number; validClicks?: number } }> {
+    const res: any = await api.get('/collaborator/referral-links', { params, headers: { 'x-skip-cache': '1' } });
     const payload = res?.data || res;
     return {
       data: payload?.data || [],

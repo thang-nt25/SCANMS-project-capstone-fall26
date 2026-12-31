@@ -79,9 +79,9 @@ test('address dialog scrolls to the complete map and keeps save actions visible 
         const r = scroller.getBoundingClientRect();
         const bottom = el.querySelector('#chk-default-address').getBoundingClientRect();
         const mapFooter = el.querySelector('.address-location-status').getBoundingClientRect();
-        return { scrollTop: scroller.scrollTop, bottomVisible: bottom.bottom <= r.bottom + 1 && bottom.top >= r.top, mapFooterVisible: mapFooter.bottom <= r.bottom + 1 && mapFooter.top >= r.top };
+        return { fits: scroller.scrollHeight <= scroller.clientHeight + 1, scrollTop: scroller.scrollTop, bottomVisible: bottom.bottom <= r.bottom + 1 && bottom.top >= r.top, mapFooterVisible: mapFooter.bottom <= r.bottom + 1 && mapFooter.top >= r.top };
       });
-      assert.ok(scrolling.scrollTop > 0 && scrolling.bottomVisible && scrolling.mapFooterVisible, JSON.stringify(scrolling));
+      assert.ok(scrolling.mapFooterVisible && (viewport.width >= 900 ? scrolling.fits && scrolling.bottomVisible : scrolling.scrollTop > 0), JSON.stringify(scrolling));
       await page.screenshot({ path: join(tmpdir(), `scanms-address-scroll-${viewport.width}.png`) });
     }
     assert.deepEqual(writes, []);

@@ -228,6 +228,10 @@ export class WalletSummaryService {
       ...(query.balanceBucket ? { balanceBucket: query.balanceBucket } : {}),
       ...(query.days ? { createdAt: { gte: new Date(Date.now() - query.days * 86400000) } } : {}),
     };
+    if (query.date) {
+      const start = new Date(query.date + 'T00:00:00+07:00');
+      where.createdAt = { gte: start, lt: new Date(start.getTime() + 86400000) };
+    }
     const search = query.search?.trim();
     if (search) {
       const matchingOrders = await this.prisma.order.findMany({

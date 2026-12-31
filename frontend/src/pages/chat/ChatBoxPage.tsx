@@ -1,3 +1,8 @@
+import { ChatAvatar } from '../../components/chat/ChatAvatar';
+import { customerOrderStatuses, OrderDraft, OrderShare, readOrderShare, type DraftOrder } from '../../components/chat/OrderShare';
+import { MerchantOrderDetailModal } from "../../components/orders/MerchantOrderDetailModal";
+import { Eye, Pencil, Truck, ArrowUpRight, ChevronDown, Paperclip, MoreHorizontal } from 'lucide-react';
+import {Bookmark as Saved, Mail as MailIcon, Layers as LayersIcon, Plus as AddChat} from 'lucide-react';
 import { PinnedDealsBar } from '../../components/chat/PinnedDealsBar';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { replyActionClass, replyHighlightClass } from '../../components/chat/chat-reply.styles';
@@ -23,7 +28,6 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowLeft,
-  CheckCircle2,
   AlertTriangle,
   Handshake,
   Tag,
@@ -69,43 +73,7 @@ function removeAccents(str: string): string {
     .replace(/[đĐ]/g, 'd');
 }
 
-function ChatAvatar({
-  src,
-  name,
-  className,
-}: {
-  src?: string | null;
-  name: string;
-  className: string;
-}) {
-  const [failedSource, setFailedSource] = useState<string | null>(null);
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase() || 'S';
 
-  return (
-    <span className={`${className} relative inline-flex items-center justify-center overflow-hidden bg-[#F3EFE6] text-[#B88E4F] font-bold`}>
-      <span aria-hidden="true">{initials}</span>
-      {src && failedSource !== src && (
-        <img
-          src={src}
-          alt={name}
-          className="absolute inset-0 h-full w-full object-cover"
-          onError={() => setFailedSource(src)}
-          onLoad={(e) => {
-            if (e.currentTarget.naturalWidth <= 2 || e.currentTarget.naturalHeight <= 2) {
-              setFailedSource(src);
-            }
-          }}
-        />
-      )}
-    </span>
-  );
-}
 
 const ACCENTED_STRICT_PATTERNS = [
   'đụ', 'chó', 'lồn', 'cặc', 'buồi', 'sủa', 'đĩ', 'phò', 'dái', 'đéo', 'đell', 'cút', 'địt', 'chịch', 'xoạc'
@@ -310,6 +278,11 @@ function NewConversationModal({
   asCustomer: boolean;
   customerMode?: boolean;
 }) {
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -336,13 +309,17 @@ function NewConversationModal({
       setError('');
       try {
         const endpoint = customerMode
-          ? `/chat/search-customers?q=${encodeURIComponent(q.trim())}`
+          ? `/chat/search-customers?q=${encodeURIComponent(q.trim())}&filter=${filter}&page=${page}`
           : isShop
           ? `/chat/search-collaborators?q=${encodeURIComponent(q.trim())}`
           : `/chat/search-stores?q=${encodeURIComponent(q.trim())}`;
         const res: any = await api.get(endpoint, { signal: controller.signal, headers: { 'x-skip-cache': '1' } });
         if (controller.signal.aborted) return;
-        const list = Array.isArray(res) ? res : res?.data || [];
+        const data = res?.data ?? res;
+        const list = Array.isArray(data) ? data : data?.items ?? [];
+        setTotal(data?.total ?? list.length);
+        setPages(data?.pages ?? 1);
+        if (listRef.current) listRef.current.scrollTop = 0;
         setResults(list);
       } catch {
         if (!controller.signal.aborted) { setResults([]); setError('Không tải được danh sách. Vui lòng thử lại.'); }
@@ -350,12 +327,12 @@ function NewConversationModal({
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [isShop, customerMode]
+    [isShop, customerMode, filter, page]
   );
 
   useEffect(() => {
-    const t = setTimeout(() => search(query), 200);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => search(query), query ? 200 : 0);
+    return () => { clearTimeout(t); searchRequest.current?.abort(); };
   }, [query, search, attempt]);
 
   const startChat = async (item: any) => {
@@ -388,6 +365,7 @@ function NewConversationModal({
     >
       <div
         ref={dialog}
+        data-customer-picker={customerMode || undefined}
         className="relative grid grid-rows-[auto_auto_minmax(0,1fr)_auto] min-h-0 w-full max-w-[520px] overflow-hidden bg-white text-[#1A1612] border border-[#EAE4D7] rounded-2xl sm:rounded-[20px] shadow-[0_24px_80px_rgba(35,29,21,0.16)] outline-none"
         style={{ height: 'min(640px, calc(100dvh - 40px))', maxHeight: 'calc(100dvh - 40px)' }}
         role="dialog"
@@ -401,7 +379,7 @@ function NewConversationModal({
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
-              <h3 id="new-chat-title" className="m-0 text-base sm:text-[19px] font-bold leading-snug tracking-tight text-[#1A1612]">Cuộc trò chuyện mới</h3>
+              <h3 id="new-chat-title" className="m-0 text-base sm:text-[19px] font-bold leading-snug tracking-tight text-[#1A1612]">{customerMode ? 'Hội thoại mới' : 'Cuộc trò chuyện mới'}</h3>
               <p className="m-0 mt-1 text-xs leading-relaxed text-[#7D715E]">
                 {customerMode ? 'Chọn khách đã mua hàng hoặc đã liên hệ gian hàng.' : isShop ? 'Chọn KOL / CTV để trao đổi hợp tác.' : 'Chọn gian hàng để bắt đầu trao đổi.'}
               </p>
@@ -424,28 +402,33 @@ function NewConversationModal({
               aria-label={customerMode ? 'Tìm khách hàng' : isShop ? 'Tìm KOL / CTV' : 'Tìm gian hàng'}
               autoFocus
               placeholder={
-                customerMode ? 'Tìm theo tên, email, số điện thoại khách...'
+                customerMode ? 'Tìm tên, số điện thoại, email hoặc mã đơn hàng...'
                 : isShop
                   ? 'Tìm theo tên, email, sđt KOL...'
                   : 'Tìm theo tên shop, email chủ shop...'
               }
               value={query}
-              onChange={e => { searchRequest.current?.abort(); setQuery(e.target.value); }}
+              onChange={e => { searchRequest.current?.abort(); setPage(1); setQuery(e.target.value); }}
               className="block w-full h-11 pl-10 pr-10 border border-[#EAE4D7] rounded-[11px] bg-[#FAF8F5] text-[#1A1612] text-xs sm:text-[13px] outline-none focus:bg-white focus:border-[#C59B58] focus:ring-2 focus:ring-[#C59B58]/10 transition-all placeholder:text-[#7D715E]"
             />
             {query && (
               <button
                 className="grid place-items-center shrink-0 w-8 h-8 text-[#7D715E] hover:text-[#1A1612] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
                 aria-label="Xóa tìm kiếm"
-                onClick={() => setQuery('')}
+                onClick={() => { setPage(1); setQuery(''); }}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+          {customerMode && <div className="recipient-tabs" role="group" aria-label="Lọc khách hàng">
+            {[['all','Tất cả'], ['orders','Đã mua hàng'], ['contact','Đã liên hệ']].map(([value,label]) =>
+              <button key={value} aria-pressed={filter === value} onClick={() => {setPage(1); setFilter(value);}}>{label}</button>
+            )}
+          </div>}
         </div>
 
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-2 sm:px-3 pb-3 [scrollbar-width:thin]">
+        <div ref={listRef} className="min-h-0 overflow-y-auto overscroll-contain px-2 sm:px-3 pb-3 [scrollbar-width:thin]">
           {error && <div role="alert" className="p-3 text-xs text-[#DC2626]">{error}<button type="button" className="ml-2 underline" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>}
           {loading && (
             <div className="flex flex-col items-center gap-2.5 py-12 px-4 text-xs text-[#7D715E]">
@@ -481,7 +464,9 @@ function NewConversationModal({
                       {isShop ? item.fullName : item.name}
                     </div>
                     <div className="overflow-hidden text-ellipsis whitespace-nowrap mt-0.5 text-[#7D715E] text-[11px] leading-snug">
-                      {customerMode ? 'Khách hàng của gian hàng' : isShop
+                      {customerMode ? (item.orderCount
+                        ? <>{item.orderCount} đơn{item.lastOrderAt && ' · Gần nhất ' + new Date(item.lastOrderAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day:'2-digit', month:'2-digit', year:'numeric' })}</>
+                        : item.hasConversation ? 'Đã liên hệ' : 'Khách hàng') : isShop
                         ? item.email
                         : item.owner?.fullName
                           ? `Chủ: ${item.owner.fullName}`
@@ -496,23 +481,34 @@ function NewConversationModal({
                   onClick={() => startChat(item)}
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-[#B88E4F]" aria-hidden="true" />
-                  {creating === item.id ? 'Đang mở...' : 'Nhắn tin'}
+                  {creating === item.id ? 'Đang mở...' : customerMode && item.hasConversation ? 'Mở hội thoại' : 'Nhắn tin'}
                 </button>
               </div>
             ))}
         </div>
         <div className="px-4 sm:px-5 py-3 border-t border-[#EAE4D7] bg-[#FAF8F5] text-[#7D715E] text-[11px] select-none">
+          {customerMode ? <div className="recipient-footer">
+            <span aria-live="polite">{loading ? 'Đang tìm…' : error && !results.length ? 'Chưa tải được danh sách' : total + ' khách hàng'}</span>
+            {pages > 1 && <div>
+              <button disabled={loading || page === 1} onClick={() => setPage(page-1)}>Trước</button>
+              {page}/{pages}
+              <button disabled={loading || page >= pages} onClick={() => setPage(page+1)}>Sau</button>
+            </div>}
+          </div> : <>
           <div className="flex items-center justify-between gap-3 font-semibold">
             <span>{customerMode ? 'Khách hàng' : isShop ? 'KOL / CTV' : 'Gian hàng'}</span>
             <span aria-live="polite" className="font-normal">{loading ? 'Đang tìm…' : `${results.length} kết quả`}</span>
           </div>
           <p className="m-0 mt-1">Chọn người nhận để mở cuộc trò chuyện.</p>
+          </>}
         </div>
       </div>
     </div>
   ), document.body);
 }
 
+const inboxTabs = ['Hội thoại','Chưa đọc','Đã đánh dấu','Tin nhắn mẫu'];
+const inboxIcons = [MessageSquare, MailIcon, Saved, LayersIcon];
 const CSKH_QUICK_REPLY_GROUPS = [
   {
     title: 'Chào hỏi',
@@ -550,9 +546,13 @@ const CSKH_QUICK_REPLY_GROUPS = [
   },
 ];
 
+const customerDrawerClass = "absolute inset-x-0 bottom-0 z-40 flex h-[min(75dvh,calc(100%-2rem))] min-h-0 flex-col overflow-hidden rounded-t-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_-8px_30px_#231D1526] sm:inset-y-0 sm:left-auto sm:h-auto sm:w-[min(380px,55%)] sm:rounded-none sm:border-y-0 sm:border-r-0 sm:shadow-[-8px_0_24px_#231D151a] xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none";
+
 type ShareableCoupon = PublicStoreCoupon & {
   displayCode?: string;
   couponType?: string;
+  kolName?: string;
+  kolAvatar?: string | null;
 };
 
 function useCustomerChatPicker(
@@ -561,7 +561,15 @@ function useCustomerChatPicker(
   locked: { readonly current: boolean },
   maxWidth: number,
   composer?: HTMLDivElement | null,
+  drawer = false,
 ) {
+  const [docked, setDocked] = useState(() => drawer && window.innerWidth >= 640);
+  useLayoutEffect(() => {
+    if (!drawer) return;
+    const change = () => setDocked(window.innerWidth >= 640);
+    window.addEventListener('resize',change);
+    return () => window.removeEventListener('resize',change);
+  }, [drawer]);
   const [position, setPosition] = useState({ left: 0, width: 0, maxHeight: 0, edge: 0, above: false });
   const panelRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -572,23 +580,24 @@ function useCustomerChatPicker(
   }, [anchor, locked, onClose]);
 
   useLayoutEffect(() => {
+    if (docked) return;
     const viewport = window.visualViewport;
     const update = () => {
       const narrow = Boolean(composer) && (viewport?.width ?? window.innerWidth) < 640;
-      const rect = (narrow && composer ? composer : anchor).getBoundingClientRect();
+      const rect = (composer ?? anchor).getBoundingClientRect();
       const viewportTop = viewport?.offsetTop ?? 0;
       const viewportLeft = viewport?.offsetLeft ?? 0;
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
       const viewportRight = viewportLeft + (viewport?.width ?? window.innerWidth);
-      const width = Math.min(maxWidth, viewportRight - viewportLeft - 24);
+      const width = Math.min(maxWidth, viewportRight - viewportLeft - 24, composer ? rect.width : Infinity);
       const aboveEdge = Math.min(rect.top - 8, viewportBottom - 12);
       const belowEdge = Math.max(rect.bottom + 8, viewportTop + 12);
       const spaceAbove = aboveEdge - viewportTop - 12;
       const spaceBelow = viewportBottom - belowEdge - 12;
-      const heightLimit = narrow ? Math.min(340, Math.floor((viewport?.height ?? window.innerHeight) * 0.52)) : 340;
+      const heightLimit = narrow ? Math.min(340, Math.floor((viewport?.height ?? window.innerHeight) * 0.52)) : composer ? 380 : 340;
       const above = spaceAbove >= heightLimit || spaceAbove >= spaceBelow;
       setPosition({
-        left: Math.max(viewportLeft + 12, Math.min(rect.right - width, viewportRight - width - 12)),
+        left: Math.max(viewportLeft + 12, Math.min(composer ? rect.left : rect.right - width, viewportRight - width - 12)),
         width,
         maxHeight: Math.max(0, Math.min(heightLimit, above ? spaceAbove : spaceBelow)),
         edge: above ? window.innerHeight - aboveEdge : belowEdge,
@@ -614,7 +623,7 @@ function useCustomerChatPicker(
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
     };
-  }, [anchor, composer, maxWidth]);
+  }, [anchor, composer, maxWidth, docked]);
 
   useEffect(() => {
     if (window.matchMedia('(pointer: fine)').matches) {
@@ -627,7 +636,7 @@ function useCustomerChatPicker(
   useEffect(() => {
     const handlePointer = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Node && !panelRef.current?.contains(target) && !anchor.contains(target)) close(false);
+      if (!docked && target instanceof Node && !panelRef.current?.contains(target) && !anchor.contains(target)) close(false);
     };
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -640,7 +649,7 @@ function useCustomerChatPicker(
       document.removeEventListener('pointerdown', handlePointer);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [anchor, close]);
+  }, [anchor, close, docked]);
 
   const style = {
     left: position.left,
@@ -648,46 +657,31 @@ function useCustomerChatPicker(
     maxHeight: position.maxHeight,
     ...(position.above ? { bottom: position.edge } : { top: position.edge }),
   };
-  return { panelRef, searchRef, close, style };
+  return { panelRef, searchRef, close, style, docked };
+}
+
+function couponAvailable(coupon: ShareableCoupon) {
+  return (coupon.remainingUses == null || coupon.remainingUses > 0) &&
+    (!coupon.expiresAt || Date.parse(coupon.expiresAt) > Date.now());
 }
 
 function CustomerCouponPicker({ storeId, anchor, onClose, onSelectCoupon }: {
   storeId: string;
   anchor: HTMLButtonElement;
   onClose(): void;
-  onSelectCoupon(coupon: ShareableCoupon): Promise<boolean>;
+  onSelectCoupon(coupon: ShareableCoupon): void;
 }) {
   const [coupons, setCoupons] = useState<ShareableCoupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [sendError, setSendError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
-  const [sendingCouponId, setSendingCouponId] = useState<string | null>(null);
-  const sendingRef = useRef(false);
-  const { panelRef, searchRef, close, style } = useCustomerChatPicker(anchor, onClose, sendingRef, 460);
-
-  const send = async (coupon: ShareableCoupon) => {
-    if (sendingRef.current) return;
-    sendingRef.current = true;
-    setSendingCouponId(coupon.id);
-    setSendError('');
-    try {
-      if (await onSelectCoupon(coupon)) {
-        if (panelRef.current?.contains(document.activeElement) && anchor.isConnected) {
-          anchor.focus({ preventScroll: true });
-        }
-        onClose();
-      } else {
-        setSendError('Chưa gửi được mã. Bạn có thể thử lại.');
-      }
-    } catch {
-      setSendError('Chưa gửi được mã. Bạn có thể thử lại.');
-    } finally {
-      sendingRef.current = false;
-      setSendingCouponId(null);
-    }
-  };
+  const [page, setPage] = useState(1);
+  const [details, setDetails] = useState('');
+  const unlocked = useRef(false);
+  const { panelRef, searchRef, close, style, docked } = useCustomerChatPicker(anchor, onClose, unlocked, 460, undefined, true);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { list.current?.scrollTo({top:0}); setDetails(''); }, [page,query]);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -699,39 +693,77 @@ function CustomerCouponPicker({ storeId, anchor, onClose, onSelectCoupon }: {
       const rows = response?.data?.data ?? response?.data ?? response;
       if (!Array.isArray(rows)) throw new Error('Invalid coupon list');
       setCoupons(rows.filter((row: ShareableCoupon) =>
-        row.couponType === 'KOL_EXCLUSIVE' && row.benefitType === 'GOODS' && row.fundingSource === 'SHOP_FUNDED'));
+        couponAvailable(row) && row.couponType === 'KOL_EXCLUSIVE' && row.benefitType === 'GOODS' && row.fundingSource === 'SHOP_FUNDED'));
     }).catch(() => { if (active) setLoadError('Không tải được mã ưu đãi.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [attempt, storeId]);
 
-  const searchTerm = query.trim().toLowerCase();
-  const visibleCoupons = coupons.filter(coupon => (coupon.displayCode || coupon.code).toLowerCase().includes(searchTerm));
-  return createPortal(
+  const term = removeAccents(query.trim().toLowerCase());
+  const visibleCoupons = coupons.filter(c => removeAccents([c.displayCode || c.code, c.kolName].join(' ').toLowerCase()).includes(term));
+  const pages = Math.max(1,Math.ceil(visibleCoupons.length / 5));
+  const selected = coupons.find(c => c.id === details);
+  const scrollPosition = useRef(0);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (selected) backButton.current?.focus({preventScroll:true});
+    else if (detailTrigger.current) {
+      if (list.current) list.current.scrollTop = scrollPosition.current;
+      detailTrigger.current.focus({preventScroll:true});
+      detailTrigger.current = null;
+    }
+  }, [selected]);
+  const panel = (
     <section
       id="customer-coupon-picker"
       ref={panelRef}
       role="dialog"
       aria-labelledby="customer-coupon-title"
       tabIndex={-1}
-      className="fixed z-[120] flex flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_8px_28px_#231D1526] outline-none"
-      style={style}
+      className={docked ? customerDrawerClass : 'fixed z-[120] flex flex-col overflow-hidden border border-[#EAE4D7] bg-white shadow-lg'}
+      style={docked ? undefined : style}
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-1.5">
-        <h3 id="customer-coupon-title" className="flex items-center gap-2 text-sm font-semibold">
-          <Ticket size={16} aria-hidden="true" className="text-[#B88E4F]" />
-          Mã ưu đãi KOL
+      <header className="flex shrink-0 items-center justify-between gap-2">
+        <h3 id="customer-coupon-title" className="flex items-center gap-2">
+          <Ticket size={17} color="#B88E4F"/>{selected ? 'Chi tiết mã ưu đãi' : 'Mã ưu đãi KOL'}
+          {!selected && !loading && !loadError && <small>{visibleCoupons.length}</small>}
         </h3>
-        <button type="button" aria-label="Đóng bảng chọn mã" disabled={sendingCouponId !== null} onClick={() => close()} className="grid size-8 place-items-center rounded-lg text-[#7D715E] hover:bg-[#F3EFE6] disabled:opacity-50">
-          <X size={16} />
-        </button>
+        <button type="button" aria-label="Đóng bảng chọn mã" onClick={()=>close()} className="grid size-8 place-items-center hover:bg-[#FBF5EB]"><X size={16}/></button>
       </header>
-      <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-[#EAE4D7] px-2.5 focus-within:border-[#B88E4F]">
-        <Search size={15} aria-hidden="true" className="shrink-0 text-[#7D715E]" />
-        <input ref={searchRef} aria-label="Tìm mã ưu đãi" placeholder="Tìm mã ưu đãi…" value={query} disabled={sendingCouponId !== null} onChange={event => setQuery(event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#7D715E]" />
+      {selected && <>
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-[#EAE4D7] px-3.5 py-3 text-sm">
+          <div className="flex items-center gap-2 bg-[#FBF5EB] p-3">
+            <ChatAvatar src={selected.kolAvatar} name={selected.kolName || selected.code} className="size-10 shrink-0 object-cover"/>
+            <div className="min-w-0"><strong className="block break-all">{selected.displayCode || selected.code}</strong>
+            <p className="text-xs text-[#765629]">{selected.kolName || 'Mã độc quyền KOL'}</p></div>
+          </div>
+          <dl className="divide-y divide-[#EAE4D7]">
+            {[
+              ['Ưu đãi',chatVoucherDiscount(selected)],
+              ['Giảm tối đa',selected.maximumDiscountAmount ? Number(selected.maximumDiscountAmount).toLocaleString('vi-VN')+' ₫' : 'Không giới hạn'],
+              ['Đơn tối thiểu',selected.minimumOrderAmount ? Number(selected.minimumOrderAmount).toLocaleString('vi-VN')+' ₫' : 'Không yêu cầu'],
+              ['Lượt còn lại',selected.remainingUses ?? 'Không giới hạn'],
+              ['Hết hạn (giờ Việt Nam)',selected.expiresAt ? new Date(selected.expiresAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}) : 'Không giới hạn'],
+            ].map(([label,value])=><div key={label} className="flex justify-between gap-3 py-3 text-[13px]"><dt className="text-[#7D715E]">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>)}
+          </dl>
+          <h4 className="border-t border-[#EAE4D7] py-2">Phạm vi áp dụng</h4>
+          <ul className="space-y-1 text-[13px]">
+            {(selected.scopeType === 'PRODUCTS' ? selected.products?.map(p=>p.title) || ['Theo sản phẩm'] :
+              selected.scopeType === 'CATEGORIES' ? selected.categories || ['Theo danh mục'] :
+              [selected.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : 'Theo điều kiện của mã']).map((name,i)=><li key={i}>{name}</li>)}
+          </ul>
+        </div>
+        <footer className="shrink-0 gap-2 border-t border-[#EAE4D7]">
+          <button ref={backButton} type="button" onClick={()=>setDetails('')}><ArrowLeft size={16}/>Quay lại</button>
+          <button type="button" className="border border-[#EEDFC6] bg-[#FBF5EB] px-4" disabled={!couponAvailable(selected)} onClick={()=>{onSelectCoupon(selected);onClose()}}><Send size={15}/>Chọn gửi</button>
+        </footer>
+      </>}
+      <label hidden={!!selected} className="flex shrink-0 items-center gap-2 border border-[#EAE4D7] px-2.5 focus-within:border-[#C59B58]">
+        <Search size={16} color="#7D715E"/>
+        <input ref={searchRef} aria-label="Tìm mã ưu đãi" placeholder="Tìm mã ưu đãi hoặc tên KOL…" value={query} onChange={e=>{setQuery(e.target.value); setPage(1)}} className="min-w-0 flex-1 outline-none"/>
       </label>
-      {sendError && <p role="alert" className="shrink-0 border-t border-[#EAE4D7] px-3 py-2 text-xs text-[#DC2626]">{sendError}</p>}
-      <div aria-busy={loading} className="min-h-0 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
+      <div ref={list} hidden={!!selected} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
         {loading && <p role="status" className="px-3 py-4 text-sm text-[#7D715E]">Đang tải mã ưu đãi…</p>}
         {loadError && <p role="alert" className="flex items-center justify-between gap-2 px-3 py-3 text-sm text-[#DC2626]">
           {loadError}
@@ -742,28 +774,43 @@ function CustomerCouponPicker({ storeId, anchor, onClose, onSelectCoupon }: {
         )}
         {visibleCoupons.length > 0 && (
           <ul className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
-            {visibleCoupons.map(coupon => {
+            {visibleCoupons.slice((page-1)*5,page*5).map(coupon => {
               const code = coupon.displayCode || coupon.code;
-              const scope = coupon.scopeType === 'PRODUCTS' ? 'Theo sản phẩm' : coupon.scopeType === 'CATEGORIES' ? 'Theo danh mục' : coupon.scopeType === 'STORE_WIDE' ? 'Toàn Shop' : '';
-              const expiry = coupon.expiresAt ? new Date(coupon.expiresAt) : null;
-              const details = [scope, expiry && Number.isFinite(expiry.getTime()) ? 'Hạn ' + format(expiry, 'dd/MM/yyyy') : ''].filter(Boolean).join(' · ');
-              return (
-                <li key={coupon.id} className="flex min-h-12 items-center gap-2 px-3 py-1.5 hover:bg-[#FAF8F5]">
+              const scope = coupon.scopeType === 'PRODUCTS' ? 'Theo sản phẩm' : coupon.scopeType === 'CATEGORIES' ? 'Theo danh mục' : coupon.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : 'Theo điều kiện của mã';
+              const expiry = coupon.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : 'Không giới hạn';
+
+              return <li key={coupon.id} className="space-y-2 py-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <ChatAvatar src={coupon.kolAvatar} name={coupon.kolName || code} className="size-9 shrink-0 object-cover"/>
                   <div className="min-w-0 flex-1">
-                    <p title={code} className="truncate text-[13px] font-semibold">{code}</p>
-                    {details && <p className="text-[11px] leading-tight text-[#7D715E]">{details}</p>}
+                    {coupon.kolName && <p className="truncate text-[13px] font-semibold">{coupon.kolName}</p>}
+                    <strong className="break-all text-[#805923]">{code}</strong>
                   </div>
-                  <span className="shrink-0 rounded-md border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 py-0.5 text-[11px] font-semibold text-[#765629]">{chatVoucherDiscount(coupon)}</span>
-                  <button type="button" title={'Gửi mã ' + code} disabled={sendingCouponId !== null} className="h-8 w-[76px] shrink-0 whitespace-nowrap rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] text-xs font-semibold text-[#231D15] hover:border-[#C59B58] hover:bg-[#F3EFE6] disabled:opacity-60" onClick={() => void send(coupon)}>{sendingCouponId === coupon.id ? 'Đang gửi…' : 'Gửi mã'}</button>
-                </li>
-              );
+                  <span className="shrink-0 bg-[#FBF5EB] px-2 py-1 font-semibold text-[#805923]">{chatVoucherDiscount(coupon)}</span>
+                </div>
+                <p className="text-[#625744]">{scope}{coupon.maximumDiscountAmount ? ' · Tối đa '+Number(coupon.maximumDiscountAmount).toLocaleString('vi-VN')+' ₫' : ''}</p>
+                <div className="flex justify-between text-[#7D715E]"><span>Hạn sử dụng</span><span>{expiry}</span></div>
+                <div className="grid grid-cols-2 gap-2 font-semibold">
+                  <button type="button" onClick={event=>{
+                    scrollPosition.current = list.current?.scrollTop || 0;
+                    detailTrigger.current = event.currentTarget;
+                    setDetails(coupon.id);
+                  }} className="flex h-9 items-center justify-center gap-2 border border-[#EAE4D7] hover:bg-[#FAF8F5]"><Eye size={15}/>Xem chi tiết</button>
+                  <button type="button" onClick={()=>{onSelectCoupon(coupon);onClose()}} className="flex h-9 items-center justify-center gap-2 border border-[#EEDFC6] bg-[#FBF5EB] text-[#765629] hover:bg-[#F3EFE6]"><Send size={15}/>Chọn gửi</button>
+                </div>
+              </li>;
             })}
           </ul>
         )}
       </div>
-    </section>,
-    document.body,
+      {!selected && pages>1 && <footer className="flex shrink-0 items-center justify-between border-t border-[#EAE4D7] p-3 text-xs">
+        <button disabled={page===1} onClick={()=>setPage(page-1)}>Trang trước</button>
+        <span>Trang {page}/{pages}</span>
+        <button disabled={page===pages} onClick={()=>setPage(page+1)}>Trang sau</button>
+      </footer>}
+    </section>
   );
+  return docked ? panel : createPortal(panel,document.body);
 }
 
 type ChatShareProduct = Product & {
@@ -806,7 +853,7 @@ function CustomerProductPicker({
   const [sendingId, setSendingId] = useState<string | null>(null);
   const pending = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
-  const { panelRef, searchRef, close, style } = useCustomerChatPicker(anchor, onClose, pending, 480, composer);
+  const { panelRef, searchRef, close, style, docked } = useCustomerChatPicker(anchor, onClose, pending, 480, composer, true);
 
   useEffect(() => {
     let active = true;
@@ -860,15 +907,15 @@ function CustomerProductPicker({
     }
   };
 
-  return createPortal(
+  const panel = (
     <section
       ref={panelRef}
       id="customer-product-picker"
       role="dialog"
       aria-labelledby="customer-product-title"
       tabIndex={-1}
-      className="fixed z-[120] flex flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_8px_28px_#231D1526] outline-none"
-      style={style}
+      className={docked ? customerDrawerClass : "fixed z-[120] flex flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_8px_28px_#231D1526] outline-none"}
+      style={docked ? undefined : style}
     >
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-1.5">
         <h3 id="customer-product-title" className="flex items-center gap-2 text-sm font-semibold">
@@ -892,7 +939,7 @@ function CustomerProductPicker({
         />
       </label>
 
-      <div ref={listRef} aria-busy={loading} className="min-h-0 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
+      <div ref={listRef} aria-busy={loading} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
         {loading ? (
           <p role="status" className="px-3 py-4 text-sm text-[#7D715E]">Đang tải sản phẩm…</p>
         ) : loadError ? (
@@ -941,21 +988,21 @@ function CustomerProductPicker({
           <button type="button" disabled={page >= totalPages || loading || sendingId !== null} onClick={() => setPage(value => value + 1)} className="rounded-md px-2 py-1.5 hover:bg-[#FBF5EB] disabled:opacity-50">Trang sau</button>
         </footer>
       )}
-    </section>,
-    document.body,
+    </section>
   );
+  return docked ? panel : createPortal(panel,document.body);
 }
 
-const customerOrderStatuses: Record<string, string> = {
-  PENDING: 'Chờ xác nhận',
-  SHIPPING: 'Đang giao hàng',
-  DELIVERED: 'Đã giao hàng',
-  COMPLETED: 'Hoàn tất',
-  CANCELLED: 'Đã hủy',
-  RETURN_REQUESTED: 'Yêu cầu trả hàng',
-  DISPUTED: 'Đang khiếu nại',
-  RETURNED: 'Đã trả hàng / hoàn tiền',
-};
+function customerOrderState(order: StoreOrderRecord) {
+  const refunded = order.returnRequest?.refund?.status === 'SUCCEEDED' || order.returnRequest?.status === 'REFUNDED' || order.paymentStatus === 'REFUNDED';
+  return refunded ? 'REFUNDED' : order.status;
+}
+
+function toDraftOrder(order: StoreOrderRecord): DraftOrder {
+    const item = order.items?.[0];
+    return { id: order.id, code: chatOrderSummary(order).orderCode, status: customerOrderState(order),
+      title: item?.title || 'Đơn hàng', image: item?.variantImageUrl || item?.imageUrl };
+}
 
 function CustomerOrderRow({ order, onDraft }: {
   order: StoreOrderRecord;
@@ -965,6 +1012,9 @@ function CustomerOrderRow({ order, onDraft }: {
   const [copyStatus, setCopyStatus] = useState('');
   const { orderCode, totalAmount, shippingCode } = chatOrderSummary(order);
   const items = order.items ?? [];
+  const [details, setDetails] = useState(false);
+  const status = customerOrderState(order);
+  const date = new Date(order.createdAt);
   const isAttention = order.status === 'CANCELLED' || order.status === 'DISPUTED';
 
   const copyTrackingCode = async () => {
@@ -977,14 +1027,14 @@ function CustomerOrderRow({ order, onDraft }: {
   };
 
   return (
-    <article className="px-3.5 py-3">
+    <article className="buyer-order">
       <header className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
         <div className="min-w-0">
           <h4 className="break-words text-[13px] font-semibold">#{orderCode}</h4>
-          <time dateTime={order.createdAt} className="text-[11px] text-[#7D715E]">{new Date(order.createdAt).toLocaleDateString('vi-VN')}</time>
+          <time dateTime={order.createdAt} className="text-[11px] text-[#7D715E]">{date.toLocaleTimeString('vi-VN', { hour:'2-digit', minute:'2-digit', timeZone:'Asia/Ho_Chi_Minh' })} · {date.toLocaleDateString('vi-VN', {day:'2-digit', month:'2-digit', year:'numeric', timeZone:'Asia/Ho_Chi_Minh'})}</time>
         </div>
-        <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${isAttention ? 'border-red-200 bg-red-50 text-red-700' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#765629]'}`}>
-          {customerOrderStatuses[order.status] || order.status}
+        <span data-state={status} className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${isAttention ? 'border-red-200 bg-red-50 text-red-700' : 'border-[#EEDFC6] bg-[#FBF5EB] text-[#765629]'}`}>
+          {customerOrderStatuses[status] || status}
         </span>
       </header>
 
@@ -1008,7 +1058,7 @@ function CustomerOrderRow({ order, onDraft }: {
                 <div className="min-w-0">
                   <p className="line-clamp-2 break-words text-[13px] font-semibold leading-4" title={item.title}>{item.title}</p>
                   <p className="mt-0.5 break-words text-[11px] leading-4 text-[#7D715E]">
-                    {[item.variantName, item.variantSku || item.sku, `SL: ${item.quantity}`].filter(Boolean).join(' · ')}
+                    {[item.variantName || item.variantSku || item.sku, `SL: ${item.quantity}`].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </li>
@@ -1022,28 +1072,23 @@ function CustomerOrderRow({ order, onDraft }: {
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-[#EAE4D7]/70 pt-2 text-xs">
-        {shippingCode && (
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 text-[#7D715E]">Vận đơn</span>
-            <span title={shippingCode} className="truncate font-semibold">{shippingCode}</span>
-            <button type="button" aria-label="Sao chép mã vận đơn" title="Sao chép mã vận đơn" onClick={() => void copyTrackingCode()} className="grid size-7 shrink-0 place-items-center rounded-md text-[#765629] hover:bg-[#FBF5EB]">
-              {copyStatus.startsWith('Đã') ? <Check size={14} /> : <Copy size={14} />}
-            </button>
-          </div>
-        )}
-        <div className="ml-auto flex items-baseline gap-1.5">
-          <span className="text-[11px] text-[#7D715E]">Tổng đơn</span>
-          <strong className="whitespace-nowrap tabular-nums">{Number(totalAmount).toLocaleString('vi-VN')} ₫</strong>
-        </div>
+      <div className="buyer-delivery">
+        <Truck size={16} aria-hidden="true"/>
+        {shippingCode ? <>
+          <span className="truncate" title={shippingCode}>{order.carrierName || 'Vận đơn'} · <b>{shippingCode}</b></span>
+          <button type="button" aria-label="Sao chép mã vận đơn" onClick={() => void copyTrackingCode()}>
+            {copyStatus.startsWith('Đã') ? <Check size={15}/> : <Copy size={15}/>}
+          </button>
+        </> : <span>Chưa có vận đơn</span>}
+        <strong><span className="sr-only">Tổng đơn </span>{Number(totalAmount).toLocaleString('vi-VN')} ₫</strong>
       </div>
-      <div className="mt-1.5 flex items-center justify-end gap-2">
-        {copyStatus && <span role="status" className="mr-auto text-[11px] text-[#7D715E]">{copyStatus}</span>}
-        <button type="button" onClick={onDraft} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 text-xs font-semibold text-[#765629] hover:border-[#C59B58] hover:bg-[#F3EFE6]">
-          <Send size={13} aria-hidden="true" />
-          Soạn tin trạng thái
-        </button>
+      {copyStatus && <span role="status" className="text-xs text-[#7D715E]">{copyStatus}</span>}
+      <div className="buyer-order-actions">
+        <button type="button" onClick={() => setDetails(true)}>Chi tiết</button>
+        <button type="button" onClick={onDraft}><Pencil size={15}/>Soạn tin trạng thái</button>
       </div>
+      {details && <MerchantOrderDetailModal chatView statusLabel={customerOrderStatuses[status]} order={order} onClose={() => setDetails(false)}
+        getItemThumbnail={item => item.variantImageUrl || item.imageUrl || null}/>}
     </article>
   );
 }
@@ -1067,6 +1112,7 @@ function CustomerOrdersDrawer({
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(1);
+  const [total, setTotal] = useState<number>();
   const [totalPages, setTotalPages] = useState(1);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -1097,6 +1143,7 @@ function CustomerOrdersDrawer({
         const items = result?.items ?? (result as { orders?: StoreOrderRecord[] } | undefined)?.orders;
         if (!Array.isArray(items)) throw new Error('Invalid order list');
         setOrders(items);
+        setTotal(result.pagination?.total);
         setTotalPages(Math.max(1, result.pagination?.totalPages ?? 1));
       } catch {
         if (active) setLoadError('Chưa tải được đơn hàng.');
@@ -1112,17 +1159,18 @@ function CustomerOrdersDrawer({
       id="chat-customer-orders"
       aria-labelledby="customer-orders-title"
       onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && event.currentTarget.contains(event.target as Node)) {
           event.stopPropagation();
           onClose();
         }
       }}
-      className="absolute inset-x-0 bottom-0 z-40 flex h-[min(75dvh,calc(100%-2rem))] min-h-0 flex-col overflow-hidden rounded-t-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_-8px_30px_#231D1526] sm:inset-y-0 sm:left-auto sm:h-auto sm:w-[min(380px,55%)] sm:rounded-none sm:border-y-0 sm:border-r-0 sm:shadow-[-8px_0_24px_#231D151a] xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none"
+      className={customerDrawerClass}
     >
       <header className="flex shrink-0 items-center justify-between gap-2 px-3.5 pt-2">
         <h3 id="customer-orders-title" className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <Package size={16} aria-hidden="true" className="shrink-0 text-[#B88E4F]" />
           <span className="truncate">Đơn hàng của {customerName || 'khách'}</span>
+          {!loading && !loadError && total != null && <small>{total}</small>}
         </h3>
         <button type="button" aria-label="Đóng tra cứu đơn hàng" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-[#7D715E] hover:bg-[#F3EFE6]">
           <X size={16} />
@@ -1150,9 +1198,9 @@ function CustomerOrdersDrawer({
       </div>
       {!loadError && totalPages > 1 && (
         <footer className="flex shrink-0 items-center justify-between border-t border-[#EAE4D7] px-3.5 py-1.5 text-xs text-[#7D715E]">
-          <button type="button" disabled={loading || page <= 1} onClick={() => setPage(value => value - 1)} className="rounded-md px-2 py-1.5 hover:bg-[#FBF5EB] disabled:opacity-50">Trang trước</button>
+          <button type="button" disabled={loading || page <= 1} onClick={() => setPage(value => value - 1)} className="rounded-md px-2 py-1.5 hover:bg-[#FBF5EB] disabled:opacity-50" aria-label="Trang trước"><ChevronLeft size={16}/>Trước</button>
           <span className="tabular-nums">Trang {page}/{totalPages}</span>
-          <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage(value => value + 1)} className="rounded-md px-2 py-1.5 hover:bg-[#FBF5EB] disabled:opacity-50">Trang sau</button>
+          <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage(value => value + 1)} className="rounded-md px-2 py-1.5 hover:bg-[#FBF5EB] disabled:opacity-50" aria-label="Trang sau">Sau<ChevronRight size={16}/></button>
         </footer>
       )}
     </section>
@@ -1172,11 +1220,10 @@ function CustomerQuickRepliesPicker({
 }) {
   const [groupIndex, setGroupIndex] = useState(0);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
   const [insertError, setInsertError] = useState(false);
   const unlocked = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
-  const { panelRef, searchRef, close, style } = useCustomerChatPicker(anchor, onClose, unlocked, 460, composer);
+  const { panelRef, searchRef, close, style, docked } = useCustomerChatPicker(anchor, onClose, unlocked, 480, composer, true);
   const query = removeAccents(search.trim().toLowerCase());
   const replies = query
     ? CSKH_QUICK_REPLY_GROUPS.flatMap(group => group.replies.filter(reply => {
@@ -1184,47 +1231,45 @@ function CustomerQuickRepliesPicker({
         return query.split(/\s+/).every(word => searchable.includes(word));
       }))
     : CSKH_QUICK_REPLY_GROUPS[groupIndex].replies;
-  const selectedReply = replies.find(reply => reply.title === selected);
 
   useLayoutEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
   }, [groupIndex, query]);
 
-  return createPortal(
+  const panel = (
     <section
       id="customer-quick-replies-picker"
       ref={panelRef}
       role="dialog"
       aria-labelledby="customer-quick-replies-title"
       tabIndex={-1}
-      className="fixed z-[120] flex flex-col overflow-hidden rounded-xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_8px_28px_#231D1526] outline-none"
-      style={style}
+      className={docked ? customerDrawerClass : 'fixed z-[120] flex flex-col overflow-hidden border border-[#EAE4D7] bg-white shadow-lg'}
+      style={docked ? undefined : { ...style, height: style.maxHeight }}
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-1.5">
+      <header className="flex shrink-0 items-center justify-between gap-2 px-3 py-1.5">
         <h3 id="customer-quick-replies-title" className="flex items-center gap-2 text-sm font-semibold">
           <MessageSquare size={16} aria-hidden="true" className="text-[#B88E4F]" />
           Tin nhắn mẫu
         </h3>
-        <button type="button" aria-label="Đóng tin nhắn mẫu" onClick={() => close()} className="grid size-8 place-items-center rounded-lg text-[#7D715E] hover:bg-[#F3EFE6]">
+        <button type="button" aria-label="Đóng tin nhắn mẫu" onClick={() => close()} className="grid size-8 place-items-center text-[#7D715E] hover:bg-[#F3EFE6]">
           <X size={16} />
         </button>
       </header>
-      <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-[#EAE4D7] px-2.5 focus-within:border-[#B88E4F]">
+      <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 border border-[#EAE4D7] px-2.5 focus-within:border-[#B88E4F]">
         <Search size={15} aria-hidden="true" className="shrink-0 text-[#7D715E]" />
         <input
           ref={searchRef}
           aria-label="Tìm tin nhắn mẫu"
-          placeholder="Tìm mẫu: chậm giao, hạn dùng, đổi trả…"
+          placeholder="Tìm tin nhắn mẫu…"
           value={search}
           onChange={event => {
             setSearch(event.target.value);
-            setSelected(null);
             setInsertError(false);
           }}
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#7D715E]"
         />
       </label>
-      <div role="group" aria-label="Nhóm tin nhắn mẫu" className="mx-3 mb-2 grid shrink-0 grid-cols-4 gap-1">
+      <div role="group" aria-label="Nhóm tin nhắn mẫu" className="mx-3 grid shrink-0 grid-cols-4 gap-1">
         {CSKH_QUICK_REPLY_GROUPS.map((group, index) => (
           <button
             key={group.title}
@@ -1233,60 +1278,46 @@ function CustomerQuickRepliesPicker({
             onClick={() => {
               setGroupIndex(index);
               setSearch('');
-              setSelected(null);
               setInsertError(false);
             }}
-            className="min-h-8 rounded-md border border-transparent px-1 text-xs font-semibold text-[#665948] hover:bg-[#FAF8F5] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#765629]"
+            className="min-h-9 border-b-2 border-transparent px-1 text-xs font-semibold text-[#665948] hover:bg-[#FAF8F5] aria-pressed:border-[#B88E4F] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#765629]"
           >
             {group.title}
           </button>
         ))}
       </div>
-      <div ref={listRef} className="min-h-0 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[#EAE4D7]">
         {replies.length ? (
           <ul className="m-0 list-none divide-y divide-[#EAE4D7] p-0">
-            {replies.map(reply => {
-              const isSelected = reply.title === selected;
-              return (
-                <li key={reply.title}>
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setSelected(reply.title);
-                      setInsertError(false);
-                    }}
-                    className="block w-full px-3 py-2 text-left hover:bg-[#FAF8F5] aria-pressed:bg-[#FBF5EB]"
-                  >
-                    <span className="block text-[13px] font-semibold">{reply.title}</span>
-                    <span className={`mt-0.5 block text-xs leading-5 text-[#665948] ${isSelected ? '' : 'line-clamp-1'}`}>{reply.text}</span>
-                  </button>
-                </li>
-              );
-            })}
+            {replies.map(reply => (
+              <li key={reply.title} className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[#FBF5EB] focus-within:bg-[#FBF5EB]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{reply.title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-[#665948]">{reply.text}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Chèn mẫu ${reply.title}`}
+                  onClick={() => {
+                    if (onInsert(reply.text)) close(false);
+                    else setInsertError(true);
+                  }}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 border border-[#EEDFC6] px-2.5 text-xs font-semibold text-[#765629] group-hover:bg-[#C59B58] group-hover:text-[#231D15] focus-visible:bg-[#C59B58] focus-visible:text-[#231D15]"
+                >
+                  <Plus size={14} aria-hidden="true" /> Chèn
+                </button>
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="px-3 py-4 text-sm text-[#7D715E]">Không tìm thấy mẫu phù hợp.</p>
         )}
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#EAE4D7] px-3 py-2">
-        {insertError && <p role="alert" className="mr-auto text-xs text-[#DC2626]">Tin nhắn sẽ vượt 5.000 ký tự.</p>}
-        <button
-          type="button"
-          disabled={!selectedReply}
-          onClick={() => {
-            if (selectedReply && onInsert(selectedReply.text)) close(false);
-            else setInsertError(true);
-          }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 text-xs font-semibold text-[#231D15] hover:border-[#C59B58] hover:bg-[#F3EFE6] disabled:opacity-55"
-        >
-          <Plus size={14} aria-hidden="true" />
-          Chèn vào tin nhắn
-        </button>
-      </footer>
-    </section>,
-    document.body,
+      {insertError && <p role="alert" className="shrink-0 px-3 py-2 text-xs text-[#DC2626]">Tin nhắn sẽ vượt 5.000 ký tự.</p>}
+    </section>
   );
+  return docked ? panel : createPortal(panel, document.body);
+
 }
 
 function formatMsgTime(dateStr: string) {
@@ -1294,6 +1325,24 @@ function formatMsgTime(dateStr: string) {
   if (isToday(d)) return format(d, 'HH:mm');
   if (isYesterday(d)) return `Hôm qua ${format(d, 'HH:mm')}`;
   return format(d, 'dd/MM HH:mm', { locale: vi });
+}
+
+function customerPreview(message: Conversation['chatMessages'][number], userId?: string) {
+  const mine = message.senderId === userId;
+  const sender = mine ? 'Bạn' : 'Khách';
+  const text = message.messageText?.trim() || '';
+  if (message.mediaType) {
+    const kind = message.mediaType === 'IMAGE' ? 'ảnh' : message.mediaType === 'VIDEO' ? 'video' : 'tệp đính kèm';
+    return sender + ' đã gửi ' + kind;
+  }
+  if (/^https?:\/\/\S+$/i.test(text)) return sender + ' đã gửi một liên kết';
+  if (text.startsWith('{')) {
+    if (readOrderShare(text)) return sender + ' đã chia sẻ đơn hàng';
+    if (text.includes('PRODUCT_INQUIRY')) return sender + ' đã chia sẻ sản phẩm';
+    if (text.includes('COUPON_VOUCHER')) return sender + ' đã gửi mã giảm giá';
+    return sender + ' đã gửi nội dung đính kèm';
+  }
+  return (mine ? 'Bạn: ' : '') + text;
 }
 
 function formatConvTime(dateStr: string) {
@@ -1440,6 +1489,9 @@ export default function ChatBoxPage({
     }
     return [];
   });
+  const [orderDrafts,setOrderDrafts] = useState<Record<string,DraftOrder[]>>({});
+  const draftKey = currentUser?.id + ':' + activeConvId;
+  const draftOrders = orderDrafts[draftKey] || [];
   const [inputText, setInputText] = useConversationDraft(currentUser?.id, activeConvId);
   const [replyTarget, setReplyTarget] = useChatReply(currentUser?.id, activeConvId);
   const { messageReplies } = useChatCapabilities();
@@ -1488,17 +1540,21 @@ export default function ChatBoxPage({
   const [showExclusiveDealModal, setShowExclusiveDealModal] = useState(false);
   const [showExclusiveOffer, setShowExclusiveOffer] = useState(false);
   const [showKocDealModal, setShowKocDealModal] = useState(false);
+  const [voucherDrafts,setVoucherDrafts] = useState<Record<string, ShareableCoupon | undefined>>({});
+  const voucherDraft = voucherDrafts[draftKey];
+  const [sendingVoucher,setSendingVoucher] = useState(false);
   const [customerPicker, setCustomerPicker] = useState<{ kind: 'coupon' | 'product' | 'quick-reply'; anchor: HTMLButtonElement } | null>(null);
   const [showProposeCouponModal, setShowProposeCouponModal] = useState(false);
   const chatComposerRef = useRef<HTMLDivElement>(null);
   const [showCustomerOrdersDrawer, setShowCustomerOrdersDrawer] = useState(false);
   const [explorerConversationId, setExplorerConversationId] = useState<string | null>(null);
+  const [filesOnly, setFilesOnly] = useState(false);
   const consumedSearchRequest = useRef(0);
   useEffect(() => {
     if (searchRequestKey && searchRequestKey !== consumedSearchRequest.current && activeConvId) {
       consumedSearchRequest.current = searchRequestKey;
       setShowCustomerOrdersDrawer(false);
-      setExplorerConversationId(activeConvId);
+      setCustomerPicker(null);setExplorerConversationId(activeConvId);
     }
   }, [searchRequestKey, activeConvId]);
   const [dealStates, setDealStates] = useState<Record<string, any>>(() => chatSessionCache.dealStatesById);
@@ -1508,7 +1564,6 @@ export default function ChatBoxPage({
   }, []);
   const [showCustomerToolsMenu, setShowCustomerToolsMenu] = useState(false);
   const customerToolsDropdownRef = useRef<HTMLDivElement>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const canSeeAffiliateDeals = isShop || currentUser?.role === 'COLLABORATOR';
   const visibleMessages = canSeeAffiliateDeals
     ? messages
@@ -1849,16 +1904,13 @@ export default function ChatBoxPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const showErrorToast = (msg: string) => {
-    setSuccessMessage(null);
     setErrorMessage(msg);
     setTimeout(() => setErrorMessage(null), 4000);
   };
 
   const showSuccessToast = (msg: string) => {
     setErrorMessage(null);
-    setSuccessMessage(msg);
     toast.success(msg);
-    setTimeout(() => setSuccessMessage(null), 4000);
   };
 
 
@@ -2008,6 +2060,8 @@ export default function ChatBoxPage({
     setShowCustomerOrdersDrawer(false);
     setOriginalMessage(null);
     setExplorerConversationId(null);
+    setFilesOnly(false);
+    setShowCustomerToolsMenu(false);
     setMessageError('');
     setActiveConvId(conv.id);
     activeConvIdRef.current = conv.id;
@@ -2173,13 +2227,47 @@ export default function ChatBoxPage({
   };
 
 
+  // Older versions saved status lines in the text draft. Resolve only exact, owned orders.
+  const draftConversation = conversations.find(c => c.id === activeConvId);
+  const draftStore = draftConversation?.storeId || draftConversation?.store?.id;
+  const draftCustomer = draftConversation?.customerId || draftConversation?.customer?.id;
+  useEffect(() => {
+    if (!isShop || !inputText.includes('Đơn hàng #DH-')) return;
+    const query = chatCustomerOrderQuery(draftStore, draftCustomer);
+    if (!query) return;
+    const lines = inputText.split('\n');
+    const codes = lines.map(line => {
+      const match = /^Đơn hàng #(DH-\d{4}-[A-Z0-9]{8}) · ([^.]+)\.(?: Mã vận đơn [-A-Za-z0-9_]+\.)?$/.exec(line.trim());
+      return match && Object.values(customerOrderStatuses).includes(match[2]) ? match[1] : '';
+    });
+    const unique = [...new Set(codes.filter(Boolean))];
+    if (!unique.length || unique.length > 5) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const resolved = await Promise.all(unique.map(async code => {
+          const result = await orderService.getMyStoreOrders({...query, searchField:'ORDER_SN', search:code}, true);
+          const order = result.items?.find(o => chatOrderSummary(o).orderCode === code);
+          return order && toDraftOrder(order);
+        }));
+        if (cancelled || resolved.some(o => !o)) return;
+        const next = [...(orderDrafts[draftKey] || [])];
+        for (const order of resolved) if (order && !next.some(o=>o.id===order.id)) next.push(order);
+        if (next.length > 5) return;
+        setOrderDrafts(prev => ({...prev, [draftKey]:next}));
+        setInputText(current => current === inputText ? lines.filter((_, i)=>!codes[i]).join('\n') : current);
+      } catch { /* Keep the original draft when lookup is unavailable. */ }
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [draftStore, draftCustomer, draftKey, isShop, inputText, orderDrafts, setInputText]);
+
   const sendMessage = useCallback(() => {
     if (isBlockedCoop) {
       showErrorToast('Quan hệ hợp tác giữa hai bên đang bị khóa. Không thể gửi tin nhắn mới.');
       return;
     }
     const trimmed = inputText.trim();
-    if (!trimmed || !activeConvId || sendingRef.current) return;
+    if ((!trimmed && !draftOrders.length) || !activeConvId || sendingRef.current) return;
 
     if (isBankAccountOrFraudText(trimmed)) {
       showErrorToast(
@@ -2196,7 +2284,10 @@ export default function ChatBoxPage({
     }
 
     let messageToSend = trimmed;
-    if (pinnedProduct) {
+    if (draftOrders.length) {
+      messageToSend = JSON.stringify({type:'ORDER_SHARE', orderIds:draftOrders.map(o=>o.id), message:trimmed});
+      if (messageToSend.length > 5000) return showErrorToast('Vui lòng rút ngắn lời nhắn.');
+    } else if (pinnedProduct) {
       messageToSend = JSON.stringify({
         type: 'PRODUCT_INQUIRY',
         productId: pinnedProduct.id,
@@ -2228,6 +2319,9 @@ export default function ChatBoxPage({
           return;
         }
         pendingMessageIds.current.delete(retryKey);
+        if (draftOrders.length) setOrderDrafts(prev => ({
+          ...prev, [draftKey]: (prev[draftKey] || []).filter(order => !draftOrders.includes(order)),
+        }));
         setReplyTarget(null);
         setInputText((current) => current.trim() === trimmed ? '' : current);
         if (activeConvIdRef.current !== convId) return;
@@ -2275,7 +2369,7 @@ export default function ChatBoxPage({
     }
 
     proceedSend(activeConvId);
-  }, [inputText, activeConvId, pinnedProduct, queryProductId, searchParams, setSearchParams, setInputText, outgoingId, replyTarget, setReplyTarget, effectiveTargetStoreId, targetCollaboratorId, isCustomerConversation]);
+  }, [draftKey, draftOrders, inputText, activeConvId, pinnedProduct, queryProductId, searchParams, setSearchParams, setInputText, outgoingId, replyTarget, setReplyTarget, effectiveTargetStoreId, targetCollaboratorId, isCustomerConversation]);
 
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -2595,21 +2689,10 @@ export default function ChatBoxPage({
   });
 
   const shareOrderUpdate = (order: StoreOrderRecord) => {
-    const { orderCode, shippingCode } = chatOrderSummary(order);
-    const statusMap: Record<string, string> = {
-      PENDING: 'Chờ xác nhận',
-      SHIPPING: 'Đang giao hàng',
-      DELIVERED: 'Đã giao hàng',
-      COMPLETED: 'Hoàn tất',
-      CANCELLED: 'Đã hủy',
-      RETURN_REQUESTED: 'Đang yêu cầu trả hàng',
-      DISPUTED: 'Đang được sàn xử lý',
-      RETURNED: 'Đã trả hàng / hoàn tiền',
-    };
-    const statusName = statusMap[order.status] || order.status;
-    const text = `Thông tin đơn hàng #${orderCode}: Trạng thái hiện tại là [${statusName}]${shippingCode ? ` (Mã vận đơn: ${shippingCode})` : ''}. Shop đang theo dõi sát sao tiến độ đơn cho bạn ạ!`;
-    setInputText(text);
-    showSuccessToast('Đã điền thông tin đơn hàng vào ô tin nhắn. Bạn có thể gửi ngay hoặc chỉnh sửa.');
+    if (draftOrders.some(o=>o.id===order.id)) return;
+    if (draftOrders.length >= 5) return showErrorToast('Mỗi tin nhắn đính kèm tối đa 5 đơn hàng.');
+    const entry = toDraftOrder(order);
+    setOrderDrafts(prev=>({...prev,[draftKey]:[...draftOrders,entry]}));
   };
 
   const insertQuickReply = (text: string) => {
@@ -2634,11 +2717,85 @@ export default function ChatBoxPage({
     return true;
   };
 
+  function backToInbox() {
+    if (activeConvIdRef.current) getChatSocket().emit('leave_conversation', { conversationId: activeConvIdRef.current });
+    setActiveConvId(null);
+    activeConvIdRef.current = null;
+    chatSessionCache.activeConvId = null;
+  }
+  const inbox = onlyCustomerChats && !embedded;
+  const [tab,setTab] = useState(0);
+  const [chatSort, setChatSort] = useState('newest');
+  const infoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setInfo(null); }, [activeConvId]);
+  const [info,setInfo] = useState<string|null>(null);
+  useEffect(() => {
+    if (!info) return;
+    const outside = (e: PointerEvent) => {
+      if (!infoRef.current?.contains(e.target as Node)) setInfo(null);
+    };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setInfo(null); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [info]);
+  const keySaved = 'scanms:chat:saved:' + currentUser?.id;
+  const [saved, setSaved] = useState<string[]>([]);
+  useEffect(() => {
+    if (!inbox) return;
+    const refresh = () => {
+      try {
+        const ids = JSON.parse(localStorage.getItem(keySaved) || '[]');
+        setSaved(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
+      } catch { setSaved([]); }
+    };
+    refresh();
+    const sync = (event: StorageEvent) => {
+      if (event.key === keySaved || event.key === null) refresh();
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [inbox, keySaved]);
+
+  const savedCount = conversations.filter(c => saved.includes(c.id)).length;
+  function bookmark(id: string) {
+    const removing = saved.includes(id);
+    const ids = removing ? saved.filter(x => x !== id) : [...saved, id];
+    try {
+      localStorage.setItem(keySaved, JSON.stringify(ids));
+    } catch {
+      toast.error('Không lưu được đánh dấu. Hãy kiểm tra quyền lưu dữ liệu của trình duyệt.');
+      return;
+    }
+    setSaved(ids);
+    showSuccessToast(removing ? 'Đã bỏ đánh dấu hội thoại.' : 'Đã đánh dấu hội thoại.');
+    if (tab === 2 && removing && activeConvId === id) {
+      const next = filteredConversations.find(c => c.id !== id);
+      if (next && window.innerWidth >= 640) void openConversation(next);
+      else backToInbox();
+    }
+  }
+  function countUnread(c:Conversation) {
+    const m=c.chatMessages?.[0];
+    return c._count?.chatMessages || (m && !m.isRead && m.senderId!==currentUser?.id ? 1 : 0);
+  }
+  const TabIcon=inboxIcons[tab];
+  const templates=CSKH_QUICK_REPLY_GROUPS.flatMap(g=>g.replies).filter(r=>removeAccents((r.title+' '+r.text).toLowerCase()).includes(removeAccents(searchQuery.trim().toLowerCase())));
   const filteredConversations = conversations.filter(c => {
+    if(inbox && ((tab===1 && !countUnread(c)) || (tab===2 && !saved.includes(c.id)))) return false;
     const name = isShop ? c.customer?.fullName || c.collaborator?.fullName || '' : c.store?.name || '';
     return removeAccents(name.toLowerCase()).includes(removeAccents(searchQuery.trim().toLowerCase()));
   });
 
+  if (inbox) {
+    const time = (c: Conversation) => Date.parse(c.chatMessages?.[0]?.createdAt || c.lastMessageAt || c.createdAt) || 0;
+    filteredConversations.sort((a, b) => {
+      return chatSort === 'oldest' ? time(a) - time(b) : time(b) - time(a);
+    });
+  }
   const getOtherParty = (conv: Conversation) => {
     if (!currentUser) return conv.store?.name || 'Cửa hàng';
     return currentUser.role === 'COLLABORATOR' || currentUser.role === 'CUSTOMER'
@@ -2650,7 +2807,8 @@ export default function ChatBoxPage({
     if (currentUser?.role === 'COLLABORATOR') {
       return conv.store?.logoUrl || conv.store?.owner?.avatarUrl || undefined;
     }
-    if (conv.customerId) return conv.customer?.avatarUrl || undefined;
+    if (conv.customerId) return conv.customer?.avatarUrl ||
+      (activeConvId === conv.id ? messages.find(m => m.senderId === conv.customerId && m.sender?.avatarUrl)?.sender?.avatarUrl : undefined);
     return (
       conv.collaborator?.avatarUrl ||
       conv.collaborator?.collaboratorProfile?.avatarUrl ||
@@ -2703,6 +2861,27 @@ export default function ChatBoxPage({
 
   return (
     <div className={`${currentUser?.role === 'COLLABORATOR' && !embedded ? 'kol-standalone-chat ' : ''}${onlyCustomerChats && !embedded ? 'merchant-customer-chat ' : ''}${embedded ? 'h-full w-full' : 'flex w-full min-w-0 flex-col pb-4'}`}>
+      {inbox && <section className="inbox-top">
+        <div><h1><TabIcon size={22}/>{inboxTabs[tab]}</h1>
+          <button id="btn-new-conversation" onClick={()=>{setTab(0);setSearchQuery('');setShowNewChat(true);}}><AddChat size={16}/>Hội thoại mới</button>
+        </div>
+        <nav aria-label="Chăm sóc khách hàng">
+          {inboxTabs.map((label,i)=>{
+            const Icon=inboxIcons[i];
+            return <button key={label} aria-pressed={tab===i} onClick={()=>{
+              setTab(i);setSearchQuery('');setIsSidebarCollapsed(false);
+              setShowCustomerToolsMenu(false);
+              if (i !== 3 && window.innerWidth < 640) backToInbox();
+              else if (i === 2 && (!activeConvId || !saved.includes(activeConvId))) {
+                setCustomerPicker(null);
+                setExplorerConversationId(null);
+                setShowCustomerOrdersDrawer(false);
+                backToInbox();
+              }
+            }}><Icon size={16}/>{label}{i===2 && savedCount>0 && <small className="saved-count">{savedCount}</small>}{i===1 && conversations.some(countUnread) && <i aria-label="Có tin chưa đọc"/>}</button>
+          })}
+        </nav>
+      </section>}
       <div
         className={`relative flex min-h-0 min-w-0 ${embedded ? 'h-full w-full' : 'h-[calc(100dvh-130px)] min-h-[460px] sm:min-h-[560px]'} overflow-hidden rounded-3xl border border-[#EAE4D7] bg-white shadow-[0_12px_36px_rgba(35,29,21,0.08)] ${className}`}
         id="chat-page"
@@ -2710,7 +2889,7 @@ export default function ChatBoxPage({
       {!hideSidebar && (
       <aside
         data-collapsed={isSidebarCollapsed}
-        className={`${activeConvId ? 'hidden sm:flex' : 'flex'} ${
+        className={`${activeConvId && !(inbox && tab===3) ? 'hidden sm:flex' : 'flex'} ${
           isSidebarCollapsed ? 'w-[72px]' : 'w-full sm:w-[300px] lg:w-[320px] xl:w-[350px]'
         } min-h-0 flex-shrink-0 flex-col border-r border-[#EAE4D7] bg-[#FAF8F5] transition-[width] duration-300 ease-in-out`}
         aria-label="Danh sách hội thoại"
@@ -2798,7 +2977,7 @@ export default function ChatBoxPage({
                 </div>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <h1 className="truncate text-sm font-extrabold tracking-tight text-[#1A1612]">
-                    {onlyCustomerChats ? 'Hội thoại' : 'Tin nhắn'}
+                    {inbox ? (tab===3 ? 'Tin nhắn mẫu' : tab===2 ? 'Đã đánh dấu' : 'Khách hàng') : onlyCustomerChats ? 'Hội thoại' : 'Tin nhắn'} {inbox && <small>{tab===3 ? templates.length : filteredConversations.length}</small>}
                   </h1>
                   <div
                     className={`w-2 h-2 rounded-full shrink-0 ${
@@ -2810,7 +2989,7 @@ export default function ChatBoxPage({
               </div>
 
               <div className="flex items-center gap-1.5">
-                <button
+                {!inbox && <button
                   type="button"
                   id="btn-new-conversation"
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] text-[#B88E4F] shadow-2xs transition hover:border-[#B88E4F] hover:bg-[#FBF5EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
@@ -2820,7 +2999,7 @@ export default function ChatBoxPage({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span className="sr-only">Cuộc trò chuyện mới</span>
-                </button>
+                </button>}
 
                 {/* Button to collapse sidebar */}
                 <button
@@ -2844,7 +3023,7 @@ export default function ChatBoxPage({
                   id="chat-search-input"
                   type="text"
                   className="w-full rounded-xl border border-[#EAE4D7] bg-white py-2.5 pl-9 pr-8 text-sm font-medium text-[#1A1612] shadow-2xs transition placeholder:text-[#7D715E]/60 focus:border-[#C59B58] focus:outline-none focus:ring-2 focus:ring-[#C59B58]/15"
-                  placeholder="Tìm kiếm hội thoại..."
+                placeholder={inbox ? (tab === 3 ? "Tìm mẫu…" : "Tìm khách…") : "Tìm kiếm hội thoại..."}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -2858,21 +3037,40 @@ export default function ChatBoxPage({
                   </button>
                 )}
               </div>
+              {inbox && tab !== 3 && <div className="inbox-sort">
+                <select className="sort-chat" aria-label="Sắp xếp hội thoại" value={chatSort} onChange={e => setChatSort(e.target.value)}>
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
+                </select>
+                <ChevronDown size={15} aria-hidden="true"/>
+              </div>}
             </div>
 
             {/* Conversation List */}
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2.5 py-2 no-scrollbar" role="list">
+              {inbox && tab===3 ? <>
+                {!activeConvId && <p className="p-3 text-sm">Chọn hội thoại trước khi dùng mẫu.</p>}
+                {!templates.length && <p className="p-3">Không tìm thấy mẫu.</p>}
+                {templates.map(r=><button className="reply-template" key={r.title} disabled={!activeConvId} onClick={()=>{
+                  if(insertQuickReply(r.text)){setTab(0);setSearchQuery('');}
+                  else window.alert('Không thể thêm mẫu. Hãy kiểm tra độ dài tin nhắn.');
+                }}><strong>{r.title}</strong>{r.text}</button>)}
+              </> : <>
               {conversationError && <div role="alert" className="p-3 text-xs text-[#DC2626]">{conversationError}<button type="button" onClick={() => setListAttempt(value => value + 1)} className="ml-2 underline">Thử lại</button></div>}
               {!conversationError && filteredConversations.length === 0 && (
                 <div className="py-12 text-center text-[#7D715E] text-xs space-y-2">
                   <MessageSquare className="w-7 h-7 mx-auto text-[#C59B58]/40 stroke-1" />
+                  {inbox && tab === 2 ? <>
+                    <p className="font-semibold">{searchQuery.trim() ? 'Không tìm thấy hội thoại đã đánh dấu' : 'Chưa có hội thoại nào được đánh dấu'}</p>
+                    <button type="button" className="text-[#805923]" onClick={()=>{setTab(0);setSearchQuery('')}}>Xem tất cả hội thoại</button>
+                  </> : <>
                   <p className="font-medium">Chưa có cuộc trò chuyện nào</p>
                   <button
                     className="text-[#B88E4F] hover:underline font-bold text-xs"
                     onClick={() => setShowNewChat(true)}
                   >
                     + Bắt đầu chat ngay
-                  </button>
+                  </button></>}
                 </div>
               )}
 
@@ -2932,6 +3130,7 @@ export default function ChatBoxPage({
                         >
                           {otherParty}
                         </span>
+                        {inbox && <button aria-label={saved.includes(conv.id)?'Bỏ đánh dấu':'Đánh dấu'} aria-pressed={saved.includes(conv.id)} type="button" className="ml-auto grid size-6 shrink-0 place-items-center text-[#B88E4F] aria-pressed:bg-[#F3EFE6]" onClick={e=>{e.stopPropagation();bookmark(conv.id);}}><Saved size={16} fill={saved.includes(conv.id)?'currentColor':'none'}/></button>}
                         {lastMsg && (
                           <span className="chat-contact-time shrink-0 text-[10px] font-medium text-[#7D715E]/80">
                             {formatConvTime(lastMsg.createdAt)}
@@ -2944,7 +3143,8 @@ export default function ChatBoxPage({
                             unread ? 'font-bold text-[#1A1612]' : 'text-[#7D715E]'
                           }`}
                         >
-                          {lastMsg
+                          {inbox && lastMsg && customerPreview(lastMsg, currentUser?.id)}
+                          {!inbox && (lastMsg
                             ? lastMsg.mediaType
                               ? `[Tệp đính kèm: ${lastMsg.mediaName || 'File'}]`
                               : lastMsg.messageText.startsWith('{')
@@ -2952,7 +3152,7 @@ export default function ChatBoxPage({
                                 ? canSeeAffiliateDeals
                                   ? '[Đề xuất Deal VIP]'
                                   : 'Shop đã gửi tin nhắn.'
-                                : lastMsg.messageText.includes('PRODUCT_INQUIRY')
+                                : readOrderShare(lastMsg.messageText) ? 'Đã chia sẻ đơn hàng' : lastMsg.messageText.includes('PRODUCT_INQUIRY')
                                 ? '[Trao đổi sản phẩm]'
                                 : lastMsg.messageText.includes('COUPON_VOUCHER')
                                   ? '[Mã giảm giá]'
@@ -2960,16 +3160,18 @@ export default function ChatBoxPage({
                                     ? '[Chiến dịch VIP]'
                                     : '💬 [Tin nhắn đính kèm]'
                               : lastMsg.messageText
-                            : 'Bắt đầu cuộc trò chuyện...'}
+                            : 'Bắt đầu cuộc trò chuyện...')}
+                          {inbox && !lastMsg && 'Chưa có tin nhắn'}
                         </span>
                         {unread && (
-                          <span className="w-2 h-2 rounded-full bg-[#C59B58] flex-shrink-0 animate-pulse" />
+                          inbox ? <b className="unread-number">{countUnread(conv)}</b> : <span className="w-2 h-2 rounded-full bg-[#C59B58] flex-shrink-0 animate-pulse" />
                         )}
                       </div>
                     </div>
                   </div>
                 );
               })}
+              </>}
             </div>
           </>
         )}
@@ -2997,7 +3199,9 @@ export default function ChatBoxPage({
               </div>
             )}
             <p className="max-w-sm text-sm text-[#7D715E]">
-              {targetCollaboratorId
+              {inbox && tab === 2
+                ? savedCount ? 'Chọn một hội thoại đã đánh dấu ở bên trái.' : 'Bấm biểu tượng đánh dấu cạnh tên khách hàng để lưu hội thoại tại đây.'
+                : targetCollaboratorId
                 ? 'Nhập tin nhắn bên dưới để bắt đầu trao đổi, mời tham gia chiến dịch hoặc gửi ưu đãi.'
                 : hideSidebar
                 ? 'Chọn đối tác từ danh sách để xem cuộc trò chuyện.'
@@ -3014,7 +3218,28 @@ export default function ChatBoxPage({
             {!hideHeaderInChat && (
             <header className="chat-conversation-header flex items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-3 shadow-xs sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                <button type="button" className="rounded-xl p-2 text-[#7D715E] transition hover:bg-[#F3EFE6] hover:text-[#1A1612] sm:hidden" onClick={() => { if (activeConvIdRef.current) getChatSocket().emit('leave_conversation', { conversationId: activeConvIdRef.current }); setActiveConvId(null); activeConvIdRef.current = null; chatSessionCache.activeConvId = null; }} aria-label="Về danh sách hội thoại"><ArrowLeft size={20} /></button>
+                <button type="button" className="rounded-xl p-2 text-[#7D715E] transition hover:bg-[#F3EFE6] hover:text-[#1A1612] sm:hidden" onClick={backToInbox} aria-label="Về danh sách hội thoại"><ArrowLeft size={20} /></button>
+                {inbox ? <div ref={infoRef} className="buyer-profile"
+                  onPointerEnter={e => { if (e.pointerType === 'mouse') setInfo(activeConv.id); }}
+                  onPointerLeave={e => { if (e.pointerType === 'mouse') setInfo(null); }}
+                  onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInfo(null); }}>
+                  <button type="button" aria-expanded={info === activeConv.id} onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setInfo(activeConv.id); }}
+                    onClick={() => setInfo(activeConv.id)}>
+                    <ChatAvatar src={getOtherAvatarUrl(activeConv)} name={getOtherParty(activeConv)} className="size-9 shrink-0 rounded-full text-xs"/>
+                    <span className="min-w-0 text-left">
+                      <span className="chat-person-name block truncate text-sm font-bold">{getOtherParty(activeConv)}</span>
+                      <span className={isConnected && !typingUser ? 'chat-person-status sr-only' : 'chat-person-status block truncate text-xs text-[#7D715E]'}>{!isConnected ? 'Chat đang mất kết nối' : typingUser ? 'Đang nhập…' : 'Khách hàng'}</span>
+                    </span>
+                  </button>
+                  {info === activeConv.id && <div className="buyer-card">
+                    <strong>{getOtherParty(activeConv)}</strong>
+                    <button onClick={() => {setInfo(null);setExplorerConversationId(null);setCustomerPicker(null);setShowCustomerOrdersDrawer(true);}}>
+                      <span className="grid size-8 shrink-0 place-items-center rounded-[6px] border border-[#EAE4D7]"><Package size={16}/></span>
+                      <span className="min-w-0 flex-1">Đơn hàng của khách<small className="tabular-nums">Liên hệ gần nhất · {formatConvTime(activeConv.lastMessageAt)}</small></span>
+                      <ArrowUpRight size={16} className="ml-auto shrink-0 text-[#895514]" aria-hidden="true"/>
+                    </button>
+                  </div>}
+                </div> : <>
                 <button
                   type="button"
                   onClick={() => openOtherProfile(activeConv)}
@@ -3046,15 +3271,16 @@ export default function ChatBoxPage({
                       </span>
                     ) : (
                   <span className="flex items-center gap-1.5">
-                        <span
+                        {!inbox && <span
                           className={`h-2 w-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-rose-500'
                             }`}
-                        />
-                        {isConnected ? (onlyCustomerChats ? 'Hội thoại khách hàng' : 'Chat đã kết nối') : 'Chat đang mất kết nối'}
+                        />}
+                        {isConnected ? (onlyCustomerChats ? 'Khách hàng' : 'Chat đã kết nối') : 'Chat đang mất kết nối'}
                       </span>
                     )}
                   </div>
                 </div>
+                </>}
               </div>
 
 
@@ -3063,13 +3289,15 @@ export default function ChatBoxPage({
                   collaboratorChatActions
 
                 ) : isCustomerChat ? (
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className={inbox ? 'buyer-actions' : 'flex items-center gap-1.5 sm:gap-2'}>
+                    <div className={inbox ? 'buyer-pair' : 'contents'}>
+                    {inbox && <button id="buyer-orders" aria-expanded={showCustomerOrdersDrawer} aria-label="Đơn hàng" onClick={() => {setExplorerConversationId(null);setCustomerPicker(null);setShowCustomerOrdersDrawer(value => !value);}}><Package size={16}/><span>Đơn hàng</span></button>}
                     {/* Tặng Voucher */}
                     <button
                       type="button"
                       id="btn-customer-send-voucher"
                       onClick={event => {
-                        if (!customerPicker) setCustomerPicker({ kind: 'coupon', anchor: event.currentTarget });
+                        setShowCustomerOrdersDrawer(false); setExplorerConversationId(null); setCustomerPicker(customerPicker?.kind === 'coupon' ? null : { kind: 'coupon', anchor: event.currentTarget });
                       }}
                       aria-haspopup="dialog"
                       aria-expanded={customerPicker?.anchor.id === 'btn-customer-send-voucher'}
@@ -3078,15 +3306,17 @@ export default function ChatBoxPage({
                       title="Chia sẻ mã giảm giá đang có của Shop"
                     >
                       <Ticket className="w-3.5 h-3.5 text-[#B88E4F]" />
-                      <span className="hidden sm:inline">Chia sẻ mã giảm giá</span>
+                      <span className="hidden sm:inline">{inbox ? 'Mã ưu đãi' : 'Chia sẻ mã giảm giá'}</span>
                     </button>
+                    </div>
 
                     {/* Gợi ý SP */}
+                    <div className={inbox ? 'buyer-product-tools' : 'contents'}>
                     <button
                       type="button"
                       id="btn-customer-send-product"
                       onClick={event => {
-                        if (!customerPicker) setCustomerPicker({ kind: 'product', anchor: event.currentTarget });
+                        setShowCustomerOrdersDrawer(false); setExplorerConversationId(null); setCustomerPicker(customerPicker?.kind === 'product' ? null : { kind: 'product', anchor: event.currentTarget });
                       }}
                       aria-haspopup="dialog"
                       aria-expanded={customerPicker?.anchor.id === 'btn-customer-send-product'}
@@ -3111,11 +3341,16 @@ export default function ChatBoxPage({
                         title="Công cụ CSKH khác"
                         aria-label="Công cụ CSKH khác"
                       >
-                        <MoreVertical className="w-4 h-4" />
+                        {inbox ? <MoreHorizontal size={18}/> : <MoreVertical size={16}/>}
                       </button>
 
                       {showCustomerToolsMenu && (
                         <div role="menu" aria-label="Công cụ chăm sóc khách hàng" onKeyDown={event => { if (event.key === 'Escape') { setShowCustomerToolsMenu(false); document.getElementById('btn-cskh-tools-menu')?.focus(); } }} className="absolute right-0 top-full mt-2 w-56 rounded-2xl border border-[#EAE4D7] bg-white p-1.5 shadow-xl z-50 animate-in fade-in zoom-in-95">
+                          {inbox ? <>
+                            <button role="menuitem" onClick={() => {setShowCustomerToolsMenu(false);setFilesOnly(false);setCustomerPicker(null);setShowCustomerOrdersDrawer(false);setExplorerConversationId(activeConv.id);}}><Search size={16}/>Tìm tin nhắn</button>
+                            <button role="menuitem" onClick={() => {bookmark(activeConv.id);setShowCustomerToolsMenu(false);}}><Saved size={16} fill={saved.includes(activeConv.id) ? 'currentColor' : 'none'}/>{saved.includes(activeConv.id) ? 'Bỏ đánh dấu' : 'Đánh dấu'}</button>
+                            <button role="menuitem" onClick={() => {setShowCustomerToolsMenu(false);setFilesOnly(true);setCustomerPicker(null);setShowCustomerOrdersDrawer(false);setExplorerConversationId(activeConv.id);}}><Paperclip size={16}/>Tệp đã chia sẻ</button>
+                          </> : (
                           <button
                             type="button"
                             role="menuitem"
@@ -3123,14 +3358,16 @@ export default function ChatBoxPage({
                             onClick={() => {
                               setShowCustomerToolsMenu(false);
                               setExplorerConversationId(null);
-                              setShowCustomerOrdersDrawer(value => !value);
+                              setCustomerPicker(null);setShowCustomerOrdersDrawer(value => !value);
                             }}
                           >
                             <FileText className="w-4 h-4 text-[#B88E4F]" />
                             <span>Tra cứu đơn của khách</span>
                           </button>
+                          )}
                         </div>
                       )}
+                    </div>
                     </div>
                   </div>
                 ) : null
@@ -3162,11 +3399,12 @@ export default function ChatBoxPage({
                   </button>
                 </div>
               )}
-              <button
+              {!inbox && <button
                 id="btn-chat-content-explorer"
                 type="button"
                 onClick={() => {
                   setShowCustomerOrdersDrawer(false);
+                  setCustomerPicker(null);
                   setExplorerConversationId(previous => previous === activeConv.id ? null : activeConv.id);
                 }}
                 aria-label="Tìm tin nhắn và tệp"
@@ -3174,14 +3412,14 @@ export default function ChatBoxPage({
                 aria-controls={explorerConversationId === activeConv.id ? 'chat-content-explorer' : undefined}
                 title="Tìm tin nhắn và tệp"
                 className="shrink-0 rounded-xl p-2 text-[#B88E4F] hover:bg-[#FBF5EB] aria-expanded:bg-[#FBF5EB]"
-              ><Search size={20} /></button>
+              ><Search size={20} /></button>}
             </header>
             )}
 
 
             {pinnedDeals.length > 0 && <PinnedDealsBar key={activeConvId || 'none'} items={pinnedDeals} onJump={jumpToDealMessage} />}
 
-            {!embedded && visibleMessages.length > 0 && (
+            {!embedded && !inbox && visibleMessages.length > 0 && (
               <div className="chat-history-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2 text-xs text-[#7D715E]">
                 <span>Đã tải {visibleMessages.length} tin nhắn</span>
                 <button
@@ -3231,9 +3469,11 @@ export default function ChatBoxPage({
               )}
 
               {visibleMessages.map((msg, idx) => {
+                const orderShare = readOrderShare(msg.messageText);
                 const isMine = msg.senderId === currentUser?.id;
                 const exclusiveDealCard = tryParseExclusiveDealCard(msg.messageText);
                 const inquiryCard = tryParseProductInquiryCard(msg.messageText);
+                const couponProposalCard = parseCouponProposalCard(msg.messageText);
                 const hasSenderHeader = !!exclusiveDealCard || !!inquiryCard;
                 const showDate =
                   idx === 0 ||
@@ -3255,7 +3495,7 @@ export default function ChatBoxPage({
                     )}
 
                     <div className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                      {!isMine && !hasSenderHeader && (
+                      {!isMine && !hasSenderHeader && !orderShare && (
                         <button
                           type="button"
                           onClick={() => openOtherProfile(activeConv)}
@@ -3287,7 +3527,7 @@ export default function ChatBoxPage({
                           <span className="min-w-0 truncate font-medium">{msg.sender?.fullName || getOtherParty(activeConv)}</span>
                           {embedded && hideHeaderInChat && <time className="chat-sender-time ml-auto shrink-0 pl-2 text-[10px] tabular-nums whitespace-nowrap" dateTime={msg.createdAt}>{formatMsgTime(msg.createdAt)}</time>}
                         </div>}
-                        {!isMine && !hasSenderHeader && (
+                        {!isMine && !hasSenderHeader && !orderShare && (
                           <div className="pl-1 text-xs font-medium text-[#7D715E]">
                             {msg.sender?.fullName || getOtherParty(activeConv)}
                           </div>
@@ -3300,11 +3540,11 @@ export default function ChatBoxPage({
                             return <ExclusiveDealCardBubble card={exclusiveDealCard} isMine={isMine} isShop={isShop} compact={embedded && hideHeaderInChat} onStateChange={onDealStateChange} />;
                           }
 
+                          if (orderShare) return <OrderShare data={orderShare} buyer={!isShop} avatar/>;
                           if (inquiryCard) {
-                            return <ProductInquiryCardBubble card={inquiryCard} isMine={isMine} />;
+                            return <ProductInquiryCardBubble card={inquiryCard} isMine={isMine} suggested={isMine ? isShop : msg.sender?.role === 'SHOP_MANAGER' || isCustomerConversation} />;
                           }
 
-                          const couponProposalCard = parseCouponProposalCard(msg.messageText);
                           if (couponProposalCard) {
                             return (
                               <CouponProposalCardBubble
@@ -3370,6 +3610,7 @@ export default function ChatBoxPage({
                             </div>
                           );
                         })()}
+                        <div className={inquiryCard || exclusiveDealCard || couponProposalCard ? 'flex flex-row-reverse items-center gap-2' : 'contents'}>
                         {messageReplies && <button type="button" className={replyActionClass} disabled={isSending} onClick={() => chooseReply(msg)} aria-label={`Trả lời tin nhắn của ${msg.senderId === currentUser?.id ? 'bạn' : (msg.sender?.fullName || (activeConv ? getOtherParty(activeConv) : 'đối phương'))}`}><CornerUpLeft size={13} aria-hidden="true" />Trả lời</button>}
 
                         {!(embedded && hideHeaderInChat && !isMine && hasSenderHeader) && <div
@@ -3387,6 +3628,7 @@ export default function ChatBoxPage({
                             </span>
                           )}
                         </div>}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -3412,6 +3654,21 @@ export default function ChatBoxPage({
 
 
             <div className="border-t border-[#EAE4D7] bg-white">
+              {voucherDraft && <div className="voucher-draft mx-3 mt-2 flex flex-wrap items-center gap-2 border border-[#EEDFC6] bg-[#FBF5EB] p-2 text-sm">
+                <Ticket size={18} color="#B88E4F"/>
+                <div className="min-w-0 flex-1"><strong className="break-all">{voucherDraft.displayCode || voucherDraft.code}</strong>
+                  <p className="text-xs text-[#765629]">{[voucherDraft.kolName,chatVoucherDiscount(voucherDraft)].filter(Boolean).join(' · ')}</p>
+                </div>
+                <button type="button" disabled={sendingVoucher} className="bg-[#C59B58] px-3 py-2 font-semibold disabled:opacity-60" onClick={async ()=>{
+                  if (!couponAvailable(voucherDraft)) return showErrorToast('Mã đã hết hạn hoặc hết lượt. Vui lòng chọn mã khác.');
+                  setSendingVoucher(true);
+                  try {
+                    if (await sendCouponVoucher(voucherDraft)) setVoucherDrafts(prev=>({...prev,[draftKey]:undefined}));
+                  } finally { setSendingVoucher(false); }
+                }}>{sendingVoucher?'Đang gửi…':'Gửi mã'}</button>
+                <button type="button" aria-label="Bỏ mã ưu đãi" disabled={sendingVoucher} onClick={()=>setVoucherDrafts(prev=>({...prev,[draftKey]:undefined}))} className="p-2"><X size={16}/></button>
+              </div>}
+              {!!draftOrders.length && <OrderDraft key={draftKey} orders={draftOrders} remove={id=>setOrderDrafts(prev=>({...prev,[draftKey]:prev[draftKey].filter(o=>o.id!==id)}))}/>}
               {/* PINNED PRODUCT INQUIRY BANNER */}
               {pinnedProduct && (
                 <div className="mx-4 mt-3 p-3 bg-gradient-to-r from-[#FBF5EB] to-[#FAF8F5] border border-[#EAE4D7] rounded-2xl shadow-2xs">
@@ -3533,7 +3790,7 @@ export default function ChatBoxPage({
                         className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#B88E4F] transition hover:bg-[#FBF5EB] hover:text-[#1A1612] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
                         title="Tặng Voucher ưu đãi cho khách"
                         onClick={event => {
-                          if (!customerPicker) setCustomerPicker({ kind: 'coupon', anchor: event.currentTarget });
+                          setShowCustomerOrdersDrawer(false); setExplorerConversationId(null); setCustomerPicker(customerPicker?.kind === 'coupon' ? null : { kind: 'coupon', anchor: event.currentTarget });
                         }}
                         aria-haspopup="dialog"
                         aria-expanded={customerPicker?.anchor.id === 'btn-composer-voucher'}
@@ -3547,7 +3804,7 @@ export default function ChatBoxPage({
                         className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#7D715E] transition hover:bg-[#FBF5EB] hover:text-[#B88E4F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40"
                         title="Gợi ý sản phẩm cho khách"
                         onClick={event => {
-                          if (!customerPicker) setCustomerPicker({ kind: 'product', anchor: event.currentTarget });
+                          setShowCustomerOrdersDrawer(false); setExplorerConversationId(null); setCustomerPicker(customerPicker?.kind === 'product' ? null : { kind: 'product', anchor: event.currentTarget });
                         }}
                         aria-haspopup="dialog"
                         aria-expanded={customerPicker?.anchor.id === 'btn-composer-product'}
@@ -3591,8 +3848,10 @@ export default function ChatBoxPage({
                     aria-expanded={customerPicker?.kind === 'quick-reply'}
                     aria-controls={customerPicker?.kind === 'quick-reply' ? 'customer-quick-replies-picker' : undefined}
                     onClick={event => {
+                      setShowCustomerOrdersDrawer(false);
+                      setExplorerConversationId(null);
                       if (customerPicker?.kind === 'quick-reply') setCustomerPicker(null);
-                      else if (!customerPicker) setCustomerPicker({ kind: 'quick-reply', anchor: event.currentTarget });
+                      else setCustomerPicker({ kind: 'quick-reply', anchor: event.currentTarget });
                     }}
                     className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-semibold text-[#765629] hover:bg-[#FBF5EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58]/40 aria-expanded:bg-[#FBF5EB] sm:px-2.5"
                   >
@@ -3617,20 +3876,20 @@ export default function ChatBoxPage({
                 <button
                   id="chat-send-btn"
                   type="button"
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${inputText.trim() && !isSending && !isBlockedCoop
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all ${(inputText.trim() || draftOrders.length) && !isSending && !isBlockedCoop
                       ? 'cursor-pointer bg-[#C59B58] text-[#231D15] shadow-xs hover:bg-[#B88E4F]'
                       : 'cursor-not-allowed bg-[#F3EFE6] text-[#B8AE9D]'
                     }`}
                   onClick={sendMessage}
-                  disabled={!inputText.trim() || isSending || !isConnected || isBlockedCoop}
+                  disabled={(!inputText.trim() && !draftOrders.length) || isSending || !isConnected || isBlockedCoop}
                   title="Gửi tin nhắn"
                 >
                   <Send className="w-4 h-4" />
                 </button>
                 </div>
-                {!embedded && currentUser?.role !== 'COLLABORATOR' && (
+                {!embedded && !inbox && currentUser?.role !== 'COLLABORATOR' && (
                   <p className="mt-2 pl-1 text-[11px] text-[#7D715E]">
-                    {onlyCustomerChats ? 'Shift + Enter để xuống dòng' : <>Enter để gửi <span className="px-1 text-[#C8BDAA]">·</span> Shift + Enter để xuống dòng</>}
+                    Enter để gửi <span className="px-1 text-[#C8BDAA]">·</span> Shift + Enter để xuống dòng
                   </p>
                 )}
               </div>
@@ -3641,17 +3900,48 @@ export default function ChatBoxPage({
 
       {explorerConversationId === activeConvId && activeConv && (
         <ConversationExplorer
-          key={activeConv.id}
+            key={activeConv.id + String(filesOnly)} filesOnly={inbox && filesOnly}
           conversationId={UUID_REGEX.test(activeConv.id) ? activeConv.id : undefined}
           partnerName={getOtherParty(activeConv)}
           onClose={() => {
             setExplorerConversationId(null);
-            document.getElementById('btn-chat-content-explorer')?.focus({ preventScroll: true });
+            document.getElementById(inbox ? 'btn-cskh-tools-menu' : 'btn-chat-content-explorer')?.focus({ preventScroll: true });
           }}
           onJump={message => {
             setExplorerConversationId(null);
             void locateReply(message);
           }}
+        />
+      )}
+
+      {customerPicker?.kind === 'coupon' && activeConv && (
+        <CustomerCouponPicker
+          storeId={activeConv.storeId || activeConv.store?.id || currentUser?.stores?.[0]?.id || ''}
+          anchor={customerPicker.anchor}
+          key={activeConv.id}
+          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
+          onSelectCoupon={coupon => { setVoucherDrafts(prev=>({...prev,[draftKey]:coupon})); messageInputRef.current?.focus(); }}
+        />
+      )}
+
+      {customerPicker?.kind === 'quick-reply' && activeConv && (
+        <CustomerQuickRepliesPicker
+          key={activeConv.id}
+          anchor={customerPicker.anchor}
+          composer={chatComposerRef.current}
+          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
+          onInsert={insertQuickReply}
+        />
+      )}
+
+      {customerPicker?.kind === 'product' && activeConv && (
+        <CustomerProductPicker
+          storeId={activeConv.storeId || activeConv.store?.id || ''}
+          anchor={customerPicker.anchor}
+          composer={chatComposerRef.current}
+          key={activeConv.id}
+          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
+          onSelectProduct={sendProductCard}
         />
       )}
 
@@ -3663,7 +3953,8 @@ export default function ChatBoxPage({
           key={activeConv.id}
           onClose={() => {
             setShowCustomerOrdersDrawer(false);
-            customerToolsDropdownRef.current?.querySelector('button')?.focus({ preventScroll: true });
+            const menuButton = document.getElementById('buyer-orders');
+            menuButton?.focus({ preventScroll: true });
           }}
           onShareOrderUpdate={order => {
             shareOrderUpdate(order);
@@ -3675,22 +3966,8 @@ export default function ChatBoxPage({
 
 
 
-      {successMessage && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md bg-white text-[#1A1612] border border-[#EEDFC6] px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <CheckCircle2 className="w-5 h-5 text-[#059669] flex-shrink-0" />
-          <p className="text-xs font-semibold flex-1 leading-snug">{successMessage}</p>
-          <button
-            className="text-[#7D715E] hover:text-[#1A1612] p-1"
-            onClick={() => setSuccessMessage(null)}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-
       {errorMessage && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md bg-white text-[#1A1612] border border-rose-200 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="chat-feedback fixed bottom-6 right-6 z-50 max-w-md bg-white text-[#1A1612] border border-rose-200 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0" />
           <p className="text-xs font-semibold flex-1 leading-snug">{errorMessage}</p>
           <button
@@ -3761,27 +4038,6 @@ export default function ChatBoxPage({
         />
       )}
 
-      {customerPicker?.kind === 'coupon' && activeConv && (
-        <CustomerCouponPicker
-          storeId={activeConv.storeId || activeConv.store?.id || currentUser?.stores?.[0]?.id || ''}
-          anchor={customerPicker.anchor}
-          key={activeConv.id}
-          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
-          onSelectCoupon={sendCouponVoucher}
-        />
-      )}
-
-      {customerPicker?.kind === 'product' && activeConv && (
-        <CustomerProductPicker
-          storeId={activeConv.storeId || activeConv.store?.id || ''}
-          anchor={customerPicker.anchor}
-          composer={chatComposerRef.current}
-          key={activeConv.id}
-          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
-          onSelectProduct={sendProductCard}
-        />
-      )}
-
       {showProposeCouponModal && canProposeCoupon && activeConv && (
         <ProposeCouponInChatModal
           isOpen={showProposeCouponModal}
@@ -3799,17 +4055,6 @@ export default function ChatBoxPage({
           }}
         />
       )}
-
-      {customerPicker?.kind === 'quick-reply' && activeConv && (
-        <CustomerQuickRepliesPicker
-          key={activeConv.id}
-          anchor={customerPicker.anchor}
-          composer={chatComposerRef.current}
-          onClose={() => setCustomerPicker(current => current === customerPicker ? null : current)}
-          onInsert={insertQuickReply}
-        />
-      )}
-
 
       {originalMessage && <ChatOriginalMessage message={originalMessage} onClose={() => setOriginalMessage(null)} />}
       {showNewChat && (

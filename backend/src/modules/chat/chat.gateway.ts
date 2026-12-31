@@ -223,7 +223,9 @@ export class ChatGateway
       let textToModerate = messageText;
       try {
         const card = JSON.parse(messageText);
-        if (card?.type === 'PRODUCT_INQUIRY') {
+        if (card?.type === 'ORDER_SHARE') {
+          textToModerate = typeof card.message === 'string' ? card.message : '';
+        } else if (card?.type === 'PRODUCT_INQUIRY') {
           messageText = await this.chatService.normalizeProductInquiry(
             card,
             conv.storeId,

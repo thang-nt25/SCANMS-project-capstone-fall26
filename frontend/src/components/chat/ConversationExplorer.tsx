@@ -1,5 +1,6 @@
+import { ChatAvatar } from './ChatAvatar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileSearch, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, FileSearch, Search, SlidersHorizontal, X } from 'lucide-react';
 import { DateTimePicker } from '@/components/common/DateTimePicker';
 import api from '@/services/api';
 import type { ChatMessage } from '@/types/chat.types';
@@ -14,16 +15,21 @@ const kinds = [
 ] as const;
 type Kind = typeof kinds[number]['value'];
 const defaultFilters = { sender: 'ALL', from: '', to: '' };
-const field = 'h-9 w-full rounded-lg border border-[#EAE4D7] bg-white px-2 text-sm text-[#1A1612] focus:outline-none focus:ring-1 focus:ring-[#C59B58]';
+const senderOptions = [
+  ['ALL', 'Tất cả'], ['ME', 'Tôi gửi'], ['OTHER', 'Đối phương'],
+] as const;
+
 
 export function ConversationExplorer({
   conversationId,
   partnerName,
+  filesOnly = false,
   onClose,
   onJump,
 }: {
   conversationId?: string;
   partnerName: string;
+  filesOnly?: boolean;
   onClose: () => void;
   onJump: (message: ChatMessage) => void;
 }) {
@@ -62,7 +68,7 @@ export function ConversationExplorer({
     setError(null);
     try {
       const response = await api.get(`/chat/conversations/${conversationId}/explore`, {
-        params: { q: term || undefined, kind, ...filters, cursor },
+        params: { q: term || undefined, kind: filesOnly && kind === 'ALL' ? 'FILES' : kind, ...filters, cursor },
         signal: controller.signal,
         headers: { 'x-skip-cache': '1' },
       });
@@ -82,7 +88,7 @@ export function ConversationExplorer({
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
-  }, [conversationId, filters, kind, term]);
+  }, [conversationId, filters, kind, term, filesOnly]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -130,7 +136,7 @@ export function ConversationExplorer({
       <header className="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2">
         <h2 id="chat-content-explorer-title" className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <FileSearch size={16} aria-hidden="true" className="shrink-0 text-[#B88E4F]" />
-          <span className="truncate" title={partnerName}>Nội dung hội thoại · {partnerName}</span>
+          <span className="truncate" title={partnerName}>{filesOnly ? 'Tệp đã chia sẻ' : 'Nội dung hội thoại'}<small className="block truncate text-xs font-normal text-[#7D715E]">{partnerName}</small></span>
         </h2>
         <button type="button" aria-label="Đóng kho nội dung" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-[#7D715E] hover:bg-[#F3EFE6]">
           <X size={16} />
@@ -172,27 +178,32 @@ export function ConversationExplorer({
               setShowFilters(false);
               input.current?.focus({ preventScroll: true });
             }}>
-              <label className="block text-xs text-[#7D715E]">
-                Người gửi
-                <select className={`${field} mt-1`} value={draft.sender} onChange={event => setDraft(previous => ({ ...previous, sender: event.target.value }))}>
-                  <option value="ALL">Tất cả người gửi</option>
-                  <option value="ME">Do tôi gửi</option>
-                  <option value="OTHER">Người còn lại gửi</option>
-                </select>
-              </label>
+              <fieldset>
+                <legend>Người gửi</legend>
+                <div className="sender-options">
+                  {senderOptions.map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={draft.sender === value}
+                      onClick={() => setDraft(previous => ({...previous, sender:value}))}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <div className="grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-xs text-[#7D715E]">
                   Từ ngày
-                  <DateTimePicker mode="date" smallCalendar compact className="mt-1" placeholder="Chọn ngày" popoverTitle="Chọn ngày bắt đầu" popoverPortalRef={panel} value={draft.from} onChange={from => { setValidationError(''); setDraft(previous => ({ ...previous, from })); }} />
+                  <DateTimePicker mode="date" smallCalendar compact popoverWidth={224} className="mt-1" placeholder="Chọn ngày" popoverTitle="Chọn ngày bắt đầu" popoverPortalRef={panel} value={draft.from} onChange={from => { setValidationError(''); setDraft(previous => ({ ...previous, from })); }} />
                 </label>
                 <label className="min-w-0 text-xs text-[#7D715E]">
                   Đến ngày
-                  <DateTimePicker mode="date" smallCalendar compact className="mt-1" placeholder="Chọn ngày" popoverTitle="Chọn ngày kết thúc" popoverPortalRef={panel} minDateTime={draft.from || undefined} value={draft.to} onChange={to => { setValidationError(''); setDraft(previous => ({ ...previous, to })); }} />
+                  <DateTimePicker mode="date" smallCalendar compact popoverWidth={224} className="mt-1" placeholder="Chọn ngày" popoverTitle="Chọn ngày kết thúc" popoverAlign="end" popoverPortalRef={panel} minDateTime={draft.from || undefined} value={draft.to} onChange={to => { setValidationError(''); setDraft(previous => ({ ...previous, to })); }} />
                 </label>
               </div>
               {validationError && <p role="alert" className="text-xs text-[#DC2626]">{validationError}</p>}
-              <div className="flex justify-end">
-                <button type="submit" className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-1.5 text-xs font-semibold text-[#765629]">Áp dụng</button>
+              <div className="filter-actions">
+                <button type="button" disabled={draft.sender === 'ALL' && !draft.from && !draft.to}
+                  onClick={() => {setDraft(defaultFilters); setValidationError('');}}>Đặt lại</button>
+                <button type="submit">Áp dụng</button>
               </div>
             </form>
           )}
@@ -210,9 +221,12 @@ export function ConversationExplorer({
                 const url = chatContentUrl(item.mediaUrl, window.location.href);
                 return (
                   <article key={item.id} className="min-w-0 space-y-1.5 px-3.5 py-2.5 text-sm">
-                    <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#7D715E]">
-                      <span className="font-semibold text-[#665948]">{item.sender?.fullName || 'Người gửi'}</span>
-                      <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time>
+                    <div className="explorer-sender">
+                      <ChatAvatar name={item.sender?.fullName || 'Người gửi'} src={item.sender?.collaboratorProfile?.avatarUrl || item.sender?.avatarUrl} className="size-6 shrink-0 text-[10px]"/>
+                      <strong className="truncate">{item.sender?.fullName || 'Người gửi'}</strong>
+                      <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('vi-VN', {
+                        timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'2-digit',
+                      })}</time>
                     </div>
                     {url && item.mediaType === 'IMAGE' && (
                       <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 break-all text-xs font-semibold text-[#765629]">
@@ -227,10 +241,10 @@ export function ConversationExplorer({
                         <Highlight text={item.mediaName || 'Mở tệp đính kèm'} query={term} />
                       </a>
                     )}
-                    {item.messageText && <ChatExplorerContent text={item.messageText} query={term} />}
+                    {item.messageText && <ChatExplorerContent compact text={item.messageText} query={term} />}
                     {item.mediaUrl && !url && <p className="text-xs text-[#DC2626]">Không mở được liên kết đính kèm.</p>}
                     <div className="flex justify-end">
-                      <button type="button" onClick={() => onJump(item)} className="rounded-md px-2 py-1 text-xs font-semibold text-[#765629] hover:bg-[#FBF5EB]">Về tin nhắn</button>
+                      <button type="button" onClick={() => onJump(item)} className="inline-flex items-center gap-1 px-1 py-1 text-xs font-semibold text-[#765629] hover:bg-[#FBF5EB]"><ArrowUpRight size={14} aria-hidden="true"/> Về tin nhắn</button>
                     </div>
                   </article>
                 );

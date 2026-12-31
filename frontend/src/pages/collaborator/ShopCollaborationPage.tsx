@@ -187,6 +187,7 @@ export default function ShopCollaborationPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const shopParam = searchParams.get('shop') || searchParams.get('storeId');
+  const sampleIdParam = searchParams.get('sampleId');
   const tabParam = searchParams.get('tab') || 'messages';
   const approvedPartnerIds = useMemo(
     () => new Set(cooperations.filter((relation) => relation.status === 'APPROVED').map((relation) => relation.storeId)),
@@ -983,6 +984,12 @@ export default function ShopCollaborationPage() {
     setSampleStatusFilter('ALL');
     setTrackingSampleId(null);
   }, [selectedStoreId]);
+
+  useEffect(() => {
+    if (tabParam !== 'samples' || !sampleIdParam || shopParam !== selectedStoreId) return;
+    setSampleStatusFilter('ALL');
+    setTrackingSampleId(sampleIdParam);
+  }, [selectedStoreId, shopParam, tabParam, sampleIdParam]);
 
   useEffect(() => {
     const storeId = selectedStore?.id;
@@ -2735,6 +2742,8 @@ setActiveTab('samples');
                 <SubmitKolVideoModal
                   isOpen={!!submitVideoSample}
                   initialProductId={submitVideoSample.product?.id}
+                  initialImage={submitVideoSample.product?.imageUrl}
+                  initialStore={submitVideoSample.store?.name || submitVideoSample.product?.store?.name}
                   initialProductTitle={submitVideoSample.product?.title || 'Sản phẩm mẫu'}
                   sampleRequestId={submitVideoSample.id}
           onClose={() => setSubmitVideoSample(null)}

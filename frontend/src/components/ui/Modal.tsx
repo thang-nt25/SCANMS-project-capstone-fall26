@@ -8,6 +8,7 @@ export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: ReactNode;
+  headerAction?: ReactNode;
   subtitle?: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
@@ -25,6 +26,7 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  headerAction,
   subtitle,
   icon,
   children,
@@ -92,6 +94,7 @@ export function Modal({
                 {subtitle && <p className="m-0 mt-0.5 break-words text-xs text-[#7D715E]">{subtitle}</p>}
               </div>
             </div>
+            {headerAction}
             <button
               type="button"
               onClick={onClose}

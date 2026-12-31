@@ -64,3 +64,41 @@
   .edit-counts{@apply p-[6px];@apply gap-[6px]}
   .edit-counts span{@apply text-[11px];@apply gap-[4px]}
 }
+
+.edit-compare.pending-columns .notice-rates > div {
+  grid-template-columns: minmax(0, 2.3fr) repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 18px;
+  min-height: clamp(42px, 6.5vh, 52px);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.edit-compare.pending-columns .notice-rates > div:first-child {
+  min-height: 40px;
+  background: #F3EFE6;
+  font-size: 14px;
+}
+.edit-compare.pending-columns .notice-rates > div > :nth-child(3) {
+  margin: 0;
+  padding-right: 14px;
+}
+.edit-compare.pending-columns .notice-rates > div > b {
+  min-width: 48px;
+  justify-content: center;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.edit-compare.pending-columns .notice-rates > div:nth-child(6) {
+  border-top: 2px solid #EEDFC6;
+}
+@media (max-width: 640px) {
+  .edit-compare.pending-columns .notice-rates > div {
+    grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+  .edit-compare.pending-columns .notice-rates > div:first-child { font-size: 11px }
+  .edit-compare.pending-columns .notice-rates > div > :nth-child(3) { padding-right: 3px }
+  .edit-compare.pending-columns .notice-rates > div > b { min-width: 0; padding: 3px; font-size: 12px }
+}

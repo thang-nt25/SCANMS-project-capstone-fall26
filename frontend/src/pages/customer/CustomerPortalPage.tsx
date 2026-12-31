@@ -1,14 +1,18 @@
+import { menuReads } from './customer-menu-reads';
+import './customer-account.css';
+import { useAddressArea } from './useAddressArea';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import React, { useState, useEffect, useRef } from 'react';
 import { canRequestReturnReview } from '../../utils/return-actions';
 import { returnStatusLabel } from '../../utils/return-status.utils';
 import { OrderProductLink } from '../../components/customer/OrderProductLink';
-import OrderTrackingPage from '../public/OrderTrackingPage';
+import { ContactStoreDialog } from '../../components/customer/ContactStoreDialog';
 import { MarketplaceHeader } from '../../components/marketplace/MarketplaceHeader';
 import { useSearchParams, useNavigate, Link, useLocation, useParams } from 'react-router-dom';
 import { CustomerCompletedOrderDetail } from './CustomerCompletedOrderDetail';
 import {
   ShoppingBag,
+  Package, Copy, ShoppingCart,
   Eye,
   MapPin,
   Search,
@@ -56,10 +60,9 @@ import { Sidebar } from '../../components/layout/Sidebar';
 import { PartnerUpgradeTab } from './PartnerUpgradeTab';
 import { CustomerWishlistTab } from './CustomerWishlistTab';
 import { CustomerAddressCard } from './CustomerAddressCard';
-import { CustomerDirectPasswordForm, CustomerSecurityMethod } from './CustomerSecurityMethod';
+import { CustomerDirectPasswordForm } from './CustomerSecurityMethod';
 import { CustomerOrderSummary } from './CustomerOrderSummary';
 import { CustomerOrderReviewsModal } from './CustomerOrderReviewsModal';
-import { CustomerOrderTotals } from './CustomerOrderTotals';
 import { CustomerOrderProgress } from './CustomerOrderProgress';
 import { CustomerOrderDetailActions } from './CustomerOrderDetailActions';
 import { getCustomerOrderActions } from '../../utils/customer-order-actions';
@@ -199,11 +202,15 @@ export default function CustomerPortalPage() {
   const ordersRequestsInFlight = useRef(0);
   const orderListsCache = useRef(new Map<string, CustomerOrder[]>());
   const refreshOrdersRef = useRef<() => void>(() => {});
-  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilterStatus>(() => placedOrderCodes.length ? 'PENDING' : 'ALL');
+  const supportTarget = searchParams.get('support');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilterStatus>(() =>
+    supportTarget === 'returns' ? 'RETURNED' : placedOrderCodes.length ? 'PENDING' : 'ALL');
   const [orderSearch, setOrderSearch] = useState(orderSearchParam);
   const [appliedOrderSearch, setAppliedOrderSearch] = useState(orderSearchParam);
-  useEffect(()=>{setOrdersPage(1);},[orderStatusFilter,appliedOrderSearch]);
+  const [oldestFirst, setOldestFirst] = useState(false);
+  useEffect(()=>{setOrdersPage(1);},[orderStatusFilter,appliedOrderSearch,oldestFirst]);
   const sortedOrders=[...orders].sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||b.id.localeCompare(a.id));
+  if (oldestFirst) sortedOrders.reverse();
   const ordersPageCount=Math.max(1,Math.ceil(sortedOrders.length/10));
   const currentOrdersPage=Math.min(ordersPage,ordersPageCount);
   const pagedOrders=sortedOrders.slice((currentOrdersPage-1)*10,currentOrdersPage*10);
@@ -212,7 +219,24 @@ export default function CustomerPortalPage() {
     setOrderSearch(orderSearchParam);
     setAppliedOrderSearch(orderSearchParam);
   }, [orderSearchParam, location.key]);
-  const [showOrderLookup, setShowOrderLookup] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  useEffect(() => {
+    if (location.pathname !== '/customer/orders') return;
+    const contact = supportTarget === 'contact';
+    setContactOpen(contact);
+    if (supportTarget === 'tracking') {
+      navigate('/marketplace#tracking-section', { replace: true });
+      return;
+    }
+    if (!supportTarget) return;
+    setOrdersPage(1);
+    setOrderStatusFilter(supportTarget === 'returns' ? 'RETURNED' : supportTarget === 'completed' ? 'COMPLETED' : 'ALL');
+    const frame = requestAnimationFrame(() => {
+      document.querySelector('.workspace-page-column')?.scrollTo({top:0});
+
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.key, location.pathname, supportTarget, navigate]);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<CustomerOrder | null>(null);
   const [liveGhnTracking, setLiveGhnTracking] = useState<{ orderId: string; status: string } | null>(null);
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
@@ -227,11 +251,10 @@ export default function CustomerPortalPage() {
   const selectedGhnStatus = selectedOrderDetails && liveGhnTracking?.orderId === selectedOrderDetails.id
     ? liveGhnTracking.status
     : null;
-
-
-
   // Tab 2: Addresses State
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
+  const [pendingDefault, setPendingDefault] = useState('');
+  const [savingDefault, setSavingDefault] = useState(false);
   const [addressesLoading, setAddressesLoading] = useState(false);
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
@@ -253,10 +276,8 @@ export default function CustomerPortalPage() {
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressPendingDeletion, setAddressPendingDeletion] = useState<CustomerAddress | null>(null);
   const [isDeletingAddress, setIsDeletingAddress] = useState(false);
-
   // Tab 3: Wishlist State
   const { items: wishlist, loading: wishlistLoading, remove: removeWishlistItem } = useCustomerWishlist(currentUser?.id);
-
   // Tab 4: Profile & Password Form (SCANMS Standard)
   const [nameInput, setNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -265,14 +286,16 @@ export default function CustomerPortalPage() {
   const [birthMonth, setBirthMonth] = useState('01');
   const [birthYear, setBirthYear] = useState('2000');
   const [isEditingPhone, setIsEditingPhone] = useState(false);
+  useEffect(() => {
+    if (currentTab === 'profile') setIsEditingPhone(location.state?.editPhone === true);
+  }, [currentTab, location.key, location.state]);
   const [currentPass, setCurrentPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmNewPass, setConfirmNewPass] = useState('');
   const [updatingProfile, setUpdatingProfile] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
-
   // Security / Password Setting Flow (SCANMS Standard)
-  const [securityMode, setSecurityMode] = useState<'VERIFY_METHOD' | 'AWAIT_OTP' | 'SET_NEW_PASSWORD' | 'DIRECT_CHANGE'>('VERIFY_METHOD');
+  const [securityMode, setSecurityMode] = useState<'VERIFY_METHOD' | 'AWAIT_OTP' | 'SET_NEW_PASSWORD'>('VERIFY_METHOD');
   const [securityOtp, setSecurityOtp] = useState('');
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [maskedSecurityEmail, setMaskedSecurityEmail] = useState('');
@@ -280,7 +303,6 @@ export default function CustomerPortalPage() {
   const [verifyingSecurityOtp, setVerifyingSecurityOtp] = useState(false);
   const [settingNewPassword, setSettingNewPassword] = useState(false);
 
-  
   useEffect(() => {
     let timer: any;
     if (otpCountdown > 0) {
@@ -288,7 +310,6 @@ export default function CustomerPortalPage() {
     }
     return () => clearTimeout(timer);
   }, [otpCountdown]);
-
   // Masking helpers for SCANMS Profile Display
   const maskEmail = (email?: string) => {
     if (!email) return 'chua-co-email@scanms.vn';
@@ -298,7 +319,6 @@ export default function CustomerPortalPage() {
     const visible = name.slice(0, 2);
     return `${visible}***********@${parts[1]}`;
   };
-
   const maskPhone = (phone?: string) => {
     if (!phone) return 'Chưa cập nhật';
     const clean = phone.trim();
@@ -306,21 +326,17 @@ export default function CustomerPortalPage() {
     const last2 = clean.slice(-2);
     return `*********${last2}`;
   };
-
   // Avatar Upload State & Handler
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [failedProfileAvatar, setFailedProfileAvatar] = useState('');
-
   const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     try {
       setUploadingAvatar(true);
       const secureUrl = await uploadService.uploadImage(file, 'scanms/avatars');
       await authService.updateAvatar(secureUrl);
-
       // Cập nhật state nội bộ
       if (profileData) {
         setProfileData({
@@ -341,13 +357,11 @@ export default function CustomerPortalPage() {
       if (e.target) e.target.value = '';
     }
   };
-
   // Checkout modal for "Mua lại" / "Mua ngay"
   const [activeCheckoutProduct, setActiveCheckoutProduct] = useState<{
     product: CheckoutProductItem;
     store: CheckoutStoreInfo;
   } | null>(null);
-
   // Check login & listen for auth user updates
   useEffect(() => {
     const user = authService.getCurrentUser();
@@ -357,8 +371,6 @@ export default function CustomerPortalPage() {
       return;
     }
     setCurrentUser(user);
-    fetchProfile();
-
     const handleUserUpdated = () => {
       const u = authService.getCurrentUser();
       setCurrentUser(u);
@@ -369,17 +381,15 @@ export default function CustomerPortalPage() {
       // Keep the current profile on a transient failure; auth errors use the API handler.
     });
     return () => window.removeEventListener('auth-user-updated', handleUserUpdated);
-  }, [navigate]);
-
+  }, [currentUser?.id]);
   // Handle Tab changes
   useEffect(() => {
-    if (currentTab === 'orders') fetchOrders(clearOrderSearchOnReturn ? '' : orderSearchParam || undefined);
+    if (currentTab === 'orders') fetchOrders(clearOrderSearchOnReturn || supportTarget ? orderSearchParam : orderSearchParam || undefined);
     if (currentTab === 'profile') {
       fetchProfile();
       fetchAddresses();
     }
   }, [currentTab, orderStatusFilter, orderSearchParam, location.key]);
-
   useEffect(() => {
     if (!clearOrderSearchOnReturn || currentTab !== 'orders' || detailOrderId) return;
     const nextParams = new URLSearchParams(location.search);
@@ -391,7 +401,6 @@ export default function CustomerPortalPage() {
       state: returnState,
     });
   }, [clearOrderSearchOnReturn, currentTab, detailOrderId, location.key, navigate]);
-
   useEffect(() => {
     if (orderSearchParam) return;
     if (!placedOrderCodes.length) return;
@@ -404,7 +413,6 @@ export default function CustomerPortalPage() {
     if (orderStatusFilter === 'PENDING') void fetchOrders('');
     void fetchProfile();
   }, [location.key]);
-
   useEffect(() => {
     if (currentTab !== 'orders') return;
     const refresh = () => { if (!document.hidden) refreshOrdersRef.current(); };
@@ -417,7 +425,6 @@ export default function CustomerPortalPage() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [currentTab]);
-
   useEffect(() => {
     if (!selectedOrderDetails?.id) return;
     const dialog = document.querySelector<HTMLElement>('.customer-order-detail-dialog');
@@ -440,7 +447,6 @@ export default function CustomerPortalPage() {
       previousFocus?.focus();
     };
   }, [selectedOrderDetails?.id]);
-
   useEffect(() => {
     const id = selectedOrderDetails?.id;
     const status = selectedOrderDetails?.status;
@@ -459,21 +465,15 @@ export default function CustomerPortalPage() {
     document.addEventListener('visibilitychange', refresh);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [selectedOrderDetails?.id, selectedOrderDetails?.status]);
-
-  useEffect(() => {
-    if (currentTab === 'profile') {
-      if (activeProfileSubTab === 'addresses') fetchAddresses();
-      }
-  }, [currentTab, activeProfileSubTab]);
-
   // Handle Notifications load & tab changes
   useEffect(() => {
     if (currentTab === 'notifications') {
       fetchNotifications(activeNotifCategory);
     }
-    refreshUnreadCounts();
   }, [currentTab, activeNotifCategory]);
-
+  useEffect(() => {
+    if (currentUser?.id) void refreshUnreadCounts();
+  }, [currentUser?.id]);
   useEffect(() => {
     if (!currentUser?.id) return;
     const interval = window.setInterval(() => {
@@ -485,7 +485,6 @@ export default function CustomerPortalPage() {
     }, 30_000);
     return () => window.clearInterval(interval);
   }, [currentUser?.id, currentTab, activeNotifCategory, notificationsPage]);
-
   // Load Vietnam Administrative Divisions
   useEffect(() => {
     const controller = new AbortController();
@@ -500,12 +499,10 @@ export default function CustomerPortalPage() {
           console.error('Không tải được danh mục địa chỉ:', err);
         }
       });
-
     return () => {
       controller.abort();
     };
   }, []);
-
   const handleOpenChat = (order: CustomerOrder, specificItem?: CustomerOrderItem) => {
     const item = specificItem || order.orderItems.find(candidate => candidate.productId || candidate.product?.id);
     const productInfo: ChatProductInfo | undefined = item
@@ -517,7 +514,6 @@ export default function CustomerPortalPage() {
           sku: item.variant?.name || item.product?.sku || undefined,
         }
       : undefined;
-
     openChat(
       {
         id: order.storeId,
@@ -527,7 +523,6 @@ export default function CustomerPortalPage() {
       productInfo,
     );
   };
-
   const refreshUnreadCounts = async () => {
     try {
       const details = await notificationsService.getUnreadDetails();
@@ -538,7 +533,6 @@ export default function CustomerPortalPage() {
       }
     } catch {}
   };
-
   const fetchNotifications = async (
     cat: NotificationCategory = activeNotifCategory,
     page = 1,
@@ -553,7 +547,7 @@ export default function CustomerPortalPage() {
       setNotifications([]);
     }
     try {
-      const res = await notificationsService.getNotifications(cat, page, 40);
+      const res = await (cat === 'ALL' && page === 1 && !quiet ? menuReads.notifications() : notificationsService.getNotifications(cat, page, 40));
       if (requestId !== notificationsRequestId.current) return;
       setNotifications((previous) =>
         append
@@ -582,12 +576,10 @@ export default function CustomerPortalPage() {
       }
     }
   };
-
   const loadMoreNotifications = () => {
     if (notificationsLoadingMore || notificationsPage >= notificationsTotalPages) return;
     void fetchNotifications(activeNotifCategory, notificationsPage + 1, true);
   };
-
   const handleSelectNotifCategory = (cat: NotificationCategory) => {
     if (cat === 'ALL') {
       navigate('/customer/notifications');
@@ -595,7 +587,6 @@ export default function CustomerPortalPage() {
       navigate(`/customer/notifications?cat=${cat}`);
     }
   };
-
   const handleMarkAllNotificationsRead = async () => {
     try {
       const updated = await notificationsService.markAllAsRead();
@@ -608,11 +599,9 @@ export default function CustomerPortalPage() {
       toast.error('Lỗi khi cập nhật thông báo');
     }
   };
-
   const getCategoryFromType = (type: string): 'ORDER' | 'PROMOTION' | 'SYSTEM' => {
     return getNotificationSection(type);
   };
-
   const handleNotificationAction = async (notif: AppNotification) => {
     if (!notif.isRead) {
       const updated = await notificationsService.markAsRead(notif.id);
@@ -628,16 +617,13 @@ export default function CustomerPortalPage() {
         }));
       }
     }
-
     const resolvedTarget = notificationTarget(notif, 'CUSTOMER');
     if (resolvedTarget) { navigate(resolvedTarget); return; }
     let targetUrl = localNotificationAction(notif.data?.actionUrl);
-
     // Chan triet de viec cac thong bao chung (WELCOME, SYSTEM) bi ep chuyen huong sang /customer/upgrade
     if (targetUrl === '/customer/upgrade' && (notif.type === 'WELCOME' || notif.type === 'SYSTEM' || !notif.type.includes('UPGRADE'))) {
       targetUrl = '/marketplace';
     }
-
     if (targetUrl) {
       navigate(targetUrl);
     } else {
@@ -658,7 +644,6 @@ export default function CustomerPortalPage() {
       }
     }
   };
-
   const handleMarkSingleAsRead = async (e: React.MouseEvent, notif: AppNotification) => {
     e.stopPropagation();
     if (notif.isRead) return;
@@ -679,11 +664,10 @@ export default function CustomerPortalPage() {
       toast.error('Lỗi khi cập nhật trạng thái');
     }
   };
-
   const fetchProfile = async () => {
     setProfileLoading(true);
     try {
-      const data = await customerService.getProfile();
+      const data = await menuReads.profile();
       setProfileData(data);
       setNameInput(data.user.fullName || '');
       setPhoneInput(data.user.phoneNumber || '');
@@ -694,7 +678,6 @@ export default function CustomerPortalPage() {
     }
   };
 
-  
   const fetchOrders = async (searchOverride?: string, silent = false, fresh = false) => {
     if (silent && ordersRequestsInFlight.current > 0) return;
     ordersRequestsInFlight.current++;
@@ -715,8 +698,7 @@ export default function CustomerPortalPage() {
     }
     try {
       const statusParam = orderStatusFilter === 'ALL' ? undefined : orderStatusFilter;
-
-      const res = await customerService.getOrders({
+      const res = !fresh && !statusParam && !search ? await menuReads.orders() : await customerService.getOrders({
         status: statusParam,
         search: search || undefined,
       }, fresh);
@@ -732,7 +714,6 @@ export default function CustomerPortalPage() {
       setOrdersError(false);
       setSelectedOrderDetails(current => current ? loadedOrders.find(order => order.id === current.id) || current : current);
       setAppliedOrderSearch(search);
-
       const targetOrderId = searchParams.get('orderId');
       if (targetOrderId && loadedOrders.length > 0) {
         const found = loadedOrders.find((o) => o.id === targetOrderId || o.externalOrderSn === targetOrderId);
@@ -751,7 +732,6 @@ export default function CustomerPortalPage() {
     }
   };
   refreshOrdersRef.current = () => { void fetchOrders(appliedOrderSearch, true, true); };
-
   const handleCancelOrder = async (cancelReason: string) => {
     if (!cancellingOrderId || isCancelling || !cancelReason.trim()) return;
     setIsCancelling(true);
@@ -787,7 +767,6 @@ export default function CustomerPortalPage() {
       setIsCancelling(false);
     }
   };
-
   const handleConfirmReceipt = async (order: CustomerOrder) => {
     if (receiptInFlight.current || receivedOrders.current.has(order.id)) return;
     receiptInFlight.current = true;
@@ -823,19 +802,18 @@ export default function CustomerPortalPage() {
       setConfirmingOrderId(null);
     }
   };
-
   const fetchAddresses = async () => {
     setAddressesLoading(true);
     try {
-      const data = await customerService.getAddresses();
+      const data = await menuReads.addresses();
       setAddresses(data);
+      setPendingDefault('');
     } catch (err: any) {
       console.error('Fetch addresses error:', err);
     } finally {
       setAddressesLoading(false);
     }
   };
-
   const openAddAddressModal = () => {
     setEditingAddressId(null);
     setAddressForm({
@@ -854,7 +832,14 @@ export default function CustomerPortalPage() {
     });
     setIsAddressModalOpen(true);
   };
-
+  const trimAddressSuffix = (addr: CustomerAddress) => {
+    const parts = addr.detailAddress.split(',').map(part => part.trim());
+    const normalize = (value: string) => value.toLowerCase().replace(/^(thành phố|tp[.]?|quận|phường|huyện|xã|tỉnh)\s+/, '');
+    for (const name of [addr.provinceName, addr.districtName, addr.wardName]) {
+      if (parts.length > 1 && name && normalize(parts[parts.length - 1]) === normalize(name)) parts.pop();
+    }
+    return parts.join(', ');
+  };
   const openEditAddressModal = (addr: CustomerAddress) => {
     setEditingAddressId(addr.id);
     setAddressForm({
@@ -866,14 +851,13 @@ export default function CustomerPortalPage() {
       districtName: addr.districtName,
       wardCode: addr.wardCode || '',
       wardName: addr.wardName,
-      detailAddress: addr.detailAddress,
+      detailAddress: trimAddressSuffix(addr),
       latitude: addr.latitude == null ? null : Number(addr.latitude),
       longitude: addr.longitude == null ? null : Number(addr.longitude),
       isDefault: addr.isDefault,
     });
     setIsAddressModalOpen(true);
   };
-
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addressForm.provinceName || !addressForm.districtName || !addressForm.wardName) {
@@ -897,7 +881,6 @@ export default function CustomerPortalPage() {
       setSavingAddress(false);
     }
   };
-
   const handleDeleteAddress = async () => {
     if (!addressPendingDeletion) return;
     setIsDeletingAddress(true);
@@ -912,13 +895,11 @@ export default function CustomerPortalPage() {
       setIsDeletingAddress(false);
     }
   };
-
   const handleAddressLocationChange = (locationResult: AddressLocationResult) => {
     const resolved = resolveMapShippingAddress(locationResult, provinces);
     const matchedProvince = provinces.find(province => String(province.code) === resolved.provinceCode);
     const matchedDistrict = matchedProvince?.districts.find(district => String(district.code) === resolved.districtCode);
     const matchedWard = matchedDistrict?.wards.find(ward => String(ward.code) === resolved.wardCode);
-
     setAddressForm((current) => ({
       ...current,
       latitude: locationResult.latitude,
@@ -931,22 +912,23 @@ export default function CustomerPortalPage() {
       wardCode: resolved.wardCode,
       wardName: matchedWard?.name || '',
     }));
-
     if (!matchedProvince || !matchedDistrict || !matchedWard) {
       toast.info('Đã ghim tọa độ. Vui lòng kiểm tra lại Tỉnh/Quận/Phường trước khi lưu.');
     }
   };
-
-  const handleSetDefaultAddress = async (id: string) => {
+  const handleSetDefaultAddress = async () => {
+    if (!pendingDefault || savingDefault) return;
+    setSavingDefault(true);
     try {
-      await customerService.setDefaultAddress(id);
+      await customerService.setDefaultAddress(pendingDefault);
       toast.success('Đã thiết lập địa chỉ mặc định');
-      fetchAddresses();
+      await fetchAddresses();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Lỗi thiết lập địa chỉ mặc định');
+    } finally {
+      setSavingDefault(false);
     }
   };
-
   const handleRemoveWishlist = async (productId: string) => {
     try {
       await removeWishlistItem(productId);
@@ -956,9 +938,7 @@ export default function CustomerPortalPage() {
       toast.error('Lỗi khi xóa sản phẩm yêu thích');
     }
   };
-
   const profileDirty = nameInput !== (profileData?.user.fullName || '') || phoneInput !== (profileData?.user.phoneNumber || '');
-
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setUpdatingProfile(true);
@@ -976,7 +956,6 @@ export default function CustomerPortalPage() {
       setUpdatingProfile(false);
     }
   };
-
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPass !== confirmNewPass) {
@@ -1003,7 +982,6 @@ export default function CustomerPortalPage() {
       setUpdatingPassword(false);
     }
   };
-
   const handleSendSecurityOtp = async () => {
     setSendingSecurityOtp(true);
     try {
@@ -1018,7 +996,6 @@ export default function CustomerPortalPage() {
       setSendingSecurityOtp(false);
     }
   };
-
   const handleVerifySecurityOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!securityOtp.trim()) {
@@ -1036,7 +1013,6 @@ export default function CustomerPortalPage() {
       setVerifyingSecurityOtp(false);
     }
   };
-
   const handleSaveNewPasswordWithOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPass !== confirmNewPass) {
@@ -1064,7 +1040,6 @@ export default function CustomerPortalPage() {
       setSettingNewPassword(false);
     }
   };
-
   const handleReorder = (order: CustomerOrder) => {
     const firstItem = order.orderItems[0];
     if (!firstItem?.product) {
@@ -1073,19 +1048,33 @@ export default function CustomerPortalPage() {
     }
     navigate(`/products/${encodeURIComponent(firstItem.product.sku || firstItem.product.id)}`);
   };
-
+  const editorArea = useAddressArea(
+    [addressForm.wardName, addressForm.districtName, addressForm.provinceName].filter(Boolean).join(', '),
+    isAddressModalOpen && addressForm.latitude == null && !!addressForm.wardName,
+  );
+  useEffect(() => {
+    if (!isAddressModalOpen || !editingAddressId || !provinces.length) return;
+    setAddressForm(form => {
+      const resolved = resolveMapShippingAddress(form, provinces);
+      if (!resolved.provinceCode) return form;
+      return {
+        ...form,
+        provinceCode: resolved.provinceCode,
+        districtCode: resolved.districtCode || form.districtCode,
+        wardCode: resolved.wardCode || form.wardCode,
+      };
+    });
+  }, [isAddressModalOpen, editingAddressId, provinces]);
   const selectedProvince = provinces.find((p) => String(p.code) === String(addressForm.provinceCode));
   const selectedDistrict = selectedProvince?.districts.find((d) => String(d.code) === String(addressForm.districtCode));
-
   return (
     <div className="customer-portal-layout min-h-screen lg:h-screen lg:overflow-hidden bg-[#FAF8F5] text-[#1A1612] flex flex-col font-sans">
       <div className="shrink-0 z-40">
         <MarketplaceHeader
-          showShortcuts={false}
-          onOpenTracking={() => navigate('/tracking')}
+          showShortcuts={currentTab === 'orders' && !detailOrderId}
+          onOpenTracking={() => navigate('/marketplace#tracking-section')}
         />
       </div>
-
       <div className="mx-auto w-full max-w-[1600px] px-3 pt-3 sm:px-4 lg:hidden">
         <button type="button" aria-controls="customer-mobile-navigation" aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen(open => !open)}
@@ -1094,7 +1083,6 @@ export default function CustomerPortalPage() {
           <span className="text-xs font-normal text-[#7D715E]">Khách mua</span>
         </button>
       </div>
-
       <main
         className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-0 pb-0 flex-1 min-h-0 flex flex-col"
       >
@@ -1121,11 +1109,10 @@ export default function CustomerPortalPage() {
               }}
             />
           </div>
-
           {/* ========================================================= */}
           {/* RIGHT MAIN PANEL - CONTENT ACCORDING TO ACTIVE TAB */}
           {/* ========================================================= */}
-          <div className="workspace-page-column w-full flex-1 min-w-0 min-h-0 lg:px-3 pt-4 sm:pt-5 pb-5 lg:h-full lg:overflow-y-auto [scrollbar-gutter:stable] flex flex-col gap-4 text-left [scrollbar-width:thin] [scrollbar-color:rgba(180,140,75,0.45)_transparent]">
+          <div className={`workspace-page-column w-full flex-1 min-w-0 min-h-0 lg:px-3 pt-4 sm:pt-5 pb-5 lg:h-full lg:overflow-y-auto flex flex-col gap-4 text-left ${currentTab === 'wallet' || currentTab === 'profile' || currentTab === 'upgrade' ? 'no-scrollbar' : '[scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:rgba(180,140,75,0.45)_transparent]'}`}>
             {/* ------------------------------------------------------------- */}
             {/* TAB 1: ĐƠN MUA CỦA TÔI (SCANMS Standard - IMAGE 1) */}
             {/* ------------------------------------------------------------- */}
@@ -1142,13 +1129,16 @@ export default function CustomerPortalPage() {
               </div>
             )}
             {currentTab === 'orders' && !detailOrderId && (
-              <section className="customer-orders @container/orders grid gap-3.5 w-full max-w-[1200px] min-w-0 text-[#1A1612] pb-[64px] md:pb-0" aria-label="Đơn mua của tôi">
+              <section className="customer-orders @container/orders grid gap-[14px] w-full max-w-[1200px] min-w-0 text-[#1A1612] pb-[64px] md:pb-0" aria-label="Đơn mua của tôi">
                 {/* 1. Status Filter Tabs & Search Controls */}
-                <div className="customer-orders__filters min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white">
-                  <div className="customer-orders__tabs flex min-w-0 gap-2 overflow-x-auto border-b border-[#EAE4D7] p-2 bg-white [scrollbar-width:thin]" role="group" aria-label="Lọc trạng thái đơn mua">
+                <div className="customer-orders__filters min-w-0 overflow-hidden rounded-lg border border-[#EAE4D7] bg-white">
+                  <h1 className="flex items-center gap-3 px-4 py-4 text-xl font-bold border-b border-[#EAE4D7]">
+                    <Package size={24} color="#B88E4F" /> Đơn hàng của tôi
+                  </h1>
+                  <div className="customer-orders__tabs flex min-w-0 gap-2 overflow-x-auto py-2 px-3 sm:px-4 bg-white [scrollbar-width:thin]" role="group" aria-label="Lọc trạng thái đơn mua">
                     {[
                       { key: 'ALL', label: 'Tất cả' },
-                      { key: 'PENDING', label: 'Chờ Shop xác nhận' },
+                      { key: 'PENDING', label: 'Chờ xác nhận' },
                       { key: 'SHIPPING', label: 'Vận chuyển' },
                       { key: 'DELIVERED', label: 'Chờ nhận hàng' },
                       { key: 'COMPLETED', label: 'Hoàn thành' },
@@ -1162,7 +1152,7 @@ export default function CustomerPortalPage() {
                           type="button"
                           onClick={() => setOrderStatusFilter(tab.key as OrderFilterStatus)}
                           aria-pressed={orderStatusFilter === tab.key}
-                          className={`relative flex-1 @max-[849px]:flex-none @max-[849px]:shrink-0 min-h-12 @max-[499px]:min-h-11 py-[8px] @max-[499px]:py-[7px] px-[12px] @max-[499px]:px-[9px] text-[12px] rounded-[8px] border transition-colors cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] focus-visible:ring-inset ${
+                          className={`relative flex-1 @max-[849px]:flex-none @max-[849px]:shrink-0 h-11 min-h-11 py-[8px] @max-[499px]:py-[7px] px-[12px] @max-[499px]:px-[9px] text-[12px] rounded-[8px] border transition-colors cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59B58] focus-visible:ring-inset ${
                             isActive
                               ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#946B30] font-semibold shadow-xs'
                               : 'border-transparent bg-transparent text-[#7D715E] hover:text-[#1A1612] hover:bg-[#F3EFE6] font-medium'
@@ -1174,55 +1164,55 @@ export default function CustomerPortalPage() {
                       );
                     })}
                   </div>
-
                   {/* 2. Order Search Bar */}
-                  <div className="customer-orders__search p-3 sm:p-4 bg-white">
-                    <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_190px] items-stretch gap-3">
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          fetchOrders();
-                        }}
-                        className="customer-orders__search-form relative flex h-11 items-center min-w-0 group rounded-xl border border-[#EAE4D7] bg-white px-3.5 focus-within:border-[#C59B58] focus-within:ring-2 focus-within:ring-[#C59B58]/20 transition-all"
-                      >
-                        <Search className="w-4 h-4 text-[#7D715E] group-focus-within:text-[#B88E4F] shrink-0 mr-2.5 transition-colors" />
-                        <input
-                          type="text"
-                          value={orderSearch}
-                          onChange={(e) => setOrderSearch(e.target.value)}
-                          aria-label="Tìm đơn mua"
-                          placeholder="Tìm mã đơn, SĐT người nhận, sản phẩm hoặc cửa hàng…"
-                          className="min-w-0 flex-1 bg-transparent text-[13px] @max-[499px]:text-[12px] text-[#1A1612] placeholder-[#7D715E]/85 outline-none font-normal"
-                        />
-                        {orderSearch && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOrderSearch('');
-                              void fetchOrders('');
-                            }}
-                            className="p-1 text-[#7D715E] hover:text-[#1A1612] hover:bg-[#F3EFE6] rounded-md transition mr-1 cursor-pointer shrink-0"
-                            title="Xóa tìm kiếm"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </form>
-                      <button
-                        type="button"
-                        aria-expanded={showOrderLookup}
-                        aria-controls="customer-order-lookup"
-                        onClick={() => setShowOrderLookup((value) => !value)}
-                        className="inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#FAF8F5] hover:border-[#C59B58] px-4 text-xs font-medium text-[#805B27] transition-colors cursor-pointer"
-                      >
-                        <Truck size={16} className="text-[#B88E4F]" />
-                        {showOrderLookup ? 'Thu gọn tra cứu' : 'Tra cứu đơn hàng'}
-                      </button>
-                    </div>
+                  <div className="customer-orders__search border-t border-[#EAE4D7] flex flex-wrap items-center gap-3 p-3 sm:p-4 bg-white">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        fetchOrders();
+                      }}
+                      className="customer-orders__search-form flex-[1_1_320px] relative flex h-11 items-center min-w-0 group rounded-md border border-[#EAE4D7] bg-white px-3.5 focus-within:border-[#C59B58] focus-within:ring-2 focus-within:ring-[#C59B58]/20 transition-all"
+                    >
+                      <Search className="w-4 h-4 text-[#7D715E] group-focus-within:text-[#B88E4F] shrink-0 mr-2.5 transition-colors" />
+                      <input
+                        type="text"
+                        value={orderSearch}
+                        onChange={(e) => setOrderSearch(e.target.value)}
+                        aria-label="Tìm đơn mua"
+                        placeholder="Tìm mã đơn, SĐT người nhận, sản phẩm hoặc cửa hàng…"
+                        className="min-w-0 flex-1 bg-transparent text-[13px] @max-[499px]:text-[12px] text-[#1A1612] placeholder-[#7D715E]/85 outline-none font-normal"
+                      />
+                      {orderSearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOrderSearch('');
+                            void fetchOrders('');
+                          }}
+                          className="p-1 text-[#7D715E] hover:text-[#1A1612] hover:bg-[#F3EFE6] rounded-md transition mr-1 cursor-pointer shrink-0"
+                          title="Xóa tìm kiếm"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </form>
+                  <select aria-label="Sắp xếp đơn hàng" value={oldestFirst ? 'old' : 'new'}
+                    onChange={e => setOldestFirst(e.target.value === 'old')}
+                    className="h-11 flex-[1_1_160px] sm:max-w-48 rounded-md border border-[#EAE4D7] bg-white px-3 text-sm font-semibold">
+                    <option value="new">Mới nhất</option>
+                    <option value="old">Cũ nhất</option>
+                  </select>
                   </div>
                 </div>
-
-                {showOrderLookup && <div id="customer-order-lookup"><OrderTrackingPage embedded /></div>}
+                {contactOpen && <ContactStoreDialog onClose={() => setContactOpen(false)}
+                  onChat={({id,name,logoUrl}) => {
+                    setContactOpen(false);
+                    openChat({id,name,logoUrl});
+                  }}/>}
+                {supportTarget==='returns' && orderStatusFilter==='RETURNED' && <div className="flex flex-wrap items-center justify-between gap-2 border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-sm">
+                  <span>Yêu cầu đã gửi</span>
+                  <button type="button" className="font-semibold text-[#795A2D]" onClick={()=>navigate('/customer/orders?support=completed')}>Chọn đơn để yêu cầu đổi trả →</button>
+                </div>}
                 {/* 3. Orders List */}
                 {ordersLoading ? (
                   <div className="flex flex-col items-center justify-center gap-[12px] min-h-[190px] p-[24px_16px] bg-white border border-[#EAE4D7] rounded-[12px] text-[#7D715E]">
@@ -1305,7 +1295,6 @@ export default function CustomerPortalPage() {
                         : isCancelled ? 'Đã hủy đơn' : isCompleted ? 'Hoàn thành' : isDelivered ? 'Đã giao hàng'
                         : isShipping ? 'Đang vận chuyển' : awaitingPayment ? 'Chờ thanh toán' : isPending ? (order.rawPayload?.shopConfirmedAt ? 'Shop đã xác nhận · Chuẩn bị hàng' : 'Chờ Shop xác nhận') : 'Đang xử lý';
                       const StatusIcon = hasReturnRequest ? RotateCcw : isCancelled ? XCircle : isCompleted || isDelivered ? CheckCircle2 : isShipping ? Truck : Clock;
-
                       return (
                         <article
                           key={order.id}
@@ -1317,17 +1306,17 @@ export default function CustomerPortalPage() {
                             revealedCheckoutOrders.current.add(key);
                             if (returnedToOrder || order.externalOrderSn === placedOrderCodes[0]) element.scrollIntoView({ block: 'nearest' });
                           }}
-                          className="customer-order-card group/order min-w-0 rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612] shadow-[0_2px_12px_rgba(35,29,21,0.04)] hover:shadow-[0_4px_20px_rgba(35,29,21,0.07)] transition-shadow duration-200"
+                          className="customer-order-card group/order min-w-0 rounded-lg border border-[#EAE4D7] bg-white text-[#1A1612]"
                         >
                           <CustomerOrderSummary order={order} statusLabel={statusLabel} statusIcon={StatusIcon} onChat={() => handleOpenChat(order)} />
-
                           <div className="border-t border-[#EAE4D7]">
                             {/* Order Items List */}
-                            <div className="min-w-0 divide-y divide-[#EAE4D7]">
+                            <div className="order-lines">
+                              <div className="min-w-0 divide-y divide-[#EAE4D7]">
                               {order.orderItems.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="customer-order-item relative flex items-center justify-between gap-3 sm:gap-4 py-5 sm:py-6 px-3.5 sm:px-4 hover:bg-[#FAF8F5]/60 transition-colors"
+                                  className="customer-order-item relative grid items-center gap-3 py-3 px-4 hover:bg-[#FAF8F5]/60"
                                 >
                                   {(completedActions || awaitingPayment) && (
                                     <Link
@@ -1346,7 +1335,7 @@ export default function CustomerPortalPage() {
                                       plain={completedActions || awaitingPayment}
                                       productId={item.productId || item.product?.id}
                                       title={item.product?.title}
-                                      className="w-20 h-20 sm:w-22 sm:h-22 border border-[#EAE4D7] rounded-xl bg-[#FAF8F5] p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs group-hover/order:border-[#C59B58]/40 transition-colors relative z-20"
+                                      className="w-20 h-20 sm:w-22 sm:h-22 border border-[#EAE4D7] rounded-md bg-[#FAF8F5] p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs group-hover/order:border-[#C59B58]/40 transition-colors"
                                     >
                                       <img
                                         src={getSafeProductImageUrl(item.product?.imageUrl, item.product?.title)}
@@ -1355,44 +1344,42 @@ export default function CustomerPortalPage() {
                                         onError={handleProductImageError}
                                       />
                                     </OrderProductLink>
-
                                     <div className="min-w-0 flex-1 text-left">
                                       <strong className="block text-sm font-semibold leading-snug text-[#1A1612] line-clamp-2">
                                         <OrderProductLink
                                           plain={completedActions || awaitingPayment}
                                           productId={item.productId || item.product?.id}
                                           title={item.product?.title}
-                                          className="hover:text-[#B88E4F] transition-colors relative z-20"
+                                          className="hover:text-[#B88E4F] transition-colors"
                                         >
                                           {item.product?.title || 'Sản phẩm trong đơn hàng'}
                                         </OrderProductLink>
                                       </strong>
-                                      <div className="flex items-center flex-wrap gap-2 mt-1.5">
+                                      <div className="grid gap-1 mt-1.5 text-sm text-[#514739]">
                                         {item.variant?.name && (
-                                          <span className="inline-block text-[11px] font-medium text-[#7D715E] bg-[#F3EFE6] px-2 py-0.5 rounded-md">
+                                          <span>
                                             Phân loại: {item.variant.name}
                                           </span>
                                         )}
-                                        <span className="text-xs text-[#7D715E] font-medium">
-                                          ×{item.quantity}
-                                        </span>
+                                        <span>Số lượng: {item.quantity}</span>
                                       </div>
                                     </div>
                                   </div>
-
-                                  <div className="text-right shrink-0 relative z-20">
-                                    <span className="text-sm font-bold text-[#1A1612] tabular-nums whitespace-nowrap">
-                                      {formatMoney(Number(item.unitPrice) * item.quantity)}
-                                    </span>
+                                  <div className="order-price">
+                                    Đơn giá
+                                    <strong className="text-base font-semibold">{formatMoney(Number(item.unitPrice))}</strong>
                                   </div>
                                 </div>
                               ))}
                             </div>
-
+                              <div className="order-price order-total">
+                                Thành tiền
+                                <strong className="text-xl">{formatMoney(order.finalAmount)}</strong>
+                              </div>
+                            </div>
                             {returnRejection && <p className="customer-order-return-reason mx-3 my-2 rounded-lg border border-[#F4C7C7] bg-[#FFF5F5] p-3 text-sm text-[#DC2626]" title={returnRejection}>
                               <span><strong>Lý do từ chối: </strong>{returnRejection.replace(/^Lý do:\s*/, '')}</span>
                             </p>}
-
                             {/* Legacy return records without a structured return request. */}
                             {isReturned && !order.returnRequest && (
                               <div className="mx-[16px] @max-[499px]:mx-[12px] my-[10px] p-[12px] rounded-[8px] bg-[#FBF5EB] border border-[#EEDFC6] text-[12px] text-[#7D715E] flex items-start gap-[10px]">
@@ -1408,7 +1395,6 @@ export default function CustomerPortalPage() {
                                   <span className="text-[11px] text-[#7D715E] tabular-nums mt-[6px] block">
                                     Số tiền hoàn dự kiến: <strong className="text-[#1A1612] font-[600]">{formatMoney(order.finalAmount)}</strong>
                                   </span>
-
                                   {/* Uploaded proof images & videos */}
                                   {(order.rawPayload?.dispute?.customerProofImages?.length > 0 || order.rawPayload?.dispute?.customerProofVideos?.length > 0) && (
                                     <div className="mt-[10px] pt-[8px] border-t border-[#EEDFC6] flex items-center gap-[8px] overflow-x-auto">
@@ -1442,28 +1428,30 @@ export default function CustomerPortalPage() {
                                 </div>
                               </div>
                             )}
-
                             {/* Order Footer: Summary & Action Buttons */}
-                            <div className="customer-order-details-footer flex flex-col justify-between gap-3.5 border-t border-[#EAE4D7] p-3.5 sm:p-4 bg-[#FAF8F5]/30">
-                              <div className="flex w-full items-center justify-between flex-wrap gap-3">
-                                <div className="text-xs text-[#7D715E]">
-                                  <span>Mã đơn: </span>
-                                  <span className="font-mono font-bold text-[#1A1612]">#{order.externalOrderSn}</span>
-                                  <time dateTime={order.createdAt} className="mt-1.5 block text-xs font-normal text-[#7D715E]">Đặt lúc: {new Date(order.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})}</time>
-                                </div>
-                                <CustomerOrderTotals order={order} />
+                            <div className="customer-order-details-footer flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE4D7] px-4 py-2.5">
+                              <div className="flex flex-wrap items-center gap-3 text-sm">
+                                <button type="button" title="Sao chép mã đơn" className="flex items-center gap-2 font-semibold break-all"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(order.externalOrderSn);
+                                      toast.success('Đã sao chép mã đơn');
+                                    } catch { toast.error('Không thể sao chép mã đơn'); }
+                                  }}>
+                                  #{order.externalOrderSn}<Copy size={16} color="#B88E4F"/>
+                                </button>
+                                <time className="border-l border-[#EAE4D7] pl-3" dateTime={order.createdAt}>
+                                  {new Date(order.createdAt).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}).replace(', ', ' · ')}
+                                </time>
                               </div>
-
                               {isCancelled && <span className="customer-order-cancel-note text-xs text-[#7D715E] font-medium">Đơn hàng đã hủy</span>}
-
                               {/* Action Buttons Row */}
                               <div className="customer-order-actions">
-                                {completedActions && <Link
+                                {(completedActions || order.returnRequest) && <Link
                                   to={`/customer/orders/${encodeURIComponent(order.id)}`}
                                   className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-[#EAE4D7] bg-white px-3 py-2 text-xs font-medium text-[#1A1612] transition-colors hover:border-[#C59B58] hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B88E4F]"
                                   aria-label={`Xem chi tiết đơn ${order.externalOrderSn}`}
                                 ><Eye size={16} aria-hidden="true" /><span className="order-action-label-long">Xem chi tiết</span><span className="order-action-label-short">Chi tiết</span></Link>}
-
                                 {awaitingPayment && (
                                   <Link
                                     to={`/payment/payos-return?order=${encodeURIComponent(order.externalOrderSn)}`}
@@ -1472,14 +1460,13 @@ export default function CustomerPortalPage() {
                                     Thanh toán bằng QR
                                   </Link>
                                 )}
-
                                 {(isCancelled || completedActions) && (
                                   <button
                                     type="button"
                                     onClick={() => handleReorder(order)}
-                                    className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] hover:bg-[#F3EFE6] text-[#946B30] text-xs font-semibold transition-colors cursor-pointer"
+                                    className="order-rebuy"
                                   >
-                                    <RotateCcw size={13} />
+                                    <ShoppingCart size={16} />
                                     <span>Mua lại</span>
                                   </button>
                                 )}
@@ -1606,9 +1593,8 @@ export default function CustomerPortalPage() {
                         </article>
                       );
                     })}
-                    <nav aria-label="Phân trang đơn mua" className="customer-orders-pagination flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE4D7] bg-white px-4 py-3 text-xs text-[#7D715E]">
-                      <span className="tabular-nums">{(currentOrdersPage-1)*10+1}–{Math.min(currentOrdersPage*10,sortedOrders.length)} / {sortedOrders.length} đơn</span>
-                      <div className="flex items-center gap-3"><button type="button" disabled={currentOrdersPage<=1} onClick={()=>changeOrdersPage(currentOrdersPage-1)} className="min-h-9 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-[#805B27] disabled:opacity-40">{"Tr\u01b0\u1edbc"}</button><span>{currentOrdersPage} / {ordersPageCount}</span><button type="button" disabled={currentOrdersPage>=ordersPageCount} onClick={()=>changeOrdersPage(currentOrdersPage+1)} className="min-h-9 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-[#805B27] disabled:opacity-40">Sau</button></div>
+                    <nav aria-label="Phân trang đơn mua" className="customer-orders-pagination flex flex-wrap items-center justify-end gap-3 rounded-xl border border-[#EAE4D7] bg-white px-4 py-3 text-xs text-[#7D715E]">
+                      <div className="flex items-center gap-3"><button type="button" disabled={currentOrdersPage<=1} onClick={()=>changeOrdersPage(currentOrdersPage-1)} className="min-h-9 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-[#805B27] disabled:opacity-40">{"Tr\u01b0\u1edbc"}</button><span>{currentOrdersPage} / {ordersPageCount}</span><button type="button" disabled={currentOrdersPage>=ordersPageCount} onClick={()=>changeOrdersPage(currentOrdersPage+1)} className="min-h-9 rounded-[10px] border border-[#EEDFC6] bg-[#FBF5EB] px-3 text-[#805B27] disabled:opacity-40">Sau</button></div>
                     </nav>
                   </div>
                 )}
@@ -1645,90 +1631,45 @@ export default function CustomerPortalPage() {
             {/* TAB: HỒ SƠ CÁ NHÂN (TÍCH HỢP ĐỊA CHỈ, ĐỊNH DANH CCCD, BẢO MẬT) */}
             {/* ------------------------------------------------------------- */}
             {currentTab === 'profile' && (
-              <section className="@container/profile grid gap-[16px] w-full max-w-[1200px] min-w-0 text-[#1A1612] text-left pb-[64px] md:pb-0" aria-label="Hồ sơ cá nhân">
-                {/* Sub-tabs Navigation Bar - Segmented pill bar gọn gàng */}
-                <nav className="grid w-full grid-cols-3 items-stretch gap-2 rounded-2xl border border-[#EAE4D7] bg-white p-2 shadow-2xs [&>button]:relative [&>button:not(:last-child)]:after:pointer-events-none [&>button:not(:last-child)]:after:absolute [&>button:not(:last-child)]:after:top-1/2 [&>button:not(:last-child)]:after:-right-[5px] [&>button:not(:last-child)]:after:h-5 [&>button:not(:last-child)]:after:w-px [&>button:not(:last-child)]:after:-translate-y-1/2 [&>button:not(:last-child)]:after:bg-[#EAE4D7]" aria-label="Phân mục hồ sơ cá nhân">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectProfileSubTab('info')}
-                    className={`flex min-w-0 min-h-12 items-center justify-center gap-1.5 px-2 py-3 rounded-xl text-[11px] sm:gap-2 sm:px-4 sm:text-sm font-semibold transition-all cursor-pointer select-none ${
-                      activeProfileSubTab === 'info'
-                        ? 'bg-[#FBF5EB] text-[#1A1612] border border-[#EEDFC6] font-bold shadow-2xs'
-                        : 'text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5] border border-transparent'
-                    }`}
-                  >
-                    <User size={15} className={activeProfileSubTab === 'info' ? 'text-[#B88E4F]' : 'text-[#7D715E]'} />
-                    <span>Thông tin cá nhân</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectProfileSubTab('addresses')}
-                    className={`flex min-w-0 min-h-12 items-center justify-center gap-1.5 px-2 py-3 rounded-xl text-[11px] sm:gap-2 sm:px-4 sm:text-sm font-semibold transition-all cursor-pointer select-none ${
-                      activeProfileSubTab === 'addresses'
-                        ? 'bg-[#FBF5EB] text-[#1A1612] border border-[#EEDFC6] font-bold shadow-2xs'
-                        : 'text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5] border border-transparent'
-                    }`}
-                  >
-                    <MapPin size={15} className={activeProfileSubTab === 'addresses' ? 'text-[#B88E4F]' : 'text-[#7D715E]'} />
-                    <span>Địa chỉ nhận hàng</span>
-                    {!addressesLoading && addresses.length > 0 && (
-                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                        activeProfileSubTab === 'addresses'
-                          ? 'bg-[#FBF5EB] text-[#B88E4F] border border-[#EEDFC6]'
-                          : 'bg-[#FAF8F5] text-[#7D715E] border border-[#EAE4D7]'
-                      }`}>
-                        {addresses.length}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectProfileSubTab('security')}
-                    className={`flex min-w-0 min-h-12 items-center justify-center gap-1.5 px-2 py-3 rounded-xl text-[11px] sm:gap-2 sm:px-4 sm:text-sm font-semibold transition-all cursor-pointer select-none ${
-                      activeProfileSubTab === 'security'
-                        ? 'bg-[#FBF5EB] text-[#1A1612] border border-[#EEDFC6] font-bold shadow-2xs'
-                        : 'text-[#7D715E] hover:text-[#1A1612] hover:bg-[#FAF8F5] border border-transparent'
-                    }`}
-                  >
-                    <KeyRound size={15} className={activeProfileSubTab === 'security' ? 'text-[#B88E4F]' : 'text-[#7D715E]'} />
-                    <span>Bảo mật & Mật khẩu</span>
-                  </button>
-                </nav>
+              <section className="account-view @container/profile grid gap-[14px] w-full max-w-[1200px] min-w-0 text-[#1A1612] text-left pb-[64px] md:pb-0" aria-label="Hồ sơ cá nhân">
+                <div className="account-panel">
+                  <header className="account-top">
+                    <h1>{activeProfileSubTab === 'info' ? <><User/>Thông tin cá nhân</> : activeProfileSubTab === 'addresses' ? <><MapPin/>Địa chỉ nhận hàng</> : <><KeyRound/>Bảo mật &amp; Mật khẩu</>}</h1>
+                    <span>Tài khoản đăng nhập <strong>{profileData?.user.email || currentUser?.email}</strong></span>
+                  </header>
+                  <nav aria-label="Phân mục hồ sơ cá nhân">
+                    {([
+                      ['info', User, 'Thông tin cá nhân'],
+                      ['addresses', MapPin, 'Địa chỉ nhận hàng'],
+                      ['security', KeyRound, 'Bảo mật & Mật khẩu'],
+                    ] as const).map(([key, Icon, label]) => (
+                      <button type="button" key={key} aria-pressed={activeProfileSubTab === key} onClick={() => handleSelectProfileSubTab(key)}>
+                        <Icon size={16}/><span>{label}</span>
+                        {key === 'addresses' && !addressesLoading && addresses.length > 0 && <small>{addresses.length}</small>}
+                      </button>
+                    ))}
+                  </nav>
+                </div>
 
                 {/* SubTab 1: Thông tin cá nhân */}
                 {activeProfileSubTab === 'info' && (
-                  <div className="grid grid-cols-[minmax(0,3fr)_minmax(220px,1fr)] @max-[719px]:grid-cols-1 items-start gap-[14px] min-w-0">
-                    <div className="relative min-w-0 border border-[#EAE4D7] rounded-2xl bg-white shadow-2xs">
-                      <form onSubmit={handleUpdateProfile} className="customer-profile-form flex flex-col gap-[16px] @max-[519px]:gap-[14px] min-w-0 p-[20px_20px_0] @max-[519px]:p-[16px_16px_0]">
-                        <div className="flex items-center gap-[10px] p-[10px_12px] border border-[#EAE4D7] rounded-[9px] bg-[#FAF8F5]">
-                          <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border border-[#EAE4D7] bg-white text-[#B88E4F]" aria-hidden="true">
-                            {(profileData?.user.avatarUrl || currentUser?.avatarUrl) && failedProfileAvatar !== (profileData?.user.avatarUrl || currentUser?.avatarUrl) ? <img src={profileData?.user.avatarUrl || currentUser?.avatarUrl || ''} alt="" className="size-full object-cover" onError={() => setFailedProfileAvatar(profileData?.user.avatarUrl || currentUser?.avatarUrl || '')} /> : <User size={20} />}
-                          </span>
-                          <div className="min-w-0">
-                            <span className="block text-[#7D715E] text-[10px] leading-[1.5]">Tài khoản đăng nhập</span>
-                            <strong className="block text-[13px] font-[600] leading-[1.5] break-words text-[#1A1612]">
-                              {profileData?.user.email || currentUser?.email || 'Tài khoản SCANMS'}
-                            </strong>
-                          </div>
-                        </div>
-
+                  <form onSubmit={handleUpdateProfile} className="account-panel account-split customer-profile-form">
+                    <div className="account-fields">
                         <div className="grid grid-cols-2 @max-[519px]:grid-cols-1 gap-4">
                         <div className="flex flex-col gap-[6px] min-w-0">
                           <label htmlFor="customer-profile-name" className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Họ và tên</label>
-                          <input id="customer-profile-name" type="text" autoComplete="name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} required placeholder="Nhập họ và tên" className="w-full min-w-0 h-[40px] px-[10px] py-[8px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] text-[13px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] transition" />
+                          <input id="customer-profile-name" type="text" autoComplete="name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} required placeholder="Nhập họ và tên" className="w-full min-w-0 h-[40px] px-[10px] py-[8px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] text-[14px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] transition" />
                         </div>
 
                           <div className="flex flex-col gap-[6px] min-w-0">
                             <label htmlFor={isEditingPhone ? 'customer-profile-phone' : undefined} className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Số điện thoại</label>
                             {isEditingPhone ? (
                               <div className="flex gap-[6px] items-center">
-                                <input id="customer-profile-phone" type="tel" autoComplete="tel" value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} placeholder="0912345678" autoFocus className="w-full min-w-0 h-[40px] px-[10px] py-[8px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] text-[13px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] transition" />
+                                <input id="customer-profile-phone" type="tel" autoComplete="tel" value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} placeholder="0912345678" autoFocus className="w-full min-w-0 h-[40px] px-[10px] py-[8px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5] text-[#1A1612] text-[14px] outline-none hover:border-[#EEDFC6] focus:border-[#C59B58] focus:bg-white focus:shadow-[0_0_0_2px_rgba(197,155,88,0.12)] transition" />
                                 <button type="button" className="inline-flex items-center justify-center shrink-0 min-h-[30px] px-[8px] py-[5px] border border-[#EEDFC6] rounded-[6px] bg-[#FBF5EB] text-[#B88E4F] text-[11px] font-[550] cursor-pointer" onClick={() => setIsEditingPhone(false)}>Xong</button>
                               </div>
                             ) : (
-                              <div className="customer-profile-readonly flex items-center justify-between gap-[4px_8px] min-h-[46px] p-[5px_8px_5px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5]">
+                              <div className="customer-profile-readonly flex items-center justify-between gap-[4px_8px] min-h-[44px] p-[5px_8px_5px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5]">
                                 <span className="min-w-0 text-[#7D715E] text-[12px] leading-[1.5] break-words">{phoneInput ? maskPhone(phoneInput) : 'Chưa cập nhật'}</span>
                                 <button type="button" className="inline-flex items-center justify-center shrink-0 gap-[4px] min-h-11 px-[5px] py-[3px] border-0 rounded-[5px] bg-transparent text-[#B88E4F] text-[11px] font-[550] whitespace-nowrap cursor-pointer hover:bg-[#FBF5EB] transition-colors" onClick={() => setIsEditingPhone(true)} aria-label="Thay đổi số điện thoại"><Edit2 size={12} aria-hidden="true" />Thay đổi</button>
                               </div>
@@ -1737,9 +1678,9 @@ export default function CustomerPortalPage() {
                         </div>
                           <div className="flex flex-col gap-[6px] min-w-0">
                             <span className="text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Email</span>
-                            <div className="customer-profile-readonly flex items-center justify-between gap-[4px_8px] min-h-[46px] p-[5px_8px_5px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5]">
-                              <span className="min-w-0 text-[#7D715E] text-[12px] leading-[1.5] break-words">{maskEmail(profileData?.user.email || currentUser?.email)}</span>
-                              <span className="text-xs text-[#7D715E]">Email đăng nhập</span>
+                            <div className="customer-profile-readonly flex items-center justify-between gap-[4px_8px] min-h-[44px] p-[5px_8px_5px_10px] border border-[#EAE4D7] rounded-[8px] bg-[#FAF8F5]">
+                              <span className="min-w-0 text-[#7D715E] text-[12px] leading-[1.5] break-words"><Mail size={16}/>{maskEmail(profileData?.user.email || currentUser?.email)}</span>
+                              <span className="text-xs text-[#7D715E]"><KeyRound size={14}/>Email đăng nhập</span>
                             </div>
                           </div>
 
@@ -1748,7 +1689,7 @@ export default function CustomerPortalPage() {
                           <legend className="p-0 mb-[6px] text-[12px] font-[550] leading-[1.5] text-[#1A1612]">Giới tính</legend>
                           <div className="grid grid-cols-3 gap-2">
                             {([{ value: 'MALE', label: 'Nam' }, { value: 'FEMALE', label: 'Nữ' }, { value: 'OTHER', label: 'Khác' }] as const).map((option) => (
-                              <label key={option.value} className={`inline-flex items-center justify-center gap-[6px] min-h-[46px] px-[12px] py-[7px] border rounded-[7px] text-[12px] cursor-pointer transition-colors ${gender === option.value ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#1A1612] font-[550]' : 'border-[#EAE4D7] bg-white text-[#7D715E]'}`}>
+                              <label key={option.value} className={`inline-flex items-center justify-start px-4 gap-[6px] min-h-[44px] px-[12px] py-[7px] border rounded-[7px] text-[12px] cursor-pointer transition-colors ${gender === option.value ? 'border-[#EEDFC6] bg-[#FBF5EB] text-[#1A1612] font-[550]' : 'border-[#EAE4D7] bg-white text-[#7D715E]'}`}>
                                 <input type="radio" name="gender" checked={gender === option.value} onChange={() => setGender(option.value)} className="m-0 w-[14px] h-[14px] accent-[#B88E4F]" />
                                 <span>{option.label}</span>
                               </label>
@@ -1771,12 +1712,33 @@ export default function CustomerPortalPage() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-end gap-2 -mx-[20px] @max-[519px]:-mx-[16px] p-4 sm:px-6 border-t border-[#EAE4D7] rounded-b-2xl bg-[#FAF8F5]/60">
-                          <button type="button" disabled={updatingProfile || profileLoading || !profileDirty} onClick={() => { setNameInput(profileData?.user.fullName || ''); setPhoneInput(profileData?.user.phoneNumber || ''); setIsEditingPhone(false); }} className="min-h-[42px] rounded-xl border border-[#EAE4D7] bg-white px-4 text-xs font-medium text-[#7D715E] disabled:opacity-50">Hủy thay đổi</button>
+                    </div>
+                    <aside className="account-avatar" aria-labelledby="customer-profile-avatar-title">
+                      <h2 id="customer-profile-avatar-title" className="m-0 text-[14px] font-[600] text-[#1A1612] @max-[719px]:col-start-2 @max-[719px]:row-start-1">Ảnh đại diện</h2>
+                      <input
+                        type="file"
+                        ref={avatarInputRef}
+                        onChange={handleAvatarFileSelected}
+                        accept="image/png,image/jpeg,image/webp,image/jpg"
+                        className="hidden"
+                      />
+                      <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} className="relative grid place-items-center size-[132px] @max-[719px]:w-[64px] @max-[719px]:h-[64px] @max-[719px]:col-start-1 @max-[719px]:row-span-2 p-0 border border-[#EEDFC6] rounded-full bg-[#FAF8F5] text-[#B88E4F] cursor-pointer overflow-hidden" aria-label="Chọn ảnh đại diện mới">
+                        {uploadingAvatar ? <Loader2 size={24} className="animate-spin" /> : (profileData?.user.avatarUrl || currentUser?.avatarUrl) && failedProfileAvatar !== (profileData?.user.avatarUrl || currentUser?.avatarUrl) ? (
+                          <img src={profileData?.user.avatarUrl || currentUser?.avatarUrl || ''} alt="Ảnh đại diện của bạn" className="w-full h-full object-cover" onError={() => setFailedProfileAvatar(profileData?.user.avatarUrl || currentUser?.avatarUrl || '')} />
+                        ) : <User size={32} aria-hidden="true" />}
+
+                      </button>
+                      <div className="flex w-full flex-col items-center gap-[8px] @max-[719px]:col-start-2 @max-[719px]:row-start-2 @max-[719px]:flex-row @max-[719px]:flex-wrap @max-[719px]:justify-start @max-[719px]:gap-[6px_10px]">
+                        <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} className="inline-flex items-center justify-center gap-[6px] min-h-[36px] @max-[719px]:min-h-[32px] px-[12px] @max-[719px]:px-[10px] py-[7px] @max-[719px]:py-[6px] border border-[#EEDFC6] rounded-[8px] bg-white text-[#1A1612] text-[12px] @max-[719px]:text-[11px] font-[600] cursor-pointer hover:border-[#C59B58] transition-colors disabled:opacity-60 disabled:cursor-wait"><Camera size={13} className="text-[#B88E4F]" aria-hidden="true" />{uploadingAvatar ? 'Đang tải…' : 'Đổi ảnh'}</button>
+                        <p className="m-0 text-[#7D715E] text-[10px] leading-[1.5] text-center">JPEG, PNG, WEBP · Tối đa 5 MB</p>
+                      </div>
+                    </aside>
+                    <div className="account-actions">
+                          <button type="button" disabled={updatingProfile || profileLoading || !profileDirty} onClick={() => { setNameInput(profileData?.user.fullName || ''); setPhoneInput(profileData?.user.phoneNumber || ''); setIsEditingPhone(false); }} className="min-h-[36px] rounded-xl border border-[#EAE4D7] bg-white px-4 text-xs font-medium text-[#7D715E] disabled:opacity-50">Hủy thay đổi</button>
                           <button
                             type="submit"
                             disabled={updatingProfile || profileLoading || !profileDirty || !nameInput.trim() || (!!phoneInput && !/^(0|\+84)[0-9]{9}$/.test(phoneInput.trim()))}
-                            className="inline-flex items-center justify-center gap-2 min-h-[42px] px-6 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-bold cursor-pointer transition-all shadow-xs active:scale-[0.96] disabled:opacity-60 disabled:cursor-wait"
+                            className="inline-flex items-center justify-center gap-2 min-h-[36px] px-6 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-white text-xs font-bold cursor-pointer transition-all shadow-xs active:scale-[0.96] disabled:opacity-60 disabled:cursor-wait"
                           >
                             {(updatingProfile || profileLoading) ? (
                               <Loader2 size={15} className="animate-spin text-white" aria-hidden="true" />
@@ -1786,39 +1748,16 @@ export default function CustomerPortalPage() {
                             <span>{updatingProfile ? 'Đang lưu…' : 'Lưu thay đổi'}</span>
                           </button>
                         </div>
-                      </form>
-                    </div>
-
-                    <aside className="flex flex-col items-center gap-[14px] min-w-0 p-[20px_14px] border border-[#EAE4D7] rounded-[13px] bg-white shadow-[0_2px_5px_rgba(35,29,21,0.02)] @max-[719px]:row-start-1 @max-[719px]:grid @max-[719px]:grid-cols-[64px_minmax(0,1fr)] @max-[719px]:gap-[5px_12px] @max-[719px]:items-center @max-[719px]:justify-items-start @max-[719px]:p-[12px_14px]" aria-labelledby="customer-profile-avatar-title">
-                      <h2 id="customer-profile-avatar-title" className="m-0 text-[13px] font-[600] text-[#1A1612] @max-[719px]:col-start-2 @max-[719px]:row-start-1">Ảnh đại diện</h2>
-                      <input
-                        type="file"
-                        ref={avatarInputRef}
-                        onChange={handleAvatarFileSelected}
-                        accept="image/png,image/jpeg,image/webp,image/jpg"
-                        className="hidden"
-                      />
-                      <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} className="relative grid place-items-center w-[104px] h-[104px] @max-[719px]:w-[64px] @max-[719px]:h-[64px] @max-[719px]:col-start-1 @max-[719px]:row-span-2 p-0 border border-[#EEDFC6] rounded-full bg-[#FAF8F5] text-[#B88E4F] cursor-pointer overflow-hidden" aria-label="Chọn ảnh đại diện mới">
-                        {uploadingAvatar ? <Loader2 size={24} className="animate-spin" /> : (profileData?.user.avatarUrl || currentUser?.avatarUrl) && failedProfileAvatar !== (profileData?.user.avatarUrl || currentUser?.avatarUrl) ? (
-                          <img src={profileData?.user.avatarUrl || currentUser?.avatarUrl || ''} alt="Ảnh đại diện của bạn" className="w-full h-full object-cover" onError={() => setFailedProfileAvatar(profileData?.user.avatarUrl || currentUser?.avatarUrl || '')} />
-                        ) : <User size={32} aria-hidden="true" />}
-                        
-                      </button>
-                      <div className="flex w-full flex-col items-center gap-[8px] @max-[719px]:col-start-2 @max-[719px]:row-start-2 @max-[719px]:flex-row @max-[719px]:flex-wrap @max-[719px]:justify-start @max-[719px]:gap-[6px_10px]">
-                        <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={uploadingAvatar} className="inline-flex w-full items-center justify-center gap-[6px] min-h-[40px] @max-[719px]:min-h-[32px] px-[12px] @max-[719px]:px-[10px] py-[7px] @max-[719px]:py-[6px] border border-[#EEDFC6] rounded-[8px] bg-[#FBF5EB] text-[#1A1612] text-[12px] @max-[719px]:text-[11px] font-[600] cursor-pointer hover:border-[#C59B58] transition-colors disabled:opacity-60 disabled:cursor-wait"><Camera size={13} className="text-[#B88E4F]" aria-hidden="true" />{uploadingAvatar ? 'Đang tải…' : 'Đổi ảnh'}</button>
-                        <p className="m-0 text-[#7D715E] text-[10px] leading-[1.5] text-center">JPEG, PNG, WEBP · Tối đa 5 MB</p>
-                      </div>
-                    </aside>
-                  </div>
+                  </form>
                 )}
 
                 {/* SubTab 2: Địa chỉ nhận hàng */}
                 {activeProfileSubTab === 'addresses' && (
-                  <div className="flex flex-col gap-[14px] min-w-0 rounded-2xl border border-[#EAE4D7] bg-white p-4 sm:p-5">
+                  <div className="account-panel account-book">
                     <div className="flex items-center justify-between flex-wrap gap-[12px] pb-4 border-b border-[#EAE4D7]">
-                      <span className="text-xs text-[#7D715E]">{addresses.length} địa chỉ</span>
-                      <button type="button" onClick={openAddAddressModal} className="inline-flex items-center justify-center gap-[6px] min-h-11 px-[12px] py-[7px] border border-[#EEDFC6] rounded-[8px] bg-[#FBF5EB] text-[#1A1612] text-[12px] font-[600] leading-[1.4] whitespace-nowrap cursor-pointer hover:border-[#C59B58] hover:bg-[#F3EFE6] transition-colors">
-                        <Plus size={15} className="text-[#B88E4F]" aria-hidden="true" />
+                      <h2>Danh sách địa chỉ</h2>
+                      <button type="button" onClick={openAddAddressModal} className="account-primary">
+                        <Plus size={15} aria-hidden="true" />
                         <span>Thêm địa chỉ</span>
                       </button>
                     </div>
@@ -1840,16 +1779,23 @@ export default function CustomerPortalPage() {
                         </button>
                       </div>
                     ) : (
-                      <div className={`grid ${addresses.length > 1 ? 'grid-cols-2 @max-[719px]:grid-cols-1' : 'grid-cols-1'} items-stretch gap-[14px]`}>
+                      <div>
                         {addresses.map((addr) => (
                           <CustomerAddressCard
                             key={addr.id}
                             address={addr}
                             onEdit={openEditAddressModal}
-                            onDelete={setAddressPendingDeletion}
-                            onSetDefault={handleSetDefaultAddress}
+                            onSetDefault={setPendingDefault}
+                            pending={pendingDefault === addr.id}
+                            saving={savingDefault}
                           />
                         ))}
+                        <div className="account-actions">
+                          <button type="button" className="account-outline" disabled={!pendingDefault || savingDefault} onClick={() => setPendingDefault('')}>Hủy thay đổi</button>
+                          <button type="button" className="account-primary" disabled={!pendingDefault || savingDefault} onClick={handleSetDefaultAddress}>
+                            <CheckCircle2 size={16}/>{savingDefault ? 'Đang lưu…' : 'Lưu thay đổi'}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1858,14 +1804,7 @@ export default function CustomerPortalPage() {
                 {/* SubTab 3: Bảo mật & Mật khẩu */}
                 {activeProfileSubTab === 'security' && (
                   <div className="flex flex-col gap-[14px] min-w-0">
-                    {securityMode === 'VERIFY_METHOD' && (
-                      <CustomerSecurityMethod
-                        email={maskedSecurityEmail || maskEmail(currentUser?.email)}
-                        sending={sendingSecurityOtp}
-                        onSendCode={handleSendSecurityOtp}
-                        onUsePassword={() => setSecurityMode('DIRECT_CHANGE')}
-                      />
-                    )}
+
 
                     {securityMode === 'AWAIT_OTP' && (
                       <section className="flex flex-col gap-[14px] w-full max-w-[460px] p-[20px] @max-[379px]:p-[16px] border border-[#EAE4D7] rounded-[13px] bg-white shadow-[0_2px_5px_rgba(35,29,21,0.02)] min-w-0" aria-labelledby="security-otp-title">
@@ -1891,7 +1830,7 @@ export default function CustomerPortalPage() {
                       </section>
                     )}
 
-                    {securityMode === 'DIRECT_CHANGE' && (
+                    {securityMode === 'VERIFY_METHOD' && (
                       <CustomerDirectPasswordForm
                         email={currentUser?.email || ''}
                         currentPassword={currentPass}
@@ -1901,7 +1840,9 @@ export default function CustomerPortalPage() {
                         onCurrentPassword={setCurrentPass}
                         onNewPassword={setNewPass}
                         onConfirmation={setConfirmNewPass}
-                        onBack={() => setSecurityMode('VERIFY_METHOD')}
+                        maskedEmail={maskedSecurityEmail || maskEmail(currentUser?.email)}
+                        sending={sendingSecurityOtp}
+                        onSendCode={handleSendSecurityOtp}
                         onSubmit={handleChangePassword}
                       />
                     )}
@@ -2304,7 +2245,7 @@ export default function CustomerPortalPage() {
       {/* ========================================================= */}
       {isAddressModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-[#231D15]/[0.38] backdrop-blur-[3px] animate-in fade-in duration-150">
-          <div role="dialog" aria-modal="true" aria-labelledby="customer-address-modal-title" aria-describedby="customer-address-modal-description" className="flex flex-col w-full max-w-[620px] max-h-[min(92dvh,780px)] max-[419px]:max-h-[94dvh] min-h-0 overflow-hidden border border-[#EAE4D7] rounded-[16px] max-[419px]:rounded-[13px] bg-white text-[#1A1612] shadow-[0_20px_70px_rgba(35,29,21,0.18)] text-left animate-in zoom-in-95 duration-150">
+          <div role="dialog" aria-modal="true" aria-labelledby="customer-address-modal-title" aria-describedby="customer-address-modal-description" className="flex flex-col w-full delivery-editor max-w-[1050px] max-h-[min(92dvh,780px)] max-[419px]:max-h-[94dvh] min-h-0 overflow-hidden border border-[#EAE4D7] rounded-[16px] max-[419px]:rounded-[13px] bg-white text-[#1A1612] shadow-[0_20px_70px_rgba(35,29,21,0.18)] text-left animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between shrink-0 gap-[12px] max-[419px]:gap-[8px] p-[16px_18px] max-[419px]:p-[12px] border-b border-[#EAE4D7]">
               <div className="flex items-center gap-[10px] max-[419px]:gap-[7px] min-w-0">
                 <span className="grid place-items-center shrink-0 w-[36px] h-[38px] max-[419px]:w-[30px] max-[419px]:h-[34px] border border-[#EEDFC6] rounded-[10px] bg-[#FBF5EB] text-[#B88E4F]" aria-hidden="true"><MapPin size={19} /></span>
@@ -2324,11 +2265,13 @@ export default function CustomerPortalPage() {
             </div>
 
             <form onSubmit={handleSaveAddress} className="flex flex-1 flex-col min-h-0 overflow-hidden">
-              <div className="flex flex-1 flex-col gap-[12px] max-[419px]:gap-[10px] min-h-0 p-[16px_18px] max-[419px]:p-[12px] overflow-y-auto [&>*]:shrink-0 [overscroll-behavior:contain] [scrollbar-width:thin] [scrollbar-color:#EEDFC6_transparent]">
+              <div className="delivery-body" data-select-bounds="">
+                <section className="delivery-fields">
+                  <h3><User size={22}/>Thông tin người nhận</h3>
                 <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] max-[419px]:grid-cols-[minmax(0,1fr)] gap-[12px] max-[419px]:gap-[10px]">
                   <div className="min-w-0">
                     <label htmlFor="address-recipient-name" className="text-[11px] font-[550] leading-[1.5] text-[#1A1612] block mb-1">
-                      Họ và tên người nhận
+                      Họ và tên
                     </label>
                     <input
                       type="text"
@@ -2381,7 +2324,7 @@ export default function CustomerPortalPage() {
                       });
                     }}
                     options={provinces.map((p) => ({ value: String(p.code), label: p.name }))}
-                    placeholder="Chọn tỉnh / thành phố"
+                    placeholder={addressForm.provinceName || "Chọn tỉnh / thành phố"}
                     required
                   />
                 </div>
@@ -2409,7 +2352,7 @@ export default function CustomerPortalPage() {
                       }}
                       disabled={!selectedProvince}
                       options={(selectedProvince?.districts || []).map((d) => ({ value: String(d.code), label: d.name }))}
-                      placeholder="Chọn quận / huyện"
+                      placeholder={addressForm.districtName || "Chọn quận / huyện"}
                       required
                     />
                   </div>
@@ -2433,7 +2376,7 @@ export default function CustomerPortalPage() {
                       }}
                       disabled={!selectedDistrict}
                       options={(selectedDistrict?.wards || []).map((w) => ({ value: String(w.code), label: w.name }))}
-                      placeholder="Chọn phường / xã"
+                      placeholder={addressForm.wardName || "Chọn phường / xã"}
                       required
                     />
                   </div>
@@ -2442,7 +2385,7 @@ export default function CustomerPortalPage() {
                 {/* Địa chỉ chi tiết */}
                 <div>
                   <label htmlFor="address-detail-input" className="text-[11px] font-[550] leading-[1.5] text-[#1A1612] block mb-1">
-                    Địa chỉ chi tiết <span className="text-[10px] font-normal text-[#7D715E] max-[419px]:block">· Số nhà, đường, tòa nhà</span>
+                      Địa chỉ chi tiết
                   </label>
                   <input
                     type="text"
@@ -2461,8 +2404,23 @@ export default function CustomerPortalPage() {
                   />
                 </div>
 
+                <div className="flex items-center gap-[7px]">
+                  <input
+                    type="checkbox"
+                    id="chk-default-address"
+                    checked={addressForm.isDefault}
+                    onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
+                    className="w-[14px] h-[14px] m-0 accent-[#B88E4F]"
+                  />
+                  <label htmlFor="chk-default-address" className="text-[#7D715E] text-[11px] font-[500] cursor-pointer">
+                    Đặt làm địa chỉ mặc định
+                  </label>
+                </div>
+                </section>
                 <AddressLocationPicker
                   nationwide
+                  editorLabel={[addressForm.detailAddress, addressForm.wardName, addressForm.districtName].filter(Boolean).join(', ')}
+                  areaCenter={editorArea.data}
                   latitude={addressForm.latitude}
                   longitude={addressForm.longitude}
                   addressQuery={[
@@ -2474,24 +2432,17 @@ export default function CustomerPortalPage() {
                   ].filter(Boolean).join(', ')}
                   onChange={handleAddressLocationChange}
                 />
-
-                <div className="flex items-center gap-[7px]">
-                  <input
-                    type="checkbox"
-                    id="chk-default-address"
-                    checked={addressForm.isDefault}
-                    onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
-                    className="w-[14px] h-[14px] m-0 accent-[#B88E4F]"
-                  />
-                  <label htmlFor="chk-default-address" className="text-[#7D715E] text-[11px] font-[500] cursor-pointer">
-                    Dùng làm địa chỉ mặc định
-                  </label>
-                </div>
               </div>
 
               <div className="flex items-center justify-between shrink-0 gap-[12px] p-[12px_18px] max-[419px]:p-[10px_12px] border-t border-[#EAE4D7] bg-[#FAF8F5]">
-                <span className="hidden max-[419px]:!hidden sm:inline-flex items-center gap-[5px] text-[#7D715E] text-[10px] leading-[1.5]"><CheckCircle2 size={13} aria-hidden="true" className="shrink-0 text-[#B88E4F]" /> Kiểm tra thông tin trước khi lưu.</span>
-                <div className="flex items-center gap-[8px] shrink-0 w-full sm:w-auto max-[419px]:w-full">
+                {editingAddressId && <button type="button" className="inline-flex items-center gap-1 text-xs text-[#DC2626] cursor-pointer" disabled={savingAddress}
+                  onClick={() => {
+                    const selected = addresses.find(item => item.id === editingAddressId);
+                    if (!selected) return;
+                    setIsAddressModalOpen(false);
+                    setAddressPendingDeletion(selected);
+                  }}><Trash2 size={15}/>Xóa</button>}
+                <div className="ml-auto flex items-center gap-2 min-w-0">
                   <button
                     type="button"
                     onClick={() => setIsAddressModalOpen(false)}
@@ -2504,7 +2455,7 @@ export default function CustomerPortalPage() {
                     disabled={savingAddress}
                     className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-[6px] min-h-[36px] min-w-[112px] p-[8px_14px] border border-[#EEDFC6] rounded-[8px] font-inherit text-[11px] font-[600] bg-[#FBF5EB] text-[#1A1612] hover:border-[#C59B58] hover:bg-[#F3EFE6] cursor-pointer transition-colors disabled:opacity-55 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-[#C59B58] focus-visible:outline-offset-[2px]"
                   >
-                    {savingAddress && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {savingAddress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 size={16}/>}
                     <span>Lưu địa chỉ</span>
                   </button>
                 </div>

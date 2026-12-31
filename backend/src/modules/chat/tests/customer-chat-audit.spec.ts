@@ -23,6 +23,21 @@ describe('Shop customer messaging boundaries', () => {
     service = new ChatService(prisma, {} as any);
   });
 
+  it('scopes the paged history and existing chats to the shop', async () => {
+    prisma.user.count = jest.fn().mockResolvedValue(11);
+    prisma.user.findMany.mockResolvedValue([{ id: customerId, _count: { customerOrders: 2 },
+      customerOrders: [{ createdAt: '2026-01-01' }], customerConversations: [{ id: 'existing' }] }]);
+    expect(await service.searchCustomers(ownerId, '', 'orders', '2')).toEqual({
+      total: 11, pages: 2, items: [{ id: customerId, orderCount: 2, lastOrderAt: '2026-01-01', hasConversation: true }],
+    });
+    const args = prisma.user.findMany.mock.calls[0][0];
+    expect(args.skip).toBe(10);
+    expect(args.where.customerOrders.some).toEqual({ storeId });
+    expect(args.select.customerOrders.where).toEqual({ storeId });
+    expect(args.select.customerConversations.where).toEqual({ storeId });
+    expect(args.select._count.select.customerOrders.where).toEqual({ storeId });
+  });
+
   it('searches only active customers who bought from or contacted the owner store', async () => {
     await service.searchCustomers(ownerId, ' Hà ');
     expect(prisma.store.findFirst).toHaveBeenCalledWith({ where: { ownerId, isDeleted: false }, select: { id: true } });
@@ -33,6 +48,7 @@ describe('Shop customer messaging boundaries', () => {
           { fullName: { contains: 'Hà', mode: 'insensitive' } },
           { email: { contains: 'Hà', mode: 'insensitive' } },
           { phoneNumber: { contains: 'Hà', mode: 'insensitive' } },
+          { customerOrders: { some: { storeId, externalOrderSn: { contains: 'Hà', mode: 'insensitive' } } } },
         ] }],
       }),
       select: { id: true, fullName: true, avatarUrl: true },

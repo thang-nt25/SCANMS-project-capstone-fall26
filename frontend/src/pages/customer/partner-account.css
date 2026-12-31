@@ -1,0 +1,142 @@
+form#partner-upgrade-form .partner-steps {grid-template-columns:repeat(2,minmax(0,1fr))}
+form#partner-upgrade-form .partner-steps button {flex-direction:row; justify-content:center}
+form#partner-upgrade-form .partner-creator-tabs {gap:8px; padding:8px 0; margin-bottom:14px}
+form#partner-upgrade-form .partner-creator-tabs button {position:relative; border-radius:8px; border-color:transparent; font-weight:500}
+form#partner-upgrade-form .partner-creator-tabs button + button::before {content:""; position:absolute; left:-6px; top:12px; bottom:12px; border-left:1px solid #eae4d7}
+form#partner-upgrade-form .partner-creator-tabs button[aria-selected=true] {border-color:#eedfc6; font-weight:600; box-shadow:0 1px 2px #231d150d}
+form#partner-upgrade-form .partner-upgrade-layout[data-step] {
+  grid-template-columns:minmax(0,1fr); gap:14px; align-items:stretch;
+}
+form#partner-upgrade-form [data-step] > :where(.partner-profile-summary,.partner-upgrade-main) {grid-column:auto}
+form#partner-upgrade-form .partner-creator-form {padding:0 16px; border-radius:9px}
+form#partner-upgrade-form .partner-creator-form label {font-size:14px}
+form#partner-upgrade-form .partner-creator-panel:not([hidden]) {gap:12px}
+form#partner-upgrade-form .partner-creator-form :is(input:not([type=file]),.partner-platform-options button,.partner-channel-proof-control,.rounded-xl) {border-radius:7px}
+form#partner-upgrade-form .partner-profile-summary {padding:16px; border-radius:9px; gap:16px}
+form#partner-upgrade-form .partner-benefits {padding:10px 12px; border-radius:7px}
+form#partner-upgrade-form .partner-benefits ul {margin-top:6px}
+form#partner-upgrade-form .partner-benefits li {padding-block:3px; border:0}
+form#partner-upgrade-form .partner-creator-actions {margin:14px 0 0; padding:14px 0; gap:10px; flex-wrap:wrap}
+form#partner-upgrade-form .partner-creator-actions button {height:36px; min-width:0; border-radius:6px; font-size:12px}
+@container partner (min-width: 900px) {
+  form#partner-upgrade-form .partner-upgrade-layout[data-step] {grid-template-columns:minmax(0,5fr) minmax(295px,3fr); min-height:448px}
+  form#partner-upgrade-form [data-step] .partner-profile-summary {align-self:stretch}
+  form#partner-upgrade-form .partner-creator-form > fieldset {display:flex; flex:1; flex-direction:column}
+  form#partner-upgrade-form .partner-creator-panel:not([hidden]) {flex:1; justify-content:space-evenly}
+  form#partner-upgrade-form .partner-creator-actions button {min-width:108px}
+}
+form#partner-upgrade-form {container:partner / inline-size}
+
+@container partner (min-width:900px) {
+  form#partner-upgrade-form [data-step] .partner-profile-summary {gap:16px; padding-block:14px}
+  form#partner-upgrade-form .partner-progress-track {margin:8px 0 10px}
+  form#partner-upgrade-form .partner-creator-tabs {margin-bottom:10px}
+  form#partner-upgrade-form .partner-creator-panel:not([hidden]) {gap:18px}
+}
+
+#creator-panel-0 .partner-channel-proof {gap:6px; grid-template-columns:minmax(0,1fr)}
+#creator-panel-0 .partner-channel-proof-control {height:44px; padding-block:4px}
+#creator-panel-0 .partner-channel-proof-file {line-height:16px}
+#creator-panel-0 .partner-channel-proof-file small {display:block}
+#creator-panel-0 .partner-channel-proof-label {line-height:21px}
+#creator-panel-0 .partner-channel-proof-control:has(> button:only-child) {
+  padding:0; border-color:#e0bd86; background:#fffaf3;
+}
+#creator-panel-0 .partner-channel-proof-pick:only-child {
+  width:100%; min-height:42px; gap:10px; border:0; background:transparent;
+  font-size:14px; font-weight:500; color:#514737;
+}
+#creator-panel-0 .partner-channel-proof-pick:only-child:hover {background:#fbf5eb}
+form#partner-upgrade-form #creator-panel-0 label {font-weight:600; line-height:21px}
+form#partner-upgrade-form #creator-panel-0 > .grid {column-gap:20px}
+
+form#partner-upgrade-form .partner-creator-actions > button {border-color:#c59b58; color:#79592c; font-weight:600}
+form#partner-upgrade-form .partner-profile-summary {justify-content:flex-start}
+form#partner-upgrade-form .partner-profile-summary a {color:#946b30}
+form#partner-upgrade-form .partner-progress-track {height:8px}
+@container partner (min-width:900px) {
+  form#partner-upgrade-form .partner-platform-options button {height:48px; padding-inline:4px; font-size:13px}
+  form#partner-upgrade-form .partner-platform-options button svg:not(.partner-platform-tick) {width:18px; height:18px}
+  form#partner-upgrade-form .partner-platform-tick {display:none}
+  form#partner-upgrade-form .partner-benefits {padding:14px 16px}
+  form#partner-upgrade-form .partner-profile-summary li {font-size:13px}
+}
+
+form#partner-upgrade-form .partner-creator-actions .partner-continue {
+  background:#c59b58 !important; border-color:#b88e4f !important; color:white !important; font-weight:600;
+}
+form#partner-upgrade-form .partner-creator-actions .partner-continue:hover {background:#b88e4f !important}
+
+
+form#partner-upgrade-form #creator-panel-1:not([hidden]) {gap:10px; justify-content:space-evenly}
+#creator-panel-1 .partner-category-cards {gap:8px 12px}
+#creator-panel-1 .partner-category-cards button {
+  min-height:48px; padding:6px 10px; gap:8px; border-radius:7px; line-height:16px;
+}
+#creator-panel-1 .partner-category-symbol {width:20px; height:20px; background:none}
+#creator-panel-1 .partner-category-check {width:14px; height:14px}
+#creator-panel-1 #kol-bio {height:80px}
+
+
+.partner-validation-notice {
+  position:fixed; top:max(16px, env(safe-area-inset-top)); right:16px; z-index:9998;
+  display:flex; align-items:flex-start; gap:10px; padding:14px;
+  width:min(344px, calc(100vw - 32px)); border:1px solid #eedfc6; border-radius:9px;
+  background:white; color:#231d15; font-size:13px; line-height:20px;
+  box-shadow:0 6px 24px #231d151a;
+}
+.partner-validation-notice button {cursor:pointer}
+.partner-validation-notice button:hover {color:#946b30}
+
+
+form#partner-upgrade-form .partner-identity-panel:not([hidden]),
+form#partner-upgrade-form #identity-panel-1 > div:first-child {
+  display:flex; flex-direction:column; gap:20px;
+}
+.partner-identity-panel > *, #identity-panel-1 > div:first-child > * {margin-block:0}
+.partner-identity-panel .grid {column-gap:20px}
+.partner-identity-panel .bank-select-trigger {border-radius:7px !important}
+.partner-identity-form .partner-creator-actions button {justify-content:center}
+@container partner (max-width:540px) {
+  .partner-identity-form .partner-creator-actions > div {display:contents}
+  form#partner-upgrade-form .partner-identity-form .partner-creator-actions button {padding-inline:8px}
+}
+
+form#partner-upgrade-form #identity-panel-0:not([hidden]) {
+  justify-content:flex-start; padding-top:6px; gap:20px;
+}
+#identity-panel-0 .identity-images {flex:1; grid-auto-rows:1fr}
+.identity-images > div > div {
+  height:100%; display:flex; flex-direction:column; gap:6px;
+}
+.identity-images > div > div > div:first-child {margin:0; font-size:14px; min-height:21px}
+.identity-images .document-upload-box {
+  flex:1; min-height:148px; flex-direction:column; justify-content:center;
+  gap:8px; padding:12px; text-align:center; border-width:1px;
+}
+.identity-images .document-upload-box > .flex-1 {flex:none}
+.identity-images .document-upload-box > button[title] {
+  width:120px; height:76px; border-radius:6px;
+}
+.identity-images .document-upload-box img {object-fit:contain; border-radius:4px}
+.identity-images .document-upload-box button {border-radius:6px}
+.identity-images .document-upload-box > div:first-child {
+  height:28px; width:32px; border:0; background:transparent; box-shadow:none;
+}
+.identity-images .document-upload-box > div:first-child svg {width:26px; height:26px}
+.identity-images .document-upload-box > div:last-child button:first-child {min-width:106px}
+
+
+.identity-images .document-upload-box:has(img) > .flex-1 {display:none}
+@container partner (max-width:639px) {
+  .identity-images .document-upload-box {min-height:96px; gap:5px; padding:8px}
+  .identity-images .document-upload-box > div:first-child {display:none}
+  .identity-images .document-upload-box > button[title] {width:86px; height:54px}
+}
+
+form#partner-upgrade-form .partner-identity-panel:not([hidden]) {flex:1}
+form#partner-upgrade-form #identity-panel-1:not([hidden]) {padding-top:6px}
+#identity-panel-1 .partner-bank-summary {
+  align-items:flex-start; gap:12px; padding:14px 16px; border-radius:7px;
+  color:#685c4b; font-size:13px;
+}

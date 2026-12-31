@@ -119,7 +119,7 @@ export function DateTimePicker({
     if (!rect) return null;
 
     const boundary = smallCalendar
-      ? triggerRef.current?.closest('.promotion-light-dialog')?.getBoundingClientRect()
+      ? triggerRef.current?.closest('.promotion-light-dialog, .issue-kol-dialog')?.getBoundingClientRect()
       : undefined;
     const minLeft = boundary ? Math.max(8, boundary.left + 12) : 8;
     const maxRight = boundary ? Math.min(window.innerWidth - 8, boundary.right - 12) : window.innerWidth - 8;
@@ -228,22 +228,30 @@ export function DateTimePicker({
   }, [isOpen, calculatePopoverPosition, popoverPortalRef]);
 
   // Tự động cuộn đến giờ & phút đã chọn khi mở popup
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isOpen && mode === 'datetime') {
       const scrollItem = (container: HTMLDivElement | null, selectedIndex: number) => {
         if (!container) return;
         const item = container.children[selectedIndex] as HTMLElement;
         if (item) {
-          container.scrollTop = item.offsetTop - container.offsetTop - 55;
+          if (container.closest('.promotion-proposal-overlay, .issue-kol-dialog')) {
+            const row = item.getBoundingClientRect();
+            const list = container.getBoundingClientRect();
+            container.scrollTop += row.top - list.top + (row.height - list.height) / 2;
+          } else {
+            container.scrollTop = item.offsetTop - container.offsetTop - 55;
+          }
         }
       };
-      const timer = setTimeout(() => {
+      const alignTime = () => {
         scrollItem(hourScrollRef.current, selectedHour);
         scrollItem(minuteScrollRef.current, selectedMinute);
-      }, 50);
+      };
+      if (smallCalendar && popoverPortalRef) return alignTime();
+      const timer = setTimeout(alignTime, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, selectedHour, selectedMinute, mode, activeTab]);
+  }, [isOpen, selectedHour, selectedMinute, mode, activeTab, smallCalendar, popoverPortalRef]);
 
   // Format value to standard string
   const formatOutput = (date: Date, hour: number, minute: number): string => {

@@ -42,7 +42,6 @@ import { getKolPriceComparison } from '../../utils/ai-price.utils';
 import { activePerformanceAxes, matchingPresets, potentialAxes, potentialPresets } from '../../components/ai/matching-settings';
 import { ScoreGuide } from '../../components/ai/ScoreGuide';
 import { CardScoreAnalysis, ScoreDetails } from '../../components/ai/MatchingContributions';
-import type { AiRecommendationResponse } from '../../services/ai-recommendation.service';
 import './kol-matching.css';
 
 const PRICE_RANGES = [
@@ -85,9 +84,9 @@ function eligibleProducts(res: any) {
 }
 
 function matchingKeys(admin: boolean, user: string | undefined, product: string, mode: string,
-  revision: number, goal: string, weights: object, price = 'ALL', tier = '', rate = 0, limit: number | 'all' = 'all') {
+  revision: number, goal: string, weights: object, price = 'ALL', tier = '', rate = 0) {
   const scopeKey = JSON.stringify([admin, user, product, mode, revision]);
-  return { scopeKey, scanKey: JSON.stringify([scopeKey, price, tier, rate, limit, goal, weights]) };
+  return { scopeKey, scanKey: JSON.stringify([scopeKey, price, tier, rate, goal, weights]) };
 }
 
 function normalizedWeights(weights: typeof matchingPresets[number]['weights']) {
@@ -157,7 +156,6 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
   const [scanError, setScanError] = useState('');
   const [weightsOpen, setWeightsOpen] = useState(false);
   const [weightDraft, setWeightDraft] = useState<typeof matchingPresets[number]['weights'] | null>(null);
-  const [matchingModel, setMatchingModel] = useState<AiRecommendationResponse['matchingModel']>();
   const lastSuccessfulScan = useRef('');
   const scanVersion = useRef(0);
   const scanBusy = useRef(false);
@@ -357,7 +355,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
 
   // 2. Fetch recommendations whenever product or filters change
   const {scopeKey,scanKey} = matchingKeys(administrative,userId,selectedProductId,activeMode,
-    revision,campaignGoal,weights,selectedPriceRange,selectedMinTier,minConversionRate,limit);
+    revision,campaignGoal,weights,selectedPriceRange,selectedMinTier,minConversionRate);
   const [loadedScope, setLoadedScope] = useState('');
   const sliderChanged = useRef(false);
   const fetchRecommendations = useCallback(async (isManualRefresh = false) => {
@@ -398,7 +396,6 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
       if (version !== scanVersion.current) return;
       setLoadedScope(scopeKey);
       setCalculatedAt(res.calculatedAt || new Date().toISOString());
-      setMatchingModel(res.matchingModel);
       setTotalScanned(res.totalKolsScanned || 0);
       setKols(res.recommendedKols || []);
       if (res.summaryCounts) {
@@ -421,7 +418,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         setLoading(false);
       }
     }
-  }, [client, scopeKey, scanKey, selectedProductId, selectedPriceRange, selectedMinTier, minConversionRate, limit, activeMode, campaignGoal, weights]);
+  }, [client, scopeKey, scanKey, selectedProductId, selectedPriceRange, selectedMinTier, minConversionRate, activeMode, campaignGoal, weights]);
 
   const latestRecommendationScan = useRef(fetchRecommendations);
 
@@ -483,12 +480,12 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
     setCurrentPage(1);
   }, [activeMode, selectedProductId, searchQuery, selectedFollowerTier, selectedPlatform, selectedMinTier, selectedPriceRange, minConversionRate, limit]);
 
-  const PAGE_SIZE = 6;
   const limitedKols = limit === 'all' ? displayedKols : displayedKols.slice(0, limit);
-  const totalPages = Math.max(1, Math.ceil(limitedKols.length / PAGE_SIZE));
+  const pageSize = administrative ? 6 : Math.max(1, limitedKols.length);
+  const totalPages = Math.max(1, Math.ceil(limitedKols.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const pageStart = (safePage - 1) * PAGE_SIZE;
-  const pagedKols = limitedKols.slice(pageStart, pageStart + PAGE_SIZE);
+  const pageStart = (safePage - 1) * pageSize;
+  const pagedKols = limitedKols.slice(pageStart, pageStart + pageSize);
 
 
 
@@ -618,7 +615,6 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
         }}/>}
       {!administrative && actions && renderActions(<>
         <button type="button" data-primary aria-expanded={weightsOpen} onClick={()=>setWeightsOpen(true)}><WeightIcon size={16}/>Tùy chỉnh</button>
-        <button type="button" onClick={()=>setShowInfoModal(true)}><Info size={16}/>Cách tính điểm</button>
       </>, actions)}
       <div className={compact ? "radar-commandbar merchant-matching" : "radar-commandbar"}>
         <div className="radar-product-toolbar">
@@ -860,7 +856,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#655A49]">
                       Số gợi ý tối đa
                       {compact && <span role="status" className="text-[#895514] tabular-nums">
-                        {loading ? 'Đang cập nhật…' : scanError ? 'Chưa cập nhật' : `Đang hiện ${displayedKols.length} KOL`}
+                        {loading ? 'Đang cập nhật…' : scanError ? 'Chưa cập nhật' : `Đang hiện ${pagedKols.length} KOL`}
                       </span>}
                     </div>
                     {compact ? <div className="kol-limit-options" role="group" aria-label="Số gợi ý tối đa">
@@ -1017,7 +1013,7 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
                   {/* Top Bar: Rank Medal + Cooperation Badge + Compare Checkbox */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      {!administrative && idx < 3 ? <span className={`creator-rank rank-${idx+1}`}>{idx === 0 ? <Crown size={15}/> : <Medal size={15}/>}#{idx+1}</span> : getRankBadge(idx)}
+                      {!administrative && idx < 3 ? <span className={`creator-rank rank-${idx+1}`}>{idx === 0 ? <Crown size={15}/> : <Medal size={15}/>}#{idx+1}</span> : getRankBadge(pageStart + idx)}
                       {coopStatus === 'APPROVED' && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-[#C59B58] bg-[#FBF5EB] px-2 py-0.5 text-[10px] font-bold text-[#8C6226]">
                           <CheckCircle2 size={11} className="text-[#059669] shrink-0" />
@@ -1263,57 +1259,48 @@ export default function KolRecommendationPage({ actions, onReturn: _onReturn, st
               );
             })}
           </div>
-          {limitedKols.length > 0 && (
+          {totalPages > 1 && (
             <nav
               aria-label="Phân trang danh sách KOL"
-              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] px-4 py-2.5 text-xs text-[#7D715E]"
+              className="mt-4 flex flex-wrap items-center justify-end gap-1.5 text-xs"
             >
-              <span className="tabular-nums">
-                Hiển thị <strong className="text-[#1A1612]">{pageStart + 1}–{pageStart + pagedKols.length}</strong> / <strong className="text-[#1A1612]">{limitedKols.length}</strong> KOL
-                {limit !== 'all' && displayedKols.length > limitedKols.length ? ` (trong ${displayedKols.length} phù hợp)` : ''}
-              </span>
-              {totalPages > 1 && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Trang trước
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                    <button
-                      key={pageNum}
-                      type="button"
-                      aria-current={pageNum === safePage ? 'page' : undefined}
-                      onClick={() => setCurrentPage(pageNum)}
-                      className={`min-w-7 rounded-lg border px-2 py-1 font-semibold tabular-nums transition-colors ${
-                        pageNum === safePage
-                          ? 'border-[#C59B58] bg-[#C59B58] text-white'
-                          : 'border-[#EAE4D7] bg-white text-[#1A1612] hover:border-[#C59B58]'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Trang sau
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Trang trước
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  aria-current={pageNum === safePage ? 'page' : undefined}
+                  onClick={() => setCurrentPage(pageNum)}
+                  className={`min-w-7 rounded-lg border px-2 py-1 font-semibold tabular-nums transition-colors ${
+                    pageNum === safePage
+                      ? 'border-[#C59B58] bg-[#C59B58] text-white'
+                      : 'border-[#EAE4D7] bg-white text-[#1A1612] hover:border-[#C59B58]'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg border border-[#EAE4D7] bg-white px-2.5 py-1 font-medium text-[#1A1612] hover:border-[#C59B58] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Trang sau
+              </button>
             </nav>
           )}
           </>
         )}
       </div>
 
-      {!administrative && matchingModel && <p className="matching-model-note">{matchingModel.semanticSource === 'MULTILINGUAL_SENTENCE_EMBEDDING' ? 'Đối sánh ngữ nghĩa đa ngôn ngữ' : matchingModel.semanticSource === 'NO_TARGET' ? 'Chọn sản phẩm để đối sánh ngữ nghĩa; hiện đang xem tổng quan hồ sơ' : 'Chế độ dự phòng: đối chiếu hồ sơ bằng từ khóa, chưa dùng mô hình ngữ nghĩa'} · Điểm tham khảo, không phải xác suất bán hàng.</p>}
       {/* 5. Floating Bottom Dock for KOL Comparison */}
       <KolComparisonDock
         selectedKols={selectedCompareKols}

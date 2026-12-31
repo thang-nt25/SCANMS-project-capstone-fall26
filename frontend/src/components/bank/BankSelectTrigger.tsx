@@ -12,6 +12,7 @@ export interface BankSelectTriggerProps {
   placeholder?: string;
   className?: string;
   compact?: boolean;
+  spacious?: boolean;
 }
 
 export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
@@ -23,6 +24,7 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
   placeholder = '-- Chọn ngân hàng từ danh sách VietQR --',
   className,
   compact = false,
+  spacious,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
@@ -116,6 +118,7 @@ export const BankSelectTrigger: React.FC<BankSelectTriggerProps> = ({
 
       {/* Modal Danh sách Ngân Hàng Việt Nam */}
       <BankSelectorModal
+        spacious={spacious}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSelectBank={handleSelectBank}

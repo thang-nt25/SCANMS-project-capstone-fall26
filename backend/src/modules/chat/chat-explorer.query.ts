@@ -39,7 +39,7 @@ export function buildExplorerWhere(
   if (q.length > 200) throw new BadRequestException('Từ khóa tối đa 200 ký tự');
   if (
     query.kind &&
-    !['ALL', 'IMAGE', 'VIDEO', 'DOCUMENT'].includes(query.kind)
+    !['ALL', 'FILES', 'IMAGE', 'VIDEO', 'DOCUMENT'].includes(query.kind)
   ) {
     throw new BadRequestException('Loại nội dung không hợp lệ');
   }
@@ -69,7 +69,7 @@ export function buildExplorerWhere(
           ],
         }
       : {}),
-    ...(query.kind && query.kind !== 'ALL' ? { mediaType: query.kind } : {}),
+    ...(query.kind && query.kind !== 'ALL' ? { mediaType: query.kind === 'FILES' ? { in: ['IMAGE', 'VIDEO', 'DOCUMENT'] } : query.kind } : {}),
     ...(query.sender === 'ME' ? { senderId: userId } : {}),
     ...(query.sender === 'OTHER' ? { senderId: { not: userId } } : {}),
     ...(from || to

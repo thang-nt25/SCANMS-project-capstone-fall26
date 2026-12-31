@@ -71,12 +71,14 @@ export class WalletPayosService {
         throw new Error('Invalid provider response');
       }
       // Do not overwrite PAID when a webhook arrives before the create response.
-      await this.prisma.walletTopUp.updateMany({ where: { id: row.id, status: 'CREATING' }, data: { status: 'PENDING' } });
-      const updated = await this.prisma.walletTopUp.update({ where: { id: row.id }, data: {
+      const details = {
         paymentLinkId: link.paymentLinkId, qrCode: link.qrCode, checkoutUrl: link.checkoutUrl,
         bin: link.bin, accountNumber: link.accountNumber, accountName: link.accountName, description: link.description,
-      } });
-      return this.view(updated);
+      };
+      const [updated] = await this.prisma.walletTopUp.updateManyAndReturn({
+        where: { id: row.id, status: 'CREATING' }, data: { ...details, status: 'PENDING' },
+      });
+      return this.view(updated ?? await this.prisma.walletTopUp.update({ where: { id: row.id }, data: details }));
     } catch {
       // A timed-out request may still have been created/paid. Leave it for authenticated reconciliation.
       throw new ServiceUnavailableException('Chưa tạo được mã payOS. Vui lòng thử lại sau ít phút.');
@@ -128,7 +130,13 @@ export class WalletPayosService {
     await this.prisma.walletTopUp.update({ where: { id: row.id }, data: { nextCheckAt: new Date(Date.now() + 60000) } });
     let link;
     try { link = await this.client().paymentRequests.get(Number(row.orderCode)); }
-    catch { throw new ServiceUnavailableException('Chưa kiểm tra được thanh toán payOS. Ví chưa được cộng tiền.'); }
+    catch (error) {
+      const failure = error as { status?: number; cause?: { code?: string } };
+      const status = typeof failure?.status === 'number' ? failure.status : 'unknown';
+      const code = failure?.cause?.code;
+      this.logger.warn(`payOS status lookup failed for ${row.id}: HTTP ${status}, ${code && /^[A-Z_0-9]{1,40}$/.test(code) ? code : 'no network code'}`);
+      throw new ServiceUnavailableException('Chưa xác minh được thanh toán payOS. Vui lòng kiểm tra lại sau.');
+    }
     await this.applyProviderStatus(row, link);
   }
 

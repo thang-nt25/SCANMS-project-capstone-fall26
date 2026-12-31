@@ -1,4 +1,4 @@
-import { Layers as CatalogLayers, Store as CatalogStore, Clock3 as CatalogClock, CircleX as CatalogRejected, Check as CatalogCheck, Eye as CatalogEye, Star as CatalogStar } from 'lucide-react';
+import { Layers as CatalogLayers, Store as CatalogStore, Clock3 as CatalogClock, CircleX as CatalogRejected, Check as CatalogCheck, Star as CatalogStar } from 'lucide-react';
 import { ProductCostDialog } from '../../components/product/ProductCostDialog';
 import { getStoreEntryPolicy, checkStoreEntryPrices, type StoreEntryPolicy } from '../../services/product-entry-policy.service';
 import { parcelIssues, productEntryAttributes, compareLabelValues } from '../../utils/product-entry-check';
@@ -43,6 +43,7 @@ import {
   PlusCircle,
   Eye,
   FileImage,
+  Copy,
   CopyPlus,
   Search,
   Link2,
@@ -553,7 +554,7 @@ export default function ProductManagementPage() {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [productPage, setProductPage] = useState(1);
   useEffect(() => { setProductPage(1); }, [search, filterStatus,categoryFilter,stockFilter]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [checkedProductIds, setSelectedIds] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [showCatalogue,setShowCatalogue]=useState(false);
   const [showLabelReader,setShowLabelReader]=useState(false);
@@ -689,7 +690,7 @@ export default function ProductManagementPage() {
   const pagedVideos=shownVideos.slice(visibleVideoPage*3,visibleVideoPage*3+3);
   const changeVideoPage=(page:number)=>{setVideoPickerPage(page);setActiveVideoId(shownVideos[page*3]?.id||null);};
   const videoProducts = Array.from(new Map(productVideos.filter(video => video.productId || video.product?.id).map(video => [video.productId || video.product.id,{id:video.productId || video.product.id,title:video.product?.title || 'Sản phẩm'}])).values());
-  const activeReviewVideo = shownVideos.find(video => video.id === activeVideoId) || shownVideos[0];
+  const activeReviewVideo = pagedVideos.find(video => video.id === activeVideoId) || pagedVideos[0];
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [reviewingMediaId, setReviewingMediaId] = useState<string | null>(null);
   const [rejectionModalMedia, setRejectionModalMedia] = useState<any | null>(null);
@@ -1483,7 +1484,7 @@ export default function ProductManagementPage() {
   }, [formTitle, formPrice, formFloorPrice, formVariants]);
 
   const handleSelectAll = (checked: boolean) => {
-    const ids = pageProducts.map(product => product.id);
+    const ids = selectablePage.map(product => product.id);
     setSelectedIds(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id)));
   };
 
@@ -2468,6 +2469,7 @@ export default function ProductManagementPage() {
   ];
   const categoryOf = (p: Product) => p.productGroup || p.categoryName || storeCategory || 'Chưa phân loại';
   const categories = Array.from(new Set(displayProducts.map(categoryOf))).sort((a,b)=>a.localeCompare(b,'vi'));
+  const showProductDot = (status: string) => status === 'DRAFT' || status === 'REJECTED';
   const catalogIcons = [CatalogLayers,CatalogStore,CatalogClock,Pause,CatalogRejected];
   const filtered = displayProducts.filter((p: any) =>
     [p.title || p.name || '', p.sku || ''].some(value => value.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')))
@@ -2478,6 +2480,18 @@ export default function ProductManagementPage() {
       : Number(p.stockQuantity ?? p.stock ?? 0)===0)));
   const currentProductPage = Math.min(productPage, Math.max(1, Math.ceil(filtered.length / 10)));
   const pageProducts = filtered.slice((currentProductPage - 1) * 10, currentProductPage * 10);
+  const canSelect = !shopCatalog && !isKol;
+  const selectablePage = canSelect ? pageProducts : [];
+  const selectedIds = canSelect ? checkedProductIds : [];
+  const pageChecked = selectablePage.length > 0 && selectablePage.every(p => selectedIds.includes(p.id));
+  const copySku = async (sku: string) => {
+    try {
+      await navigator.clipboard.writeText(sku);
+      showToast('Đã sao chép SKU');
+    } catch {
+      showToast('Không thể sao chép SKU. Vui lòng sao chép thủ công.', 'error');
+    }
+  };
   const policyExplanation = entryPolicy && (
             <div className="space-y-3 text-sm leading-relaxed text-[#7D715E]">
               <p className="text-[#1A1612]">Hoa hồng tính trên giá bán trước voucher. Khi đặt đơn, hệ thống áp dụng mức theo bậc KOL hoặc mức Deal đã ký. Hai mức này không cộng dồn.</p>
@@ -2554,8 +2568,9 @@ export default function ProductManagementPage() {
         <div className="catalog-stats" role="group" aria-label="Nhóm trạng thái sản phẩm">
           {statusTabs.map(([value,label],index)=>{
             const Icon=catalogIcons[index];
+            const count = displayProducts.filter(p=>matchesStatus(p,value)).length;
             return <button type="button" key={value} aria-pressed={filterStatus===value} onClick={()=>setFilterStatus(value)}>
-              <span>{label}</span><Icon size={18}/><strong>{displayProducts.filter(p=>matchesStatus(p,value)).length}</strong>
+              <span>{label}</span><span className="catalog-stat-icon" data-product-dot={count > 0 && showProductDot(value) || undefined}><Icon size={18}/></span><strong>{count}</strong>
             </button>
           })}
         </div>
@@ -2669,7 +2684,7 @@ export default function ProductManagementPage() {
 
 
       {/* Bulk Action Bar khi chọn nhiều sản phẩm để giảm giá hàng loạt */}
-      {selectedIds.length > 0 && !isKol && (
+      {selectedIds.length > 0 && canSelect && (
         <div className="product-bulk-selection" role="region" aria-label="Thao tác với sản phẩm đã chọn">
           <div className="product-bulk-summary" role="status" aria-live="polite">
             <span className="product-bulk-count">
@@ -2740,15 +2755,15 @@ export default function ProductManagementPage() {
           </colgroup>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-10">
-                <input
+              <TableHead className={shopCatalog ? "catalog-sku-cell" : "w-10"}>
+                {shopCatalog ? "Mã SKU" : selectablePage.length > 0 && <input
                   type="checkbox"
                   aria-label="Chọn tất cả sản phẩm trên trang này"
-                  checked={pageProducts.length > 0 && pageProducts.every(product => selectedIds.includes(product.id))}
-                  ref={element => { if (element) element.indeterminate = pageProducts.some(product => selectedIds.includes(product.id)) && !pageProducts.every(product => selectedIds.includes(product.id)); }}
+                  checked={pageChecked}
+                  ref={element => { if (element) element.indeterminate = !pageChecked && selectablePage.some(product => selectedIds.includes(product.id)); }}
                   onChange={(e) => handleSelectAll(e.target.checked)}
-                  className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                />
+                  className="block mx-auto size-3.5 accent-[#C59B58] cursor-pointer"
+                />}
               </TableHead>
               <TableHead className="min-w-[240px]">Sản phẩm</TableHead>
               <TableHead className="whitespace-nowrap min-w-[120px]">Giá bán</TableHead>
@@ -2761,7 +2776,7 @@ export default function ProductManagementPage() {
           <TableBody>
             {pageProducts.map((p: any) => {
               const title = p.title || p.name;
-              const sku = p.sku || 'SKU';
+              const sku = p.sku?.trim() || '';
               const price = p.price || 0;
               const rate = Number(p.customCommissionRate ?? currentBaseRate ?? 0);
               const stock = p.stockQuantity ?? p.stock ?? 0;
@@ -2772,14 +2787,21 @@ export default function ProductManagementPage() {
 
               return (
                 <TableRow key={p.id}>
-                  <TableCell data-label="Chọn" className="product-selection">
-                    <input
-                      type="checkbox"
+                  {shopCatalog ? <TableCell data-label="Mã SKU" className="catalog-sku-cell">
+                    <div className="flex items-center gap-1">
+                      <strong title={sku} className="min-w-0 break-words font-semibold">{sku || 'Chưa có SKU'}</strong>
+                      {sku && <button type="button" aria-label={`Sao chép SKU ${sku}`} title="Sao chép SKU"
+                        className="grid size-5 shrink-0 cursor-pointer place-items-center text-[#7D715E] hover:text-[#805B27]"
+                        onClick={() => void copySku(sku)}><Copy size={13} aria-hidden="true" /></button>}
+                    </div>
+                  </TableCell> : <TableCell data-label="Chọn" className="product-selection">
+                    {canSelect && <input
+                      type="checkbox" aria-label={`Chọn ${title}`}
                       checked={selectedIds.includes(p.id)}
                       onChange={(e) => handleSelectOne(p.id, e.target.checked)}
-                      className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                    />
-                  </TableCell>
+                      className="block mx-auto size-3.5 accent-[#C59B58] cursor-pointer"
+                    />}
+                  </TableCell>}
                   <TableCell data-label="Sản phẩm" className="product-identity">
                     <div className="flex min-w-0 items-center gap-3">
                       {img ? (
@@ -2797,9 +2819,7 @@ export default function ProductManagementPage() {
                         <strong title={title} className="text-sm font-semibold text-[#1A1612] block line-clamp-2 break-words">
                           {title}
                         </strong>
-                        <span className="product-row-sku text-[11px] text-slate-500 block mt-0.5">
-                          SKU: {sku}
-                        </span>
+                        {!shopCatalog && <span className="product-row-sku text-[11px] text-slate-500 block mt-0.5">{sku ? `SKU: ${sku}` : 'Chưa có SKU'}</span>}
                         {Array.isArray(p.variants) && p.variants.length > 0 && <span className="block mt-1 text-[11px] text-[#7D715E]">{p.variants.length} phân loại</span>}
                       </div>
                     </div>
@@ -2949,7 +2969,7 @@ export default function ProductManagementPage() {
                           </>
                         )}
 
-                        {shopCatalog && <button type="button" className="catalog-detail" onClick={()=>viewProduct(p)}><CatalogEye size={15}/>Chi tiết</button>}
+                        {shopCatalog && <button type="button" className="catalog-detail" onClick={()=>viewProduct(p)}>Chi tiết</button>}
                         <ProductRowActions catalogStatus={shopCatalog ? (moderationStatus === 'APPROVED' ? status : moderationStatus) : undefined} name={title} onVideo={shopCatalog ? ()=>void openAllVideoModeration(p) : undefined} onEdit={() => openEditModal(p)} onView={() => viewProduct(p)} onPause={() => setDeleteConfirmProduct(p)} />
                       </div>
                     )}
@@ -4412,7 +4432,7 @@ export default function ProductManagementPage() {
                   <h3 id="kol-video-review-title" className="text-base font-semibold text-[#1A1612] m-0 flex flex-wrap items-center gap-2">
                     Video KOL
                     <span className="kol-video-scope border border-[#EAE4D7] rounded-md px-1.5 py-0.5 text-[#7D715E] bg-white text-[10px] font-medium tracking-normal">{selectedVideoProduct.id === '__ALL__' ? 'Tất cả sản phẩm' : selectedVideoProduct.sku}</span>
-                  </h3><p className="product-video-subtitle">Quản lý nội dung theo sản phẩm</p>
+                  </h3><p className="product-video-subtitle" title={selectedVideoProduct.title}>{shopCatalog ? selectedVideoProduct.title : "Quản lý nội dung theo sản phẩm"}</p>
                 </div>
               </div>
               <button
@@ -4425,7 +4445,7 @@ export default function ProductManagementPage() {
               </button>
             </div>
 
-            {productVideos.length > 0 && <div className="kol-video-review-tools kol-video-tools-compact">
+            {productVideos.length > (shopCatalog ? 1 : 0) && <div className="kol-video-review-tools kol-video-tools-compact">
               <label className="kol-video-search-field"><Search size={16} aria-hidden="true"/><input value={videoSearch} onChange={event=>setVideoSearch(event.target.value)} placeholder="Tìm KOL, video…" aria-label="Tìm video KOL"/></label>
               {!shopCatalog && <Select value={videoProductFilter} onChange={event=>setVideoProductFilter(event.target.value)} searchable={false} portal aria-label="Lọc video theo sản phẩm" options={[{value:'ALL',label:'Tất cả sản phẩm'},...videoProducts.map(item=>({value:item.id,label:item.title}))]}/>}
               <Select value={videoFilter} onChange={event=>setVideoFilter(event.target.value)} searchable={false} portal aria-label="Lọc trạng thái video" options={[
@@ -4446,7 +4466,7 @@ export default function ProductManagementPage() {
                     <p className="kol-video-picker-count"><span>Danh sách video</span><strong>{shownVideos.length}</strong></p>
                     {pagedVideos.map((video: any, index: number) => (
                       <button key={video.id} type="button" className="kol-video-picker-item" data-status={video.status} aria-pressed={activeReviewVideo?.id === video.id} onClick={() => setActiveVideoId(video.id)}>
-                        <span className="kol-video-picker-thumb">{video.posterUrl || video.product?.imageUrl ? <img src={video.posterUrl || video.product.imageUrl} onError={handleProductImageError} alt="" /> : <Video size={18} />}<span>{index + 1}</span></span>
+                        <span className="kol-video-picker-thumb">{video.posterUrl || video.product?.imageUrl ? <img src={video.posterUrl || video.product.imageUrl} onError={handleProductImageError} alt="" /> : <Video size={18} />}<span>{visibleVideoPage * 3 + index + 1}</span></span>
                         <span className="kol-video-picker-text"><strong>{video.title || 'Video review sản phẩm'}</strong><span>{video.collaborator?.fullName || 'Nhà sáng tạo'}</span><small>{({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Bị từ chối', HIDDEN: 'Đã ẩn', SAMPLE_RECORD:'Đã nộp qua hàng mẫu' } as Record<string, string>)[video.status] || video.status}{video.isFeatured ? ' · Đã ghim' : ''}</small></span>
                       </button>
                     ))}
@@ -4490,20 +4510,20 @@ export default function ProductManagementPage() {
 
                         <section className="kol-video-details" aria-label="Thông tin video và sản phẩm">
                         <div className="kol-video-metadata text-[11px] text-[#7D715E]">
-                          <p>Tiêu đề: <strong>{v.title || 'Video review sản phẩm'}</strong></p>
+                          <p className="video-review-heading">{!shopCatalog && 'Tiêu đề: '}<strong>{v.title || 'Video review sản phẩm'}</strong></p>
                           <p>KOL: <strong>{v.collaborator?.fullName || 'Nhà sáng tạo'}</strong></p>
-                          <p>
+                          {!shopCatalog && <p>
                             Sản phẩm:{' '}
                             <strong className="text-[#1A1612]">
                               {v.product?.title || v.productName || selectedVideoProduct.title}
                             </strong>
                             
-                          </p>
+                          </p>}
                           <p>Thời gian gửi: <strong>{v.createdAt && Number.isFinite(Date.parse(v.createdAt)) ? new Date(v.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'}) + ' · ' + new Date(v.createdAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hour12:false}) : 'Chưa ghi nhận'}</strong></p>
                           {v.legacySample && <p>Hồ sơ mẫu: <strong>{({COMPLETED:'Đã hoàn tất',VIDEO_SUBMITTED:'Chờ nghiệm thu',REVISION_REQUIRED:'Cần chỉnh sửa',OVERDUE:'Quá hạn'} as Record<string,string>)[v.sampleStatus] || 'Cần đối chiếu'}</strong></p>}
                         </div>
 
-                        <p className="kol-video-source-row"><span>Kênh gốc (bản quyền):</span><a href={v.urlOrContent} target="_blank" rel="noopener noreferrer" className="kol-video-original-link"><ExternalLink size={14}/>Mở liên kết gốc</a></p>
+                        <p className="kol-video-source-row"><span>Kênh gốc</span><a href={v.urlOrContent} target="_blank" rel="noopener noreferrer" className="kol-video-original-link"><ExternalLink size={14}/>Mở liên kết gốc</a></p>
                         {v.legacySample && <div className="kol-video-source-note" title={`Hồ sơ mẫu cũ · Chưa ghi nhận duyệt đăng công khai.${v.timelineWarning ? ' Ngày nhận/nộp sớm hơn ngày tạo yêu cầu. Cần đối chiếu hồ sơ.' : ''}`}>Nguồn: hồ sơ mẫu cũ · Chưa ghi nhận duyệt đăng công khai.{v.timelineWarning && <p>Ngày nhận/nộp sớm hơn ngày tạo yêu cầu. Cần đối chiếu hồ sơ.</p>}</div>}
                         {v.caption && (
                           <p className="kol-video-caption text-[11px] text-[#7D715E] m-0">

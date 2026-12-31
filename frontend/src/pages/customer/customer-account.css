@@ -1,0 +1,199 @@
+.account-panel {
+  background: white;
+  border: 1px solid #eae4d7;
+  border-radius: 9px;
+  min-width: 0;
+}
+.account-panel button:enabled {cursor:pointer}
+.account-top, .account-top h1, .account-panel h2, .account-actions, .account-address,
+.account-panel nav button, .account-outline, .account-primary, .account-entry {
+  display:flex; align-items:center; gap:10px;
+}
+.account-top {justify-content:space-between; flex-wrap:wrap; padding:16px; border-bottom:1px solid #eae4d7; min-height:61px}
+.account-top h1 {font-size:20px; line-height:28px; font-weight:700; gap:12px; margin:0}
+.account-top span {font-size:12px; color:#7d715e; overflow-wrap:anywhere}
+.account-top strong {font-size:14px; color:#1a1612; margin-left:8px}
+.account-panel :is(h1,h2,nav,.account-outline,.account-entry,.customer-profile-readonly) svg,
+.account-address > svg {color:#b88e4f; flex-shrink:0}
+.account-panel nav {display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:8px 16px}
+.account-panel nav button {
+  position:relative; justify-content:center; min-height:44px; gap:7px; color:#7d715e;
+  font-size:12px; font-weight:500; border:1px solid transparent; border-radius:8px;
+}
+.account-panel nav button+button:before {content:""; position:absolute; left:-6px; top:12px; bottom:12px; border-left:1px solid #eae4d7}
+.account-panel nav button:hover, .account-outline:hover {background:#faf8f5}
+.account-panel nav button[aria-pressed=true] {background:#fbf5eb; border-color:#eedfc6; color:#946b30; font-weight:600; box-shadow:0 1px 2px #231d150d}
+.account-panel small {background:#fbf5eb; color:#805720; padding:2px 6px; border-radius:5px; font-size:11px}
+.account-panel nav small {border-radius:50%; background:#f3efe6}
+.account-split {display:grid; grid-template-columns:minmax(0,7fr) minmax(230px,3fr)}
+.account-password {grid-template-columns:minmax(0,2fr) minmax(255px,1fr)}
+.account-fields,.account-avatar {display:flex; flex-direction:column; gap:16px; padding:16px; min-width:0; font-size:14px; font-weight:550}
+.account-panel h2 {font-size:16px; font-weight:650; margin:0}
+.account-panel h2 svg {width:20px}
+.account-split aside {border-left:1px solid #eae4d7}
+.account-avatar {align-items:center; justify-content:center}
+.account-avatar > button {border:3px solid #eedfc6}
+.account-avatar div button {padding-inline:16px; min-height:36px}
+.account-avatar p {font-size:11px; font-weight:400}
+.account-fields .customer-profile-readonly span {display:flex; align-items:center; gap:7px; overflow-wrap:anywhere}
+.account-fields .customer-profile-readonly span:first-child {color:#1a1612; font-size:14px}
+.account-fields :is(input:not([type=radio]),.customer-profile-readonly,.customer-profile-birthday button,label:has(input[type=radio])) {border-radius:7px}
+.account-fields :is(label,legend,#customer-profile-birthday-label),
+.account-fields > div > span:first-child {font-size:14px}
+.account-fields .customer-profile-readonly button {font-size:12px}
+.account-fields .customer-profile-birthday button {justify-content:space-between; padding-inline:14px}
+.account-fields .customer-profile-birthday button>span {text-align:left}
+.account-actions {grid-column:1/-1; justify-content:flex-end; padding:10px 16px; border-top:1px solid #eae4d7}
+.account-actions button,.account-outline,.account-primary {justify-content:center; min-height:36px; font-size:12px; border-radius:6px; padding:6px 14px}
+.account-outline {border:1px solid #eedfc6; font-weight:500}
+.account-primary,.account-actions button[type=submit] {background:#c59b58; color:#231d15; font-weight:650}
+.account-primary:hover,.account-actions button[type=submit]:enabled:hover {background:#b88e4f}
+.account-entry {margin-top:7px; padding:0 12px; border:1px solid #eae4d7; min-height:44px; border-radius:6px; overflow-wrap:anywhere; font-weight:400}
+.account-entry:focus-within {border-color:#b88e4f}
+.account-entry input {min-width:0; flex:1; outline:none; height:42px}
+.account-entry button {padding:8px}
+.account-book {padding:0 16px}
+.account-address {padding:20px 0; align-items:flex-start; font-size:13px; overflow-wrap:anywhere}
+.account-address h3 {font-size:15px; font-weight:650}
+.account-address p {margin:4px 0 0; color:#685c4b}
+.account-address > div:last-child {align-self:center}
+.account-book article+article {margin-top:18px; border-top:1px solid #eae4d7}
+@container profile (max-width:719px) {
+  .account-split {grid-template-columns:minmax(0,1fr)}
+  .account-split aside {border-left:0}
+  .account-avatar {grid-row:1; border-bottom:1px solid #eae4d7; display:grid; grid-template-columns:64px 1fr; gap:6px 14px}
+  .account-password aside {border-top:1px solid #eae4d7}
+  .account-panel nav {padding:6px}
+  .account-panel nav button {font-size:11px; gap:4px; min-height:48px; padding:4px; flex-wrap:wrap}
+  .account-top,.account-fields,.account-avatar,.account-actions,.account-book {padding:14px}
+  .account-top h1 {font-size:18px}
+  .account-top strong {font-size:12px}
+  .account-address {flex-wrap:wrap}
+  .account-address > div:last-child {width:100%}
+  .account-actions button,.account-primary,.account-outline {font-size:12px; padding:6px 9px}
+  .account-fields .customer-profile-birthday button {padding-inline:5px; font-size:11px}
+}
+.account-outline[aria-pressed=true] {background:#fbf5eb; border-color:#c59b58}
+.account-panel .account-actions button:disabled {opacity:.72; cursor:default}
+.account-panel .account-actions button[type=submit]:disabled {background:#c59b58; color:#231d15}
+@container profile (max-width:719px) {
+  .account-panel nav button {position:relative; flex-direction:column; flex-wrap:nowrap; justify-content:flex-start; padding:6px 1px}
+  .account-panel nav small {position:absolute; top:4px; left:calc(50% + 11px); padding:1px 4px; font-size:10px}
+}
+.account-book .account-address {
+  padding:14px 0; gap:12px; border-bottom:1px solid #eae4d7; margin-bottom:10px;
+}
+.account-book .account-address h3 {font-size:16px; margin:0}
+.account-address small {padding:3px 10px; font-size:12px; background:#fbedcf}
+.account-address .customer-address-edit {border-color:#eedfc6; font-size:12px}
+.account-map {position:relative; isolation:isolate; height:clamp(180px,18.6cqw,240px); margin-inline:0; overflow:hidden; border-radius:12px; background:#faf8f5}
+.account-map .leaflet-container {min-height:0; height:100%}
+.account-map .leaflet-tile-pane {filter:saturate(.64) sepia(.1) contrast(.87) brightness(1.1)}
+.account-book .account-actions {margin:0; padding:10px 0; border:0}
+.account-book .account-actions button:disabled {opacity:.72}
+.account-book .account-actions .account-outline {border-color:#d5c6af}
+@container profile (min-width:720px) {
+  .account-split, .account-book {min-height:448px}
+  .account-split {grid-template-rows:1fr auto}
+  .customer-profile-form .account-fields {justify-content:space-evenly}
+  .account-password .account-fields {padding-block:24px; gap:26px}
+  .account-book {padding-top:12px; display:flex; flex-direction:column}
+  .account-book .account-map {height:212px}
+  .account-book .account-address {padding-block:16px; margin-bottom:12px}
+  .account-book .account-actions {margin-top:auto}
+  .account-book > div:first-child button {min-width:128px; color:#231d15}
+  .account-book > div:first-child button svg {width:16px; height:16px}
+  .account-book .account-address h3 {font-size:14px}
+  .account-book .account-address small {font-size:12px; padding-inline:10px}
+  .account-book > div:first-child {padding-bottom:10px}
+  .account-book .account-address > div:first-of-type > div {gap:22px}
+  .account-book .account-address span {padding-left:22px}
+  .account-book .account-address p, .account-book .account-address span {font-size:14px}
+  .account-book .account-address .customer-address-edit {min-width:128px}
+  .account-actions button {min-width:128px}
+}
+@container profile (max-width:719px) {
+  .account-book .account-address {padding:12px 0; gap:8px}
+  .account-book .account-actions {margin:0 0 -14px}
+  .account-book .account-address > div:last-child {justify-content:flex-end}
+}
+.delivery-editor .delivery-body {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;
+  padding:20px 26px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.delivery-editor > div:first-child {padding:18px 26px}
+.delivery-editor #customer-address-modal-title {font-size:20px;font-weight:700}
+.delivery-editor #customer-address-modal-description {font-size:13px}
+.delivery-editor > div:first-child > div > span {width:48px;height:48px}
+.delivery-fields {display:flex;flex-direction:column;gap:14px;min-width:0}
+.delivery-fields h3,.delivery-editor .address-location-toolbar strong {
+  display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;line-height:24px;margin:0;color:#1a1612
+}
+.delivery-editor .address-location-toolbar strong svg,.delivery-fields h3 svg {width:22px;height:22px;color:#b88e4f}
+.delivery-fields h3 {margin-bottom:4px}
+.delivery-fields label {font-size:13px;color:#1a1612;font-weight:550;margin-bottom:5px}
+.delivery-fields input:not([type=checkbox]),.delivery-fields button[aria-expanded] {
+  font-size:14px;height:44px;min-height:44px;border-radius:8px;box-shadow:none;background:white;padding:8px 12px;font-weight:450
+}
+.delivery-fields input[type=checkbox] {width:17px;height:17px;accent-color:#b88e4f}
+.delivery-fields label[for=chk-default-address] {margin:0;cursor:pointer}
+.delivery-fields > div:last-child {margin-top:auto;min-height:28px}
+.delivery-editor .address-location-picker {
+  display:flex;flex-direction:column;gap:14px;background:white;border:0;border-left:1px solid #eae4d7;
+  padding-left:22px;min-width:0;border-radius:0
+}
+.delivery-editor .address-location-header {padding:0}
+.delivery-editor .address-location-toolbar {display:grid;grid-template-columns:1fr;gap:16px}
+.delivery-editor .address-location-toolbar > div:first-child > span {display:none}
+.delivery-editor .address-location-toolbar > div:last-child {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.delivery-editor .address-location-toolbar div button {
+  height:42px;justify-content:center;color:#231d15;border:1px solid #c59b58;border-radius:8px;
+  font-size:13px;background:white;cursor:pointer;font-weight:600;gap:9px
+}
+.delivery-editor .address-location-toolbar button:hover {background:#fbf5eb}
+.delivery-editor .address-location-toolbar button svg {width:17px;height:17px;color:#b88e4f}
+.delivery-editor .address-location-map {flex:1;min-height:226px;overflow:hidden;border:1px solid #eae4d7;border-radius:10px}
+.delivery-editor .leaflet-tile-pane {filter:saturate(.65) sepia(.1) contrast(.9) brightness(1.08)}
+.delivery-editor .address-location-status {padding:0;justify-content:start;min-height:28px}
+.delivery-editor .address-location-status span {font-weight:500;line-height:1.5;font-family:inherit;font-size:13px;color:#231d15;display:flex;gap:9px;align-items:center;flex-shrink:1;overflow-wrap:anywhere}
+.delivery-editor .address-location-status svg {color:#b88e4f;flex-shrink:0}
+.delivery-editor form > div:last-child {background:white;padding:14px 26px}
+.delivery-editor form > div:last-child button {font-size:14px;cursor:pointer;min-height:42px}
+.delivery-editor form > div:last-child > div button {padding:8px 20px;border-radius:8px;white-space:nowrap}
+.delivery-editor form button[type=submit] {background:#c59b58;color:#231d15;border-color:#b88e4f}
+.delivery-editor form button[type=submit]:hover {background:#b88e4f}
+@media(max-width:899px){
+  .delivery-editor .delivery-body {display:flex;flex-direction:column;padding:14px}
+  .delivery-editor .address-location-picker {border:0;border-top:1px solid #eae4d7;padding:14px 0 0}
+  .delivery-editor > div:first-child,.delivery-editor form > div:last-child {padding:12px}
+  .delivery-editor #customer-address-modal-title {font-size:16px}
+  .delivery-editor #customer-address-modal-description {font-size:11px}
+  .delivery-editor form > div:last-child > div button,.delivery-editor .address-location-toolbar div button {font-size:12px;padding:6px 9px}
+}
+
+@media (max-width: 480px) {
+  .account-fields .customer-profile-readonly:has(.text-xs > svg.lucide-key-round) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.delivery-map-feedback {
+  position:absolute; z-index:1001; inset:auto 10px 24px; max-height:calc(100% - 34px);
+  display:flex; align-items:flex-start; overflow:auto; overscroll-behavior:contain;
+  background:white; border:1px solid #eedfc6; border-radius:8px;
+  box-shadow:0 3px 16px #231d1521; padding:10px 12px; gap:8px;
+}
+.delivery-map-feedback > p {margin:0; flex:1; color:#514737}
+.delivery-map-feedback > button {cursor:pointer; color:#7d715e; font-size:18px; line-height:20px}
+.delivery-map-feedback [data-device-location-suggestion] {width:100%; margin:0; padding:0; border:0}
+.delivery-map-feedback [data-device-location-suggestion] p {
+  max-height:54px; overflow:auto; overflow-wrap:anywhere; line-height:18px; color:#514737
+}
+.delivery-map-feedback [data-device-location-suggestion] > div {display:grid; grid-template-columns:1fr 1fr}
+.delivery-map-feedback [data-device-location-suggestion] button {
+  border-radius:6px; padding:6px; cursor:pointer; font-weight:600; color:#514737
+}
+.delivery-map-feedback [data-device-location-suggestion] button:first-child {
+  background:#c59b58; color:#231d15; border-color:#c59b58
+}

@@ -1,0 +1,95 @@
+.kr {padding:0 16px 14px;min-height:200px}
+.kr header,.kr header>div,.kr-actions,.kr footer,.kr-id,.kr-message {display:flex;align-items:center;gap:10px}
+.kr header {flex-wrap:wrap;padding:15px 2px}
+.kr header>div {margin-right:auto;gap:14px}
+.kr header span {border-left:var(--ko-line);padding-left:14px;font-size:13px;color:#7D715E}
+.kr header label {position:relative;display:flex;align-items:center;max-width:100%}
+.kr header :is(input,select) {display:flex;align-items:center;height:38px;appearance:none;border:var(--ko-line);border-radius:6px;background:white;font-size:13px}
+.kr header select {width:172px;max-width:100%;padding:0 30px 0 12px;cursor:pointer}
+.kr header select::picker(select) {width:anchor-size(width);max-width:anchor-size(width);min-width:0;box-sizing:border-box;border-radius:7px;font-size:13px}
+.kr header select option {padding:8px 5px !important;gap:5px;font-size:13px}
+.kr header select::picker-icon {display:none}
+.kr header input {width:275px;max-width:100%;padding:0 10px 0 35px}
+.kr header svg {position:absolute;pointer-events:none;color:#7D715E;right:10px}
+.kr header svg:first-child {left:11px}
+.kr-scroll {overflow-x:auto}
+.kr table {width:100%;min-width:790px;table-layout:fixed;font-size:14px;text-align:center;border-collapse:collapse}
+#kol-overview .kr th {color:#231D15;background:#FBF5EB;font-size:13px;font-weight:600;height:40px}
+#kol-overview .kr :is(th,td) {padding:6px 10px}
+#kol-overview .kr td {font-size:14px;height:65px;border-bottom:var(--ko-line)}
+.kr tbody tr:hover {background:#FAF8F5}
+.kr table.kr-links {min-width:970px}
+.kr-links :is(th,td):first-child {width:30%;text-align:left}
+.kr-links :is(th,td):nth-child(2) {width:165px;text-align:left}
+.kr-links th:nth-child(4) {width:15%}
+.kr-links .kr-id small {color:#88591b;font-family:monospace;font-size:13px}
+.kr-link-status {display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+.kr-link-status svg {flex:none}
+.kr-link-status[data-tone=active] svg {color:#059669}
+.kr-link-status[data-tone=warning] {color:#995000}
+.kr-link-status[data-tone=danger] {color:#bd2222}
+.kr-links th:last-child {width:108px}
+.kr-products th:first-child {width:8%}
+.kr-products :is(th,td):nth-child(2) {width:46%;text-align:left}
+.kr-products :is(th,td):last-child {width:22%;text-align:left;color:#805720}
+.kr-products td:last-child strong {font-size:15px}
+.kr-id {gap:13px;min-width:0}
+.kr-id img {width:54px;height:50px;flex:none;border-radius:7px;object-fit:contain;background:#FAF8F5}
+.kr-id>div {min-width:0}
+.kr-id strong,.kr-id small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.kr-id strong {font-weight:600;font-size:14px}
+.kr-id small {font-size:12px;margin-top:3px;color:#7D715E}
+.kr-bar,.kr-bar>div {background:#F3EFE6;border-radius:4px;height:6px}
+.kr-bar {margin-top:7px;overflow:hidden}
+.kr-bar>div {background:#C59B58}
+.kr-rank {display:inline-grid;place-items:center;width:29px;height:29px;font-weight:700;position:relative;isolation:isolate}
+.kr-rank[data-rank="1"] {--medal:#E3AF46}
+.kr-rank[data-rank="2"] {--medal:#BDBEC1}
+.kr-rank[data-rank="3"] {--medal:#CE9667}
+.kr-rank:is([data-rank="1"],[data-rank="2"],[data-rank="3"]) {border:2px solid var(--medal);background:color-mix(in srgb,var(--medal) 56%,white);border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff80;transform:translateY(-3px)}
+.kr-rank:after {content:'';position:absolute;top:98%;background:var(--medal);width:25px;height:10px;clip-path:polygon(18% 0,82% 0,100% 100%,70% 74%,56% 100%,50% 20%,40% 100%,30% 74%,0 100%)}
+.kr-actions,.kr footer,.kr-message {justify-content:center;gap:8px}
+.kr footer,.kr-message {padding-top:14px;flex-wrap:wrap;font-size:13px;color:#7D715E}
+.kr :is(footer,.kr-actions,.kr-message) button {border:1px solid #EEDFC6;border-radius:5px;min-width:34px;height:34px;padding:0 8px;gap:4px}
+.kr .kr-actions button {color:#966727;border-color:#C59B58}
+.kr button:enabled:hover {background:#FBF5EB}
+.kr footer button[aria-current=page] {background:#C59B58;color:#231D15}
+.kr button:disabled {opacity:.5;cursor:default}
+@container(max-width:740px){
+  .kr {padding-inline:10px}
+  .kr header>div {width:100%;flex-wrap:wrap;gap:6px}
+  .kr header span {padding-left:6px}
+  .kr header label,.kr header :is(input,select) {width:100%}
+  .kr footer {gap:3px}
+  .kr footer button {min-width:25px;padding-inline:4px}
+}
+
+.kr footer {justify-content:flex-end}
+
+.kr-detail {padding:16px;scroll-margin-top:88px}
+.kr-detail header,.kr-detail h2,.kr-detail button {display:flex;align-items:center;gap:8px}
+.kr-detail header {gap:16px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid #EAE4D7}
+.kr-detail h2 {font-size:17px;font-weight:650;margin-right:auto}
+.kr-detail svg {color:#B88E4F}
+.kr-detail button {border:1px solid #EEDFC6;border-radius:6px;padding:8px 12px;font-size:13px}
+.kr-detail button:hover {background:#FBF5EB}
+.kr-stats {display:grid;gap:16px;padding-top:16px;overflow-wrap:anywhere}
+.kr-stats>* {grid-column:1/-1;margin:0}
+.kr-stats .referral-analytics-metrics {border-radius:8px}
+@media(min-width:1024px){
+  .kr-stats {grid-template-columns:2fr minmax(220px,1fr)}
+  .kr-stats .referral-analytics-metrics {grid-column:1}
+  .kr-stats .referral-analytics-sources {grid-column:2;margin:0;border:1px solid #EAE4D7;border-radius:8px;padding:16px;display:flex;flex-direction:column}
+  .kr-stats .referral-analytics-sources h4 {font-size:15px}
+  .kr-stats .referral-analytics-sources>div {grid-template-columns:1fr;border:none;flex:1}
+  .kr-stats .referral-analytics-sources>div>div {padding:0}
+  .kr-stats .referral-analytics-sources>div>div+div {border-left:none;border-top:1px solid #EAE4D7}
+}
+@media(max-width:600px){
+  .kr-detail header {gap:8px;justify-content:space-between}
+  .kr-detail h2 {font-size:14px}
+  .kr-detail button {padding:7px;font-size:12px}
+  .kr-stats .referral-analytics-metrics {grid-template-columns:1fr 1fr;gap:1px;background:#EAE4D7}
+  .kr-stats .referral-analytics-metrics>div {border:none;background:white}
+  .kr-stats .referral-analytics-metrics>div.is-highlight {background:#FBF5EB}
+}

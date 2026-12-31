@@ -1,3 +1,5 @@
+import { ProductInquiryCardBubble } from './ProductInquiryCardBubble';
+import { OrderShare, readOrderShare } from './OrderShare';
 import { replyHighlightClass } from './chat-reply.styles';
 import { chatVoucherDiscount, chatVoucherHint, isRetiredChatVoucher } from '../../utils/chat-voucher';
 import { lazy, Suspense, useState, useRef, useEffect, useMemo } from 'react';
@@ -18,7 +20,7 @@ import {
   FileText,
   Search,
   Copy,
-  Check,
+  Check, CheckCheck,
   GripVertical,
   MessageSquare,
 } from 'lucide-react';
@@ -1053,6 +1055,7 @@ export function ScanmsFloatingChatWidget() {
                   if (msg.trim().startsWith('{')) {
                     try {
                       const parsed = JSON.parse(msg);
+                      if (parsed.type === 'ORDER_SHARE') return 'Đã chia sẻ đơn hàng';
                       if (parsed.type === 'PRODUCT_INQUIRY') return `[Sản phẩm] ${parsed.message || ''}`;
                       if (parsed.type === 'COUPON_VOUCHER') return '[Mã giảm giá]';
                       const deal = parseExclusiveDealMessage(msg);
@@ -1249,6 +1252,11 @@ export function ScanmsFloatingChatWidget() {
               );
             }
 
+            const orderShare = readOrderShare(msg.content);
+            if (orderShare) return <div className="my-2">
+              <OrderShare data={orderShare} buyer={!isShopManager} avatar/>
+              <div className="mt-1 ml-10 text-xs text-[#7D715E]">{msg.timestamp}</div>
+            </div>;
             if (campaignCard) {
               return (
                 <div className={`my-2 flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -1301,64 +1309,18 @@ export function ScanmsFloatingChatWidget() {
               );
             }
 
-            // Dạng thẻ tin nhắn sản phẩm CHUẨN SCANMS Ảnh 4
             if (hasProducts) {
-              return (
-                <div key={msg.id} className="flex items-end justify-end gap-1.5 my-2">
-                  {/* Ellipsis button on left of user message like in SCANMS UI 4 */}
-                  <div
-                    className="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer rounded hover:bg-gray-100 transition shrink-0"
-                    title="Tuỳ chọn"
-                  >
-                    <span className="text-sm font-black leading-none">⋯</span>
-                  </div>
-
-                  <div className="flex flex-col items-end max-w-[85%] sm:max-w-[320px]">
-                    {/* Card Container */}
-                    <div className="bg-white border border-[#EAE4D7] rounded-xl shadow-xs overflow-hidden w-full text-left">
-                      <div className="px-3 pt-2.5 pb-1 text-xs font-semibold text-[#1A1612]">
-                        Sản phẩm
-                      </div>
-                      <div className="divide-y divide-[#F3F4F6] px-3 pb-2.5">
-                        {msg.products!.map((p) => {
-                          return (
-                            <div key={p.id} className="flex gap-2.5 items-center pt-2 first:pt-1">
-                              <img
-                                src={getSafeProductImageUrl(p.imageUrl, p.title)}
-                                alt={p.title}
-                                className="w-14 h-14 rounded-xs object-cover border border-[#EAE4D7] shrink-0 bg-white"
-                                onError={(e) => {
-                                  const target = e.currentTarget as HTMLImageElement;
-                                  if (!target.dataset.hasFallback) {
-                                    target.dataset.hasFallback = 'true';
-                                    target.src = getSafeProductImageUrl(null, p.title);
-                                  }
-                                }}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs text-[#1A1612] font-normal line-clamp-2 leading-tight">
-                                  {p.title}
-                                </div>
-                                <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[11px]">
-                                  <span className="font-bold text-[#B88E4F]">
-                                    {p.price.toLocaleString('vi-VN')}₫
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Timestamp & double checkmark status */}
-                    <div className="flex items-center gap-1 text-[10px] text-[#7D715E] mt-1 pr-1">
-                      <span>{msg.timestamp}</span>
-                      <span className="text-emerald-500 font-bold">✓✓</span>
-                    </div>
-                  </div>
-                </div>
-              );
+              let caption = msg.content;
+              try {
+                const parsed = JSON.parse(msg.content);
+                if (parsed?.type === 'PRODUCT_INQUIRY') caption = typeof parsed.message === 'string' ? parsed.message : '';
+              } catch { /* Local product drafts have a plain text caption. */ }
+              return <div className={`my-2 flex min-w-0 flex-col gap-2 ${isUser ? 'items-end' : 'items-start'}`}>
+                {msg.products!.map((p,index) => <ProductInquiryCardBubble key={p.id} isMine={isUser}
+                  suggested={isUser ? isShopManager : !isShopManager}
+                  card={{type:'PRODUCT_INQUIRY',productId:p.id,productTitle:p.title,productPrice:p.price,
+                    productImage:p.imageUrl,productSku:p.sku,message:index===0 ? caption : undefined}}/>)}
+              </div>;
             }
 
             // Tin nhắn văn bản thông thường (Chuẩn Ảnh 5 cho Shop)
@@ -1405,7 +1367,14 @@ export function ScanmsFloatingChatWidget() {
               </div>
             );
             };
-            return <ChatReplyFrame key={msg.id} id={msg.id} mine={isUser} quote={msg.replyTo} currentUserId={currentUser?.id} enabled={messageReplies}
+            return <ChatReplyFrame footer={hasProducts ? (
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#7D715E]">
+                {msg.timestamp}
+                {isUser && msg.isRead != null && (msg.isRead
+                  ? <CheckCheck size={13} color="#B88E4F" aria-label="Đã đọc"/>
+                  : <Check size={13} aria-label="Đã gửi"/>)}
+              </span>
+            ) : undefined} key={msg.id} id={msg.id} mine={isUser} quote={msg.replyTo} currentUserId={currentUser?.id} enabled={messageReplies}
               onReply={() => chooseReply(msg)} onLocate={message => void locateReply(message)}>{renderMessage()}</ChatReplyFrame>;
           })}
           <div ref={messagesEndRef} />

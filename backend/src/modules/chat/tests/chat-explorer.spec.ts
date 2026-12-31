@@ -44,6 +44,11 @@ describe('Conversation content explorer', () => {
       BadRequestException,
     );
   });
+  it('limits shared files to attachments in this conversation', () => {
+    expect(buildExplorerWhere(conversationId, actor, { kind: 'FILES' })).toEqual({
+      conversationId, mediaType: { in: ['IMAGE', 'VIDEO', 'DOCUMENT'] },
+    });
+  });
   it('combines text, attachment name, kind, sender and tenant constraints', () => {
     expect(
       buildExplorerWhere(conversationId, actor, {

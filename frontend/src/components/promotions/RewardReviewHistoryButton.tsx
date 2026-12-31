@@ -26,7 +26,6 @@ export function RewardReviewHistoryButton({ policy }: { policy: RewardPolicy }) 
       className="reward-log" bodyClassName="!p-4 sm:!p-5" onClose={() => setOpen(false)}
       footer={<div className="flex items-center justify-between text-xs text-[#7D715E]">
         <span className="flex items-center gap-2"><Clock3 size={15}/>Giờ Việt Nam</span>
-        <button type="button" className="reward-log-trigger" onClick={() => setOpen(false)}>Đóng</button>
       </div>}>
       {ordered.map((entry,i) => {
         // Older API responses only include the previous version of each submission.

@@ -1,3 +1,4 @@
+import { menuReads } from './customer-menu-reads';
 import {ApplicantPolicy,useApplicantPolicy} from '../../components/admin/ApplicantPolicy';
 import { PartnerSubmitConfirmation } from './PartnerSubmitConfirmation';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -101,7 +102,7 @@ export const PartnerUpgradeTab: React.FC = () => {
     statusRequest.current = true;
     if (!background) { setLoading(true); setLoadError(false); }
     try {
-      const data = await kycService.getMyUpgradeStatus(true);
+      const data = await (background ? kycService.getMyUpgradeStatus(true) : menuReads.upgrade());
       if (!mounted.current) return;
       const nextStatus = data?.kolApplication?.status === 'VERIFIED'
         ? 'VERIFIED' : data?.kolApplication?.reviewStatus || data?.kolApplication?.status || '';
@@ -386,7 +387,7 @@ export const PartnerUpgradeTab: React.FC = () => {
         /* Form nộp hồ sơ 2 cột đối xứng (tự động khóa readOnly khi đang PENDING_APPROVAL) */
         <>
         {blocked&&<p className="kp-info">{policy.data?.retryAllowed===false?'Hồ sơ này không được gửi lại.':'Được gửi lại từ '+new Date(retryAfter).toLocaleString('vi-VN')}</p>}
-        {!blocked&&!isPendingLocked&&<ApplicantPolicy rules={policy.data} value={birthDate} onChange={setBirthDate}/>}
+        {!blocked&&!isPendingLocked&&<ApplicantPolicy rules={policy.data && { ...policy.data, phone: false }} value={birthDate} onChange={setBirthDate}/>}
         <KolUpgradeForm rules={policy.data}
           form={kolForm}
           setForm={setKolForm}

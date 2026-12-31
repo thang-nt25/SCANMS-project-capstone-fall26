@@ -216,6 +216,7 @@ export class LandingReviewItemDto {
 
   @ApiPropertyOptional({ example: null, description: 'URL ảnh chụp đánh giá' })
   reviewImageUrl?: string | null;
+  video?: string | null;
   images?: string[];
   reply?: { comment: string; createdAt: string } | null;
 

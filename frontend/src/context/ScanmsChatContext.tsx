@@ -166,6 +166,7 @@ function getChatMessagePreview(messageText?: string, mediaName?: string) {
     if (parsed.type === 'EXCLUSIVE_DEAL_DECISION') {
       return parsed.status === 'APPROVED' ? '✅ Đã duyệt deal độc quyền' : '❌ Đã từ chối deal độc quyền';
     }
+    if (parsed.type === 'ORDER_SHARE') return 'Đã chia sẻ đơn hàng';
     if (parsed.type === 'PRODUCT_INQUIRY') {
       return `🛍️ Hỏi về: ${parsed.productTitle || 'sản phẩm'}`;
     }
@@ -260,6 +261,7 @@ function mapServerMessage(raw: any, userId = getCurrentUserId()): ChatMessageIte
   const coupon = parseCouponVoucher(content);
   return {
     id: raw.id,
+    isRead: raw.isRead,
     sender: raw.senderId === userId ? 'user' : 'shop',
     content,
     timestamp: new Date(raw.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
@@ -318,6 +320,11 @@ export function ScanmsChatProvider({ children }: { children: React.ReactNode }) 
       socket.on('messages_read', (event: { readerId: string; conversationId: string }) => {
         if (event.readerId === getCurrentUserId()) {
           setConversations((prev) => prev.map((conv) => conv.id === event.conversationId ? { ...conv, unreadCount: 0 } : conv));
+        } else if (event.readerId) {
+          setConversations(prev => prev.map(conv => conv.id !== event.conversationId ? conv : {
+            ...conv,
+            messages: conv.messages.map(message => message.sender === 'user' ? {...message, isRead: true} : message),
+          }));
         }
       });
       socketRef.current = socket;

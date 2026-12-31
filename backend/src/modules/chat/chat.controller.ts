@@ -186,8 +186,9 @@ export class ChatController {
 
   @Get('search-customers')
   @ApiOperation({ summary: 'Shop tìm khách đã mua hàng hoặc đã liên hệ gian hàng của mình' })
-  searchCustomers(@CurrentUser('id') userId: string, @Query('q') q?: string) {
-    return this.chatService.searchCustomers(userId, q);
+  searchCustomers(@CurrentUser('id') userId: string, @Query('q') q?: string,
+    @Query('filter') filter?: string, @Query('page') page?: string) {
+    return this.chatService.searchCustomers(userId, q, filter, page);
   }
 
   @Get('search-collaborators')

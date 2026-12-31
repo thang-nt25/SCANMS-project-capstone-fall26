@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRound, Megaphone, CalendarCheck, Award, ClipboardCheck, BadgePercent, Crown, Bell, BellRing, CalendarDays, Check, ChevronRight, Clock3, ShieldCheck, Medal, Gem, Percent, Store, Gauge, Ticket, Gift, FileText } from 'lucide-react';
 import { Modal } from '../ui/Modal';
-import { policyNotices, respondToPolicy, type PolicyNotice, type RateChange } from '../../services/product-entry-policy.service';
+import { baseRateChange, policyNotices, respondToPolicy, type PolicyNotice, type RateChange } from '../../services/product-entry-policy.service';
 import './policy-alerts.css';
 import { MessageSquareText, Layers, SlidersHorizontal, ArrowRight } from 'lucide-react';
 import './admin-policy-notice.css';
@@ -232,7 +232,7 @@ function ShopPolicyRibbon({items,open}:{items:PolicyNotice[];open:(id:string)=>v
   const merchantPath=pathname.startsWith('/merchant/') ? pathname.replace(/\/$/, '') : '';
   useLayoutEffect(()=>{
     setCollapsed(false);
-    if(merchantPath==='/merchant/kol-hub')return;
+    if(merchantPath==='/merchant/kol-hub' || merchantPath==='/merchant/customer-messages')return;
     const positions=new WeakMap<EventTarget,number>();
     let active:EventTarget|null=null;
     let anchor=0;
@@ -271,7 +271,7 @@ function ShopPolicyRibbon({items,open}:{items:PolicyNotice[];open:(id:string)=>v
     return ()=>clearInterval(timer);
   },[items.length,paused]);
   const item=items[index%items.length];
-  const base=item.changes.find(change=>change.label==='Cơ bản');
+  const base=baseRateChange(item.changes);
   const date=new Date(item.effectiveAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'});
   return <div className="shop-news" data-collapsed={collapsed || undefined} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)}
     onFocus={()=>setPaused(true)} onBlur={()=>setPaused(false)}>

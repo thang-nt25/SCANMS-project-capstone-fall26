@@ -49,6 +49,9 @@
 }
 @media(min-width:1024px){
  .workspace-shell:has(.shop-news) .workspace-page-column {@apply pt-[calc(1.25rem_+_var(--shop-ribbon))];@apply [scroll-padding-top:var(--shop-ribbon)]}
+ .workspace-shell .workspace-page-column:has(> :is(#kol-overview, #marketing-toolkit-hub)) {
+   padding-top: calc(var(--shop-ribbon, 0px) + 10px);
+ }
  .workspace-shell:has(.shop-news) #workspace-mobile-navigation {@apply pt-[var(--shop-ribbon)]}
 }
 @media(max-width:1023px){
@@ -115,4 +118,10 @@
 }
 @media (max-width: 719px) {
   .commerce-tools .header-account-trigger > span:last-child { @apply hidden; }
+}
+
+@media (min-width: 1024px) {
+  .workspace-topbar[data-workspace-role] .workspace-account .header-account-trigger {
+    width: 162px;
+  }
 }

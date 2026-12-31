@@ -1,5 +1,7 @@
+import { createPortal } from 'react-dom';
+import { Modal } from '../ui/Modal';
 ﻿import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Clock3, Copy, Ticket } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Clock3, Copy, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { type CouponProposalCard } from '@/utils/chat-explorer';
 import { useEffect, useRef, useState } from 'react';
@@ -30,6 +32,7 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
     });
     if (version === requestVersion.current) setCurrent(response.data);
   }, Boolean(snapshot.couponId), true);
+  const [showDetails,setShowDetails] = useState(false);
   const card = { ...snapshot, ...current };
   const approved = card.status === 'ACTIVE' || card.status === 'APPROVED'
     || (!current && card.type === 'COUPON_PROPOSAL_APPROVED');
@@ -66,16 +69,25 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
           {statusLabel}
         </span>
       </header>
-      <div className="space-y-2 px-3 py-3 text-xs">
+      <div className="coupon-body text-xs">
         {card.code && (
           <div className="coupon-chat-proposal-code">
             <strong className="min-w-0 break-all font-mono text-sm">{card.code}</strong>
             <button type="button" onClick={copyCode} title="Sao chép mã" aria-label="Sao chép mã"
               className="grid size-7 shrink-0 place-items-center rounded-md text-[#795522] hover:bg-[#FBF5EB]">
-              <Copy size={14} />
+              <Copy size={14} /> Sao chép
             </button>
           </div>
         )}
+        <div className="coupon-overview">
+          <strong>{discountText ? 'Giảm ' + discountText : 'Chưa có mức giảm'}</strong>
+          <span>{card.maximumDiscountAmount != null ? 'Tối đa ' + formatMoney(card.maximumDiscountAmount) : 'Không giới hạn'}</span>
+          <span>{card.scopeType === 'PRODUCTS' ? 'Theo sản phẩm' : card.scopeType === 'CATEGORIES' ? 'Theo danh mục' : ['STORE_WIDE','STORE'].includes(card.scopeType || '') ? 'Toàn cửa hàng' : 'Theo điều kiện'}</span>
+          <span>{validity ? 'Hạn dùng ' + validity : 'Chưa có hạn dùng'}</span>
+        </div>
+        <button type="button" className="coupon-more" onClick={()=>setShowDetails(true)}>Xem chi tiết <ChevronRight size={15}/></button>
+        {showDetails && createPortal(<Modal isOpen onClose={()=>setShowDetails(false)} title="Chi tiết mã ưu đãi" subtitle={[card.code,statusLabel].filter(Boolean).join(' · ')} maxWidth="2xl" stickyHeader>
+          <div className="space-y-3 text-sm text-[#1A1612]">
         <p className="break-words text-[#7D715E]">
           {[card.storeName || storeName, card.scopeType === 'STORE_WIDE' || card.scopeType === 'STORE' ? 'Toàn cửa hàng'
             : card.scopeType === 'PRODUCTS' ? 'Sản phẩm đã chọn' : undefined].filter(Boolean).join(' · ')}
@@ -86,6 +98,8 @@ export function CouponProposalCardBubble({ card: snapshot, isShop, storeName }: 
         {card.minimumOrderAmount !== undefined && <p>Đơn tối thiểu · {formatMoney(card.minimumOrderAmount)}</p>}
         {card.maximumDiscountAmount !== undefined && <p>Giảm tối đa · {formatMoney(card.maximumDiscountAmount)}</p>}
         {card.note && <p className="whitespace-pre-wrap break-words border-t border-[#EAE4D7] pt-2">{card.note}</p>}
+          </div>
+        </Modal>,document.body)}
       </div>
       {canReview && (
         <footer className="coupon-chat-proposal-footer">

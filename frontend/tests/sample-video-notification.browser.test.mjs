@@ -79,8 +79,9 @@ test('shop sees sandbox video awaiting review while chatting and clears it after
       const badge = element.getBoundingClientRect(), tab = element.closest('button').getBoundingClientRect();
       return badge.left >= tab.left && badge.right <= tab.right;
     }), 'pending video label fits inside the sample tab');
-    assert.equal(await page.$eval('#tab-btn-messages', e => e.getAttribute('aria-pressed')), 'true');
+    assert.equal(await page.$('#tab-btn-messages'), null);
     await page.click('#tab-btn-samples');
+    await page.waitForSelector('#tab-btn-messages', { visible: true });
     await page.waitForSelector('button[aria-label="Lọc yêu cầu hàng mẫu"] [role="status"]', {visible:true});
     await page.click('button[aria-label="Lọc yêu cầu hàng mẫu"]');
     await page.waitForFunction(() => document.querySelector('[data-sample-filter="ALL"]')?.closest('[role=option]')?.getAttribute('aria-selected') === 'true');

@@ -84,6 +84,10 @@ export function chatContentText(text: string): string {
   }
   const card = parseChatContent(text);
   if (!card) return text;
+  if (card.type === 'ORDER_SHARE' && Array.isArray(card.orders)) {
+    const codes = card.orders.map(o => o?.code).filter(code => typeof code === 'string');
+    return [typeof card.message === 'string' && card.message, 'Đơn hàng ' + codes.join(', ')].filter(Boolean).join(' · ');
+  }
   const fields = ['productTitle', 'campaignName', 'storeName', 'couponCode', 'personalMessage', 'message', 'salesCommitment', 'shopResponse'];
   const parts = fields.flatMap(key => typeof card[key] === 'string' && card[key] ? [card[key] as string] : []);
   const rate = card.approvedCommissionRate ?? card.proposedCommissionRate ?? card.bonusCommissionRate;

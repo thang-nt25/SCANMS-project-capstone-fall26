@@ -85,7 +85,7 @@
   @apply flex-[1_1_0];
   @apply min-h-[80px];
   @apply overflow-auto;
-  @apply [overscroll-behavior:contain];
+  @apply overscroll-y-auto;
   @apply [scrollbar-gutter:stable];
   @apply [overflow-wrap:anywhere];
 }

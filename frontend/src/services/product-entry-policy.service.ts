@@ -41,6 +41,12 @@ export async function getCategoryEntryPolicies():Promise<CategoryEntryRow[]> {
 }
 export interface PolicyResponse {id?:string;author:string;role?:string;avatarUrl?:string|null;storeLogo?:string|null;at:string;message:string;history?:{at:string;message:string}[]}
 export interface RateChange {label:string;before:number;after:number;delta:number}
+// Older announcements stored a separate base rate. New ones use the bronze tier.
+export function baseRateChange(changes: RateChange[] = []) {
+  return changes.find(change => change.label === 'Cơ bản')
+    ?? changes.find(change => change.label === 'Đồng');
+}
+
 export interface PolicyNotice {id:string;code:string;name:string;reason:string;effectiveAt:string;publishedAt:string;changes:RateChange[];viewerTier?:string|null;myFeedback?:{id:string;message:string;at:string}|null}
 export async function policyNotices():Promise<PolicyNotice[]> {
   const response:any=await api.get('/products/category-policy-notices',{headers:{'x-skip-cache':'1'}});

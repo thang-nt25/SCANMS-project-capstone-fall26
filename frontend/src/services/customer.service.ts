@@ -284,7 +284,7 @@ export const customerService = {
 
   async submitVerifiedReview(
     orderId: string,
-    data: { productId: string; rating: number; comment: string; images?: string[] },
+    data: { productId: string; rating: number; comment: string; video?: string; images?: string[] },
   ): Promise<any> {
     const res: any = await api.post(`/customer/orders/${orderId}/reviews`, data);
     return res?.data?.data || res?.data || res;

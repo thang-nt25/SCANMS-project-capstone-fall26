@@ -333,16 +333,16 @@ export class StoreMonthlyRewardsService {
       include: { grants: { where: kol ? { collaboratorId: user.id } : {} } },
       orderBy: { createdAt: 'desc' },
     });
-    const resubmissions = !kol && policies.length ? await this.db.auditLog.findMany({
-      where: { action: 'RESUBMIT_STORE_MONTHLY_REWARD', OR: policies.map(policy => ({ details: { path: ['policyId'], equals: policy.id } })) },
-      select: { id: true, createdAt: true, details: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    }) : [];
-    const result = await Promise.all(
-      policies.map(async (policy) => {
-        const industry=await readStoreCommissionPolicy(this.db,policy.storeId);
-        const limit=monthlyRewardLimit(industry,policy.targetRevenue);
-        const requiresAdminOverride=policy.status==='PENDING'&&limit!=null&&policy.rewardAmount.gt(limit);
-        const memberships = await this.db.storeCollaborator.findMany({
+    // Start independent reads together once the authorized policies are known.
+    const [resubmissions, legacyHistory, inputs] = await Promise.all([
+      !kol && policies.length ? this.db.auditLog.findMany({
+        where: { action: 'RESUBMIT_STORE_MONTHLY_REWARD', OR: policies.map(policy => ({ details: { path: ['policyId'], equals: policy.id } })) },
+        select: { id: true, createdAt: true, details: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }) : [],
+      this.legacyHistory(stores, month, kol ? user.id : undefined, new Set(policies.map(p => p.storeId))),
+      Promise.all(policies.map(policy => Promise.all([
+        readStoreCommissionPolicy(this.db, policy.storeId),
+        this.db.storeCollaborator.findMany({
           where: {
             storeId: policy.storeId,
             status: 'APPROVED',
@@ -352,7 +352,14 @@ export class StoreMonthlyRewardsService {
             collaboratorId: true,
             collaborator: { select: { id: true, fullName: true, avatarUrl: true, collaboratorProfile: { select: { avatarUrl: true } }, email: true, phoneNumber: true, role: true, isActive: true, isDeleted: true } },
           },
-        });
+        }),
+      ]))),
+    ]);
+    const result = await Promise.all(
+      policies.map(async (policy, index) => {
+        const [industry, memberships] = inputs[index];
+        const limit=monthlyRewardLimit(industry,policy.targetRevenue);
+        const requiresAdminOverride=policy.status==='PENDING'&&limit!=null&&policy.rewardAmount.gt(limit);
         const start = new Date(`${month}-01T00:00:00+07:00`);
         const end = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5)), 1) - 7 * 3600000);
         // One sales read per policy, rather than repeating user/store/audit/rule
@@ -434,7 +441,6 @@ export class StoreMonthlyRewardsService {
         };
       }),
     );
-    const legacyHistory = await this.legacyHistory(stores, month, kol ? user.id : undefined, new Set(policies.map(p => p.storeId)));
     return { month, stores, policies: result, legacyHistory };
   }
   private async legacyHistory(stores: { id: string; name: string }[], month: string, collaboratorId: string | undefined, newPolicyStores: Set<string>) {

@@ -46,7 +46,7 @@ export function validDealDays(value: unknown, review = false) {
   return Number.isInteger(days) && days >= (review ? 1 : 7) && days <= MAX_DEAL_DAYS;
 }
 
-export function DealDatePreview({ days, review = false, compact }: { days: unknown; review?: boolean; compact?: boolean }) {
+export function DealDatePreview({ days, review = false, compact, summary }: { summary?:boolean; days: unknown; review?: boolean; compact?: boolean }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const refresh = () => setNow(Date.now());
@@ -59,6 +59,10 @@ export function DealDatePreview({ days, review = false, compact }: { days: unkno
   }, []);
 
 
+  if (summary && validDealDays(days,review)) return <div className="sc-date-preview" aria-live="polite">
+    <CalendarDays/><div><strong>{vietnamDate.format(now)} – {vietnamDate.format(now + Number(days)*dayMs)} · {Number(days)} ngày</strong>
+    <div>Thời gian thực tế tính từ ngày duyệt cuối cùng.</div></div>
+  </div>;
   if (compact) return <div aria-live="polite" className="mt-2! text-xs leading-5 text-[#625643]">
     {validDealDays(days) ? <div className="flex items-center gap-1.5">
       <CalendarDays size={15} className="shrink-0 text-[#996628]"/>

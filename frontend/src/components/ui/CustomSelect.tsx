@@ -59,6 +59,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     const trigger = triggerRef.current;
     if (!menu || !trigger) return;
     menu.showPopover?.();
+    const boundary = trigger.closest('[data-select-bounds]');
     const position = () => {
       const rect = trigger.getBoundingClientRect();
       const viewport = window.visualViewport;
@@ -66,8 +67,11 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       const viewportLeft = viewport?.offsetLeft ?? 0;
       const viewportWidth = viewport?.width ?? window.innerWidth;
       const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const below = Math.max(0, viewportBottom - rect.bottom - 14);
-      const above = Math.max(0, rect.top - viewportTop - 14);
+      const bounds = boundary?.getBoundingClientRect();
+      const bottom = Math.min(viewportBottom, bounds?.bottom ?? viewportBottom);
+      const top = Math.max(viewportTop, bounds?.top ?? viewportTop);
+      const below = Math.max(0, bottom - rect.bottom - 14);
+      const above = Math.max(0, rect.top - top - 14);
       const upwards = placement === 'top'
         ? above >= 160 || above > below
         : placement === 'bottom'
@@ -79,7 +83,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       menu.style.left = `${Math.max(viewportLeft + 8, Math.min(rect.left, viewportLeft + viewportWidth - menu.offsetWidth - 8))}px`;
       menu.style.top = `${upwards ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6}px`;
       menu.dataset.side = upwards ? 'top' : 'bottom';
-      if (rect.bottom < viewportTop || rect.top > viewportBottom) setIsOpen(false);
+      if (rect.bottom < top || rect.top > bottom) setIsOpen(false);
     };
     position();
     const onScroll = (event: Event) => { if (!menu.contains(event.target as Node)) position(); };
@@ -89,6 +93,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     window.visualViewport?.addEventListener('scroll', position);
     const observer = new ResizeObserver(position);
     observer.observe(trigger);
+    if (boundary) observer.observe(boundary);
     observer.observe(menu);
     return () => {
       window.removeEventListener('scroll', onScroll, true);

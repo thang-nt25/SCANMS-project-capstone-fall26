@@ -63,7 +63,7 @@ test('customer sees shop confirmation and shipment updates without reloading', {
     await page.waitForFunction(()=>document.querySelector('article[data-order-code]')?.innerText.includes('Ch\u1edd Shop x\u00e1c nh\u1eadn'));
     confirmed=true;
     await page.waitForFunction(()=>document.querySelector('article[data-order-code]')?.innerText.includes('Shop \u0111\u00e3 x\u00e1c nh\u1eadn'),{timeout:8000});
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Ch\u1edd Shop x\u00e1c nh\u1eadn').click());
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Ch\u1edd x\u00e1c nh\u1eadn').click());
     fulfillment='SHIPPING';
     await page.waitForFunction(()=>document.querySelectorAll('article[data-order-code]').length===0,{timeout:8000});
     await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'V\u1eadn chuy\u1ec3n').click());

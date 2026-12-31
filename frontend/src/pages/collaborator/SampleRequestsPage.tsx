@@ -1,14 +1,17 @@
+import { ToolkitMenu } from './ToolkitMenu';
+import { ToolkitMetrics } from './ToolkitLayout';
+import { Calendar, Layers, CirclePlay, Boxes, AlarmClock, BadgeCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  CircleX,
   Copy,
   ExternalLink,
   Search,
   Truck,
   Video,
-  Gift,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/services/api';
@@ -21,7 +24,7 @@ import {
 import { useSandboxSampleState, type SandboxSampleState } from '@/components/shipping/useSandboxSampleState';
 import { SandboxSampleReceipt } from '@/components/shipping/SandboxSampleReceipt';
 import type { SampleRequest } from '@/types/samples.types';
-import { Select } from '@/components/ui/Select';
+import './toolkit-tables.css';
 import {
   canSubmitSampleVideo,
   SAMPLE_STATUS_LABELS,
@@ -38,14 +41,11 @@ function SandboxStateBridge({ code, onState }: { code: string; onState: (code: s
   return null;
 }
 
-const date = (value?: string | number | null) =>
+const date = (value?: string | number | null, showTime = true) =>
     value == null || !Number.isFinite(new Date(value).getTime())
     ? 'Chưa cập nhật'
-    : new Date(value).toLocaleString('vi-VN', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        dateStyle: 'short',
-        timeStyle: 'short',
-      });
+    : <><strong>{new Date(value).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'})}</strong>
+      {showTime && <small>{new Date(value).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</small>}</>;
 type Action = 'video' | 'issue' | 'cancel';
 const PAGE_SIZE = 10;
 
@@ -66,6 +66,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
   }, []);
   const requests = useMemo(() => (data || []).map(item => withSampleSandboxState(item, sandboxStates[sampleSandboxCode(item) || ''])), [data, sandboxStates]);
   const [search, setSearch] = useState('');
+  const [deadlineFilter, setDeadlineFilter] = useState('all');
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -78,6 +79,9 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
   const lock = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = requests.find((item) => item.id === selectedId);
+  const freeVideoAction = onSubmitVideo && (
+    <button type="button" onClick={onSubmitVideo}><Video/>Nộp video tự do</button>
+  );
   const visible = useMemo(
     () =>
       requests
@@ -88,12 +92,18 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
               .toLocaleLowerCase('vi-VN')
               .includes(search.trim().toLocaleLowerCase('vi-VN')),
         )
+        .filter(item => {
+          if (deadlineFilter === 'all') return true;
+          const due = sampleDeadline(item);
+          if (due == null || item.status === 'COMPLETED') return false;
+          return deadlineFilter === 'late' ? due < now : due >= now && due <= now + 3 * 86400000;
+        })
         .sort(
           (a, b) =>
             Number(sampleNeedsAttention(b, now)) - Number(sampleNeedsAttention(a, now)) ||
             (sampleDeadline(a) ?? Infinity) - (sampleDeadline(b) ?? Infinity),
         ),
-    [requests, status, search, now],
+    [requests, status, search, now, deadlineFilter],
   );
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -147,37 +157,16 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
         const code = sampleSandboxCode(item);
         return code ? <SandboxStateBridge key={code} code={code} onState={onSandboxState} /> : null;
       })}
-      <div className="kol-samples-metrics">
-        {[
-          { label: 'Tổng yêu cầu', value: requests.length },
-          { label: 'Đang giao', value: requests.filter(item => item.status === 'SHIPPED').length },
-          { label: 'Cần chú ý', value: requests.filter(item => sampleNeedsAttention(item, now)).length, attention: true },
-          { label: 'Hoàn thành', value: requests.filter(item => item.status === 'COMPLETED').length },
-        ].map(metric => <div key={metric.label} className="kol-sample-metric" data-attention={Boolean(metric.attention && metric.value > 0)}>
-          <p>{metric.label}</p><strong>{!data ? '—' : metric.value}</strong>
-        </div>)}
-      </div>
-      <section
-        aria-label="Bộ lọc yêu cầu"
-        className="samples-page-filters flex flex-wrap gap-3 rounded-2xl border border-[#EAE4D7] bg-white p-4"
-      >
-        <label className="relative min-w-52 flex-1">
-          <span className="sr-only">Tìm sản phẩm, gian hàng, mã vận đơn</span>
-          <Search
-            size={15}
-            className="absolute left-3 top-3.5 text-[#7D715E]"
-          />
-          <input
-            className={`${workspaceInput} pl-9`}
-            placeholder="Sản phẩm, gian hàng, mã vận đơn…"
-            value={search}
-            onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-          />
-        </label>
-        <div className="kol-samples-toolbar-actions">
-        <Select
-          aria-label="Trạng thái yêu cầu"
-          className="kol-samples-status-select"
+      <ToolkitMetrics label="Thống kê hàng mẫu" items={[
+        ['Tổng yêu cầu', data ? requests.length : '—', Boxes, 'Tất cả hàng mẫu'],
+        ['Đang giao', data ? requests.filter(item => item.status === 'SHIPPED').length : '—', Truck, 'Đang vận chuyển'],
+        ['Cần chú ý', data ? requests.filter(item => sampleNeedsAttention(item, now)).length : '—', AlarmClock, 'Cần bạn xử lý'],
+        ['Hoàn thành', data ? requests.filter(item => item.status === 'COMPLETED').length : '—', BadgeCheck, 'Đã hoàn tất yêu cầu'],
+      ]}/>
+      <div className="tm-panel">
+        <section className="tm-tools tm-sample-tools" aria-label="Bộ lọc yêu cầu">
+          <label><Search/><input aria-label="Tìm sản phẩm, cửa hàng, mã vận đơn" placeholder="Tìm sản phẩm, cửa hàng, mã vận đơn..." value={search} onChange={event=>{setSearch(event.target.value);setPage(1)}}/></label>
+          <label><Layers/><select aria-label="Trạng thái yêu cầu"
           value={status}
           onChange={(event) => { setStatus(event.target.value); setPage(1); }}
         >
@@ -187,10 +176,17 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
               {label}
             </option>
           ))}
-        </Select>
-        {onSubmitVideo && <button type="button" className="kol-samples-toolbar-button" onClick={onSubmitVideo}><Video size={16} />Nộp video</button>}
-        <Link to="/marketplace" className="kol-samples-toolbar-button is-primary"><Gift size={16} />Khám phá sản phẩm</Link>
-        </div>
+        </select></label>
+        <label><Calendar/><select aria-label="Hạn nộp video" value={deadlineFilter} onChange={e=>{setDeadlineFilter(e.target.value); setPage(1)}}>
+          <option value="all">Tất cả hạn nộp</option>
+          <option value="soon">Còn tối đa 3 ngày</option>
+          <option value="late">Đã quá hạn</option>
+        </select></label>
+        {!visible.length && onSubmitVideo && (
+          <div className="tm-samples"><div className="tm-actions">
+            <ToolkitMenu label="Thao tác video">{freeVideoAction}</ToolkitMenu>
+          </div></div>
+        )}
       </section>
       {error && (
         <WorkspaceState
@@ -213,70 +209,46 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
           action="Xóa bộ lọc"
           onAction={() => {
             setSearch('');
+            setDeadlineFilter('all');
             setStatus('ALL');
             setPage(1);
           }}
         />
       ) : (
-        <div className="samples-page-grid kol-samples-list">
-          <div className="kol-samples-columns" aria-hidden="true"><span>Sản phẩm</span><span>Thời hạn</span><span>Giao nhận</span><span>Thao tác</span></div>
+        <div className="tm-samples">
+          <div className="tm-row tm-head" aria-hidden="true"><span>Sản phẩm</span><span>Ngày yêu cầu</span><span>Hạn nộp video</span><span>Trạng thái</span><span>Thao tác</span></div>
           {visible.slice(start, start + PAGE_SIZE).map((item) => {
             const deadline = sampleDeadline(item);
             const needsAttention = sampleNeedsAttention(item, now);
+            const notice = !canSubmitSampleVideo(item.status) ? '' :
+              item.status === 'OVERDUE' || (deadline !== null && deadline < now) ? 'Quá hạn nộp video' :
+              deadline !== null && deadline <= now + 3 * 86400000 ? 'Còn tối đa 3 ngày để nộp video' : '';
             const original = data?.find(request => request.id === item.id);
             const sandboxCode = original ? sampleSandboxCode(original) : null;
             return (
               <article
                 key={item.id}
-                className={`samples-page-card rounded-2xl border bg-white p-5 ${needsAttention ? 'border-[#C59B58]' : 'border-[#EAE4D7]'}`}
-              >
-                <div className="samples-page-product flex items-start gap-3">
-                  <img
-                    src={getSafeProductImageUrl(item.product.imageUrl)}
-                    alt={item.product.title}
-                    loading="lazy"
-                    className="h-16 w-16 shrink-0 rounded-xl border border-[#EAE4D7] bg-white object-cover"
-                    onError={handleProductImageError}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="m-0 text-[11px] text-[#7D715E]">
-                      {item.product.store.name}
-                    </p>
-                    <h2 className="my-1 text-sm font-bold text-[#1A1612]">
-                      {item.product.title}
-                    </h2>
-                    {sandboxCode && <span className="samples-sandbox-label">Sandbox</span>}
-                  </div>
+                className="tm-row">
+                <div className="tm-product"><img src={getSafeProductImageUrl(item.product.imageUrl)} alt="" onError={handleProductImageError}/>
+                  <div><strong title={item.product.title}>{item.product.title}</strong><small>{item.product.store.name}</small>
+                    {sandboxCode && <small>Sandbox</small>}</div>
                 </div>
-                <dl className="samples-page-dates mb-0 mt-4 grid grid-cols-2 gap-4 rounded-xl bg-[#FAF8F5] p-3 text-xs">
-                  <div>
-                    <dt className="text-[#7D715E]">Ngày yêu cầu</dt>
-                    <dd className="ml-0 mt-1 text-[#1A1612]">
-                      {date(item.createdAt)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[#7D715E]">
-                      {item.revisionDeadlineAt
-                        ? 'Hạn sửa video'
-                        : 'Hạn nộp video'}
-                    </dt>
-                    <dd
-                      className={`ml-0 mt-1 font-semibold ${needsAttention ? 'text-[#DC2626]' : item.status === 'COMPLETED' ? 'text-[#7D715E]' : 'text-[#1A1612]'}`}
-                    >
-                      {['CANCELLED', 'REJECTED'].includes(item.status) ? 'Không áp dụng'
+                <div data-label="Ngày yêu cầu">{date(item.createdAt, false)}</div>
+                <div data-label="Hạn nộp video" className={needsAttention?'text-red-600':''}>
+                  {item.revisionDeadlineAt && <small>Hạn sửa video</small>}
+                  {['CANCELLED', 'REJECTED'].includes(item.status) ? 'Không áp dụng'
                         : deadline === null && ['PENDING', 'APPROVED', 'SHIPPED', 'DELIVERY_ISSUE'].includes(item.status)
                         ? 'Tính sau khi giao thành công' : date(deadline)}
-                    </dd>
+
                   </div>
-                </dl>
-                <div className="kol-samples-shipping">
-                  <span data-status={item.status} className="samples-page-status inline-block rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-[10px] font-semibold text-[#8C6226]">{SAMPLE_STATUS_LABELS[item.status]}</span>
-                {item.trackingNumber ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#7D715E]">
+
+                <div className="tm-shipping">
+                  <span data-state={item.status} className="tm-status">{SAMPLE_STATUS_LABELS[item.status]}</span>
+                {item.status !== 'COMPLETED' && (item.trackingNumber ? (
+                  <div title={item.carrier || undefined} className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#7D715E]">
                     <Truck size={15} />
                     <span>
-                      {item.carrier || 'Vận chuyển'} ·{' '}
+
                       <strong className="text-[#1A1612]">
                         {item.trackingNumber}
                       </strong>
@@ -298,58 +270,61 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
                       <Copy size={13} />
                     </button>
                   </div>
-                ) : <span className="kol-samples-no-tracking">Chưa có vận đơn</span>}
-                </div>
+                ) : <span className="kol-samples-no-tracking">Chưa có vận đơn</span>)}
                 {(item.videoRejectionReason || item.rejectedReason) && (
                   <p className="mt-3 rounded-xl border border-[#EEDFC6] p-3 text-xs leading-5 text-[#7D715E]">
                     Phản hồi: {item.videoRejectionReason || item.rejectedReason}
                   </p>
                 )}
-                <div className="samples-page-actions mt-4 flex flex-wrap gap-2">
-                  <Link className={workspaceButton} to={sampleShopLink(item)}>Xem yêu cầu<ExternalLink size={13} /></Link>
+                </div>
+                <div className="tm-actions" data-attention={Boolean(notice)} title={notice || undefined}>
+                  <ToolkitMenu label={`Thao tác · ${item.product.title}${notice ? ' · ' + notice : ''}`}>
+                  <Link to={sampleShopLink(item)}><ExternalLink size={14} />Xem chi tiết</Link>
                   {!sandboxCode && canSubmitSampleVideo(item.status) && (
                     <button
-                      className={`${workspaceButton} !bg-[#C59B58]`}
+                      type="button"
                       onClick={() => open(item, 'video')}
                     >
-                      {item.status === 'REVISION_REQUIRED'
+                      <Video/> {item.status === 'REVISION_REQUIRED'
                         ? 'Nộp video chỉnh sửa'
-                        : 'Nộp video'}
+                        : 'Nộp video hàng mẫu'}
                     </button>
                   )}
                   {!sandboxCode && item.status === 'SHIPPED' && (
                     <button
-                      className={workspaceButton}
+                      type="button"
                       onClick={() => open(item, 'issue')}
                     >
-                      Báo sự cố giao hàng
+                      <Truck/>Báo sự cố giao hàng
                     </button>
                   )}
                   {item.status === 'PENDING' && (
                     <button
-                      className={workspaceButton}
+                      type="button"
                       onClick={() => open(item, 'cancel')}
                     >
-                      Hủy yêu cầu
+                      <CircleX/>Hủy yêu cầu
                     </button>
                   )}
                   {!sandboxCode && item.videoUrl && /^https:\/\//i.test(item.videoUrl) && (
                     <a
-                      className={workspaceButton}
                       href={item.videoUrl}
+                      title="Xem video"
+                      aria-label={`Xem video của ${item.product.title}`}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Xem video
-                      <ExternalLink size={13} />
+                      <CirclePlay/>Xem video
                     </a>
                   )}
+                  {freeVideoAction}
+                  </ToolkitMenu>
                 </div>
                 {sandboxCode && <div className="samples-sandbox-receipt"><SandboxSampleReceipt code={sandboxCode} role="kol" productId={item.productId} productTitle={item.product.title} sampleRequestId={item.id} expanded hideStatusSummary /></div>}
               </article>
             );
           })}
-          {visible.length > 0 && (
+          {pageCount > 1 && (
             <nav aria-label="Phân trang yêu cầu hàng mẫu" className="flex items-center justify-end gap-3 border-t border-[#EAE4D7] bg-[#FAF8F5] px-4 py-3 text-xs text-[#7D715E]">
               <button type="button" className={workspaceButton} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</button>
               <span aria-current="page" aria-live="polite" className="tabular-nums">Trang {currentPage} / {pageCount}</span>
@@ -358,6 +333,7 @@ export default function SampleRequestsPage({ embedded = false, onSubmitVideo }: 
           )}
         </div>
       )}
+      </div>
       <dialog
         ref={dialog}
         aria-labelledby="sample-action-title"

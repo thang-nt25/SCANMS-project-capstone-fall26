@@ -12,6 +12,15 @@ describe('Collaborator link list scope and pagination', () => {
     Object.assign(service, { prisma: { referralLink, order }, getCurrentApprovedDeals: jest.fn().mockResolvedValue(new Map()), getPublicAppUrl: () => 'http://localhost:5173' });
     return { service: service as ReferralLinksService, referralLink, order };
   };
+  it('reads current totals on tab return even when the cache has an older snapshot', async () => {
+    const { service, referralLink } = createService();
+    const cacheService = { get: jest.fn().mockResolvedValue({ summary: { totalClicks: 1 } }), set: jest.fn() };
+    Object.assign(service, { cacheService });
+    const result = await service.getCollaboratorLinks('own-kol', {} as any, true);
+    expect(referralLink.findMany).toHaveBeenCalled();
+    expect(result.summary.totalClicks).toBe(474);
+    expect(cacheService.get).not.toHaveBeenCalled();
+  });
   it.each(['DEAL', 'STANDARD', 'CAMPAIGN'])('applies %s filter before paging and uses the same scope for totals', async remuneration => {
     const { service, referralLink, order } = createService();
     const result = await service.getCollaboratorLinks('own-kol', { page: 2, limit: 10, remuneration } as any);
@@ -29,6 +38,10 @@ describe('Collaborator link list scope and pagination', () => {
   it('excludes date-expired links from active status even when their stored status is active', async () => {
     const { service, referralLink } = createService();
     await service.getCollaboratorLinks('own-kol', { status: 'ACTIVE' } as any);
+    const available = { is: { isActive: true, isDeleted: false, deletedAt: null } };
+    expect(referralLink.findMany.mock.calls[0][0].where).toMatchObject({
+      product: available, store: available,
+    });
     expect(referralLink.findMany.mock.calls[0][0].where.AND).toEqual([{ OR: [{ expiresAt: null }, { expiresAt: { gte: expect.any(Date) } }] }]);
   });
   it('preserves explicitly expired status without an expiry date', () => {
@@ -90,5 +103,28 @@ describe('Collaborator link list scope and pagination', () => {
     expect(where.createdAt).toEqual({ gte: new Date('2026-11-30T17:00:00Z'), lt: new Date('2026-12-02T17:00:00Z') });
     expect(referralLink.findMany.mock.calls[1][0].where).toEqual(where);
     expect(referralLink.findMany.mock.calls[0][0].select._count.select.orders.where).toEqual({ status: { not: 'CANCELLED' } });
+  });
+});
+describe('Referral status and sharing', () => {
+  const active = { isActive: true, isDeleted: false, deletedAt: null };
+  function setup(deleted = false) {
+    const link = { id: 'x', shortCode: 'test', collaboratorId: 'kol', status: 'PAUSED', product: { ...active, isDeleted: deleted }, store: active };
+    const tx = { referralLink: { findFirst: async () => link, update: jest.fn(({ data }) => ({ ...link, ...data })) }, auditLog: { create: jest.fn() } };
+    const cacheService = { set: jest.fn(), del: jest.fn() };
+    const service = Object.assign(Object.create(ReferralLinksService.prototype), {
+      prisma: { ...tx, $transaction: (fn: any) => fn(tx) }, cacheService, getPublicAppUrl: () => 'https://scanms.io.vn',
+    });
+    return { service, cacheService, tx };
+  }
+  it('refreshes the list and redirect caches on activation', async () => {
+    const { service, cacheService } = setup();
+    expect((await service.toggleLinkStatus('x', 'kol')).status).toBe('ACTIVE');
+    expect(cacheService.del).toHaveBeenCalledWith('ref_link:test');
+    expect(cacheService.set).toHaveBeenCalledWith('ref:click-version:kol', expect.any(String), 120);
+  });
+  it('rejects reactivation for a removed product before writing', async () => {
+    const { service, tx } = setup(true);
+    await expect(service.toggleLinkStatus('x', 'kol')).rejects.toThrow(/Sản phẩm/);
+    expect(tx.referralLink.update).not.toHaveBeenCalled();
   });
 });

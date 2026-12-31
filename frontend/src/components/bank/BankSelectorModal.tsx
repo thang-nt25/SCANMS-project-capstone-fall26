@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, Check, Landmark, Settings, ShieldCheck, RefreshCw, ChevronDown } from 'lucide-react';
+import { Search, X, Check, Landmark, Plus, ShieldCheck, RefreshCw, ChevronDown } from 'lucide-react';
 import { type VietQrBank, findBankByQuery } from '@/config/banks.config';
 import { VietQrBankService } from '@/services/vietqr-bank.service';
 
@@ -10,13 +10,14 @@ export interface BankSelectorModalProps {
   onSelectBank: (bank: VietQrBank) => void;
   selectedBankBin?: string;
   selectedBankName?: string;
+  spacious?: boolean;
 }
 
 type TabType = 'ALL' | 'POPULAR' | 'BIG4';
 const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 
 export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
-  isOpen, onClose, onSelectBank, selectedBankBin, selectedBankName,
+  isOpen, onClose, onSelectBank, selectedBankBin, selectedBankName, spacious,
 }) => {
   const [banks, setBanks] = useState<VietQrBank[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,8 +55,12 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && showManualInput) manualNameRef.current?.focus();
-  }, [isOpen, showManualInput]);
+    if (!isOpen) setShowManualInput(false);
+    else if (showManualInput) {
+      manualNameRef.current?.focus({ preventScroll: true });
+      if (!spacious) manualNameRef.current?.closest('form')?.scrollIntoView({ block: 'start' });
+    }
+  }, [isOpen, showManualInput, spacious]);
 
   const currentBank = useMemo(() => {
     if (selectedBankBin) return banks.find((bank) => bank.bin === selectedBankBin);
@@ -85,13 +90,53 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
     });
   };
 
+  const manualView = spacious && showManualInput;
   if (!isOpen) return null;
+
+  const manualForm = showManualInput && (
+    <form id={manualFormId} className="grid grid-cols-2 gap-2.5 p-3 border border-[#EEDFC6] rounded-[10px] mb-3 bg-[#FBF5EB]" onSubmit={handleManualSubmit}>
+            {!spacious && <div className="col-span-2 flex items-center justify-between text-xs">
+              <strong className="font-semibold text-[#1A1612]">Nhập ngân hàng khác</strong>
+              <button type="button" onClick={() => setShowManualInput(false)} className="text-[11px] text-[#7D715E] hover:text-[#1A1612]">Hủy</button>
+            </div>}
+            <label className="flex flex-col gap-1 min-w-0 text-[11px] text-[#7D715E]">
+              Tên ngân hàng
+              <input
+                ref={manualNameRef}
+                value={manualName}
+                onChange={(event) => setManualName(event.target.value)}
+                placeholder="Ví dụ: Woori Bank"
+                className="w-full min-w-0 h-9 px-2.5 py-1.5 border border-[#EAE4D7] rounded-[7px] bg-white text-xs text-[#1A1612] outline-none focus:border-[#C59B58]"
+                required
+              />
+            </label>
+            <label className="flex flex-col gap-1 min-w-0 text-[11px] text-[#7D715E]">
+              Mã BIN
+              <input
+                value={manualBin}
+                onChange={(event) => setManualBin(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="Ví dụ: 970457"
+                inputMode="numeric"
+                maxLength={6}
+                className="w-full min-w-0 h-9 px-2.5 py-1.5 border border-[#EAE4D7] rounded-[7px] bg-white text-xs text-[#1A1612] outline-none focus:border-[#C59B58]"
+              />
+            </label>
+            <div className={spacious ? 'bank-form-actions' : 'contents'}>
+              {spacious && <button type="button" onClick={() => setShowManualInput(false)}>Hủy</button>}
+            <button type="submit" disabled={spacious && !manualName.trim()} className="col-span-2 justify-self-end px-3 py-2 border border-[#EEDFC6] rounded-[7px] bg-[#F3E8D5] text-[#1A1612] text-xs font-semibold hover:bg-[#EEDFC6] cursor-pointer">
+              {spacious ? 'Áp dụng' : 'Áp dụng ngân hàng'}
+            </button>
+            </div>
+          </form>
+  );
 
   return createPortal(
     <dialog
       ref={dialogRef}
       className="w-[min(520px,calc(100vw-32px))] max-w-none max-h-[calc(100dvh-32px)] m-auto p-0 overflow-hidden border border-[#EAE4D7] rounded-2xl bg-white text-[#1A1612] shadow-[0_18px_60px_rgba(35,29,21,0.16)] text-left backdrop:bg-[#231D15]/30 backdrop:backdrop-blur-xs flex flex-col outline-none"
       aria-labelledby={titleId}
+      data-spacious={spacious}
+      data-inline-bank={manualView}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
       onClick={(event) => {
@@ -134,6 +179,7 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
       )}
 
       <div className="px-4 pb-3 shrink-0">
+
         <div className="flex items-center gap-2 h-10 px-2.5 border border-[#EAE4D7] focus-within:border-[#C59B58] focus-within:ring-2 focus-within:ring-[#C59B58]/10 rounded-[9px] bg-white text-[#7D715E] transition-all">
           <Search size={16} className="shrink-0 text-[#7D715E]" />
           <input
@@ -151,8 +197,8 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 mt-2.5" role="group" aria-label="Nhóm ngân hàng">
-          {([{ value: 'ALL', label: `Tất cả${banks.length ? ` (${banks.length})` : ''}` }, { value: 'POPULAR', label: 'Phổ biến' }, { value: 'BIG4', label: 'Big 4' }] as const).map((tab) => {
+        <div className="flex items-center gap-1.5 mt-2.5"  role="group" aria-label="Nhóm ngân hàng">
+          {([{ value: 'ALL', label: spacious ? 'Tất cả' : `Tất cả${banks.length ? ` (${banks.length})` : ''}` }, { value: 'POPULAR', label: 'Phổ biến' }, { value: 'BIG4', label: 'Big 4' }] as const).map((tab) => {
             const isTabActive = activeTab === tab.value;
             return (
               <button
@@ -167,50 +213,18 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
                 }`}
               >
                 {tab.label}
+                {spacious && isTabActive && !loading && <span className="bank-count">{filteredBanks.length}</span>}
               </button>
             );
           })}
-          <span className="ml-auto text-[10px] text-[#7D715E] whitespace-nowrap hidden sm:inline">
+          {!spacious && <span className="ml-auto text-[10px] text-[#7D715E] whitespace-nowrap hidden sm:inline">
             {loading ? 'Đang tải…' : `${filteredBanks.length} ngân hàng`}
-          </span>
+          </span>}
         </div>
       </div>
 
       <div className="max-h-[300px] min-h-0 overflow-y-auto overscroll-contain px-4 pb-3 [scrollbar-width:thin]" aria-busy={loading}>
-        {showManualInput && (
-          <form id={manualFormId} className="grid grid-cols-2 gap-2.5 p-3 border border-[#EEDFC6] rounded-[10px] mb-3 bg-[#FBF5EB]" onSubmit={handleManualSubmit}>
-            <div className="col-span-2 flex items-center justify-between text-xs">
-              <strong className="font-semibold text-[#1A1612]">Nhập ngân hàng khác</strong>
-              <button type="button" onClick={() => setShowManualInput(false)} className="text-[11px] text-[#7D715E] hover:text-[#1A1612]">Hủy</button>
-            </div>
-            <label className="flex flex-col gap-1 min-w-0 text-[11px] text-[#7D715E]">
-              Tên ngân hàng
-              <input
-                ref={manualNameRef}
-                value={manualName}
-                onChange={(event) => setManualName(event.target.value)}
-                placeholder="Ví dụ: Woori Bank"
-                className="w-full min-w-0 h-9 px-2.5 py-1.5 border border-[#EAE4D7] rounded-[7px] bg-white text-xs text-[#1A1612] outline-none focus:border-[#C59B58]"
-                required
-              />
-            </label>
-            <label className="flex flex-col gap-1 min-w-0 text-[11px] text-[#7D715E]">
-              Mã BIN
-              <input
-                value={manualBin}
-                onChange={(event) => setManualBin(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Mã BIN 6 số"
-                inputMode="numeric"
-                maxLength={6}
-                className="w-full min-w-0 h-9 px-2.5 py-1.5 border border-[#EAE4D7] rounded-[7px] bg-white text-xs text-[#1A1612] outline-none focus:border-[#C59B58]"
-              />
-            </label>
-            <button type="submit" className="col-span-2 justify-self-end px-3 py-2 border border-[#EEDFC6] rounded-[7px] bg-[#F3E8D5] text-[#1A1612] text-xs font-semibold hover:bg-[#EEDFC6] cursor-pointer">
-              Áp dụng ngân hàng
-            </button>
-          </form>
-        )}
-
+        {!spacious && manualForm}
         {loading && banks.length === 0 ? (
           <div className="flex items-center justify-center flex-col gap-2 min-h-[150px] py-5 px-2 text-[#7D715E] text-center text-xs">
             <RefreshCw size={18} className="animate-spin text-[#B88E4F]" />
@@ -264,7 +278,14 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2.5 py-3 px-4 border-t border-[#EAE4D7] shrink-0">
+      {spacious && (
+        <div className="bank-footer">
+          {manualForm || <button type="button" className="bank-add" onClick={() => setShowManualInput(true)}>
+            <Plus size={16}/> Nhập BIN
+          </button>}
+        </div>
+      )}
+      {!spacious && <div className="bank-manual-bar flex items-center justify-between gap-2.5 py-3 px-4 border-t border-[#EAE4D7] shrink-0">
         <button
           type="button"
           onClick={() => setShowManualInput((current) => !current)}
@@ -272,12 +293,12 @@ export const BankSelectorModal: React.FC<BankSelectorModalProps> = ({
           aria-controls={manualFormId}
           className="flex items-center gap-1.5 p-0 border-0 bg-transparent text-[#B88E4F] text-xs font-medium cursor-pointer hover:underline"
         >
-          <Settings size={14} /> Nhập BIN thủ công
+          <Plus size={16} /> Nhập BIN thủ công
         </button>
-        <span className="flex items-center gap-1 text-[#7D715E] text-[10px]">
+        {!spacious && <span className="flex items-center gap-1 text-[#7D715E] text-[10px]">
           <ShieldCheck size={13} className="text-[#B88E4F]" /> Danh sách VietQR
-        </span>
-      </div>
+        </span>}
+      </div>}
     </dialog>, document.body,
   );
 };

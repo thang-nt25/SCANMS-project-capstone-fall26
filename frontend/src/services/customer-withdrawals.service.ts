@@ -19,8 +19,8 @@ export interface WithdrawalPage { items: CustomerWithdrawal[]; total: number; al
 export interface WithdrawalInput { requestKey: string; amount: number; bankName: string; bankAccountNumber: string; bankAccountName: string }
 const prefix = (admin: boolean) => admin ? '/admin/customer-withdrawals' : '/customer/withdrawals';
 export const customerWithdrawals = {
-  async list(admin = false, page = 1, status = '', search = '', range: { from?: string; to?: string } = {}) {
-    return (await api.get<never, { data: WithdrawalPage }>(prefix(admin), { params: { page, limit: 10, ...range, ...(status ? { status } : {}), ...(search ? { search } : {}) }, headers: { 'x-skip-cache': 'true' } })).data;
+  async list(admin = false, page = 1, status = '', search = '', range: { from?: string; to?: string } = {}, limit = 10) {
+    return (await api.get<never, { data: WithdrawalPage }>(prefix(admin), { params: { page, limit, ...range, ...(status ? { status } : {}), ...(search ? { search } : {}) }, headers: { 'x-skip-cache': 'true' } })).data;
   },
   async create(input: WithdrawalInput) { return (await api.post<never, { data: CustomerWithdrawal }>(prefix(false), input)).data; },
   async claim(id: string) { return api.post(`${prefix(true)}/${id}/claim`); },

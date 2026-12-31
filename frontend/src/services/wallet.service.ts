@@ -39,7 +39,7 @@ export const walletService = {
   async payosTopUpStatus(id: string) {
     return (await api.get<never, ApiEnvelope<PayosWalletTopUp>>(`/wallets/top-up-payos/${encodeURIComponent(id)}/status`, { timeout: 20000, headers: { 'x-skip-cache': 'true' } })).data;
   },
-  async getMyLedger(page = 1, fresh = false, filters: { search?: string; transactionType?: string; balanceBucket?: string; days?: number } = {}): Promise<LedgerHistory> {
+  async getMyLedger(page = 1, fresh = false, filters: { search?: string; transactionType?: string; balanceBucket?: string; days?: number; date?: string; limit?: number } = {}): Promise<LedgerHistory> {
     return (
       await api.get<LedgerHistory, ApiEnvelope<LedgerHistory>>(
         "/wallets/me/ledger",

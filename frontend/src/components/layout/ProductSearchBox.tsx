@@ -89,7 +89,7 @@ export function ProductSearchBox({ value, onChange, onSearch, onClear, onFilter,
       <input ref={input} type="search" role="combobox" autoComplete="off" maxLength={80}
         aria-label="Tìm kiếm sản phẩm" aria-autocomplete="list" aria-expanded={visible}
         aria-controls={visible ? listId : undefined} aria-activedescendant={visible && active >= 0 ? `${listId}-${active}` : undefined}
-        placeholder="Tìm kiếm sản phẩm, thương hiệu..." value={value}
+        placeholder="Tìm sản phẩm, thương hiệu..." value={value}
         className={`min-w-0 w-full flex-1 border-0 bg-transparent px-2.5 py-[7px] text-[13px] leading-normal outline-none [&::-webkit-search-cancel-button]:appearance-none max-[480px]:px-[7px] max-[480px]:text-[12px] ${darkMode ? "text-[#FAF8F5] placeholder:text-[#A89F91]" : "text-[#1A1612] placeholder:text-[#7D715E]"}`}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onChange={event => { onChange(event.target.value); setOpen(true); setActive(-1); }}

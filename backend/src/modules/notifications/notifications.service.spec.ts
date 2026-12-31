@@ -22,6 +22,32 @@ describe('NotificationsService category filters', () => {
     service = new NotificationsService(prisma);
   });
 
+  it('separates shop work from unread notices and excludes other stores', async () => {
+    const count = (n: number) => ({ count: jest.fn().mockResolvedValue(n) });
+    const db = {
+      store: { findFirst: jest.fn().mockResolvedValue({ id: 'shop' }) },
+      order: count(4), product: count(0), returnRequest: count(0),
+      sampleProductRequest: count(0), exclusiveDealProposal: count(0),
+      chatMessage: count(0), notification: prisma.notification,
+    };
+    const shop = new NotificationsService(db as any);
+    prisma.notification.findMany.mockResolvedValueOnce([
+      { type: 'RETURN_REQUESTED' },
+      { type: 'PRODUCT_APPROVED', data: { storeId: 'other' } },
+      { type: 'SYSTEM', data: { actionUrl: '/merchant/promotions?tab=milestones' } },
+      { type: 'SPONSORSHIP_REVIEWED' },
+    ]);
+    expect(await shop.getShopSidebar('manager', 'shop')).toMatchObject({
+      orders: 4, stock: 0, alerts: { orders: 0, returns: 1, products: 0, promotions: 1, settings: 1 },
+    });
+    expect(await shop.getShopSidebar('manager', 'shop')).toMatchObject({
+      orders: 4, alerts: { orders: 0, returns: 0, promotions: 0, settings: 0 },
+    });
+    db.store.findFirst.mockResolvedValueOnce(null);
+    expect(await shop.getShopSidebar('manager', 'other')).toBeNull();
+    expect(db.order.count).toHaveBeenCalledTimes(2);
+  });
+
   it('includes order, dispute, and return notifications in the order list', async () => {
     await service.getUserNotifications('customer-1', { category: 'ORDER', limit: 40 });
 

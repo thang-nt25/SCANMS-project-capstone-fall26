@@ -5,6 +5,11 @@ import { ReferralLinkStatus, SocialPlatform } from '@prisma/client';
 
 export class QueryReferralLinksDto {
   @IsOptional()
+  @Type(() => Number)
+  @IsIn([7, 30, 90])
+  days?: number;
+
+  @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
   from?: string;

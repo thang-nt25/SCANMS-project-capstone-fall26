@@ -1,3 +1,4 @@
+import '../affiliate/deal-dialogs.css';
 import { useDealRate } from './useDealRate';
 import { DealProductRate, DealApprovalInfo } from './DealRateInfo';
 import { DealDatePreview, DealTermField, useDealTerm, validDealDays } from './DealDatePreview';
@@ -5,10 +6,10 @@ import { useCommissionPolicy } from '../../services/commission-policy.service';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Handshake,
+  Handshake, Send,
   X,
   Loader2,
-  Check,
+  Check, Store,
   AlertCircle,
   Search,
   Lock,
@@ -21,6 +22,8 @@ import { formatMoney, getSafeProductImageUrl, handleProductImageError } from '..
 type Choice = { id: string; fullName: string };
 
 interface Props {
+  onChangeStore?: () => void;
+  sourceProduct?: {title:string;imageUrl?:string|null;store:{name:string}};
   collaborator?: Choice;
   productId?: string;
   storeId?: string;
@@ -51,8 +54,22 @@ interface ProductItem {
   } | null;
 }
 
+// Reuse only the most recently targeted store, including its in-flight request.
+let preview: { user: string; store: string; until: number; request: Promise<ProductItem[]> } | undefined;
+
+export function preloadDealStore(store: string) {
+  const user = authService.getCurrentUser()?.id;
+  if (!user || !store) return;
+  if (preview?.user === user && preview.store === store && preview.until > Date.now()) return;
+  const request = referralLinksService.getCollaboratorDealProducts(user, store);
+  preview = { user, store, until: Date.now() + 10000, request };
+  const clear = () => { if (preview?.request === request) preview = undefined; };
+  request.catch(clear);
+  window.setTimeout(clear, 10000);
+}
+
 export function ExclusiveOfferModal({
-  collaborator,
+  collaborator, sourceProduct, onChangeStore,
   productId,
   storeId,
   onClose,
@@ -89,49 +106,40 @@ export function ExclusiveOfferModal({
   const policy=policyProduct?.maxRate!=null?{baseRate:Math.max(...(selectedPolicyProducts.length?selectedPolicyProducts:[policyProduct]).map(product=>product.standardRate??product.baseRate)),maxRate:policyProduct.maxRate,approvalThreshold:policyProduct.approvalThreshold??0}:globalPolicy;
   const {rate,setRate,minRate,maxRate,approvalThreshold,available,invalid:isRateInvalid,presets}=useDealRate(policyProduct ? policy : undefined);
 
+  const [retry, setRetry] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const targetCollabId = collaboratorId || currentUser?.id || '';
+  const initialKey = JSON.stringify(initialProductIds);
   // Load products with lock status (khóa chặt theo cửa hàng được chọn)
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadFailed(false);
+    setProducts([]);
+    setSelectedProductIds([]);
+    const requested: string[] = JSON.parse(initialKey);
+    if (!requested.length && productId) requested.push(productId);
     setError(null);
 
-    const targetCollabId = collaboratorId || currentUser?.id || '';
-    referralLinksService
-      .getCollaboratorDealProducts(targetCollabId, storeId)
+
+    const ready = sourceProduct && !retry && preview && preview.user === targetCollabId &&
+      preview.store === storeId && preview.until > Date.now() ? preview.request : undefined;
+    if (ready) preview = undefined;
+    (ready ?? referralLinksService.getCollaboratorDealProducts(targetCollabId, storeId))
       .then((items: ProductItem[]) => {
         if (!active) return;
 
-        // Xác định chính xác storeId mục tiêu:
-        // 1. Ưu tiên storeId được truyền trực tiếp từ tab Shop
-        // 2. Nếu không có, suy ra từ productId hoặc initialProductIds
-        const effectiveStoreId =
-          storeId ||
-          (productId ? items.find((p) => p.id === productId)?.storeId : undefined) ||
-          (initialProductIds.length > 0
-            ? items.find((p) => initialProductIds.includes(p.id))?.storeId
-            : undefined);
-
-        // Khóa chặt: chỉ hiển thị sản phẩm của đúng 1 cửa hàng đó
-        const storeItems = effectiveStoreId
-          ? items.filter((p) => p.storeId === effectiveStoreId)
-          : items;
-
-        setProducts(storeItems);
-
-        // Giữ lại các ID hợp lệ thuộc cửa hàng này và CHƯA bị khóa Deal
-        const validSelectedIds = selectedProductIds.filter((id) =>
-          storeItems.some((p) => p.id === id && !p.activeDeal?.isLocked)
-        );
-
-        if (validSelectedIds.length > 0) {
-          setSelectedProductIds(validSelectedIds);
-        } else if (storeItems.length > 0) {
-          const firstUnlocked = storeItems.find((p) => !p.activeDeal?.isLocked);
-          setSelectedProductIds(firstUnlocked ? [firstUnlocked.id] : []);
-        }
+        const target = storeId || items.find(p => requested.includes(p.id))?.storeId;
+        const catalog = items.filter(p => !target || p.storeId === target);
+        const availableIds = new Set(catalog.filter(p => !p.activeDeal?.isLocked).map(p => p.id));
+        const selected = requested.filter(id => availableIds.has(id));
+        if (!requested.length && availableIds.size) selected.push([...availableIds][0]);
+        const requestedIds = new Set(requested);
+        setProducts([...catalog.filter(p => requestedIds.has(p.id)), ...catalog.filter(p => !requestedIds.has(p.id))]);
+        setSelectedProductIds(selected);
       })
       .catch(() => {
-        if (active) setError('Không tải được danh sách sản phẩm. Vui lòng đóng và thử lại.');
+        if (active) setLoadFailed(true);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -140,7 +148,7 @@ export function ExclusiveOfferModal({
     return () => {
       active = false;
     };
-  }, [collaboratorId, storeId, productId]);
+  }, [targetCollabId, storeId, productId, initialKey, retry, sourceProduct]);
 
   // Handle escape & outside click
   useEffect(() => {
@@ -264,43 +272,55 @@ export function ExclusiveOfferModal({
   const presetPills = presets;
 
   const modalContent = <div className="exclusive-deal-overlay" onClick={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="koc-deal-title" className="exclusive-deal-dialog">
-      <header className="exclusive-deal-header"><div><h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất Deal' : 'Đề nghị Deal'}</h2><p>{primaryProduct?.storeName}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất Deal"><X size={20} /></button></header>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="koc-deal-title" className={sourceProduct ? 'exclusive-deal-dialog sc-deal sc-offer' : 'exclusive-deal-dialog'}>
+      <header className="exclusive-deal-header"><div>{sourceProduct && <Handshake/>}<h2 id="koc-deal-title">{mode === 'proposal' ? 'Đề xuất Deal' : 'Đề nghị Deal'}</h2>{!sourceProduct && <p>{primaryProduct?.storeName}</p>}</div><button type="button" disabled={busy} onClick={onClose} aria-label="Đóng đề xuất Deal"><X size={20} /></button></header>
       <form onSubmit={submit} className="exclusive-deal-form">
         <div className="exclusive-deal-columns">
           <section className="exclusive-deal-catalog" aria-label="Sản phẩm áp dụng">
-            <div className="exclusive-deal-section-heading"><h3>Chọn sản phẩm</h3><span>Đã chọn {selectedProductIds.length}</span></div>
+            <div className="exclusive-deal-section-heading"><h3>Chọn sản phẩm</h3><span>Đã chọn {selectedProducts.length}</span></div>
             <div className="exclusive-deal-search"><Search size={17} /><input aria-label="Tìm sản phẩm trong cửa hàng" placeholder="Tìm sản phẩm…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
             <div className="exclusive-deal-products">
-              {loading ? <p className="exclusive-deal-empty" role="status"><Loader2 size={20} className="animate-spin" />Đang tải sản phẩm…</p> : !filteredProducts.length ? <p className="exclusive-deal-empty">Không có sản phẩm phù hợp.</p> : filteredProducts.map(p => {
+              {sourceProduct && !loading && !loadFailed && !products.some(p=>p.id===productId) && <div className="exclusive-deal-product">
+                <img src={getSafeProductImageUrl(sourceProduct.imageUrl)} onError={handleProductImageError} alt=""/>
+                <span className="exclusive-deal-product-info"><strong>{sourceProduct.title}</strong><span>{sourceProduct.store.name}</span><small>Sản phẩm không còn đủ điều kiện đề xuất Deal.</small></span><Lock size={16}/>
+              </div>}
+              {loadFailed ? <p role="alert" className="exclusive-deal-empty">Không tải được sản phẩm. <button type="button" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></p> : loading ? sourceProduct ? (
+                <div className="exclusive-deal-product" role="status">
+                  <img src={getSafeProductImageUrl(sourceProduct.imageUrl)} onError={handleProductImageError} alt=""/>
+                  <span className="exclusive-deal-product-info"><strong>{sourceProduct.title}</strong><span>{sourceProduct.store.name}</span><small>Đang kiểm tra điều kiện Deal…</small></span>
+                  <Loader2 size={16} className="animate-spin"/>
+                </div>
+              ) : <p className="exclusive-deal-empty" role="status"><Loader2 size={20} className="animate-spin" />Đang tải sản phẩm…</p> : !filteredProducts.length && !products.length && sourceProduct && onChangeStore ? (
+                <button className="deal-change-store" type="button" disabled={busy} onClick={onChangeStore}><Store size={16}/>Đổi cửa hàng</button>
+              ) : !filteredProducts.length ? <p className="exclusive-deal-empty">{products.length ? 'Không tìm thấy sản phẩm phù hợp.' : 'Cửa hàng chưa có sản phẩm đủ điều kiện đề xuất Deal.'}</p> : filteredProducts.map(p => {
                 const selected = selectedProductIds.includes(p.id);
                 const locked = Boolean(p.activeDeal?.isLocked);
                 return <button key={p.id} type="button" disabled={locked || busy} aria-pressed={selected} className="exclusive-deal-product" onClick={() => toggleProduct(p)}>
                   <img src={getSafeProductImageUrl(p.imageUrl)} onError={handleProductImageError} alt={p.title} />
-                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong><span>{formatMoney(p.price)}</span><DealProductRate product={p} offer={selected ? rate : undefined} />{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
+                  <span className="exclusive-deal-product-info"><strong>{p.title}</strong>{sourceProduct ? <span>{p.storeName}</span> : <><span>{formatMoney(p.price)}</span><DealProductRate product={p} offer={selected ? rate : undefined} /></>}{p.activeDeal && <small>Đang có Deal {p.activeDeal.effectiveRate}%{locked && p.activeDeal.remainingDays != null ? ` · Còn ${p.activeDeal.remainingDays} ngày` : ''}</small>}</span>
                   <span className="exclusive-deal-check" aria-hidden="true">{locked ? <Lock size={13} /> : selected ? <Check size={14} /> : null}</span>
                 </button>;
               })}
             </div>
           </section>
-          <section className="exclusive-deal-terms" aria-label="Điều kiện Deal">
+          <fieldset disabled={!!sourceProduct && !selectedProducts.length} className="exclusive-deal-terms" aria-label="Điều kiện Deal">
             <h3>Điều kiện Deal</h3>
-            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Hoa hồng Deal đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" readOnly={!available} min={minRate} max={maxRate} step="0.1" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={()=>{if(rate==='')setRate(null)}} required /><span>%</span></div>
-              <div className="exclusive-deal-presets" role="group" aria-label="Mức thù lao gợi ý">{presetPills.map(value => <button key={value} type="button" aria-pressed={rate === value} onClick={() => handleRatePreset(value)}>{value}%</button>)}</div>
+            <div className="exclusive-deal-field"><label htmlFor="deal-rate">Thù lao đề xuất *</label><div className="exclusive-deal-unit"><input id="deal-rate" type="number" readOnly={!available} min={minRate} max={maxRate} step="0.1" value={rate} onChange={e => handleRateChange(e.target.value)} onBlur={()=>{if(rate==='')setRate(null)}} required /><span>%</span></div>
+              {!sourceProduct && <div className="exclusive-deal-presets" role="group" aria-label="Mức thù lao gợi ý">{presetPills.map(value => <button key={value} type="button" aria-pressed={rate === value} onClick={() => handleRatePreset(value)}>{value}%</button>)}</div>}
               {available && isRateInvalid && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Nhập mức Deal từ {minRate}% đến {maxRate}%.</p>}
               {policyProduct && policy && !available && <p role="alert" className="mt-2 text-xs text-[#DC2626]">Không có mức Deal cao hơn thù lao tiêu chuẩn trong giới hạn hiện tại.</p>}
-              <DealApprovalInfo offer={rate} threshold={approvalThreshold} ceiling={maxRate} />
+              {(!sourceProduct || Number(rate)>approvalThreshold) && <DealApprovalInfo offer={rate} threshold={approvalThreshold} ceiling={maxRate} />}
             </div>
             <div className="exclusive-deal-targets">
               <div className="exclusive-deal-field"><label htmlFor="deal-orders">KPI đơn hàng *</label><div className="exclusive-deal-unit"><input id="deal-orders" type="number" min="1" max="10000" step="1" value={targetOrders} onChange={e => setTargetOrders(e.target.value === '' ? '' : Math.max(1, Math.min(10000, Math.round(Number(e.target.value)))))} onBlur={() => setTargetOrders(prev => prev === '' ? 30 : Math.max(1, Math.min(10000, Math.round(Number(prev)))))} required /><span>đơn</span></div></div>
               <DealTermField id="deal-days" value={duration} disabled={busy}/>
             </div>
-            <DealDatePreview days={duration.days}/>
+            <DealDatePreview days={duration.days} summary={!!sourceProduct}/>
             <div className="exclusive-deal-field"><label htmlFor="deal-plan">Kế hoạch nội dung *</label><textarea id="deal-plan" value={plan} onChange={e => setPlan(e.target.value)} placeholder="Nội dung review và kênh chia sẻ (tối thiểu 5 ký tự)…" rows={3} minLength={5} maxLength={1000} required /></div>
             {error && <p className="exclusive-deal-error" role="alert"><AlertCircle size={16} />{error}</p>}
-          </section>
+          </fieldset>
         </div>
-        <footer className="exclusive-deal-footer"><span>{selectedProductIds.length} sản phẩm đã chọn</span><div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={!policy || isRateInvalid || busy || loading || !selectedProductIds.length}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Handshake size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
+        <footer className="exclusive-deal-footer">{!sourceProduct && <span>{selectedProductIds.length} sản phẩm đã chọn</span>}<div><button type="button" disabled={busy} onClick={onClose}>Hủy</button><button type="submit" disabled={!policy || isRateInvalid || busy || loading || !selectedProducts.length}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}{busy ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
       </form>
     </div>
   </div>;

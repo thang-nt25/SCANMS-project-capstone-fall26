@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
-import { ShoppingBag, ShoppingCart, ChevronRight } from 'lucide-react';
+import { ShoppingBag, ShoppingCart } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { formatMoney, getSafeProductImageUrl } from '@/utils/marketplace.utils';
 
-export function HeaderCartPreview({ count, onOpenCart }: { count: number; onOpenCart: () => void }) {
+export function HeaderCartPreview({ count, onOpenCart, showCount = false }: { count: number; showCount?: boolean; onOpenCart: () => void }) {
   const { cart, isCartOpen, isCheckoutOpen } = useCart();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, right: 12, maxHeight: 360 });
@@ -65,7 +65,8 @@ export function HeaderCartPreview({ count, onOpenCart }: { count: number; onOpen
   }, [open]);
 
   return <>
-    <button ref={trigger} type="button" className="bg-[#f5e8d5] hover:bg-[#eedfc6] border border-[#e9d5b6] hover:border-[#b8862f] rounded-full py-3 px-5.5 text-[#302317] cursor-pointer inline-flex items-center justify-center gap-2 font-bold text-[13.5px] transition-all duration-200 shadow-[0_2px_6px_rgba(82,53,20,0.04)] hover:-translate-y-px" aria-label="Giỏ hàng"
+    <button ref={trigger} type="button" className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#1A1612] transition-colors hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]" aria-description={count + " sản phẩm"}
+      aria-label="Giỏ hàng"
       aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
       onPointerEnter={event => { if (event.pointerType === 'mouse') show(); }}
       onPointerLeave={closeSoon}
@@ -80,12 +81,14 @@ export function HeaderCartPreview({ count, onOpenCart }: { count: number; onOpen
         }
       }}
       onClick={() => { hide(); onOpenCart(); }}>
-      <span className="relative inline-flex items-center justify-center">
-        <ShoppingCart size={19} aria-hidden="true" className="text-[#1A1612]" />
-        {count > 0 && <span className="absolute -top-1.5 -right-2 grid min-w-[18px] h-[18px] place-items-center px-1 border-[1.5px] border-white rounded-full bg-[#C59B58] text-white text-[10px] font-bold shadow-[0_1px_3px_rgba(0,0,0,0.18)]">{count > 99 ? '99+' : count}</span>}
+      <span className="relative inline-flex" aria-hidden="true">
+        <ShoppingCart size={showCount ? 24 : 21} />
+        {showCount && count > 0 && (
+          <span className="absolute -right-2 -top-2 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[#C59B58] px-1 text-[10px] font-bold leading-none text-[#231D15]">
+            {count > 99 ? '99+' : count}
+          </span>
+        )}
       </span>
-      <span className="hidden sm:inline text-xs font-bold text-[#1A1612]">Giỏ hàng</span>
-      <ChevronRight size={14} className="text-[#7D715E] hidden sm:inline" />
     </button>
     {open && createPortal(
       <div ref={panel} id={id} role="dialog" aria-label="Xem nhanh giỏ hàng"

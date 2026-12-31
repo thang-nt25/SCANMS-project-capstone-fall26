@@ -241,7 +241,7 @@ export class ChatService {
           },
         },
       },
-      customer: { select: { id: true, fullName: true, role: true } },
+      customer: { select: { id: true, fullName: true, role: true, avatarUrl: true } },
       chatMessages: {
         orderBy: { createdAt: 'desc' as const },
         take: 1,
@@ -367,7 +367,7 @@ export class ChatService {
             },
           },
         },
-        customer: { select: { id: true, fullName: true, role: true } },
+        customer: { select: { id: true, fullName: true, role: true, avatarUrl: true } },
         chatMessages: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -471,7 +471,7 @@ export class ChatService {
             },
           },
         },
-        customer: { select: { id: true, fullName: true, role: true } },
+        customer: { select: { id: true, fullName: true, role: true, avatarUrl: true } },
       },
     });
     if (!conv) throw new NotFoundException('Không tìm thấy hội thoại');
@@ -591,6 +591,9 @@ export class ChatService {
         where: {
           id: couponId,
           storeId,
+          benefitType: 'GOODS',
+          fundingSource: 'SHOP_FUNDED',
+          collaborator: { role: 'COLLABORATOR', isActive: true, isDeleted: false },
           status: CouponStatus.ACTIVE,
           deletedAt: null,
           store: {
@@ -807,7 +810,10 @@ export class ChatService {
         mediaName: true,
         createdAt: true,
         isRead: true,
-        sender: { select: { id: true, fullName: true, role: true } },
+        sender: { select: {
+          id: true, fullName: true, role: true, avatarUrl: true,
+          collaboratorProfile: { select: { avatarUrl: true } },
+        } },
         ...(messageReplies ? { replyToId: true, replyTo: { select: chatReplySelect } } : {}),
       },
     });
@@ -930,6 +936,44 @@ export class ChatService {
           throw new ForbiddenException('Mã tin nhắn không hợp lệ');
         }
         return existing;
+      }
+    }
+    if (messageText.trimStart().startsWith('{')) {
+      let card;
+      try { card = JSON.parse(messageText); } catch { /* ordinary text */ }
+      if (card?.type === 'ORDER_SHARE') {
+        if (!fromShop || !conversation.customerId) throw new ForbiddenException('Chỉ cửa hàng được gửi đơn cho khách.');
+        const ids: string[] = card.orderIds;
+        if (!Array.isArray(ids) || !ids.length || ids.length > 5 || new Set(ids).size !== ids.length ||
+            ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) ||
+            typeof card.message !== 'string') throw new BadRequestException('Thông tin đơn hàng không hợp lệ.');
+        const rows = await this.prisma.order.findMany({
+          where: { id: { in: ids }, storeId: conversation.storeId, customerId: conversation.customerId },
+          select: {
+            id: true, externalOrderSn: true, status: true, finalAmount: true, rawPayload: true,
+            store: { select: { logoUrl: true, name: true } },
+            returnRequests: { select: { status: true, refund: { select: { status: true } } } },
+            _count: { select: { orderItems: true } },
+            orderItems: { take: 1, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: {
+              quantity: true, product: { select: { title: true, imageUrl: true } },
+              variant: { select: { name: true, imageUrl: true } },
+            } },
+          },
+        });
+        const orders = ids.map(id => {
+          const row = rows.find(item => item.id === id);
+          if (!row) throw new ForbiddenException('Đơn hàng không thuộc hội thoại này.');
+          const raw = (row.rawPayload || {}) as Record<string, unknown>;
+          const item = row.orderItems[0];
+          const refunded = raw.paymentStatus === 'REFUNDED' || row.returnRequests.some(r =>
+            r.status === 'REFUNDED' || r.refund?.status === 'SUCCEEDED');
+          return { id, code: row.externalOrderSn, status: refunded ? 'REFUNDED' : row.status,
+            total: Number(row.finalAmount), tracking: String(raw.trackingNumber || raw.ghnOrderCode || ''),
+            carrier: String(raw.shippingProvider || raw.carrier || (raw.ghnOrderCode ? 'GHN' : '')),
+            title: item?.product.title || 'Đơn hàng', image: item?.variant?.imageUrl || item?.product.imageUrl,
+            variant: item?.variant?.name, quantity: item?.quantity, extra: Math.max(0, row._count.orderItems - 1) };
+        });
+        messageText = JSON.stringify({ type: 'ORDER_SHARE', message: card.message, store: rows[0].store, orders });
       }
     }
     if (replyToId) {
@@ -1090,25 +1134,50 @@ export class ChatService {
     };
   }
 
-  async searchCustomers(ownerId: string, q?: string) {
+  async searchCustomers(ownerId: string, q?: string, filter?: string, page?: string) {
     const store = await this.prisma.store.findFirst({
       where: { ownerId, isDeleted: false }, select: { id: true },
     });
     if (!store) throw new ForbiddenException('Bạn chưa sở hữu gian hàng.');
     const keyword = (q || '').trim().slice(0, 200);
-    return this.prisma.user.findMany({
-      where: {
-        ...this.shopCustomerWhere(store.id),
-        ...(keyword ? { AND: [{ OR: [
-          { fullName: { contains: keyword, mode: 'insensitive' } },
-          { email: { contains: keyword, mode: 'insensitive' } },
-          { phoneNumber: { contains: keyword, mode: 'insensitive' } },
-        ] }] } : {}),
-      },
-      select: { id: true, fullName: true, avatarUrl: true },
-      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
-      take: 50,
-    });
+    const storeId = store.id;
+    const where: Prisma.UserWhereInput = {
+      ...this.shopCustomerWhere(storeId),
+      ...(filter === 'orders' ? { customerOrders: { some: { storeId } } } : {}),
+      ...(filter === 'contact' ? { customerConversations: { some: { storeId } } } : {}),
+      ...(keyword ? { AND: [{ OR: [
+        { fullName: { contains: keyword, mode: 'insensitive' } },
+        { email: { contains: keyword, mode: 'insensitive' } },
+        { phoneNumber: { contains: keyword, mode: 'insensitive' } },
+        { customerOrders: { some: { storeId, externalOrderSn: { contains: keyword, mode: 'insensitive' } } } },
+      ] }] } : {}),
+    };
+    const orderBy: Prisma.UserOrderByWithRelationInput[] = [{ fullName: 'asc' }, { id: 'asc' }];
+    const identity = { id: true, fullName: true, avatarUrl: true } as const;
+    if (page === undefined) {
+      return this.prisma.user.findMany({ where, select: identity, orderBy, take: 50 });
+    }
+    const size = 10;
+    const index = Math.min(1000000, Math.max(1, parseInt(page, 10) || 1));
+    const [total, rows] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where, orderBy, skip: (index - 1) * size, take: size,
+        select: {
+          ...identity,
+          _count: { select: { customerOrders: { where: { storeId } } } },
+          customerOrders: { where: { storeId }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
+          customerConversations: { where: { storeId }, take: 1, select: { id: true } },
+        },
+      }),
+    ]);
+    return {
+      total, pages: Math.ceil(total / size),
+      items: rows.map(({ _count, customerOrders, customerConversations, ...customer }) => ({
+        ...customer, orderCount: _count.customerOrders, lastOrderAt: customerOrders[0]?.createdAt ?? null,
+        hasConversation: customerConversations.length > 0,
+      })),
+    };
   }
 
   // ---- Shop tìm kiếm KOL/CTV để bắt đầu chat ----

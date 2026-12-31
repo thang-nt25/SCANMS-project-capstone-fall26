@@ -9,6 +9,9 @@ const base = process.env.GHN_UI_TEST_URL;
 const executablePath = process.env.ADDRESS_MAP_UI_BROWSER_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 test('address map recovers from unavailable tiles/geocoder and explains denied device location', { skip: !base || !existsSync(executablePath), timeout: 60000 }, async () => {
   const origin = new URL(base).origin;
+  const viteSource = await (await fetch(origin + '/src/components/customer/AddressLocationPicker.tsx')).text();
+  const reactModule = viteSource.match(/\/node_modules\/[^"' ]+\/deps\/react\.js(?:\?v=[a-z0-9]+)?/)?.[0];
+  assert.ok(reactModule, 'Expected the Vite React module URL');
   assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
   const browser = await puppeteer.launch({ executablePath, headless: true });
   try {
@@ -29,8 +32,8 @@ test('address map recovers from unavailable tiles/geocoder and explains denied d
       const url = new URL(request.url());
       if (url.pathname === '/@vite/client') return request.respond({ status: 200, contentType: 'application/javascript', body: 'export const createHotContext=()=>({accept(){},dispose(){},on(){},off(){},send(){},invalidate(){},prune(){},data:{}});export const injectQuery=(url)=>url;const styles=new Map();export function updateStyle(id,css){let el=styles.get(id);if(!el){el=document.createElement("style");document.head.appendChild(el);styles.set(id,el);}el.textContent=css;}export function removeStyle(id){styles.get(id)?.remove();styles.delete(id);}' });
       if (url.pathname === '/__address-map-qa') return request.respond({ status: 200, contentType: 'text/html', body: `<html><head><script type="module">import RefreshRuntime from '/@react-refresh'; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{}; window.$RefreshSig$=()=>type=>type; window.__vite_plugin_react_preamble_installed__=true;</script></head><body><div id="root"></div><script type="module">
-        import React from '/node_modules/.vite/deps/react.js';
-        import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+        import React from '${reactModule}';
+        import ReactDOM from '${reactModule.replace('react.js', 'react-dom_client.js')}';
         import {AddressLocationPicker} from '/src/components/customer/AddressLocationPicker.tsx';
         import '/src/index.css';
         ReactDOM.createRoot(document.getElementById('root')).render(React.createElement('div',{style:{width:'min(720px,100%)',padding:16}},React.createElement(AddressLocationPicker,{addressQuery:'Phan Huy Ich, Ho Chi Minh, Viet Nam',onChange:result=>{window.__picked=result;}})));

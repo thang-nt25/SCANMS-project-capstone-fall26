@@ -276,8 +276,9 @@ export class AffiliateDealsService {
     const proposal = await this.prisma.exclusiveDealProposal.findUnique({
       where: { id },
       include: {
-        store: { select: { isDeleted: true, name: true } },
-        referralLink: true,
+        store: { select: { id: true, ownerId: true, deletedAt: true, isDeleted: true, name: true, categoryName: true } },
+        collaborator: { select: { collaboratorProfile: { select: { tier: { select: { name: true } } } } } },
+        referralLink: { select: { shortCode: true, customCouponCode: true } },
         product: { select: { id: true, title: true, imageUrl: true, price: true } },
         scopeProducts: { include: { product: { select: { id: true, title: true, imageUrl: true, price: true } } } },
       },
@@ -285,8 +286,8 @@ export class AffiliateDealsService {
     if (!proposal || proposal.store.isDeleted)
       throw new NotFoundException('Không tìm thấy đề nghị VIP.');
     if (role !== UserRole.COLLABORATOR || proposal.collaboratorId !== userId)
-      await this.assertStoreAccess(proposal.storeId, userId, role);
-    const commissionPolicy=await readStoreCommissionPolicy(this.prisma,proposal.storeId);
+      await this.assertStoreAccess(proposal.storeId, userId, role, proposal.store);
+    const commissionPolicy=await readStoreCommissionPolicy(this.prisma, { id: proposal.storeId, categoryName: proposal.store.categoryName });
     const shortCode = proposal.referralLink?.shortCode;
     return {
       id: proposal.id,
@@ -303,6 +304,8 @@ export class AffiliateDealsService {
       productTitle: proposal.product?.title,
       storeName: proposal.store.name,
       publicCommissionRate: commissionPolicy.baseRate,
+      categoryEffectiveAt: commissionPolicy.categoryEffectiveAt,
+      standardRate: storeStandardRate(commissionPolicy, proposal.collaborator?.collaboratorProfile?.tier?.name),
       approvalThreshold:commissionPolicy.approvalThreshold,maxRate:commissionPolicy.maxRate,maxVoucherRate:commissionPolicy.maxVoucherRate,policyVersion:commissionPolicy.version,
       approvedCommissionRate: proposal.approvedCommissionRate,
       proposedCommissionRate: proposal.proposedCommissionRate,
@@ -322,8 +325,9 @@ export class AffiliateDealsService {
     storeId: string,
     userId: string,
     role: UserRole,
+    loadedStore?: { id: string; ownerId: string | null; name: string; deletedAt: Date | null; isDeleted: boolean },
   ) {
-    const store = await this.prisma.store.findUnique({
+    const store = loadedStore ?? await this.prisma.store.findUnique({
       where: { id: storeId },
       select: {
         id: true,

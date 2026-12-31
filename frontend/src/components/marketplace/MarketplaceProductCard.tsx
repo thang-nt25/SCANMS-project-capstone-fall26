@@ -9,6 +9,7 @@ import { authService } from '@/services/auth.service';
 import { VariantPreviewImage } from './VariantPreviewImage';
 
 interface Props {
+  compact?: boolean;
   product: Product;
   wished: boolean;
   onWishlist: () => void;
@@ -17,7 +18,7 @@ interface Props {
   onChoosingChange: (open: boolean) => void;
 }
 
-export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase, choosing, onChoosingChange }: Props) {
+export function MarketplaceProductCard({ compact = false, product, wished, onWishlist, onPurchase, choosing, onChoosingChange }: Props) {
   const [variantId, setVariantId] = useState('');
   const setChoosing = onChoosingChange;
   const [intent, setIntent] = useState<'cart' | 'buy'>('cart');
@@ -118,10 +119,10 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
         <Link to={product.storeId ? `/shops/${product.storeId}` : '/search'} className="mb-1.5 inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-[#7D715E] hover:text-[#B88E4F]"><Store size={12} className="shrink-0" /><span className="truncate">{product.brand}</span></Link>
         <h3 className="m-0 line-clamp-2 min-h-10 text-xs font-semibold leading-5 sm:text-sm max-sm:text-[13px] max-sm:leading-[19px]"><Link to={`/products/${product.sku || product.id}`} className="hover:text-[#B88E4F]">{product.name}</Link></h3>
         {product.storeId && <StoreCooperationAction storeId={product.storeId} storeName={product.brand} className="mb-2 mt-2 w-full" />}
-        <div className="mb-2 mt-1.5">
+        <div className={compact ? "catalog-card-meta" : "mb-2 mt-1.5"}>
           <div className="flex min-h-4 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-[#7D715E]">
             {!available && <span className="text-[#D97706]">Tạm hết hàng</span>}
-            {soldCount > 0 && <span data-product-sold-count className="whitespace-nowrap tabular-nums">Đã bán {soldLabel}</span>}
+            {!compact && soldCount > 0 && <span data-product-sold-count className="whitespace-nowrap tabular-nums">Đã bán {soldLabel}</span>}
           </div>
           {isAffiliateOrStaff && product.commissionRate && product.commissionRate > 0 ? (
             <span className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FBF5EB] border border-[#EEDFC6] text-[#8F682E]">
@@ -129,7 +130,11 @@ export function MarketplaceProductCard({ product, wished, onWishlist, onPurchase
             </span>
           ) : null}
         </div>
-        <div className="mt-auto flex min-h-8 flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1 tabular-nums"><strong className="text-base font-bold tracking-tight text-[#1A1612] sm:text-lg">{formatMoney(price)}</strong>{originalPrice > price && <del className="text-[10px] text-[#7D715E]">{formatMoney(originalPrice)}</del>}</div>
+        <div className={compact ? 'catalog-card-price' : 'mt-auto flex min-h-8 flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1 tabular-nums'}>
+          <strong className="text-base font-bold tracking-tight text-[#1A1612] sm:text-lg">{formatMoney(price)}</strong>
+          {originalPrice > price && <del className="text-[10px] text-[#7D715E]">{formatMoney(originalPrice)}</del>}
+          {compact && soldLabel !== '0' && <span data-product-sold-count>Đã bán {soldLabel}</span>}
+        </div>
         <div className="mt-2.5 grid grid-cols-[44px_minmax(0,1fr)] gap-2">
           <button type="button" onClick={() => buy('cart')} disabled={!available} aria-label={`Thêm ${product.name} vào giỏ`} title="Thêm vào giỏ" className="flex h-11 items-center justify-center rounded-xl border border-[#C59B58] text-[#B88E4F] hover:bg-[#FBF5EB] disabled:border-[#EAE4D7] disabled:text-[#7D715E] disabled:opacity-50"><ShoppingCart size={17} /></button>
           <button type="button" onClick={() => buy('buy')} disabled={!available} className="inline-flex h-11 items-center justify-center rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-center text-xs font-semibold leading-4 text-[#231D15] hover:bg-[#F3EFE6] disabled:border-[#EAE4D7] disabled:bg-[#FAF8F5] disabled:text-[#7D715E]">{!available ? 'Hết hàng' : 'Mua ngay'}</button>

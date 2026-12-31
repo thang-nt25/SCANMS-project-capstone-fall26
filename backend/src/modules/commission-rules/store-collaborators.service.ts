@@ -414,10 +414,24 @@ export class StoreCollaboratorsService {
     return store;
   }
 
-  async getShopTeam(ownerId: string, storeId?: string) {
+  async getShopTeam(ownerId: string, storeId?: string, from?: string, to?: string) {
+    const parseDay = (value?: string) => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+        throw new BadRequestException('Cần chọn đủ ngày bắt đầu và kết thúc.');
+      const day = new Date(value + 'T00:00:00Z');
+      if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value)
+        throw new BadRequestException('Ngày không hợp lệ.');
+      return day.getTime() - 7 * 3600000;
+    };
+    const range = from === undefined && to === undefined ? undefined : {
+      gte: new Date(parseDay(from)),
+      lt: new Date(parseDay(to) + 86400000),
+    };
+    if (range && range.gte >= range.lt)
+      throw new BadRequestException('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
     const store = await this.getOwnedStore(ownerId, storeId);
     const cacheKey = `store:team:${store.id}`;
-    if (this.cacheService) {
+    if (!range && this.cacheService) {
       const cached = await this.cacheService.get(cacheKey);
       if (cached) return cached;
     }
@@ -505,6 +519,7 @@ export class StoreCollaboratorsService {
         where: {
           storeId: store.id,
           attributedCollaboratorId: { in: collabIds },
+          ...(range && { createdAt: range }),
           status: { in: ['DELIVERED', 'COMPLETED'] },
         },
         _sum: {
@@ -520,6 +535,7 @@ export class StoreCollaboratorsService {
           product: { storeId: store.id },
           collaboratorId: { in: collabIds },
           status: 'COMPLETED',
+          ...(range && { videoSubmittedAt: range }),
         },
         select: { collaboratorId: true },
       }),
@@ -581,13 +597,14 @@ export class StoreCollaboratorsService {
     }));
 
     const teamResult = {
+      ...(range && { period: { from, to } }),
       store: { id: store.id, name: store.name },
       members: enrichedMembers,
       pendingRequests: enrichedPending,
       pendingCount: enrichedPending.length,
       closedRelations: enrichedClosed,
     };
-    if (this.cacheService) {
+    if (!range && this.cacheService) {
       await this.cacheService.set(cacheKey, teamResult, 60);
     }
     return teamResult;
@@ -703,6 +720,14 @@ export class StoreCollaboratorsService {
       collaborator,
       store,
     };
+  }
+
+  getApprovedReportStores(collaboratorId: string) {
+    return this.prisma.storeCollaborator.findMany({
+      where: { collaboratorId, status: 'APPROVED' },
+      select: { storeId: true, status: true, store: { select: { id: true, name: true, logoUrl: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
   }
 
   async getMyInvitations(collaboratorId: string) {

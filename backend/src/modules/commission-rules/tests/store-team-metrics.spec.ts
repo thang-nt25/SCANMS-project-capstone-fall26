@@ -30,6 +30,19 @@ describe('Store team measured performance', () => {
     service = new StoreCollaboratorsService(prisma);
   });
 
+  it('uses inclusive Vietnam dates for orders and submitted videos', async () => {
+    await service.getShopTeam('owner', 'store-a', '2026-12-01', '2026-12-31');
+    const range = {
+      gte: new Date('2026-11-30T17:00:00Z'),
+      lt: new Date('2026-12-31T17:00:00Z'),
+    };
+    expect(prisma.order.groupBy.mock.calls[0][0].where.createdAt).toEqual(range);
+    expect(prisma.sampleProductRequest.findMany.mock.calls[0][0].where.videoSubmittedAt).toEqual(range);
+  });
+
+  it.each([['2026-02-29', '2026-03-01'], ['2026-12-02', '2026-12-01'], ['2026-01-01', undefined]])('rejects invalid range %s to %s', async (from, to) => {
+    await expect(service.getShopTeam('owner', 'store-a', from, to)).rejects.toMatchObject({ status: 400 });
+  });
   it('does not turn global commission/order counters into Store sales', async () => {
     const result = await service.getShopTeam('staff', 'store-a');
     expect(result.members[0].stats).toEqual({

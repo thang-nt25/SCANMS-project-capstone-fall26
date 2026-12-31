@@ -313,6 +313,8 @@ enum CouponRedemptionStatus {
 // ==========================================
 
 model User {
+  supportCases SupportCase[]
+  supportEvents SupportEvent[]
   recordedProductCosts ProductUnitCost[]
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String    @unique @db.VarChar(255)
@@ -2222,4 +2224,31 @@ model CustomerWithdrawal {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   @@index([userId, createdAt])
   @@map("customer_withdrawals")
+}
+
+model SupportCase {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  owner User @relation(fields:[ownerId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  subject String @db.VarChar(120)
+  status String @default("OPEN")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  events SupportEvent[]
+  @@index([ownerId,updatedAt],map:"support_owner_idx")
+  @@index([status,updatedAt],map:"support_queue_idx")
+  @@map("support_cases")
+}
+model SupportEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  caseId String @map("case_id") @db.Uuid
+  ticket SupportCase @relation(fields:[caseId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  senderId String @map("sender_id") @db.Uuid
+  sender User @relation(fields:[senderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  body String
+  status String?
+  mime String?
+  media Bytes?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@index([caseId,createdAt],map:"support_thread_idx")
+  @@map("support_events")
 }

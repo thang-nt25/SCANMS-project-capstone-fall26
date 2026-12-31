@@ -1,241 +1,468 @@
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy, Package, ShoppingBag, Store } from 'lucide-react';
-import { analyticsService, type ReferralOrderItem } from '../../services/analytics.service';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowUpDown,
+  CircleCheck, CircleX, RotateCcw, Undo2, Banknote, Calculator,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coins,
+  Copy,
+  Download,
+  Filter,
+  Package,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
+import type { ReferralOrderItem as Order } from '../../services/analytics.service';
 import { handleProductImageError } from '../../utils/image-fallback.utils';
-import { kolOrderCommissionStatus } from '../../utils/kol-order-status';
+import { kolOrderCommissionStatus as status } from '../../utils/kol-order-status';
+import { toast } from '../../utils/toast';
 import { KolReferralOrderDialog } from '../../components/affiliate/KolReferralOrderDialog';
-import KolProductCommissionTable from '../../components/affiliate/KolProductCommissionTable';
+import { authService } from '../../services/auth.service';
+import { loadReportStores, mergeReportStores, amount, exportReport, isValidReportOrder, loadOrders, money, summarize, time } from './kol-report-data';
+import './kol-overview.css';
+import './kol-report.css';
+import { walletService } from '../../services/wallet.service';
 
-type ReportTab = 'orders' | 'products' | 'stores';
+const tabs = [
+  { id: 'orders', label: 'Đơn hàng', title: 'Báo cáo tiếp thị', Icon: ShoppingBag },
+  { id: 'products', label: 'Sản phẩm', title: 'Báo cáo sản phẩm', Icon: Package },
+  { id: 'stores', label: 'Cửa hàng', title: 'Báo cáo cửa hàng', Icon: Store },
+] as const;
+const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replaceAll('đ', 'd');
+const stateIcons = {
+  'Tạm tính': Calculator,
+  'Chờ đối soát': Clock,
+  'Đã đối soát': CircleCheck,
+  'Đã chi trả': Banknote,
+  'Đã thu hồi': RotateCcw,
+  'Đã hủy': CircleX,
+  'Đã hoàn trả': Undo2,
+};
+const statuses = Object.keys(stateIcons);
+function OrderState({ label }: { label: keyof typeof stateIcons }) {
+  const Icon = stateIcons[label];
+  return <span data-state={label}><Icon size={16} aria-hidden />{label}</span>;
+}
+const empty: Order[] = [];
+function Photo({ src, shop = false }: { src?: string; shop?: boolean }) {
+  return src ? <img src={src} alt="" onError={handleProductImageError} /> : shop ? <Store /> : <Package />;
+}
+
 export default function KolMarketingReportsPage() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const activeTab: ReportTab = ['orders', 'products', 'stores'].includes(params.get('tab') || '') ? params.get('tab') as ReportTab : 'orders';
-  const setActiveTab = (tab: ReportTab) => setParams({ tab });
-  const [copiedOrderSn, setCopiedOrderSn] = useState<string | null>(null);
-  const [ordersPage, setOrdersPage] = useState(1);
-  const [selectedStore, setSelectedStore] = useState<{ id: string; name: string } | null>(null);
-  const [selectedOrder, setSelectedOrder] = useState<ReferralOrderItem | null>(null);
-  const { data: referralOrdersData, isFetching: isFetchingReferralOrders } = useQuery({
-    queryKey: ['kol-referral-orders', 'report-v2', ordersPage, selectedStore?.id],
-    queryFn: () => analyticsService.getCollaboratorReferralOrders({ limit: 10, page: ordersPage, storeId: selectedStore?.id }, true).catch(() => null),
-    staleTime: 1000 * 60 * 2,
-    placeholderData: keepPreviousData,
+  const tab = tabs.find((t) => t.id === params.get('tab')) ?? tabs[0];
+  const products = tab.id === 'products';
+  const orders = tab.id === 'orders',
+    stores = tab.id === 'stores';
+  const [days, setDays] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<'fee' | 'orders' | 'count'>('fee');
+  const [selected, setSelected] = useState<Order | null>(null);
+  const [saving, setSaving] = useState(false);
+  const viewerId = authService.getCurrentUser()?.id;
+  const partners = useQuery({
+    queryKey: ['kol-report-stores', viewerId],
+    queryFn: loadReportStores,
+    enabled: !!viewerId,
+    refetchInterval: stores ? 5000 : 30000,
+    refetchOnWindowFocus: 'always',
+    retry: 1,
   });
-
-  const { data: topProductsData, isFetching: isFetchingProducts } = useQuery({
-    queryKey: ['kol-top-products'],
-    queryFn: () => analyticsService.getCollaboratorTopProducts(10).catch(() => null),
-    staleTime: 1000 * 60 * 3,
-    placeholderData: keepPreviousData,
+  const refreshPartners = partners.refetch;
+  useEffect(() => {
+    if (!viewerId) return;
+    const refresh = () => { void refreshPartners(); };
+    window.addEventListener('scanms_cooperation_changed', refresh);
+    if (stores) refresh();
+    return () => window.removeEventListener('scanms_cooperation_changed', refresh);
+  }, [viewerId, stores, refreshPartners]);
+  const query = useQuery({
+    queryKey: ['kol-marketing-report', viewerId, 'all'],
+    queryFn: loadOrders,
+    staleTime: 10000,
   });
-
-  const referralOrders = referralOrdersData?.items || [];
-  const topProducts = topProductsData?.items || [];
-
-  const storeBreakdown = referralOrdersData?.stores || [];
-
-
-  return <section id="kol-overview" className="kol-marketing-reports flex min-w-0 flex-col gap-4 pb-8" aria-label="Báo cáo tiếp thị">
-    <header className="kol-report-page-heading"><Link to="/collaborator/dashboard"><ArrowLeft size={16}/>Tổng quan</Link></header>
-      <div className="flex flex-col min-w-0 rounded-2xl border border-[#EAE4D7] bg-white shadow-xs overflow-hidden">
-        {/* Khay tab điều hướng */}
-        <div className="px-3 py-3 border-b border-[#EAE4D7] bg-white">
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5" role="group" aria-label="Loại báo cáo tiếp thị">
-            {([
-              { id: 'orders', label: 'Đơn hàng', count: referralOrdersData?.total || 0 },
-              { id: 'products', label: 'Sản phẩm', count: topProductsData?.totalProducts || 0 },
-              { id: 'stores', label: 'Cửa hàng', count: storeBreakdown.length },
-            ] as const).map((tab, index) => (
-              <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center justify-center gap-2 min-h-[42px] sm:min-h-[46px] px-2.5 py-2 border rounded-[10px] text-[11px] sm:text-[12px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#b88e4f] focus-visible:outline-offset-2 ${activeTab === tab.id ? "border-[#eedfc6] bg-[#fbf5eb] text-[#1a1612] font-semibold" : "border-[#eae4d7] bg-white text-[#7d715e] font-medium"}`}>
-                <span className={`grid place-items-center shrink-0 w-[25px] h-[25px] border rounded-full text-[11px] font-normal ${activeTab === tab.id ? "border-[#c59b58] text-[#9a7135]" : "border-[#eae4d7]"}`} aria-hidden="true">{index + 1}</span>
-                <span>{tab.label}</span><small className="rounded-[5px] px-[5px] py-[1px] bg-[#faf8f5] text-[10px] tabular-nums text-[#7d715e]">{tab.count}</small>
-              </button>
-            ))}
-          </div>
-
-          {selectedStore && activeTab === 'orders' && <div className="kol-store-filter">Cửa hàng: {selectedStore.name}<button type="button" onClick={() => { setSelectedStore(null); setOrdersPage(1); }}>Xóa bộ lọc</button></div>}
-        </div>
-
-        {/* Nội dung Tab 1: Đơn hàng tiếp thị */}
-        {activeTab === 'orders' && !referralOrdersData ? <p role="status" className="kol-report-empty">{isFetchingReferralOrders ? 'Đang tải đơn hàng…' : 'Chưa tải được báo cáo đơn hàng. Vui lòng thử tải lại.'}</p> : activeTab === 'orders' &&
-          (referralOrders.length === 0 ? (
-          <div className="py-10 px-4 text-center flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-xl border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F] flex items-center justify-center mb-2.5">
-              <Package size={22} />
-            </div>
-            <strong className="text-sm font-semibold text-[#1A1612]">Chưa phát sinh đơn hàng qua liên kết</strong>
-            <p className="text-xs text-[#7D715E] max-w-md mt-1 mb-3.5">
-              Khi khách hàng nhấp vào link tiếp thị và đặt mua sản phẩm, đơn hàng và hoa hồng tạm tính sẽ xuất hiện ngay tại đây.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate('/collaborator/marketing?tab=links')}
-              className="px-3.5 py-2 rounded-xl bg-[#C59B58] hover:bg-[#B88E4F] text-[#1A1612] text-xs font-bold transition shadow-xs cursor-pointer"
+  const wallet = useQuery({
+    queryKey: ['kol-wallet', viewerId],
+    queryFn: () => walletService.getMyWallet(true),
+    enabled: orders && days === 0,
+    staleTime: 10000,
+  });
+  const data = useMemo(() => summarize(query.data ?? empty, days), [query.data, days]);
+  const pendingOrders = useMemo(() => data.orders.filter(o => status(o) === 'Chờ đối soát'), [data.orders]);
+  const pending = days === 0 && wallet.data?.pendingBalance != null
+    ? Number(wallet.data.pendingBalance)
+    : pendingOrders.some(o => o.commissionStatus === 'PENDING' && o.settlementAmount == null)
+      ? null : data.pending;
+  const shop = params.get('store');
+  const term = normalize(search.trim());
+  const list = useMemo(() => data.orders.filter(
+    (o) =>
+      (!shop || (o.storeId || o.storeName) === shop) &&
+      (filter === 'valid' ? isValidReportOrder(o) : !filter || status(o) === filter) &&
+      normalize([o.orderCode, o.storeName, ...o.products.map((p) => p.title)].join(' ')).includes(term),
+  ), [data.orders, shop, filter, term]);
+  const reportStores = useMemo(() => mergeReportStores(data.stores, partners.data ?? []),
+    [data.stores, partners.data]);
+  const productStore = products && data.stores.some(s => s.id === shop) ? shop : null;
+  const groups = useMemo(() => orders ? [] : (stores ? reportStores : data.products)
+    .filter((g) => (!productStore || g.storeId === productStore) && normalize(g.name + ' ' + g.store).includes(term))
+    .sort((a, b) => b[sort] - a[sort]), [orders, stores, reportStores, data.products, term, sort, productStore]);
+  const total = orders ? list.length : groups.length;
+  const limit = 10;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const current = Math.min(page, pages);
+  const offset = (current - 1) * limit;
+  const visibleOrders = useMemo(() => list.slice(offset, offset + limit), [list, offset]);
+  useEffect(() => {
+    if (!orders || current >= pages) return;
+    const urls = new Set(list.slice(offset + limit, offset + 2 * limit).map(o => o.products[0]?.imageUrl));
+    for (const url of urls) {
+      if (!url) continue;
+      const image = new Image();
+      image.fetchPriority = 'low';
+      image.src = url;
+    }
+  }, [orders, current, pages, list, offset]);
+  const numbers = [...new Set([1, Math.max(2, current - 1), Math.max(3, current), current + 1, pages])]
+    .filter((n) => n <= pages)
+    .sort((a, b) => a - b);
+  const shareTotal = useMemo(() => products ? groups.reduce((sum, g) => sum + g.fee, 0) : data.fee,
+    [products, groups, data.fee]);
+  const share = (fee: number) =>
+    (shareTotal ? (fee * 100) / shareTotal : 0).toLocaleString('vi-VN', { minimumFractionDigits: products && fee > 0 ? 1 : 0, maximumFractionDigits: 1 }) + '%';
+  const counts = [data.orders.length, data.products.length, reportStores.length];
+  const cards: [string, string | number, typeof Store, string?][] = orders
+    ? [
+        ['Tổng đơn hàng', counts[0], ShoppingBag, counts[1] + ' sản phẩm · ' + counts[2] + ' cửa hàng'],
+        ['Giá trị đơn hàng', money(data.value), Coins, 'Tổng giá trị các đơn'],
+        ['Thù lao đã duyệt', money(data.available), Wallet, 'Theo đơn đã đối soát'],
+        ['Chờ đối soát', pending == null ? '—' : money(pending), Clock,
+          pendingOrders.some(o => o.status === 'RETURN_REQUESTED') ? 'Đang xử lý yêu cầu trả hàng' : 'Thời hạn 14 ngày'],
+      ]
+    : [
+        stores ? ['Cửa hàng', counts[2], Store] : ['Sản phẩm', counts[1], Package],
+        stores ? ['Sản phẩm', counts[1], Package] : ['Đã bán', data.sold, ShoppingCart],
+        ['Đơn hợp lệ', data.valid, ShoppingBag],
+        ['Tổng thù lao', money(data.fee), Coins],
+      ];
+  const headers = orders
+    ? ['Mã đơn hàng', 'Sản phẩm', 'Giá trị đơn', 'Thù lao', 'Trạng thái thù lao']
+    : stores
+      ? ['Cửa hàng', 'Sản phẩm', 'Đơn hàng', 'Thù lao', 'Tỷ trọng thù lao']
+      : ['Sản phẩm', 'Đã bán', 'Đơn hàng', 'Thù lao', 'Tỷ trọng thù lao'];
+  function switchTab(id: string, store?: string, nextFilter = '') {
+    setParams(store ? { tab: id, store } : { tab: id });
+    setPage(1);
+    setSearch('');
+    setFilter(nextFilter);
+    setSort('fee');
+  }
+  async function download() {
+    setSaving(true);
+    try {
+      if (orders)
+        await exportReport(
+          tab.title,
+          ['Mã đơn', 'Thời gian', 'Sản phẩm', 'Cửa hàng', ...headers.slice(2)],
+          list.map((o) => [
+            o.orderCode,
+            time(o.createdAt),
+            o.products.map((p) => p.title).join(', '),
+            o.storeName,
+            o.finalAmount,
+            amount(o),
+            status(o),
+          ]),
+        );
+      else
+        await exportReport(
+          tab.title,
+          stores ? headers : ['Sản phẩm', 'Cửa hàng', ...headers.slice(1)],
+          groups.map((g) =>
+            stores
+              ? [g.name, g.count, g.orders, g.fee, share(g.fee)]
+              : [g.name, g.store, g.count, g.orders, g.fee, share(g.fee)],
+          ),
+        );
+    } catch {
+      toast.error('Không thể xuất báo cáo. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section id="kol-overview" className="report-view flex min-w-0 flex-col" aria-label={tab.title}>
+      <header className="ko-panel">
+        <div className="ko-tools">
+          <h1>
+            <TrendingUp size={21} />
+            {tab.title}
+          </h1>
+          <label>
+            <CalendarDays size={17} />
+            <select
+              aria-label="Thời gian"
+              value={days}
+              onChange={(e) => {
+                setDays(+e.target.value);
+                setPage(1);
+              }}
             >
-              Lấy link chia sẻ ngay
+              <option value="0">Tất cả thời gian</option>
+              {[7, 30, 90].map((d) => (
+                <option key={d} value={d}>
+                  {d} ngày gần nhất
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={15} />
+          </label>
+          <button disabled={saving || !total} onClick={download}>
+            <Download size={17} />
+            {saving ? 'Đang xuất…' : 'Xuất báo cáo'}
+          </button>
+        </div>
+        <nav aria-label="Loại báo cáo">
+          {tabs.map(({ id, label, Icon }, i) => (
+            <button key={id} aria-pressed={tab.id === id} onClick={() => switchTab(id)}>
+              <Icon size={18} />
+              {label}
+              <small>{query.data ? counts[i] : '—'}</small>
             </button>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="kol-orders-table w-full text-left text-xs border-collapse">
-              <thead className="bg-[#FAF8F5] text-[#7D715E] border-b border-[#EAE4D7]">
-                <tr>
-                  <th className="px-3.5 py-2.5 font-bold">Mã / Thời gian đặt</th>
-                  <th className="px-3.5 py-2.5 font-bold">Sản phẩm & Gian hàng</th>
-                  <th className="px-3.5 py-2.5 font-bold text-right">Giá trị đơn</th>
-                  <th className="px-3.5 py-2.5 font-bold text-right">Thù lao ghi nhận</th>
-                  <th className="px-3.5 py-2.5 font-bold text-center">Trạng thái đối soát</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EAE4D7]">
-                {referralOrders.map((order) => {
-                  const isReturned = order.status === 'RETURNED' || order.status === 'REFUNDED';
-                  const firstProduct = order.products?.[0];
-                  const otherCount = (order.products?.length || 1) - 1;
-
-                  return (
-                    <tr key={order.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
-                      <td className="px-3.5 py-3 font-mono font-bold text-[#1A1612]">
-                        <div className="flex items-center gap-1.5">
-                          <button type="button" className="kol-order-link" onClick={() => setSelectedOrder(order)}>{order.orderCode}</button>
+          ))}
+        </nav>
+      </header>
+      <div className="ko-cards">
+        {cards.map(([label, value, Icon, hint]) => (
+          <article key={label}>
+            <Icon />
+            <span>{label}</span>
+            {(label === 'Sản phẩm' || label === 'Đơn hợp lệ') && (
+              <button
+                type="button"
+                className="report-card-action"
+                aria-label={'Xem ' + label.toLowerCase()}
+                onClick={() => {
+                  if (label === 'Sản phẩm') switchTab('products');
+                  else switchTab('orders', undefined, 'valid');
+                  document.querySelector('#kol-overview .report-table')?.scrollIntoView({block: 'nearest'});
+                }}
+              />
+            )}
+            <strong>{query.data ? value : '—'}</strong>
+            {hint && <div>{query.data ? hint : '—'}</div>}
+          </article>
+        ))}
+      </div>
+      <section className={'ko-panel report-table ' + tab.id}>
+        <div className="report-tools">
+          <label>
+            <Search size={17} />
+            <input
+              type="search"
+              aria-label="Tìm kiếm"
+              placeholder={orders ? 'Tìm mã đơn, sản phẩm…' : stores ? 'Tìm cửa hàng…' : 'Tìm sản phẩm, cửa hàng…'}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          {products && (
+            <label>
+              <Store size={16} />
+              <select aria-label="Cửa hàng" value={productStore ?? ''} onChange={e => {
+                const next = new URLSearchParams(params);
+                if (e.target.value) next.set('store', e.target.value);
+                else next.delete('store');
+                setParams(next, { replace: true });
+                setPage(1);
+              }}>
+                <option value="">Tất cả cửa hàng</option>
+                {data.stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
+              </select>
+              <ChevronDown size={16} />
+            </label>
+          )}
+          {orders && shop && (
+            <button onClick={() => switchTab('orders')}>
+              {reportStores.find((s) => s.id === shop)?.name || 'Cửa hàng'} ×
+            </button>
+          )}
+          {orders ? (
+            <label>
+              <Filter size={16} />
+              <select
+                aria-label="Trạng thái thù lao"
+                value={filter}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="valid">Đơn hợp lệ ({data.valid})</option>
+                {statuses.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label>
+              <ArrowUpDown size={16} />
+              <select
+                aria-label="Sắp xếp"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as typeof sort);
+                  setPage(1);
+                }}
+              >
+                <option value="fee">Thù lao cao nhất</option>
+                <option value="orders">Nhiều đơn nhất</option>
+                <option value="count">{stores ? 'Nhiều sản phẩm nhất' : 'Bán nhiều nhất'}</option>
+              </select>
+              {products && <ChevronDown size={16} />}
+            </label>
+          )}
+        </div>
+        {stores && partners.isError && <button onClick={() => void refreshPartners()}>
+          Chưa cập nhật được cửa hàng hợp tác. Thử lại
+        </button>}
+        <div className="report-scroll">
+          <table>
+            <thead>
+              <tr>
+                {headers.map((h, index) => {
+                  const sorted = products && index === {count: 1, orders: 2, fee: 3}[sort];
+                  return <th key={h} aria-sort={sorted ? 'descending' : undefined}>{h}{sorted && ' ↓'}</th>;
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {orders
+                ? visibleOrders.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <div className="report-inline">
+                          <button onClick={() => setSelected({...o,commissionAmount:amount(o)})}>{o.orderCode}</button>
                           <button
-                            type="button"
-                            aria-label={`Sao chép mã đơn ${order.orderCode}`}
-                            onClick={() => {
-                              navigator.clipboard.writeText(order.orderCode);
-                              setCopiedOrderSn(order.orderCode);
-                              setTimeout(() => setCopiedOrderSn(null), 1500);
+                            aria-label={'Sao chép ' + o.orderCode}
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(o.orderCode);
+                                toast.success('Đã sao chép mã đơn.');
+                              } catch {
+                                toast.error('Không thể sao chép mã đơn.');
+                              }
                             }}
-                            className="text-[#7D715E] hover:text-[#B88E4F] p-0.5 rounded cursor-pointer"
-                            title="Sao chép mã đơn"
                           >
-                            {copiedOrderSn === order.orderCode ? (
-                              <Check size={12} className="text-[#059669]" />
-                            ) : (
-                              <Copy size={12} />
-                            )}
+                            <Copy size={16} />
                           </button>
                         </div>
-                        <time className="kol-order-date" dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleDateString('vi-VN', {
-                          timeZone: 'Asia/Ho_Chi_Minh',
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}</time>
+                        <time>{time(o.createdAt)}</time>
                       </td>
-                      <td className="px-3.5 py-3">
-                        <div className="flex items-center gap-2.5 min-w-0 max-w-xs">
-                          {firstProduct?.imageUrl ? (
-                            <img
-                              src={firstProduct.imageUrl} onError={handleProductImageError}
-                              alt={firstProduct.title}
-                              className="w-8 h-8 rounded-lg object-cover border border-[#EAE4D7] shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-lg bg-[#FAF8F5] border border-[#EAE4D7] flex items-center justify-center shrink-0">
-                              <ShoppingBag size={14} className="text-[#B88E4F]" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <span className="font-semibold text-[#1A1612] truncate block" title={firstProduct?.title}>
-                              {firstProduct?.title || 'Sản phẩm tiếp thị'}
-                              {otherCount > 0 && ` (+${otherCount})`}
-                            </span>
-                            <span className="text-[10px] text-[#7D715E] truncate block">
-                              {order.storeName}
-                            </span>
+                      <td>
+                        <div className="report-inline">
+                          <Photo src={o.products[0]?.imageUrl} />
+                          <div>
+                            <b title={o.products.map(p => p.title).join(", ")}>
+                              {o.products[0]?.title || 'Sản phẩm tiếp thị'}
+                              {o.products.length > 1 ? ' (+' + (o.products.length - 1) + ')' : ''}
+                            </b>
+                            <small title={o.storeName}>{o.storeName}</small>
                           </div>
                         </div>
                       </td>
-                      <td className="px-3.5 py-3 text-right font-bold text-[#1A1612] tabular-nums whitespace-nowrap">
-                        {order.finalAmount.toLocaleString('vi-VN')} ₫
+                      <td>{money(o.finalAmount)}</td>
+                      <td className="report-fee" data-state={status(o)}>
+                        {status(o) === 'Đã hủy' ? '—' : (amount(o) > 0 ? '+' : '') + money(amount(o))}
                       </td>
-                      <td className="px-3.5 py-3 text-right font-extrabold text-[#B88E4F] tabular-nums whitespace-nowrap">
-                        {isReturned ? (
-                          <span className="text-rose-600">0 ₫</span>
-                        ) : (
-                          `+${order.commissionAmount.toLocaleString('vi-VN')} ₫`
-                        )}
-                      </td>
-                      <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                        <span className="kol-commission-status" data-status={order.commissionStatus}>{kolOrderCommissionStatus(order)}</span>
+                      <td>
+                        <OrderState label={status(o)} />
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {referralOrdersData && <nav className="kol-report-pagination" aria-label="Phân trang đơn tiếp thị"><div className="ml-auto"><button type="button" disabled={ordersPage <= 1} onClick={() => setOrdersPage(page => page - 1)}>Trước</button><span aria-current="page">{ordersPage} / {Math.max(1, referralOrdersData.totalPages)}</span><button type="button" disabled={ordersPage >= referralOrdersData.totalPages} onClick={() => setOrdersPage(page => page + 1)}>Sau</button></div></nav>}
-          </div>
-        ))}
-
-      {/* Nội dung Tab 2: Hiệu suất theo sản phẩm */}
-      {activeTab === 'products' && (
-        <div className="p-0">
-          {topProductsData === null ? <p className="kol-report-empty">Chưa tải được số liệu sản phẩm.</p> : <KolProductCommissionTable items={topProducts} loading={isFetchingProducts} />}
-        </div>
-      )}
-
-      {/* Nội dung Tab: Phân bổ hoa hồng theo gian hàng */}
-      {activeTab === 'stores' && (
-        <div className="overflow-x-auto">
-          <table className="kol-stores-table w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-[#EAE4D7] bg-[#FAF8F5] text-[11px] font-semibold text-[#7D715E]">
-                <th className="py-3 px-4">Cửa hàng</th>
-                <th className="py-3 px-4 text-center">Số đơn</th>
-                <th className="py-3 px-4 text-right">Doanh số (GMV)</th>
-                <th className="py-3 px-4 text-right">Thù lao ghi nhận</th>
-                <th className="py-3 px-4 text-right">Tỷ trọng thù lao</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EAE4D7]">
-              {!storeBreakdown.length && <tr><td colSpan={5} className="text-center text-[#7D715E]">{referralOrdersData ? 'Chưa có doanh số cửa hàng được ghi nhận.' : 'Chưa tải được số liệu cửa hàng.'}</td></tr>}
-              {storeBreakdown.map((item, idx) => (
-                <tr key={item.storeName || idx} className="hover:bg-[#FBF5EB]/40 transition">
-                  <td className="py-3 px-4 font-semibold text-[#1A1612]">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg border border-[#EAE4D7] bg-[#FAF8F5] flex items-center justify-center text-[#B88E4F] shrink-0">
-                        {item.storeLogo ? <img src={item.storeLogo} alt="" className="size-7 rounded-lg object-contain" onError={event => { event.currentTarget.src = '/assets/store-placeholder.svg'; }}/> : <Store size={14} />}
-                      </div>
-                      <button type="button" className="kol-store-link" onClick={() => { setSelectedStore({ id: item.storeId, name: item.storeName }); setOrdersPage(1); setActiveTab('orders'); }}>{item.storeName}</button>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-center text-[#1A1612] tabular-nums font-medium">
-                    {item.ordersCount}
-                  </td>
-                  <td className="py-3 px-4 text-right font-semibold text-[#1A1612] tabular-nums">
-                    {item.totalRevenue.toLocaleString('vi-VN')} ₫
-                  </td>
-                  <td className="py-3 px-4 text-right font-bold text-[#B88E4F] tabular-nums">
-                    {item.totalCommission.toLocaleString('vi-VN')} ₫
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="inline-flex items-center gap-2 justify-end">
-                      <div className="w-16 h-1.5 rounded-full bg-[#EAE4D7] overflow-hidden">
-                        <div
-                          className="h-full bg-[#C59B58] rounded-full"
-                          style={{ width: `${item.percentage}%` }}
-                        />
-                      </div>
-                      <span className="text-[11px] font-mono text-[#7D715E] w-8 tabular-nums">
-                        {item.percentage.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                  ))
+                : groups.slice(offset, offset + limit).map((g) => (
+                    <tr key={g.id}>
+                      <td>
+                        <div className="report-inline">
+                          <Photo src={g.image} shop={stores} />
+                          {stores ? (
+                            <button onClick={() => switchTab('orders', g.id)}>{g.name}</button>
+                          ) : (
+                            <div><b title={g.name}>{g.name}</b><small title={g.store}>{g.store}</small></div>
+                          )}
+                        </div>
+                      </td>
+                      <td>{g.count}</td>
+                      <td>{g.orders}</td>
+                      <td className="report-fee">{money(g.fee)}</td>
+                      <td>
+                        <div className="report-inline">
+                          {stores && share(g.fee)}
+                          <progress aria-label={'Tỷ trọng thù lao ' + g.name} max={shareTotal || 1} value={g.fee} />
+                          {products && <span>{share(g.fee)}</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
             </tbody>
           </table>
         </div>
-      )}
-    </div>
-
-    {selectedOrder && <KolReferralOrderDialog order={selectedOrder} onClose={() => setSelectedOrder(null)}/>}
-  </section>;
+        {!total && (
+          <div className="report-empty" role="status">
+            {query.isPending || (stores && partners.isLoading) ? (
+              'Đang tải báo cáo…'
+            ) : query.isError ? (
+              <button onClick={() => query.refetch()}>Chưa tải được báo cáo. Thử lại</button>
+            ) : (
+              'Không có dữ liệu phù hợp.'
+            )}
+          </div>
+        )}
+        {pages > 1 && (
+          <footer>
+            {!orders && <span>
+              {offset + 1}–{Math.min(total, offset + limit)} trong {total} {tab.label.toLowerCase()}
+            </span>}
+            <button disabled={current === 1} onClick={() => setPage(current - 1)}>
+              <ChevronLeft size={14} />
+              Trước
+            </button>
+            {numbers.map((n, i) => (
+              <div key={n}>
+                {i > 0 && n > numbers[i - 1] + 1 && '…'}
+                <button aria-label={`Trang ${n}`} aria-current={current === n ? 'page' : undefined} onClick={() => setPage(n)}>
+                  {n}
+                </button>
+              </div>
+            ))}
+            <button disabled={current === pages} onClick={() => setPage(current + 1)}>
+              Sau
+              <ChevronRight size={14} />
+            </button>
+          </footer>
+        )}
+      </section>
+      {selected && <KolReferralOrderDialog order={selected} onClose={() => setSelected(null)} />}
+    </section>
+  );
 }

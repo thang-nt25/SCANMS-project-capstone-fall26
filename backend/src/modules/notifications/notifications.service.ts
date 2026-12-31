@@ -1,3 +1,4 @@
+import { managedStoreWhere } from '../../common/policies/store-access.policy';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../core/database/prisma.service';
@@ -402,6 +403,44 @@ export class NotificationsService {
         SYSTEM: systemUnread,
       },
     };
+  }
+
+  async getShopSidebar(userId: string, requestedStoreId?: string) {
+    const store = await this.prisma.store.findFirst({
+      where: { ...managedStoreWhere(userId), id: requestedStoreId || undefined },
+      select: { id: true },
+    });
+    if (!store) return null;
+    const storeId = store.id;
+    const unread = { isRead: false, senderId: { not: userId } };
+    const [orders, returns, stock, samples, deals, customers, partners, notices] = await Promise.all([
+      this.prisma.order.count({ where: { storeId, status: 'PENDING' } }),
+      this.prisma.returnRequest.count({ where: { order: { storeId }, status: 'REQUESTED' } }),
+      this.prisma.product.count({ where: {
+        storeId, isDeleted: false, isActive: true, moderationStatus: 'APPROVED', stockQuantity: { lte: 5 },
+      } }),
+      this.prisma.sampleProductRequest.count({ where: { product: { storeId }, status: 'PENDING' } }),
+      this.prisma.exclusiveDealProposal.count({ where: { storeId, status: 'PENDING', initiatedById: null } }),
+      this.prisma.chatMessage.count({ where: { ...unread, conversation: { storeId, customerId: { not: null } } } }),
+      this.prisma.chatMessage.count({ where: { ...unread, conversation: { storeId, customerId: null, collaboratorId: { not: null } } } }),
+      this.prisma.notification.findMany({
+        where: { userId, isRead: false, type: { not: 'CHAT_MESSAGE' } },
+        select: { type: true, data: true },
+      }),
+    ]);
+    const alerts = { orders: 0, returns: 0, products: 0, partners: 0, promotions: 0, settings: 0 };
+    for (const { type, data } of notices) {
+      const meta = data as Prisma.JsonObject | null;
+      if (meta?.storeId && meta.storeId !== storeId) continue;
+      const path = String(meta?.actionUrl ?? '').split(/[?#]/)[0];
+      if (path === '/merchant/promotions' || /^(COUPON_|MONTHLY_BONUS|COMMISSION_MILESTONE)/.test(type)) alerts.promotions++;
+      else if (path === '/merchant/settings' || type === 'SPONSORSHIP_REVIEWED') alerts.settings++;
+      else if (path === '/merchant/products' || /^(PRODUCT_|PRICE_PROMOTION_|STOCK_)/.test(type)) alerts.products++;
+      else if (path === '/merchant/kol-hub' || /^(SAMPLE_|EXCLUSIVE_DEAL_|KOL_)/.test(type)) alerts.partners++;
+      else if (meta?.returnId || /^(RETURN_|DISPUTE_|ORDER_RETURN)/.test(type)) alerts.returns++;
+      else if (/^(ORDER_|LIVE_ORDER_)/.test(type)) alerts.orders++;
+    }
+    return { orders, returns, stock, samples, deals, customers, partners, alerts };
   }
 
   /**

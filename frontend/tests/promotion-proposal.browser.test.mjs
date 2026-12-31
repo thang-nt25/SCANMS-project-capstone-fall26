@@ -32,16 +32,23 @@ test('promotion proposal preserves variant ranges, floor distinction, dates, bat
     });
     await page.goto(origin + '/promotion-fixture', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.promotion-light-dialog');
-    assert.equal(await page.$eval('.promotion-light-dialog', el => el.getBoundingClientRect().width), 1000);
+    assert.equal(await page.$eval('.promotion-light-dialog', el => el.getBoundingClientRect().width), 1056);
     assert.equal(await page.$eval('#promotion-reason', el => el.value), '');
-    assert.equal(await page.$eval('.promotion-product-select img', el => el.getBoundingClientRect().width), 32);
+    assert.equal(await page.$eval('.proposal-rows img', el => el.getBoundingClientRect().width), 50);
+    const activeDuration = () => page.$eval('.promotion-light-schedule button[aria-pressed=true]', el => el.textContent);
+    assert.equal(await activeDuration(), '7 ngày');
+    await page.click('.promotion-light-schedule .grid-cols-4 button:nth-child(3)');
+    assert.equal(await activeDuration(), '14 ngày');
+    await page.click('.proposal-price-detail summary');
     const preview = await page.$eval('.promotion-light-preview', el => el.textContent);
     assert.match(preview, /320.000.*400.000/);
     assert.match(preview, /200.000.*240.000/);
     assert.equal(await page.$eval('.promotion-light-body', el => {
       const products = el.querySelector('.promotion-light-products').getBoundingClientRect();
       const preview = el.querySelector('.promotion-light-preview').getBoundingClientRect();
-      return preview.left >= products.right && Math.abs(preview.top - products.top - 30) < 1;
+      const settings = el.querySelector('.promotion-light-settings').getBoundingClientRect();
+      return preview.left >= products.left && preview.right <= products.right + 1 &&
+        settings.left >= products.right && Math.abs(products.top - settings.top) < 1;
     }), true);
     assert.match(await page.$eval('.promotion-proposed-price', el => el.textContent), /272.000/);
     await page.type('#promotion-reason', 'QA discount request reason');
@@ -50,9 +57,9 @@ test('promotion proposal preserves variant ranges, floor distinction, dates, bat
     assert.equal(requests.length, 1);
     assert.equal(requests[0].body.proposedPrice, 272000);
     assert.equal(requests[0].body.variantId, undefined);
-    assert.ok(Date.parse(requests[0].body.endsAt) > Date.parse(requests[0].body.startsAt));
+    assert.equal(Date.parse(requests[0].body.endsAt) - Date.parse(requests[0].body.startsAt), 14 * 86400000);
     assert.equal(await page.$eval('#promotion-reason', el => el.value), 'QA discount request reason');
-    await page.click('[aria-label="Biến thể giảm giá"]');
+    await page.click('.promotion-variant-select');
     await page.$$eval('[role=option]', els => els.find(el => el.textContent.includes('100 ml')).click());
     assert.match(await page.$eval('.promotion-proposed-price', el => el.textContent), /340.000/);
     await page.click('.promotion-discount-tabs button:last-child');
@@ -63,15 +70,31 @@ test('promotion proposal preserves variant ranges, floor distinction, dates, bat
       const settings = el.querySelector('.promotion-light-settings').getBoundingClientRect();
       const preview = el.querySelector('.promotion-light-preview').getBoundingClientRect();
       const schedule = el.querySelector('.promotion-light-schedule').getBoundingClientRect();
-      return settings.bottom <= preview.top && preview.bottom <= schedule.top;
+      return preview.bottom <= settings.top && settings.bottom <= schedule.top;
     }), true);
     await page.setViewport({ width: 1440, height: 1000 });
+    const layout = () => page.evaluate(() => ['.promotion-light-dialog','.promotion-light-settings','.promotion-light-schedule','.promotion-light-footer'].map(selector => {
+      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+    const singleLayout = await layout();
+    assert.equal(await page.$$eval('.proposal-rows input[type=radio]', els => els.length), 2);
     await page.click('.promotion-mode-switch button:last-child');
+    assert.deepEqual(await layout(), singleLayout);
     assert.equal(await page.$$eval('.promotion-light-products input[type=checkbox]', els => els.length), 2);
+    const countChecked = () => page.$$eval('.proposal-rows input:checked', els => els.length);
+    await page.click('.proposal-rows input');
+    assert.equal(await countChecked(), 1);
+    await page.click('.proposal-selection-actions button:last-child');
+    assert.equal(await countChecked(), 0);
+    await page.waitForFunction(() => document.querySelector('[data-sonner-toast]')?.textContent.includes('Đã bỏ chọn 1 sản phẩm'));
+    await page.click('.proposal-selection-actions button:first-child');
+    assert.equal(await countChecked(), 2);
+    await page.waitForFunction(() => document.querySelector('[data-sonner-toast]')?.textContent.includes('Đã chọn tất cả 2 sản phẩm'));
     await page.screenshot({ path: join(tmpdir(), 'scanms-promotion-compact-desktop.png') });
     await page.setViewport({ width: 390, height: 844 });
     assert.equal(await page.$eval('.promotion-light-dialog', el => el.scrollWidth <= el.clientWidth + 1), true);
-    assert.equal(await page.$eval('.promotion-light-body', el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 1);
+    assert.equal(await page.$eval('.promotion-light-body', el => el.querySelector('.promotion-light-products').getBoundingClientRect().bottom <= el.querySelector('.promotion-light-settings').getBoundingClientRect().top), true);
     await page.screenshot({ path: join(tmpdir(), 'scanms-promotion-compact-mobile.png') });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

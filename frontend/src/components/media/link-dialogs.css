@@ -1,0 +1,107 @@
+.sc-popup[role=dialog] {
+  max-width: 740px; border-radius: 10px; background: #fff;
+  color: #1a1612; font-size: 15px; line-height: 1.45;
+}
+.sc-popup.sc-delete { max-width: 590px; }
+.sc-popup.kol-review-dialog { max-width: 800px; }
+.sc-popup .modal-header { padding: 10px 20px 10px 25px; }
+.sc-popup .modal-header h3 { font-size: 21px; font-weight: 700; }
+.sc-popup .modal-header > div > div:first-child { width: 24px; color: #B88E4F; background: transparent; }
+.sc-popup .modal-scroll-body { padding: 20px 26px; font-size: 15px; }
+.sc-popup .modal-footer { padding: 15px 24px; }
+.sc-popup .modal-footer button { border-radius: 6px !important; min-height: 42px; font-size: 14px; padding: 0 22px; cursor: pointer; }
+.sc-popup .modal-footer button:disabled { cursor: default; opacity: .55; }
+.sc-product,.sc-warning,.sc-url { display: flex; align-items: center; gap: 14px; border-radius: 7px; }
+.sc-product { border: 1px solid #EAE4D7; padding: 12px 14px; }
+.sc-product img { width: 62px; height: 62px; object-fit: contain; border-radius: 7px; flex: none; }
+.sc-product > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sc-product strong { font-size: 16px; }
+.sc-product > div span,.sc-popup .kol-review-footer > span { display: flex; align-items: center; gap: 7px; color: #706452; font-size: 14px; margin-top: 3px; }
+.sc-product .kol-link-status { border: 0; padding: 0; font-size: 14px; background: transparent; }
+.sc-warning { background: #FBF5EB; padding: 12px 14px; font-size: 14px; color: #614728; margin-top: 14px; }
+.sc-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 18px 0; border-top: 1px solid #EAE4D7; }
+.sc-facts > div { padding: 14px; border-bottom: 1px solid #EAE4D7; }
+.sc-facts > div:nth-child(even) { border-left: 1px solid #EAE4D7; padding-left: 22px; }
+.sc-facts dt { color: #706452; font-size: 14px; }
+.sc-facts dd { font-weight: 650; font-size: 16px; overflow-wrap: anywhere; margin-top: 3px; }
+.sc-url { margin-top: 8px; justify-content: space-between; border: 1px solid #EAE4D7; padding: 8px 12px; min-height: 44px; overflow-wrap: anywhere; }
+.sc-url a { color: #996621; padding: 4px; }
+.sc-popup .kol-review-form { gap: 14px; grid-template-columns: minmax(0,1fr); }
+.sc-popup .kol-review-form label { font-weight: 600; font-size: 14px; }
+.sc-popup .kol-review-form input:not([type=file],[type=checkbox]),.sc-popup .kol-review-form textarea {
+  border-radius: 6px !important; padding: 9px 12px; font-size: 14px; min-height: 40px;
+}
+.sc-popup .kol-review-form > div > .relative > button { background: white; border-radius: 7px !important; font-size: 15px; padding: 10px 14px; }
+.sc-popup .kol-review-modes { padding: 0; gap: 0; border-width: 1px 0; border-radius: 0; margin-bottom: 14px; }
+.sc-popup .kol-review-modes button { display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 0 !important; background: white; font-size: 15px; height: 46px; }
+.sc-popup .kol-review-modes button[aria-pressed=true] { box-shadow: inset 0 -3px #C59B58; color: #805617; font-weight: 650; }
+.sc-popup .kol-review-modes button + button::before { display:none; }
+.sc-review-extra { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 18px; }
+.sc-review-extra > div { min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+.sc-review-extra > div > button,.sc-popup .sc-review-extra textarea { height: 106px; border-radius: 6px !important; }
+.sc-review-extra > div > button { flex-direction: column; justify-content: center; color: #614728; }
+.sc-review-extra > div > button span { color: inherit; border: none; background: transparent; font-size: 14px; font-weight: 500; padding: 0; }
+@layer base { body .sc-popup.kol-review-dialog .modal-footer .kol-review-footer button[type=submit] { background: #C59B58 !important; color: #1a1612 !important; border-color: #C59B58 !important; } }
+@layer base { body .sc-popup.kol-review-dialog .modal-footer .kol-review-footer button[type=submit]:hover { background: #B88E4F !important; } }
+.sc-popup .kol-review-footer > div { grid-template-columns: auto auto; }
+.sc-popup .kol-review-footer svg { flex: none; color: #B88E4F; }
+@media(max-width:600px) {
+  .sc-popup .modal-header,.sc-popup .modal-footer,.sc-popup .modal-scroll-body { padding: 12px 14px; }
+  .sc-popup .modal-header h3 { font-size: 18px; }
+  .sc-product { flex-wrap: wrap; padding: 9px; gap: 9px; }
+  .sc-product img { width: 46px; height: 46px; }
+  .sc-product > div { min-width: 65%; }
+  .sc-product strong,.sc-facts dd { font-size: 14px; }
+  .sc-facts > div:nth-child(n) { padding: 10px 6px; }
+  .sc-review-extra { grid-template-columns: minmax(0,1fr); }
+  .sc-review-extra > div > button { height: 74px; gap: 3px; }
+  .sc-popup .kol-review-footer { flex-wrap: wrap; }
+  .sc-popup .kol-review-footer > div { width: 100%; }
+  .sc-popup .modal-footer button { padding-inline: 12px; }
+}
+
+.sc-video-url { position: relative; }
+.sc-video-url svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #7D715E; }
+.sc-popup .kol-review-form .sc-video-url input[type=url] { padding-left: 38px; }
+.sc-popup .sc-review-extra > div > div:first-child { min-height: 21px; margin-bottom: 6px; }
+.sc-popup .kol-review-form .sc-review-extra label { margin: 0; }
+.sc-popup .kol-review-form .sc-review-extra label span { font-size: 13px; }
+.sc-popup .kol-review-form > div > .relative > button strong { white-space: normal; overflow-wrap: anywhere; }
+.sc-popup .kol-review-form > div > .relative > button span { font-size: 13px; }
+
+@media (min-width: 800px) {
+  body .kol-review-dialog .kol-review-form {gap:16px}
+  body .kol-review-dialog .kol-review-form > div > .relative > button,
+  body .kol-review-dialog .sc-product {
+    background:#fbf5eb;border:1px solid #eedfc6;border-radius:8px!important;
+    padding:10px 12px;box-shadow:none;
+  }
+  .kol-review-dialog .review-label {display:block;font-size:14px;font-weight:600;line-height:20px;color:#1a1612}
+  .kol-review-dialog label[for=review-title] {margin-bottom:6px}
+  body .kol-review-dialog .kol-review-form .kol-review-modes {
+    display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+    border:0;background:#f3efe6;border-radius:8px;margin:0 0 10px;
+  }
+  body .kol-review-dialog .kol-review-form .kol-review-modes button {
+    height:34px;border-radius:5px!important;font-size:14px;gap:8px;
+    background:transparent;box-shadow:none;color:#625747;transition:background .15s;
+  }
+  body .kol-review-dialog .kol-review-form .kol-review-modes button[aria-pressed=true] {
+    background:white;color:#805617;box-shadow:0 1px 3px #231d1514,inset 0 0 0 1px #c59b58;
+  }
+  .kol-review-dialog .kol-review-modes button[aria-pressed=false]:hover {background:#faf8f5}
+  body .kol-review-dialog .kol-review-form :is(#review-title,.sc-video-url input,.kol-review-video-upload) {
+    width:100%;height:44px;min-height:44px;border-radius:7px!important;
+  }
+  body .kol-review-dialog .kol-review-form .kol-review-video-upload {
+    border-color:#c59b58;background:#fbf5eb;color:#754c14;font-weight:600;
+  }
+  .kol-review-dialog .kol-review-upload-hint {margin-left:auto;color:#625747;font-weight:400}
+  body .kol-review-dialog .sc-review-extra {grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);gap:16px}
+  body .kol-review-dialog .sc-review-extra > div {grid-template-rows:28px minmax(104px,auto)}
+  body .kol-review-dialog .sc-review-extra > div > :is(button,textarea,div:last-child) {
+    height:100%;min-height:104px;align-self:stretch;border-radius:7px!important;
+  }
+  .kol-review-dialog .sc-review-extra > div > button:hover {background:#fbf5eb;border-color:#b88e4f}
+  .kol-review-dialog .kol-review-form :is(button,input,textarea):focus-visible {outline:2px solid #b88e4f;outline-offset:1px}
+}

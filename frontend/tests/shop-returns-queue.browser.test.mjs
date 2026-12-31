@@ -43,33 +43,21 @@ test('shop returns fill the available width with aligned rows and preserve serve
     await page.setViewport({ width: 1440, height: 850 });
     await page.goto(origin + '/queue-fixture', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.shop-returns-row');
+    assert.equal(await page.$eval('.shop-returns-statistics article:nth-child(2) [data-attention]', el => getComputedStyle(el, '::after').backgroundColor), 'rgb(220, 38, 38)');
+    assert.ok(await page.$('.shop-returns-open[data-case-status="REQUESTED"][data-attention]'));
+    assert.equal(await page.$('.shop-returns-open[data-case-status="COMPLETED"][data-attention]'), null);
     assert.equal(await page.$$eval('.shop-returns-row', els => els.length), 2);
     assert.ok(await page.$eval('.shop-returns-list', el => el.getBoundingClientRect().width > 1350));
     assert.equal(await page.$('.shop-returns-list-heading'), null);
     assert.equal(await page.$('.shop-returns-refresh'), null);
     const widths = await page.$$eval('.shop-returns-content > header button', els => els.map(el => el.getBoundingClientRect().width));
-    assert.deepEqual(widths, [158, 158]);
-    assert.ok(Math.max(...widths) - Math.min(...widths) < 1);
+    assert.deepEqual(widths, [158]);
+
     assert.ok(await page.$eval('.shop-returns-toolbar', el => { const list = document.querySelector('.shop-returns-list').getBoundingClientRect(); const bar = el.getBoundingClientRect(); return bar.left === list.left && bar.width === list.width && getComputedStyle(el).backgroundColor === 'rgb(255, 255, 255)'; }));
     const heights = await page.$$eval('.shop-returns-row', els => els.map(el => el.getBoundingClientRect().height));
     assert.equal(heights[0], heights[1]); assert.ok(heights[0] < 130);
     assert.equal(await page.$eval('.shop-returns-content > header', el => getComputedStyle(el).borderRadius), '8px');
     assert.equal(await page.$$eval('.shop-returns-search-toolbar > :not(h2)', els => new Set(els.map(el => el.getBoundingClientRect().y)).size), 1);
-    await page.click('.shop-returns-content > header button');
-    await page.waitForFunction(() => document.body.innerText.includes('14 ngày'));
-    await page.waitForSelector('.shop-return-policy li:nth-child(3)');
-    assert.match(await page.$eval('.shop-return-policy', el => el.textContent), /48 giờ/);
-    for (const width of [1440, 390]) {
-      await page.setViewport({width,height:850});
-      assert.ok(await page.$$eval('.shop-return-policy, .shop-return-policy *',
-        elements => elements.every(el => getComputedStyle(el).borderRadius === '0px')));
-      const box = await page.$eval('.shop-return-policy', el => [el.offsetWidth, el.scrollWidth <= el.clientWidth]);
-      assert.ok(box[1]);
-      if (width === 1440) assert.equal(box[0],672);
-      else assert.ok(box[0] < width);
-    }
-    await page.setViewport({width:1440,height:850});
-    await page.keyboard.press('Escape');
     assert.match(await page.$eval('.shop-returns-row', el => el.textContent), /Kem dưỡng.*50 ml.*SL: 1/);
     await page.screenshot({ path: join(tmpdir(), 'scanms-shop-returns-desktop.png') });
     const pendingButton = '.shop-returns-statistics button[aria-label="Chờ Shop"]';

@@ -37,11 +37,17 @@ describe('FR-11 — Dynamic QR Code Generation (Tạo Mã QR Code Động)', () 
     status: ReferralLinkStatus.ACTIVE,
     deletedAt: null,
     product: {
+      isActive: true,
+      isDeleted: false,
+      deletedAt: null,
       id: 'product-uuid-6666',
       title: 'Tai nghe Bluetooth Pro',
       storeId: 'store-uuid-5555',
     },
     store: {
+      isActive: true,
+      isDeleted: false,
+      deletedAt: null,
       id: 'store-uuid-5555',
       ownerId: mockStoreOwnerId,
       name: 'Thế Giới Phụ Kiện',

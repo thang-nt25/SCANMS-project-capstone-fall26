@@ -55,6 +55,7 @@ function resolveStorePolicy(record:{id:string}, code:ReturnType<typeof entryCate
   const base = category?.baseRate ?? global.baseRate;
   const maxRate = Math.min(industryMax, Math.max(base, limits?.ceiling ?? industryMax));
   return {
+    categoryEffectiveAt: current?.updatedAt ?? null,
     industryMax, industryApproval, storeVersion: override?.id ?? 'default', limits,
     ...global, storeId: record.id, categoryCode: code, categoryPolicy: category,
     pricing:industryReserve(code,category,global),

@@ -83,6 +83,17 @@ describe('wallet account and ledger access', () => {
     expect(prisma.financialLedger.count).toHaveBeenCalledWith({ where: { wallet: { collaboratorId: 'owner-a' } } });
     expect(result).toMatchObject({ page: 2, limit: 10, total: 11, entries: [{ amount: '-200000.10', balanceBefore: '500000.31', balanceAfter: '300000.21' }] });
   });
+  it('filters one Vietnam calendar day before pagination', async () => {
+    const { service, prisma } = setup();
+    prisma.financialLedger.findMany.mockResolvedValue([]);
+    prisma.financialLedger.count.mockResolvedValue(0);
+    await service.getMyLedger('owner-a', { page: 1, limit: 10, date: '2026-12-16' });
+    expect(prisma.financialLedger.count).toHaveBeenCalledWith({ where: {
+      wallet: { collaboratorId: 'owner-a' },
+      createdAt: { gte: new Date('2026-12-15T17:00:00Z'), lt: new Date('2026-12-16T17:00:00Z') },
+    } });
+  });
+
   it('applies ledger search, bucket, type and time filters before pagination while retaining owner scope', async () => {
     const { service, prisma } = setup();
     prisma.order.findMany.mockResolvedValue([{ id: 'owned-order' }] as never);

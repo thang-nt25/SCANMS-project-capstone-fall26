@@ -1,0 +1,380 @@
+.report-view {
+  color: #1a1612;
+}
+.report-view .ko-tools button svg {
+  color: inherit;
+}
+.report-view select,
+.report-tools input {
+  height: 100%;
+  width: 100%;
+  padding: 0 12px 0 34px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  cursor: pointer;
+}
+.report-view select {
+  display: flex;
+  align-items: center;
+}
+.report-view select::picker(select) {
+  width: anchor-size(width);
+  font-size: 13px;
+  border-radius: 7px;
+}
+.report-view nav small {
+  background: #faf8f5;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.report-table {
+  overflow: hidden;
+}
+.report-tools,
+.report-inline,
+.report-table footer,
+.report-table footer div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.report-tools {
+  padding: 11px 16px;
+  flex-wrap: wrap;
+}
+.report-tools label {
+  display: flex;
+  align-items: center;
+  position: relative;
+  width: 210px;
+  max-width: 100%;
+  border: var(--ko-line);
+  height: 36px;
+  border-radius: 6px;
+}
+.report-tools label:first-child {
+  margin-right: auto;
+  width: min(42%, 390px);
+}
+.report-tools input {
+  cursor: text;
+}
+.report-tools svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+.report-scroll {
+  overflow: auto;
+}
+.report-scroll table {
+  width: 100%;
+  min-width: 800px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+}
+.report-scroll :is(th, td) {
+  padding: 6px 12px;
+}
+.report-scroll :is(th, td):first-child {
+  text-align: left;
+  padding-left: 20px;
+}
+.report-scroll :is(th, td):last-child {
+  padding-right: 20px;
+}
+.report-scroll thead {
+  background: #fbf5eb;
+  font-weight: 700;
+}
+.report-scroll th {
+  height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.report-scroll tbody tr + tr,
+.report-table footer {
+  border-top: var(--ko-line);
+}
+.report-scroll tbody tr:hover {
+  background: #faf8f5;
+}
+.report-inline img,
+.report-inline > svg {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  background: #faf8f5;
+  border: var(--ko-line);
+  border-radius: 7px;
+  flex: none;
+}
+.report-inline > svg {
+  padding: 10px;
+  color: #b88e4f;
+}
+.report-inline b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.report-inline button {
+  font-size: 14px;
+  text-align: left;
+}
+.report-inline button:hover,
+.report-inline button svg,
+.report-fee {
+  color: #996621;
+}
+.report-fee {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.report-scroll small,
+.report-scroll time {
+  display: block;
+  font-size: 12px;
+  color: #7d715e;
+  margin-top: 2px;
+}
+.report-table:not(.stores) :is(th, td):nth-child(2) {
+  text-align: left;
+}
+.report-table.orders :is(th, td):first-child {
+  width: 23%;
+}
+.report-table.orders :is(th, td):nth-child(2) {
+  width: 34%;
+}
+.report-table.orders :is(th, td):nth-child(3),
+.report-table.orders th:nth-child(4),
+.report-table.stores th:nth-child(4) {
+  text-align: right;
+  white-space: nowrap;
+}
+.report-table.orders td:last-child span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #655d52;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.report-table.orders td:last-child [data-state='Đã đối soát'] { color: #1a1612; }
+.report-table.orders [data-state='Đã đối soát'] svg { color: #059669; stroke-width: 2.5; }
+.report-table.orders td:last-child [data-state='Chờ đối soát'] { color: #a24b00; }
+.report-table.orders [data-state='Chờ đối soát'] svg { color: #d97706; }
+.report-table.orders td:last-child [data-state='Đã chi trả'] { color: #895819; }
+.report-table.orders td:last-child [data-state='Tạm tính'] { color: #515c7b; }
+.report-table.orders td:last-child [data-state='Đã thu hồi'],
+.report-table.orders .report-fee:is([data-state='Đã thu hồi'], [data-state='Đã hoàn trả']) { color: #dc2626; }
+.report-table.orders td:last-child [data-state='Đã hoàn trả'] { color: #a33855; }
+.report-table.orders .report-fee[data-state='Đã hủy'] { color: #7d715e; }
+
+.report-table .report-scroll td {
+  height: 68px;
+  font-weight: 600;
+}
+.report-table.stores :is(td, th):last-child {
+  width: 32%;
+  padding-left: 5%;
+  text-align: left;
+}
+.report-inline progress {
+  margin-left: auto;
+  width: 76%;
+  height: 10px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f3efe6;
+}
+.report-inline progress::-webkit-progress-bar {
+  background: #f3efe6;
+}
+.report-inline progress::-webkit-progress-value {
+  background: #c59b58;
+  border-radius: 6px;
+}
+.report-inline progress::-moz-progress-bar {
+  background: #c59b58;
+}
+.report-table footer {
+  padding: 14px 16px;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.report-table footer span {
+  margin-right: auto;
+}
+.report-table footer button {
+  min-width: 32px;
+  height: 32px;
+  border: var(--ko-line);
+  border-radius: 6px;
+  padding: 0 9px;
+  gap: 4px;
+}
+.report-table footer button[aria-current] {
+  background: #c59b58;
+}
+.report-view button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.report-empty {
+  padding: 32px;
+  text-align: center;
+}
+@container (max-width:700px) {
+  .report-view .ko-tools h1 {
+    width: 100%;
+  }
+  .report-view .ko-tools {
+    padding: 9px;
+    gap: 6px;
+  }
+  .report-view .ko-tools label,
+  .report-view .ko-tools button {
+    flex: 1;
+    padding: 0;
+    font-size: 11px;
+  }
+  .report-view select {
+    font-size: 12px;
+  }
+  .report-view nav button {
+    gap: 3px;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+  .report-view nav button svg {
+    display: none;
+  }
+  .report-tools label:first-child,
+  .report-tools label {
+    width: 100%;
+  }
+  .report-view .ko-cards article {
+    padding: 10px;
+    min-height: 108px;
+  }
+  .report-view .ko-cards strong {
+    font-size: 16px;
+  }
+  .report-table footer span {
+    width: 100%;
+  }
+  .report-table footer {
+    gap: 4px;
+    padding: 10px;
+  }
+  .report-table footer button {
+    min-width: 26px;
+    padding: 0 5px;
+  }
+}
+#kol-overview .report-scroll table {
+  font-size: 14px;
+}
+#kol-overview .report-scroll th {
+  background: #fbf5eb;
+  color: #231d15;
+  font-size: 13px;
+  font-weight: 600;
+}
+#kol-overview .report-scroll :is(th, td) {
+  padding-block: 6px;
+}
+#kol-overview .stores .report-scroll :is(th, td):last-child {
+  padding-left: 5%;
+}
+.report-view .report-inline b {
+  font-weight: 600;
+}
+.report-view .ko-tools label,
+.report-tools label {
+  overflow: hidden;
+}
+.report-view .ko-tools label:focus-within,
+.report-tools label:focus-within {
+  outline: 1px solid #c59b58;
+}
+.report-view .report-tools select {
+  font-weight: 500;
+}
+
+#kol-overview :is(.orders,.products) .report-scroll table {
+  table-layout: fixed;
+  min-width: 1050px;
+  font-variant-numeric: tabular-nums;
+}
+#kol-overview .orders .report-scroll :is(td, th):first-child { width: 19%; padding-left: 20px; }
+#kol-overview .orders .report-scroll :is(td, th):nth-child(2) { width: 42%; }
+#kol-overview .orders .report-scroll :is(td, th):nth-child(3) { width: 11%; }
+#kol-overview .orders .report-scroll :is(td, th):nth-child(4) { width: 12%; }
+#kol-overview .orders .report-scroll :is(td, th):last-child { text-align: left; padding-left: max(12px, calc(8% - 63px)); white-space: nowrap; }
+.report-table:is(.orders,.products) .report-inline > div { min-width: 0; }
+.report-table:is(.orders,.products) .report-inline :is(b,small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.report-table:is(.orders,.products) .report-inline b,
+.report-table.orders .report-inline button:first-child { font-size: 14px; font-weight: 600; }
+.report-table.orders .report-inline button:first-child { white-space: nowrap; }
+.report-table.orders .report-inline button[aria-label] { padding: 4px; margin: -4px; }
+.report-table:is(.orders,.products) :is(time,small) { font-weight: 400; }
+.report-table.orders td:last-child span { font-size: 14px; gap: 9px; font-weight: 500; }
+.report-table.orders td:last-child svg { width: 18px; height: 18px; flex: none; }
+@container (min-width: 701px) {
+  .report-table:is(.orders,.products) footer { padding: 24px 14px 20px; gap: 10px; }
+  .report-table:is(.orders,.products) footer button { height: 37px; min-width: 37px; font-size: 14px; }
+}
+.report-table:is(.orders,.products) footer button[aria-current] { border-color: #b88e4f; color: #1a1612; }
+.report-table:is(.orders,.products) footer button:enabled:not([aria-current]):hover { background: #fbf5eb; }
+
+.report-view .ko-cards .report-card-action {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: transparent;
+  border: 0;
+}
+.report-view .report-card-action:is(:hover, :focus-visible) {
+  outline: 2px solid #b88e4f;
+  outline-offset: -1px;
+}
+
+#kol-overview .products .report-scroll :is(th,td):first-child { width: 45%; padding-left: 20px; }
+#kol-overview .products .report-scroll :is(th,td):nth-child(2) { width: 8%; text-align: center; }
+#kol-overview .products .report-scroll :is(th,td):nth-child(3) { width: 10%; }
+#kol-overview .products .report-scroll :is(th,td):nth-child(4) { width: 14%; text-align: right; }
+#kol-overview .products .report-scroll :is(th,td):last-child { text-align: left; padding-inline: 16px; }
+.report-table.products th { white-space: nowrap; }
+.report-table.products progress { min-width: 0; flex: 1; }
+.report-table.products progress + span { min-width: 6ch; text-align: right; }
+.report-table.products .report-tools svg { color: #b88e4f; pointer-events: none; }
+.report-table.products .report-tools select { padding-right: 30px; text-overflow: ellipsis; appearance: none; }
+.report-table.products select::picker-icon { display: none; }
+.report-table.products .report-tools select + svg { left: auto; right: 10px; }
+@container (min-width: 701px) {
+  .report-table.products .report-tools label:first-child { flex: 1; min-width: 180px; }
+  .report-table.products .report-tools label:not(:first-child) { width: clamp(195px, 21%, 260px); }
+}

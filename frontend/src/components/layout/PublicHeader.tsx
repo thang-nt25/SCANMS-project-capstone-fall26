@@ -2,12 +2,14 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   User,
+  Headphones,
   Shield,
   ShoppingBag,
   Store,
   X,
 } from 'lucide-react';
 import './shop-header.css';
+import { SupportCenter } from './SupportCenter';
 import { ProductSearchBox } from './ProductSearchBox';
 import { ScanMSLogo } from '../common/ScanMSLogo';
 import { HeaderAccountButton } from './HeaderAccountButton';
@@ -19,6 +21,7 @@ import { useCart } from '../../context/CartContext';
 import { NotificationDropdown } from './NotificationDropdown';
 import { AccountConnectionStatus } from './AccountConnectionStatus';
 import { productLoginUrl } from '../../utils/login-return';
+import { MarketplaceShortcuts } from '../marketplace/MarketplaceShortcuts';
 import { HeaderCartPreview } from '../cart/HeaderCartPreview';
 
 export interface PublicHeaderProps {
@@ -198,30 +201,50 @@ export function PublicHeader({
     : 'Khách mua sắm';
   const isMarketplace = layout === 'marketplace' || Boolean(navigation);
   const hasShortcuts = Boolean(navigation);
+  const desktopNavigation = navigation ?? (showShoppingActions && !cartPage ? <MarketplaceShortcuts /> : null);
 
-  const kocLink = currentUser?.role === 'COLLABORATOR'
-    ? '/collaborator/dashboard'
-    : currentUser?.role === 'CUSTOMER'
-      ? '/customer/portal'
-      : '/login?returnUrl=' + encodeURIComponent('/collaborator/dashboard');
-
-  const shopLink = (currentUser?.role === 'SHOP_MANAGER' || currentUser?.role === 'SYSTEM_ADMIN')
-    ? '/merchant/dashboard'
-    : '/login?role=shop&returnUrl=' + encodeURIComponent('/merchant/dashboard');
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportTab,setSupportTab] = useState<string>();
+  useEffect(()=>{
+    const params = new URLSearchParams(location.search);
+    const help = params.get('help');
+    if(currentUser && (help==='new'||help==='mine')){
+      setSupportTab(help);
+      setSupportOpen(true);
+      params.delete('help');
+      navigate({pathname:location.pathname,search:params.toString()},{replace:true});
+    }
+  },[currentUser,location.search,location.pathname,navigate]);
+  const workspaces = currentUser ? authService.getUserAvailableWorkspaces(currentUser) : [];
+  const kol = workspaces.find(item => item.key === 'kol');
+  const shop = workspaces.find(item => item.key === 'shop');
+  const kolLabel = currentUser?.role === 'COLLABORATOR' ? 'Kênh KOL của tôi'
+    : currentUser?.role === 'CUSTOMER' ? 'Trở thành KOL' : 'Kênh KOL Tiếp Thị';
+  const kocLink = kol?.route ?? (currentUser?.role === 'CUSTOMER'
+    ? '/customer/upgrade/kol'
+    : '/login?returnUrl=' + encodeURIComponent('/collaborator/dashboard'));
 
   const renderTopHeader = () => (
     <div className="commerce-tools relative z-50 hidden h-12 items-center justify-between overflow-x-clip border-b border-[#eedfc6] bg-[#fffaf2] px-4 text-[13px] text-[#352516] sm:flex lg:px-10">
       {/* Left: Ecosystem links */}
       <div className="relative isolate flex h-full items-center gap-2 text-[#fff8ed] font-medium lg:gap-4 before:absolute before:inset-y-0 before:-left-12 before:-right-4 before:-z-10 before:-skew-x-12 before:bg-[#2a1e11]">
-        <Link to={kocLink} className="flex items-center gap-1.5" title="Bàn làm việc KOL / Cổng Tiếp thị liên kết">
+        <Link to={kocLink} className="flex items-center gap-1.5" title={kolLabel}>
           <Shield size={14} className="text-[#d4af70]" />
-          <span>Kênh KOL Tiếp Thị</span>
+          <span>{kolLabel}</span>
         </Link>
         <span className="text-[#d4af70]/40 select-none mx-1">·</span>
-        <Link to={shopLink} className="flex items-center gap-1.5" title="Quản trị gian hàng nội bộ">
-          <Store size={14} className="text-[#d4af70]" />
-          <span>Quản Trị Nhãn Hàng</span>
-        </Link>
+        {shop ? (
+          <Link to={shop.route} className="flex items-center gap-1.5">
+            <Store size={14} className="text-[#d4af70]" />
+            <span>Quản trị nhãn hàng</span>
+          </Link>
+        ) : (
+          <button type="button" aria-haspopup="dialog" onClick={() => setSupportOpen(true)}
+            className="flex cursor-pointer items-center gap-1.5 !text-[#fff8ed] hover:!text-[#ffda94]">
+            <Headphones size={14} className="text-[#d4af70]" />
+            Trung tâm hỗ trợ
+          </button>
+        )}
       </div>
 
       {/* Right: Utilities */}
@@ -230,10 +253,10 @@ export function PublicHeader({
           <button
             type="button"
             onClick={handleOrdersClick}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[5px] bg-[#c59b58] px-2 cursor-pointer font-semibold text-[#1a1612] hover:bg-[#b88e4f] transition-colors"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[5px] !bg-[rgb(197,155,88)] !border-[rgb(197,155,88)] px-2 cursor-pointer font-semibold !text-[#231D15] hover:!bg-[rgb(184,142,79)] transition-colors"
             title="Xem danh sách và tiến độ đơn hàng"
           >
-            <ShoppingBag size={14} />
+            <ShoppingBag size={14} className="!text-[#231D15]" />
             <span>Đơn hàng</span>
           </button>
         )}
@@ -279,10 +302,10 @@ export function PublicHeader({
         ) : (
           <Link
             to={loginUrl}
-            className="commerce-account inline-flex items-center gap-1.5 font-bold text-[#fff8ed] hover:text-[#d4af70] transition-colors"
+            className="commerce-account group inline-flex items-center gap-2 font-bold"
           >
             <User size={14} className="text-[#d4af70]" />
-            <span>Đăng nhập / Đăng ký</span>
+            <span className="whitespace-nowrap !text-[#fff8ed] group-hover:!text-[#ffda94] group-focus-visible:!text-[#ffda94] transition-colors">Đăng nhập / Đăng ký</span>
           </Link>
         )}
       </div>
@@ -348,18 +371,17 @@ export function PublicHeader({
       {renderTopHeader()}
 
       {/* TẦNG 2: MAIN HEADER */}
-      <div className="bg-[#fffaf3]/96 border-b border-[#eadbc5] py-4 sm:py-[18px] px-4 sm:px-10 shadow-[0_4px_16px_rgba(80,50,20,0.04)] relative z-40">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[280px_1fr_180px] items-center gap-2 lg:gap-7 max-w-[1600px] mx-auto">
-          {/* Col 1 (280px): Logo */}
+      <div className="commerce-main-row bg-[#fffaf3]/96 border-b border-[#eadbc5] py-4 sm:py-[18px] px-4 sm:px-10 shadow-[0_4px_16px_rgba(80,50,20,0.04)] relative z-40">
+        <div className="commerce-main-grid grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 lg:gap-7 max-w-[1600px] mx-auto">
           <div className="flex items-center gap-3">
             <Link to="/marketplace" className="flex items-center gap-2 group" title="Về trang chủ Hệ Thống SCANMS">
-              <ScanMSLogo size="md" darkMode={false} className="scanms-header-logo [&_.scanms-logo-subtitle]:hidden sm:[&_.scanms-logo-subtitle]:block" showSubtitle={!cartPage} />
+              <ScanMSLogo size="md" darkMode={false} className="scanms-header-logo [&_.scanms-logo-subtitle]:hidden sm:[&_.scanms-logo-subtitle]:block" showSubtitle={!cartPage && !hasShortcuts} />
             </Link>
-            <div className="hidden sm:block h-8 w-[1px] bg-[#d4af70]/40 order-last ml-1" />
+            {!hasShortcuts && <div className={`hidden sm:block h-8 w-[1px] bg-[#d4af70]/40 order-last ml-1 ${cartPage ? "" : "lg:hidden"}`} />}
             {cartPage && <h1 className="text-xl font-bold ml-2 text-[#302317]">Giỏ hàng</h1>}
           </div>
 
-          {/* Col 2 (1fr): Search */}
+          {desktopNavigation && <div className="commerce-inline-links hidden lg:block">{desktopNavigation}</div>}
           <div className="hidden lg:flex items-center w-full">
             <ProductSearchBox
               value={searchQuery}
@@ -370,18 +392,18 @@ export function PublicHeader({
             />
           </div>
 
-          {/* Col 3 (180px): Cart */}
           {showShoppingActions && !cartPage && (
             <div className="hidden lg:flex justify-end items-center">
-              <HeaderCartPreview count={effectiveCartCount} onOpenCart={handleCartClick} />
+              <HeaderCartPreview showCount count={effectiveCartCount} onOpenCart={handleCartClick} />
             </div>
           )}
 
           {/* Mobile cluster */}
           <div className="flex lg:hidden items-center justify-end gap-2">
+            {!shop && <button type="button" aria-label="Trung tâm hỗ trợ" aria-haspopup="dialog" className="sm:hidden p-1.5 text-[#795A2D]" onClick={() => setSupportOpen(true)}><Headphones size={19}/></button>}
             <NotificationDropdown />
             {showShoppingActions && !cartPage && (
-              <HeaderCartPreview count={effectiveCartCount} onOpenCart={handleCartClick} />
+              <HeaderCartPreview showCount={hasShortcuts} count={effectiveCartCount} onOpenCart={handleCartClick} />
             )}
             {currentUser ? (
               <div className="relative" ref={userMenuRef}>
@@ -402,12 +424,6 @@ export function PublicHeader({
           </div>
         </div>
 
-        {/* Floating Navigation Capsule — Overlapping 50% outside header */}
-        {navigation && (
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-50 hidden lg:flex justify-center pointer-events-auto">
-            {navigation}
-          </div>
-        )}
       </div>
 
       {/* Mobile Search Bar & Navigation */}
@@ -424,6 +440,7 @@ export function PublicHeader({
 
       {/* Modal Popup Yêu Cầu Đăng Nhập Khi Bấm "Đơn hàng" */}
       {renderOrderLoginModal()}
+      {supportOpen && <SupportCenter key={currentUser?.id} userId={currentUser?.id} initial={supportTab} onClose={() => {setSupportOpen(false);setSupportTab(undefined)}} />}
     </header>
   );
 }

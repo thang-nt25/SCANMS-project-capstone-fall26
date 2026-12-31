@@ -18,11 +18,11 @@ test('wishlist menu follows real saved products, mutations and account changes',
     const page = await browser.newPage();
     page.setDefaultTimeout(8000);
     await page.setViewport({ width: 1440, height: 1000 });
-    const products = ['Cleanser', 'Serum', 'Sunscreen'].map((title, i) => ({
-      wishlistId: `saved-${i}`, createdAt: '2026-10-18T00:00:00Z',
-      product: { id: `00000000-0000-4000-8000-00000000000${i}`, title, sku: `TEST-${i}`, price: 100000,
-        stockQuantity: 10, isActive: true, imageUrl: '/assets/products/real/amino-cleanser-ph55.jpg',
-        store: { id: '00000000-0000-4000-8000-000000000099', name: 'Sora Skin', slug: 'sora-skin' }, variants: [] },
+    const products = ['Cleanser', 'Serum Dưỡng Trắng & Mờ Thâm Vitamin C 21.5% Sora', 'Sunscreen'].map((title, i) => ({
+      wishlistId: `saved-${i}`, createdAt: new Date(2026, 9, 18 + i).toISOString(),
+      product: { id: `00000000-0000-4000-8000-00000000000${i}`, title, sku: `TEST-${i}`, price: i === 1 ? 390000 : 100000,
+        originalPrice: i === 1 ? 450000 : null, stockQuantity: i === 0 ? 0 : 10, isActive: true, imageUrl: i === 1 ? '/assets/products/real/vitamin-c-15-serum.jpg' : '/assets/products/real/amino-cleanser-ph55.jpg',
+        store: { id: '00000000-0000-4000-8000-000000000099', name: 'Sora Skincare & Cosmetics', slug: 'sora-skin' }, variants: [] },
     }));
     const saved = { a: [products[0], products[1]], b: [products[2]], empty: [] };
     let seedIdentity = 'a';
@@ -85,6 +85,25 @@ test('wishlist menu follows real saved products, mutations and account changes',
     await waitCount(2);
     await waitItems(2);
     assert.equal(await page.$eval('#wishlist-list-heading', el => /\d+ sản phẩm/.test(el.parentElement.textContent)), false, 'old toolbar badge is removed');
+    const first = () => page.$eval('.customer-wishlist-actions a', el => el.getAttribute('href'));
+    assert.equal(await first(), '/products/TEST-1');
+    const tab = n => '.wishlist-filters button:nth-child(' + n + ')';
+    assert.deepEqual(await page.$$eval('.wishlist-filters span', els => els.map(el => el.textContent)), ['2','1','1','1']);
+    for (const [n, index] of [[2,1],[3,1],[4,0]]) {
+      await page.click(tab(n));
+      await waitItems(1);
+      assert.equal(await first(), '/products/TEST-' + index);
+    }
+    await page.click(tab(1));
+    await waitItems(2);
+    await page.click('.customer-wishlist-sort select');
+    const bounds = await page.$eval('.customer-wishlist-sort', el => el.getBoundingClientRect().toJSON());
+    await page.screenshot({path:join(tmpdir(),'wishlist-sort.png'),clip:{x:bounds.x-60,y:bounds.y-8,width:bounds.width+78,height:260}});
+    await page.keyboard.press('Escape');
+    for (const [sort, index] of [['oldest',0],['priceDesc',1],['priceAsc',0],['newest',1]]) {
+      await page.select('.customer-wishlist-sort select',sort);
+      assert.equal(await first(), '/products/TEST-' + index);
+    }
     await page.type('input[aria-label="Tìm trong sản phẩm yêu thích"]', 'Serum');
     await waitItems(1);
     await waitCount(2);
@@ -93,6 +112,14 @@ test('wishlist menu follows real saved products, mutations and account changes',
     await waitCount(1);
     await waitItems(1);
     assert.equal(saved.a.length, 1);
+    assert.equal(await page.$(section + ' nav'), null);
+    for (const width of [1920, 1440, 390]) {
+      await page.setViewport({width,height:1000});
+      const panel = await page.$(section);
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await panel.screenshot({path:join(tmpdir(), 'wishlist-' + width + '.png')});
+    }
+    await page.setViewport({width:1440,height:1000});
     await page.evaluate(async id => {
       const { customerService } = await import('/src/services/customer.service.ts');
       await customerService.toggleWishlist(id);
@@ -113,9 +140,10 @@ test('wishlist menu follows real saved products, mutations and account changes',
       const rect = el.getBoundingClientRect();
       return { fits: el.scrollWidth <= el.clientWidth, height: rect.height };
     });
-    assert.ok(box.fits && box.height >= 40);
+    assert.ok(box.fits);
+    assert.equal(box.height, await page.$eval('nav[aria-label="Menu chức năng"] a[href="/customer/wallet"]', el => el.getBoundingClientRect().height));
     await (await page.$(nav)).screenshot({ path: join(tmpdir(), 'scanms-wishlist-menu-count.png') });
-    await page.click('a[href="/customer/vouchers"]');
+    await page.click('a[href="/customer/wallet"]');
     await waitCount(2);
     await page.reload();
     await waitCount(2);
@@ -124,5 +152,14 @@ test('wishlist menu follows real saved products, mutations and account changes',
     await page.click(nav);
     await waitItems(0);
     assert.ok(await page.$eval(section, el => el.textContent.includes('Chưa có sản phẩm yêu thích')));
+    saved.empty = Array.from({length:11}, (_,i)=>({...products[1], wishlistId:String(i), product:{...products[1].product,id:String(i)}}));
+    await page.reload();
+    await waitItems(10);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Chỉ phiên duyệt')?.click());
+    await page.$eval('.customer-wishlist nav', el => el.scrollIntoView({behavior:'instant',block:'center'}));
+    await page.click(section + ' nav button:last-child');
+    await waitItems(1);
+    await page.click('.customer-wishlist-actions a');
+    await page.waitForFunction(()=>location.pathname === '/products/TEST-1');
   } finally { await browser.close(); }
 });

@@ -178,23 +178,37 @@ export class ClickQueueService implements OnModuleInit, OnModuleDestroy {
     }
     await this.waitUntilIdle(2000).catch(() => {});
     this.isDestroyed = true;
+    clearTimeout(this.pendingFlush);
   }
 
   /**
    * Đẩy click event vào hàng đợi bất đồng bộ bền vững (Redis List hoặc RAM buffer)
    */
+  // Coalesce bursts without waiting for the periodic recovery sweep.
+  private pendingFlush?: NodeJS.Timeout;
+  private scheduleFlush() {
+    if (this.pendingFlush || this.isDestroyed) return;
+    this.pendingFlush = setTimeout(() => {
+      this.pendingFlush = undefined;
+      void this.processQueue();
+    }, 40);
+    this.pendingFlush.unref();
+  }
+
   enqueue(job: EnqueuedClickJob) {
     job.retryCount = job.retryCount || 0;
     const redis = this.cacheService?.getRedisClient();
     if (redis) {
-      redis.lpush(this.redisQueueKey, JSON.stringify(job)).catch((err) => {
+      redis.lpush(this.redisQueueKey, JSON.stringify(job)).then(() => this.scheduleFlush(), (err) => {
         this.logger.warn(
           `Lỗi đẩy click vào Redis queue, chuyển sang memory buffer: ${err.message}`,
         );
         this.queue.push(job);
+        this.scheduleFlush();
       });
     } else {
       this.queue.push(job);
+      this.scheduleFlush();
     }
 
     if (this.queue.length >= 20) {
@@ -522,6 +536,14 @@ export class ClickQueueService implements OnModuleInit, OnModuleDestroy {
           },
         });
       });
+      // Rotate only this KOL's list snapshots after the click is committed.
+      if (job.collaboratorId) {
+        try {
+          await this.cacheService?.set?.(`ref:click-version:${job.collaboratorId}`, eventId, 120);
+        } catch {
+          this.logger.warn('Không thể làm mới bộ nhớ đệm lượt nhấp.');
+        }
+      }
     } catch (dbErr: any) {
       // Nếu transaction DB thất bại và đã từng giữ lock Redis, xóa key để retry sau không bị mất trạng thái unique
       if (acquiredRedisDedup && redis) {

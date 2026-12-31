@@ -52,7 +52,7 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
   await page.waitForSelector('[aria-label="Chi tiết mã QA0"]');
   assert.equal(await page.$$eval('.kol-code-list tbody tr',els=>els.length),10);
   const first=await page.$eval('.kol-code-list tbody tr',el=>el.textContent);
-  assert.ok(first.includes('50.000'));assert.ok(!first.includes('50000%'));assert.equal(await page.$eval('.kol-code-list tbody td:nth-child(4)',el=>el.innerText),'1');
+  assert.ok(first.includes('50.000'));assert.ok(!first.includes('50000%'));assert.equal(await page.$eval('.kol-code-list tbody td:nth-child(4)',el=>el.innerText),'1/20');
   await page.click('.kol-code-list tbody tr button[popovertarget]');
   await page.click('.code-menu:popover-open [aria-label="Lịch sử mã của Partner QA"]');
   const historyRow=await page.$eval('[role="dialog"] [aria-label="Chi tiết mã QA1"]',button=>button.closest('tr').textContent);
@@ -71,6 +71,10 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
   await page.keyboard.press('Escape');
   await page.select('[aria-label="Lọc trạng thái mã ưu đãi"]','ALL');
   await page.click('[aria-label="Chi tiết mã QA0"]');await page.waitForSelector('[role="dialog"]');assert.ok((await page.$eval('[role="dialog"]',el=>el.textContent)).includes('1.000.000'));
+  await page.click('.voucher-footer [aria-controls="shop-coupon-block-form"]');
+  await page.waitForSelector('#shop-coupon-block-form');
+  await page.click('.voucher-footer [aria-controls="shop-coupon-block-form"]');
+  assert.equal(await page.$('#shop-coupon-block-form'), null);
   const extensionCalendar='[aria-label="Chọn hạn dùng mới"]';
   const switchToTime=selector=>page.evaluate(selector=>[...document.querySelector(selector).querySelectorAll('button')].find(button=>button.textContent.trim().startsWith('Giờ (')).click(),selector);
   const closeCalendar=selector=>page.evaluate(selector=>[...document.querySelector(selector).querySelectorAll('button')].find(button=>button.textContent.trim()==='Xong').click(),selector);
@@ -86,7 +90,7 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
   await page.waitForFunction(()=>!document.querySelector('[role="dialog"]'));
   assert.match(extendedCoupon.expiresAt,/T16:59:00\.000Z$/);
   await page.setViewport({width:1440,height:1000});
-  const openIssue=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(el=>el.textContent.includes('Phát hành mã cho KOL')).click());
+  const openIssue=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(el=>el.textContent.includes('Cấp mã độc quyền')).click());
   await openIssue();
   const candidate='[aria-label="Danh sách đối tác KOL"] button[aria-pressed]:not(:disabled)';
   await page.waitForSelector(candidate);
@@ -95,7 +99,7 @@ test('creator incentives preserve coupon data and distinguish unknown revenue fr
   assert.doesNotMatch(candidateText,/Pending QA/);
   assert.equal(dealLookups,0);
   await page.click(candidate);
-  const expiryTrigger='[aria-label="Hết hạn · Giờ Việt Nam *"]';
+  const expiryTrigger='[aria-label="Thời điểm hết hạn · Giờ Việt Nam"]';
   const calendar='[aria-label="Chọn thời hạn mã"]';
   await page.click(expiryTrigger);
   await page.waitForSelector(calendar);

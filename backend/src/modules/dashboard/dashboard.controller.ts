@@ -205,10 +205,16 @@ export class DashboardController {
   getCollaboratorTopProducts(
     @CurrentUser() user: any,
     @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('sort') sort?: string,
+    @Query('days') days?: string,
   ) {
     return this.dashboardService.getCollaboratorTopProducts(
       user.id,
-      limit ? parseInt(limit) : 10,
+      Math.max(1, parseInt(limit || '10', 10) || 10),
+      Math.max(1, parseInt(page || '1', 10) || 1),
+      sort === 'unitsSold' || sort === 'ordersCount' ? sort : 'commissionEarned',
+      days === undefined ? undefined : Number(days),
     );
   }
 }

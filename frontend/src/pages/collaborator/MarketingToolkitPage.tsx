@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useNavigate } from "react-router-dom";
+import { useRef, useState } from 'react';
 import { SubmitKolVideoModal } from '../../components/media/SubmitKolVideoModal';
-import { Handshake, Link2, Package, Tag } from 'lucide-react';
-import { type HubTabItem } from '../../components/common/HubTabs';
+import { Handshake, Link2, Package, Ticket } from 'lucide-react';
+import { Gift, Plus } from "lucide-react";
+import './kol-overview.css';
+import './toolkit-layout.css';
 import { useControlledTab } from '../../hooks/useControlledTab';
 import ReferralLinksPage from './ReferralLinksPage';
 import SampleRequestsPage from './SampleRequestsPage';
@@ -17,7 +20,7 @@ export default function MarketingToolkitPage() {
   });
   const [isSubmitVideoOpen, setIsSubmitVideoOpen] = useState(false);
 
-  const tabs: HubTabItem[] = [
+  const tabs = [
     {
       id: 'links',
       label: 'Link & QR tiếp thị',
@@ -36,42 +39,40 @@ export default function MarketingToolkitPage() {
     {
       id: 'coupons',
       label: 'Mã ưu đãi',
-      icon: Tag,
+      icon: Ticket,
     },
   ];
 
+  const navigate = useNavigate();
+  const dealAction = useRef<() => void>(null);
+  const actions = {
+    links: { icon: Link2, label: 'Tạo link tiếp thị', run: () => navigate('/collaborator/marketing?tab=links&openCreate=1') },
+    deals: { icon: Plus, label: 'Đề xuất deal', run: () => dealAction.current?.() },
+    samples: { icon: Gift, label: 'Xin hàng mẫu', run: () => navigate('/collaborator/collaboration?tab=products') },
+    coupons: { icon: Plus, label: 'Đề xuất mã', run: () => window.dispatchEvent(new Event('scanms_open_propose_coupon')) },
+  };
+  const action = actions[activeTab];
+  const {icon: TitleIcon, label} = tabs.find(tab => tab.id === activeTab)!;
   return (
     <div id="marketing-toolkit-hub" data-active-tab={activeTab} role="region" aria-label="Công cụ tiếp thị" className="flex flex-col gap-4 w-full min-w-0 text-[#1A1612] pb-16 md:pb-0">
-      <div className="kol-toolkit-tabs-frame mb-1 w-full min-w-0 rounded-2xl border border-[#EAE4D7] bg-white shadow-2xs">
-        <div role="tablist" aria-label="Công cụ tiếp thị" className="grid min-w-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`hub-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveTab(tab.id as MarketingToolkitTab)}
-                className={`inline-flex min-h-14 w-full min-w-0 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center text-xs font-bold transition-all cursor-pointer sm:px-4 sm:text-sm ${
-                  selected
-                    ? 'border-[#C59B58] bg-[#FBF5EB] text-[#1A1612] shadow-xs'
-                    : 'border-[#EAE4D7] bg-white text-[#7D715E] hover:border-[#EEDFC6] hover:bg-[#FAF8F5]'
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-[#C59B58]' : 'text-[#7D715E]'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+      <header className="ko-panel">
+        <div className="ko-tools">
+          <h1 aria-live="polite"><TitleIcon size={21}/>{label}</h1>
+          <button type="button" onClick={action.run}><action.icon size={17}/>{action.label}</button>
         </div>
-      </div>
+        <nav aria-label="Công cụ tiếp thị">
+          {tabs.map(({id, label, icon: Icon}) => (
+            <button key={id} id={`hub-tab-${id}`} type="button" aria-pressed={id === activeTab}
+              onClick={() => setActiveTab(id as MarketingToolkitTab)}>
+              <Icon size={18}/>{label}
+            </button>
+          ))}
+        </nav>
+      </header>
       {/* Container giữ DOM: Chuyển tab 0ms mượt mà, không giật lag, không reload ngầm */}
       <div className="w-full min-w-0 min-h-[500px]">
         <div className={activeTab === 'links' || activeTab === 'deals' ? 'block' : 'hidden'} role="tabpanel" aria-labelledby={`hub-tab-${activeTab === 'deals' ? 'deals' : 'links'}`}>
-          {(visitedTabs['links'] || visitedTabs['deals']) && <ReferralLinksPage view={activeTab === 'deals' ? 'deals' : 'links'} />}
+          {(visitedTabs['links'] || visitedTabs['deals']) && <ReferralLinksPage dealAction={dealAction} view={activeTab === 'deals' ? 'deals' : 'links'} />}
         </div>
 
         <div className={activeTab === 'samples' ? 'block' : 'hidden'} role="tabpanel" aria-labelledby="hub-tab-samples">

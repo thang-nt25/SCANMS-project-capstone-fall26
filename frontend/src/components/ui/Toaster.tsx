@@ -2,15 +2,17 @@ import { Toaster as SonnerToaster } from 'sonner';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, Loader2 } from 'lucide-react';
 
 export interface ToasterProps {
+  id?: string;
   position?: 'top-left' | 'top-right' | 'top-center' | 'bottom-left' | 'bottom-right' | 'bottom-center';
 }
 
-export function Toaster({ position }: ToasterProps) {
+export function Toaster({ id, position }: ToasterProps) {
   const effectivePosition = position || 'top-center';
   const effectiveOffset = 'max(8px, env(safe-area-inset-top, 0px))';
 
   return (
     <SonnerToaster
+      id={id}
       position={effectivePosition}
       duration={4000}
       visibleToasts={2}

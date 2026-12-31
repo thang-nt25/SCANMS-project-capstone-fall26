@@ -1,4 +1,3 @@
-import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { useState, useEffect, useRef } from 'react';
 import { AccountAvatar } from './AccountAvatar';
 import { Link, useLocation } from 'react-router-dom';
@@ -6,14 +5,12 @@ import { LogIn, LogOut, Store, Camera, Loader2, Edit2 } from 'lucide-react';
 import { NAVIGATION_BY_ROLE } from '../../config/navigation.config';
 import { authService, type UserProfile } from '../../services/auth.service';
 import { uploadService } from '../../services/upload.service';
-import { orderService } from '../../services/order.service';
-import { productService, shopCatalogQuery } from '../../services/product.service';
-import { notificationsService } from '../../services/notifications.service';
+import { shopCatalogQuery } from '../../services/product.service';
+import { notificationsService, type ShopSidebarCounts } from '../../services/notifications.service';
 import { toast } from '../../utils/toast';
 import { handleRouteHover, cancelRouteHover, prewarmCoreRoutes } from '../../utils/route-preloader.utils';
 import { useCustomerWishlist } from '../../hooks/useCustomerWishlist';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import api from '../../services/api';
 import { getChatSocket } from '../../services/chat-socket.service';
 import './admin-sidebar.css';
 
@@ -23,12 +20,36 @@ export interface SidebarProps {
   className?: string;
 }
 
-// Module-level cache to eliminate redundant background polling on routine page switches
-let cachedPendingOrdersCount: number | null = null;
-let cachedPendingOrdersTime = 0;
-let cachedUnreadNotifs: { ORDER?: number; PROMOTION?: number; SYSTEM?: number } = {};
-let cachedUnreadNotifsTime = 0;
-registerPrivateCacheReset(() => { cachedPendingOrdersCount = null; cachedPendingOrdersTime = 0; cachedUnreadNotifs = {}; cachedUnreadNotifsTime = 0; });
+function shopHint(path: string, counts?: ShopSidebarCounts | null) {
+  if (!counts) return null;
+  const { alerts } = counts;
+  const label = (n: number, text: string) => n > 0 ? n + ' ' + text : '';
+  const indicator = (tasks: string[], unread = 0, warning = '') => {
+    const text = [...tasks, warning, label(unread, 'thông báo chưa đọc')].filter(Boolean).join(' · ');
+    return text ? { text, actionable: tasks.some(Boolean) } : null;
+  };
+  switch (path) {
+    case '/merchant/orders':
+      return indicator([label(counts.orders, 'đơn hàng chờ xử lý')], alerts.orders);
+    case '/merchant/returns':
+      return indicator([label(counts.returns, 'yêu cầu đổi trả chờ xử lý')], alerts.returns);
+    case '/merchant/products':
+      return indicator([], alerts.products, label(counts.stock, 'sản phẩm sắp hoặc đã hết hàng'));
+    case '/merchant/kol-hub':
+      return indicator([
+        label(counts.partners, 'tin nhắn đối tác chưa đọc'),
+        label(counts.samples, 'yêu cầu hàng mẫu'),
+        label(counts.deals, 'đề xuất Deal chờ xử lý'),
+      ], alerts.partners);
+    case '/merchant/promotions':
+      return indicator([], alerts.promotions);
+    case '/merchant/customer-messages':
+      return indicator([label(counts.customers, 'tin nhắn khách hàng chưa đọc')]);
+    case '/merchant/settings':
+      return indicator([], alerts.settings);
+    default: return null;
+  }
+}
 
 export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps) {
   const location = useLocation();
@@ -71,8 +92,6 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     return prewarmCoreRoutes(role);
   }, [role]);
 
-  const [pendingOrdersCount, setPendingOrdersCount] = useState<number | null>(null);
-  const [unreadNotifs, setUnreadNotifs] = useState<{ ORDER?: number; PROMOTION?: number; SYSTEM?: number }>({});
   const storeId = localStorage.getItem('current_store_id') || currentUser?.storeId || currentUser?.stores?.[0]?.id;
   const catalogClient = useQueryClient();
   const warmRoute = (path: string) => {
@@ -81,108 +100,41 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
       void catalogClient.prefetchQuery(shopCatalogQuery(currentUser.id, localStorage.getItem('current_store_id') || undefined));
     }
   };
-  const { data: productCount } = useQuery({
-    queryKey: ['shop-product-count', storeId],
-    enabled: role === 'SHOP_MANAGER' && Boolean(storeId),
-    queryFn: async () => {
-      const result = await productService.getProducts({ storeId, limit: 1 }, true);
-      return result.pagination?.total ?? null;
-    },
-    staleTime: 30000,
+  const { data: details } = useQuery({
+    queryKey: ['sidebar-unread', currentUser?.id, role],
+    enabled: role === 'CUSTOMER' && Boolean(currentUser?.id),
+    queryFn: () => notificationsService.getUnreadDetails(),
+    staleTime: 30_000,
   });
-  const { data: unreadCustomerMessages, refetch: refreshCustomerMessages } = useQuery({
-    queryKey: ['customer-chat-unread', currentUser?.id, role],
+  const unreadNotifs = details?.categoryUnreadCounts;
+  const { data: shopCounts, refetch: refreshShop } = useQuery({
+    queryKey: ['shop-sidebar', currentUser?.id, storeId],
     enabled: role === 'SHOP_MANAGER' && Boolean(currentUser?.id),
-    queryFn: async () => {
-      const response = await api.get('/chat/unread-count', { params: { scope: 'customer' }, headers: { 'x-skip-cache': '1' } });
-      const count = response?.data?.data ?? response?.data ?? response;
-      if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) throw new Error('Invalid unread chat count');
-      return count;
-    },
+    queryFn: () => notificationsService.getShopSidebar(storeId),
+    staleTime: 15_000,
     refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   });
   useEffect(() => {
     if (role !== 'SHOP_MANAGER' || !currentUser?.id) return;
     const socket = getChatSocket();
-    const refresh = () => { void refreshCustomerMessages(); };
+    let timer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void refreshShop(), 200);
+    };
+    const events = ['scanms_chat_read', 'scanms_order_updated', 'scanms_notification_received',
+      'scanms_notifications_read', 'scanms_shop_orders_refreshed'];
     socket.on('new_message', refresh);
     socket.on('messages_read', refresh);
-    window.addEventListener('scanms_chat_read', refresh);
+    events.forEach(name => window.addEventListener(name, refresh));
     return () => {
+      window.clearTimeout(timer);
       socket.off('new_message', refresh);
       socket.off('messages_read', refresh);
-      window.removeEventListener('scanms_chat_read', refresh);
+      events.forEach(name => window.removeEventListener(name, refresh));
     };
-  }, [role, currentUser?.id, refreshCustomerMessages]);
-
-  useEffect(() => {
-    let mounted = true;
-    const now = Date.now();
-    if (role === 'SHOP_MANAGER') {
-      if (cachedPendingOrdersCount !== null && now - cachedPendingOrdersTime < 30000) {
-        setPendingOrdersCount(cachedPendingOrdersCount);
-      } else {
-        orderService
-          .getMyStoreOrders({ status: 'PENDING', limit: 1 }, true)
-          .then((res) => {
-            if (mounted && res?.pagination?.total !== undefined) {
-              cachedPendingOrdersCount = res.pagination.total;
-              cachedPendingOrdersTime = Date.now();
-              setPendingOrdersCount(res.pagination.total);
-            }
-          })
-          .catch(() => {});
-      }
-    }
-
-    if (Object.keys(cachedUnreadNotifs).length > 0 && now - cachedUnreadNotifsTime < 30000) {
-      setUnreadNotifs(cachedUnreadNotifs);
-    } else {
-      notificationsService
-        .getUnreadDetails()
-        .then((res) => {
-          if (mounted && res?.categoryUnreadCounts) {
-            cachedUnreadNotifs = res.categoryUnreadCounts;
-            cachedUnreadNotifsTime = Date.now();
-            setUnreadNotifs(res.categoryUnreadCounts);
-          }
-        })
-        .catch(() => {});
-    }
-
-    const handleOrderUpdate = () => {
-      if (role === 'SHOP_MANAGER') {
-        orderService
-          .getMyStoreOrders({ status: 'PENDING', limit: 1 }, true)
-          .then((res) => {
-            if (mounted && res?.pagination?.total !== undefined) {
-              setPendingOrdersCount(res.pagination.total);
-            }
-          })
-          .catch(() => {});
-      }
-    };
-    window.addEventListener('scanms_order_updated', handleOrderUpdate);
-    window.addEventListener('scanms_notification_received', handleOrderUpdate);
-    const syncOrderCount = (event: Event) => {
-      if (role !== 'SHOP_MANAGER') return;
-      const pending = (event as CustomEvent<{ pending?: number }>).detail?.pending;
-      if (typeof pending !== 'number' || !Number.isFinite(pending) || pending < 0) return;
-      cachedPendingOrdersCount = pending;
-      cachedPendingOrdersTime = Date.now();
-      if (mounted) setPendingOrdersCount(pending);
-    };
-    window.addEventListener('scanms_shop_orders_refreshed', syncOrderCount);
-
-    return () => {
-      mounted = false;
-      window.removeEventListener('scanms_order_updated', handleOrderUpdate);
-      window.removeEventListener('scanms_notification_received', handleOrderUpdate);
-      window.removeEventListener('scanms_shop_orders_refreshed', syncOrderCount);
-    };
-  }, [role]);
+  }, [role, currentUser?.id, refreshShop]);
 
   const getItemBadge = (path: string, staticBadge?: string) => {
     if (path === '/customer/wishlist') {
@@ -193,24 +145,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
     if (staticBadge) {
       return { text: staticBadge, isHighlight: false };
     }
-    if (path === '/merchant/orders') {
-      if (pendingOrdersCount !== null && pendingOrdersCount > 0) {
-        return { text: String(pendingOrdersCount), isHighlight: true };
-      }
-      if (unreadNotifs.ORDER && unreadNotifs.ORDER > 0) {
-        return { text: String(unreadNotifs.ORDER), isHighlight: true };
-      }
-    }
-    if (path === '/merchant/products') {
-      if (productCount != null) {
-        return { text: String(productCount), isHighlight: true };
-      }
-    }
-    if (path === '/merchant/customer-messages') {
-      if (unreadCustomerMessages && unreadCustomerMessages > 0) {
-        return { text: String(unreadCustomerMessages), isHighlight: false };
-      }
-    }
+    if (!unreadNotifs) return null;
     if (path === '/customer/orders') {
       if (unreadNotifs.ORDER && unreadNotifs.ORDER > 0) {
         return { text: String(unreadNotifs.ORDER), isHighlight: true };
@@ -445,6 +380,7 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
         {navConfig.items.map((item, index) => {
           const active = isLinkActive(item.path);
           const Icon = item.icon;
+          const hint = role === 'SHOP_MANAGER' ? shopHint(item.path, shopCounts) : null;
           const badge = getItemBadge(item.path, item.badge);
           const isNewGroup = index > 0 && item.group !== undefined && navConfig.items[index - 1]?.group !== item.group;
 
@@ -455,12 +391,14 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
               )}
               <Link
                 to={item.path}
+                title={hint?.text}
+                onTouchStart={role === 'SHOP_MANAGER' || role === 'CUSTOMER' ? () => warmRoute(item.path) : undefined}
                 onMouseEnter={() => warmRoute(item.path)}
                 onMouseLeave={cancelRouteHover}
                 onFocus={() => warmRoute(item.path)}
                 onBlur={cancelRouteHover}
                 aria-current={active ? 'page' : undefined}
-                className={`sidebar-nav-link group flex items-center gap-2.5 px-3 rounded-xl text-xs sm:text-[13px] min-h-[38px] py-2 transition-all duration-150 cursor-pointer ${
+                className={`sidebar-nav-link group flex items-center gap-2.5 px-3 rounded-xl text-xs sm:text-[13px] min-h-[38px] py-2 transition-colors duration-75 cursor-pointer ${
                   active
                     ? 'bg-[#FAF5EB] text-[#B88E4F] font-bold border-l-[3px] border-l-[#C59B58] border-y border-r border-[#EEDFC6] shadow-2xs'
                     : 'text-[#4A3F33] hover:bg-[#FAF8F5] hover:text-[#B88E4F] font-medium border-l-[3px] border-l-transparent'
@@ -472,12 +410,15 @@ export function Sidebar({ currentUser, onLogout, className = '' }: SidebarProps)
                   }`}
                 />
                 <span className="flex-1 truncate tracking-tight">{item.label}</span>
+                {hint && (
+                  <span className="ml-auto grid size-5 shrink-0 place-items-center">
+                    <span aria-hidden="true" className={`size-[7px] rounded-full! ${hint.actionable ? 'bg-[#DC2626]' : 'bg-[#B88E4F]'}`} />
+                    <span className="sr-only">{hint.text}</span>
+                  </span>
+                )}
                 {badge && (
                   <span
-                    title={item.path === '/merchant/products' ? 'Tổng số sản phẩm' : undefined}
-                    className={item.path === '/merchant/orders' || item.path === '/merchant/products'
-                      ? 'ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[6px]! border border-[#EEDFC6] bg-[#FBF5EB] px-1.5 text-xs font-semibold leading-none text-[#805018] tabular-nums'
-                      : `ml-auto text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-full shrink-0 transition-transform ${
+                    className={`ml-auto text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-full shrink-0 transition-transform ${
                       badge.isHighlight
                         ? 'bg-[#C59B58] text-white shadow-2xs'
                         : 'bg-[#F3EFE6] text-[#7D715E] border border-[#EAE4D7]'

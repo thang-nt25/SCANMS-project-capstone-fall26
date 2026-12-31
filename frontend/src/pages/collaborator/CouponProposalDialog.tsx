@@ -1,5 +1,6 @@
+import './coupon-design.css';
 import { useState, type FormEvent } from 'react';
-import { Loader2, Ticket, Store } from 'lucide-react';
+import { Loader2, Ticket, Store, CirclePlus, Send } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Select } from '../../components/ui/Select';
 import { COUPON_PROPOSAL_NOTE_LIMIT, COUPON_PROPOSAL_NOTICE } from '../../components/coupons/coupon-proposal';
@@ -28,7 +29,10 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
 }) {
   const selected = stores.find(s => (s.id || s.storeId) === storeId);
   const close = () => { if (!busy) onClose(); };
-  return <Modal isOpen={open} onClose={close} title="Đề xuất mã ưu đãi KOL" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader overlayClassName="z-[120]" className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={close} disabled={busy}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !selected || note.length > COUPON_PROPOSAL_NOTE_LIMIT}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> : 'Gửi đề xuất đến Shop'}</button></div>}>
+  const storeName = selected?.name || selected?.storeName || '';
+  const suggestions = /greenbio/i.test(storeName) ? ['GREEN15', 'BIOGREEN', 'GOXANH'] : ['GOCREVIEW', 'CHONCUATOI', 'KENHCUATOI'];
+  return <Modal isOpen={open} onClose={close} title="Đề xuất mã ưu đãi KOL" icon={<Ticket size={19} />} maxWidth="2xl" stickyHeader overlayClassName="z-[120]" className="kc-proposal-dialog" bodyClassName="kc-proposal-body" footer={<div className="kc-proposal-actions"><button type="button" onClick={close} disabled={busy}>Hủy</button><button type="submit" form="kol-coupon-proposal-form" disabled={!valid || busy || !selected || note.length > COUPON_PROPOSAL_NOTE_LIMIT}>{busy ? <><Loader2 size={16} className="animate-spin" />Đang gửi…</> :  <><Send size={17}/>Gửi đề xuất</>}</button></div>}>
+    <div className="kc-compose">
     <form id="kol-coupon-proposal-form" onSubmit={onSubmit} className="kc-proposal-form">
       {error && <p role="alert" className="kc-proposal-error">{error}</p>}
       {success && <p role="status" className="kc-proposal-success">{success}</p>}
@@ -55,14 +59,29 @@ export function CouponProposalDialog({ open, onClose, stores, storeId, setStoreI
         />
         {!stores.length && <p id="coupon-store-help" className="kc-proposal-help">Bạn cần có cửa hàng đã chấp nhận hợp tác để đề xuất mã.</p>}
       </div>
-      <div><label>Phạm vi áp dụng</label><p className="kc-proposal-notice">Toàn cửa hàng</p></div>
+
       <div><div className="kc-proposal-label"><label htmlFor="coupon-proposal-code">Mã mong muốn <span>*</span></label><span>{code.length}/20</span></div>
         <input id="coupon-proposal-code" aria-describedby="coupon-code-feedback" aria-invalid={Boolean(code && !valid)} value={code} onChange={event => setCode(event.target.value.toUpperCase().replace(/\s/g, ''))} maxLength={20} autoComplete="off" placeholder="Ví dụ: ANNHI10" required disabled={busy} />
         <p id="coupon-code-feedback" className={code && !valid ? 'kc-proposal-error' : 'kc-proposal-help'}>{code && !valid ? validationError : '4–20 ký tự, gồm chữ và số; có ít nhất một chữ cái.'}</p>
-        <div className="kc-proposal-suggestions" aria-label="Gợi ý tên mã">{['GOCREVIEW', 'CHONCUATOI', 'KENHCUATOI'].map(value => <button key={value} type="button" onClick={() => setCode(value)} disabled={busy}>{value}</button>)}</div>
+        <div className="kc-proposal-suggestions" aria-label="Gợi ý tên mã">{suggestions.map(value => <button key={value} type="button" onClick={() => setCode(value)} disabled={busy}><CirclePlus size={16}/>{value}</button>)}</div>
       </div>
-      <div><div className="kc-proposal-label"><label htmlFor="coupon-proposal-note">Ghi chú <small>Không bắt buộc</small></label><span>{note.length}/{COUPON_PROPOSAL_NOTE_LIMIT}</span></div><textarea id="coupon-proposal-note" value={note} onChange={event => setNote(event.target.value)} maxLength={COUPON_PROPOSAL_NOTE_LIMIT} placeholder="Lời nhắn đề xuất mức ưu đãi hoặc chiến dịch gửi cửa hàng…" rows={3} disabled={busy} /></div>
-      <p className="kc-proposal-notice">{COUPON_PROPOSAL_NOTICE}</p>
+      <div><div className="kc-proposal-label"><label htmlFor="coupon-proposal-note">Ghi chú <small>(tùy chọn)</small></label><span>{note.length}/{COUPON_PROPOSAL_NOTE_LIMIT}</span></div><textarea id="coupon-proposal-note" value={note} onChange={event => setNote(event.target.value)} maxLength={COUPON_PROPOSAL_NOTE_LIMIT} placeholder="Nhập lời nhắn cho cửa hàng…" rows={3} disabled={busy} /></div>
     </form>
+    <aside className="kc-preview">
+      <h3>Xem trước mã</h3>
+      <div className="kc-voucher">
+        <svg aria-hidden="true" viewBox="0 0 160 160" preserveAspectRatio="none">
+          {Array.from({ length: 18 }, (_, i) => <path key={i} d={`M ${50+i*7} -5 Q ${54+i*3} 95 170 ${108+i*3} M ${i*6} 170 Q 80 ${80+i*3} 170 ${30+i*4}`}/>)}
+        </svg>
+        <Ticket size={24}/><strong data-long={code.length>10}>{code || 'MÃ ƯU ĐÃI'}</strong>
+        <span>{storeName || 'Chưa chọn cửa hàng'}</span>
+      </div>
+      <dl className="kc-pairs">
+        <div><dt>Phạm vi</dt><dd>Toàn cửa hàng</dd></div>
+        <div><dt>Mức giảm</dt><dd>Cửa hàng thiết lập</dd></div>
+      </dl>
+      <p>{COUPON_PROPOSAL_NOTICE}</p>
+    </aside>
+    </div>
   </Modal>;
 }

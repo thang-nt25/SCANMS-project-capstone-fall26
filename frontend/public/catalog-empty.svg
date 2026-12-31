@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 211">
+ <defs>
+  <linearGradient id="front" x2=".8" y2="1"><stop stop-color="#e4c398"/><stop offset=".4" stop-color="#fff5e3"/><stop offset="1" stop-color="#f3e1c9"/></linearGradient>
+  <linearGradient id="side" x2=".9" y2=".4"><stop stop-color="#d8b482"/><stop offset="1" stop-color="#f6ead9"/></linearGradient>
+  <linearGradient id="flap" x2="0" y2="1"><stop stop-color="#f8e9d3"/><stop offset="1" stop-color="#fff8ef"/></linearGradient>
+  <linearGradient id="tag" x2="1" y2="1"><stop stop-color="#b97b25"/><stop offset=".6" stop-color="#dfa74e"/><stop offset="1" stop-color="#c58a36"/></linearGradient>
+  <filter id="blur" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="6"/></filter>
+  <path id="star" d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10" fill="#cc9038"/>
+ </defs>
+ <ellipse cx="122" cy="176" rx="93" ry="12" fill="#83521e" opacity=".2" filter="url(#blur)"/>
+ <use href="#star" x="22" y="62"/><use href="#star" x="185" y="17"/><use href="#star" x="213" y="39"/>
+ <path d="M105 47Q130 12 175 35" fill="none" stroke="#c78b34" stroke-width="1.6" stroke-dasharray="4 4"/>
+ <path fill="url(#side)" d="M37 75L116 61 198 76 116 114Z"/>
+ <path fill="#e1be91" d="M37 75L116 61V113Z"/>
+ <path fill="url(#front)" d="M37 75L116 104V199L37 174Z"/>
+ <path fill="url(#side)" d="M116 104L198 76V172L116 199Z"/>
+ <text transform="translate(49 151) skewY(17)" fill="#ac7125" font-family="sans-serif" font-size="12" letter-spacing="2" font-weight="bold">SCANMS</text>
+ <path fill="url(#flap)" d="M37 75L116 104 90 132Q88 135 84 134L14 110Q10 109 13 105Z M116 104L198 76 223 102Q226 106 221 108L143 132Z"/>
+ <path d="M145 94Q159 69 174 118" stroke="#976124" stroke-width="3" fill="none"/>
+ <g transform="translate(171 109) rotate(-25)">
+ <path fill="url(#tag)" d="M-3 1Q0-1 4 1L28 19Q31 21 31 25V65Q31 71 25 71H-24Q-30 71-30 65V25Q-30 21-26 18Z"/>
+ <circle cy="11" r="4" fill="#fff5e0"/>
+ <text text-anchor="middle" y="57" font-family="Arial,sans-serif" font-size="38" font-weight="bold" fill="white">%</text>
+ </g>
+</svg>

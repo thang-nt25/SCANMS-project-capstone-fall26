@@ -1,0 +1,45 @@
+.referral-share-dialog[role=dialog] {width:100%;max-width:760px;height:500px;border-radius:14px}
+.referral-share-dialog .modal-header {padding:10px 22px}
+.referral-share-dialog .modal-header h3 {font-size:20px}
+.referral-share-dialog .modal-header .bg-amber-50 {background:transparent;color:#b88e4f}
+.referral-share-dialog .referral-share-body {padding:16px 24px 20px}
+.referral-share-dialog .referral-share-product {height:54px;margin:0 0 14px}
+.referral-share-dialog .referral-share-tabs {padding:0;overflow:hidden;border-radius:8px;margin-bottom:22px}
+.referral-share-dialog .referral-share-tabs button {display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:none;border-radius:0;font-weight:600}
+.referral-share-dialog .referral-share-tabs button[aria-pressed=true] {background:#fbf5eb;color:#805720;box-shadow:inset 0 -3px #c59b58}
+.share-workspace {display:grid;grid-template-columns:242px minmax(0,1fr);gap:22px;height:250px;text-align:left}
+.share-workspace .referral-share-qr {height:100%;min-height:0;border-right:1px solid #eae4d7;padding-right:22px}
+.share-workspace .referral-share-qr img {width:210px;height:210px;object-fit:contain;border-radius:9px;padding:5px}
+.share-controls {display:grid;grid-template-rows:auto 36px minmax(0,1fr);min-width:0;min-height:0}
+.share-controls label,.share-controls .referral-share-label,.share-instructions h4 {display:flex;align-items:center;gap:7px;font-size:14px;color:#1a1612;font-weight:600;margin:0 0 6px;line-height:20px}
+.share-controls label svg {color:#b88e4f}
+.share-controls .referral-share-url {margin:0;border-radius:6px;padding:0 3px 0 10px}
+.share-controls .referral-share-url input {font-size:13px}
+.share-controls :is(.referral-share-caption,.referral-share-download,.share-instructions) {height:auto;min-height:0;padding-top:14px;justify-content:flex-start;overflow-y:auto}
+.share-controls .referral-share-caption textarea {font-size:13px;padding:8px 10px;line-height:19px;border-radius:6px;background:white;margin-bottom:12px}
+.share-controls button.referral-share-primary,.share-controls .referral-share-download-buttons button {min-height:40px;border-radius:7px}
+.share-controls button.referral-share-primary {background:#c59b58;color:#1a1612;border-color:#c59b58;align-self:start}
+.share-controls button.referral-share-primary:hover {background:#b88e4f}
+.share-controls .referral-share-sizes {margin-bottom:14px}
+.share-controls .referral-share-sizes button {min-height:38px;border-radius:6px}
+.share-controls .referral-share-preview {margin-top:10px}
+.share-instructions {display:flex;flex-direction:column}
+.share-instructions h4 {margin-top:14px}
+.share-instructions p {font-size:13px;color:#7d715e;margin-bottom:auto}
+@media(max-width:680px) {
+  .referral-share-dialog[role=dialog] {height:642px}
+  .referral-share-dialog .modal-header {padding:6px 12px}
+  .referral-share-dialog .modal-header h3 {font-size:17px}
+  .referral-share-dialog .referral-share-body {padding:12px}
+  .referral-share-dialog .referral-share-tabs {margin-bottom:12px}
+  .referral-share-dialog .referral-share-tabs button {font-size:12px;gap:4px}
+  .share-workspace {grid-template-columns:100%;height:auto;grid-template-rows:150px 260px;gap:14px}
+  .share-workspace .referral-share-qr {border:0;padding:0}
+  .share-workspace .referral-share-qr img {width:150px;height:150px}
+  .share-workspace .referral-share-qr>div {min-height:0}
+  .share-controls button.referral-share-primary {width:100%}
+}
+@media(max-width:370px) {.referral-share-dialog .referral-share-tabs svg {display:none}}
+@media(min-width:681px) {
+  .share-controls :is(.referral-share-caption,.share-instructions) button.referral-share-primary {width:fit-content;min-width:184px}
+}

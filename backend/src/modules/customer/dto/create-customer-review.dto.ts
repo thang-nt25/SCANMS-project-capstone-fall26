@@ -30,8 +30,12 @@ export class CreateCustomerReviewDto {
   comment: string;
 
   @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  video?: string;
+
+  @IsOptional()
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(10)
   @ArrayUnique()
   @IsUrl({ protocols: ['https'], require_protocol: true }, { each: true })
   images?: string[];

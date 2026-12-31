@@ -61,6 +61,7 @@ export interface DashboardOverviewResponse {
 }
 
 export interface ReferralOrderItem {
+  settlementAmount?: number | null;
   id: string;
   orderCode: string;
   status: string;
@@ -315,13 +316,16 @@ export const analyticsService = {
     return (res.data as any)?.data || res.data;
   },
 
-  getCollaboratorTopProducts: async (limit = 10, fresh = false): Promise<{
+  getCollaboratorTopProducts: async (limit = 10, fresh = false, page = 1,
+    sort: 'unitsSold' | 'ordersCount' | 'commissionEarned' = 'commissionEarned', days?: number): Promise<{
     success: boolean;
     totalProducts: number;
+    summary?: { unitsSold: number; ordersCount: number; commissionEarned: number };
+    maxCommission: number;
     items: ProductCommissionBreakdownItem[];
   }> => {
     const res = await api.get('/dashboard/collaborator/top-products', {
-      params: { limit },
+      params: { limit, page, sort, days },
       headers: fresh ? { 'x-skip-cache': 'true' } : undefined,
     });
     return (res.data as any)?.data || res.data;

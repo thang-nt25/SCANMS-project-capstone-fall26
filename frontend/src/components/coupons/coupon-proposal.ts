@@ -1,7 +1,7 @@
 import type { CreateCouponPayload } from '../../services/coupon.service';
 
 export const COUPON_PROPOSAL_NOTE_LIMIT = 1000;
-export const COUPON_PROPOSAL_NOTICE = 'Shop thiết lập mức giảm (3–20%), giảm tối đa mỗi đơn, đơn tối thiểu và hạn dùng, sau đó chuyển System Manager duyệt mã.';
+export const COUPON_PROPOSAL_NOTICE = 'Cửa hàng thiết lập mức giảm, điều kiện áp dụng và hạn dùng theo chính sách ngành hàng, sau đó gửi quản lý hệ thống duyệt mã.';
 
 export function couponProposalCodeError(value: string) {
   const code = value.trim().toUpperCase();

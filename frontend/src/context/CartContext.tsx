@@ -248,6 +248,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [selectedItemIds, activeUserId]);
 
   // Fill in catalogue photos for carts saved before variant images were synced.
+  const photoRequests = useRef(new Map<string, Promise<any>>());
   useEffect(() => {
     let cancelled = false;
     const staleProductIds = Array.from(new Set(
@@ -266,30 +267,31 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const refreshImages = async () => {
       const photosByProductId = new Map<string, { productImageUrl: string | null; variants: Map<string, string | null> }>();
-      await Promise.all(staleProductIds.map(async (productId) => {
+      const ids = staleProductIds.filter(id => /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)).sort();
+      for (let i = 0; i < ids.length && !cancelled; i += 40) {
+        const photoIds = ids.slice(i, i + 40).join(',');
+        const key = activeUserId + ':' + photoIds;
         try {
-          const response: any = await api.get(
-            `/public/products/${encodeURIComponent(productId)}/landing`,
-            { headers: { 'x-skip-cache': 'true' } },
-          );
-          const payload = response?.product
-            ? response
-            : response?.data?.product
-              ? response.data
-              : response?.data?.data || response?.data || response;
-          if (!payload?.product) return;
-          const variants = new Map<string, string | null>();
-          for (const variant of payload.product.variants || []) {
-            if (typeof variant.id === 'string') variants.set(variant.id, variant.imageUrl?.trim() || null);
+          let request = photoRequests.current.get(key);
+          if (!request) {
+            request = api.get('/public/products', { params: { photoIds, limit: 40 } });
+            photoRequests.current.set(key, request);
+            window.setTimeout(() => photoRequests.current.delete(key), 60000);
           }
-          photosByProductId.set(productId, {
-            productImageUrl: payload.product.imageUrl?.trim() || payload.images?.[0]?.trim() || null,
-            variants,
-          });
+          const response = await request;
+          const payload = response?.data?.data ?? response?.data ?? response;
+          for (const product of payload?.items ?? []) {
+            if (!ids.includes(product.id)) continue;
+            const variants = new Map<string, string | null>();
+            for (const variant of product.variants ?? []) {
+              variants.set(variant.id, variant.imageUrl?.trim() || null);
+            }
+            photosByProductId.set(product.id, { productImageUrl: product.imageUrl?.trim() || null, variants });
+          }
         } catch {
-          // Keep the saved cart usable if the catalogue is temporarily offline.
+          // Keep saved photos when the catalogue is unavailable.
         }
-      }));
+      }
 
       if (cancelled || photosByProductId.size === 0) return;
       const refreshItem = (item: CartItem): CartItem => {

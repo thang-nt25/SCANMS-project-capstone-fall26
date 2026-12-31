@@ -17,6 +17,7 @@ const ROUTE_LOADERS: Record<string, ComponentLoader> = {
   // Merchant / Shop
   '/merchant/dashboard': () => import('@/pages/merchant/ShopDashboardPage'),
   '/merchant/orders': () => import('@/pages/merchant/OrdersManagementPage'),
+  '/merchant/returns': () => import('@/pages/merchant/ShopReturnsQueuePage'),
   '/merchant/products': () => import('@/pages/merchant/ProductManagementPage'),
   '/merchant/customer-messages': () => import('@/pages/chat/ChatBoxPage'),
   '/merchant/kol-hub': () => import('@/pages/merchant/ShopKolHubPage'),
@@ -47,17 +48,12 @@ const ROUTE_LOADERS: Record<string, ComponentLoader> = {
 };
 
 const ROUTE_DATA_PREFETCH: Record<string, () => Promise<any>> = {
-  '/merchant/orders': () => api.get('/orders/my-store', { params: { page: 1, limit: 10 } }),
-  '/merchant/customer-messages': () => api.get('/chat/conversations'),
-  '/merchant/kol-hub': () => api.get('/sample-requests/shop'),
-  '/collaborator/marketing': () => api.get('/referral-links'),
   '/collaborator/collaboration': () => api.get('/campaigns/my-invitations'),
   '/collaborator/wallet': () => api.get('/wallets/me'),
   '/admin/users': () => kycService.getUpgradeApplications(),
   '/admin/audit-logs': () => auditService.getAuditLogs({ page: 1, limit: 20 }),
   // Fraud scans persist incidents; only the page should trigger a scan.
   '/admin/product-moderation': () => productService.getModerationProducts('DRAFT'),
-  '/customer/orders': () => api.get('/customer/orders'),
   '/marketplace': () => api.get('/public/products', { params: { limit: 48, sortBy: 'newest' } }),
 };
 
@@ -105,8 +101,18 @@ let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 export function handleRouteHover(path: string): void {
   if (hoverTimer) clearTimeout(hoverTimer);
 
+  if (path.startsWith('/merchant/')) {
+    preloadRoute(path);
+    return;
+  }
   hoverTimer = setTimeout(() => {
     preloadRoute(path);
+    if (path.startsWith('/customer/')) {
+      void import('@/pages/customer/customer-menu-reads')
+        .then(({ previewCustomerMenu }) => { void previewCustomerMenu(path)?.catch(() => {}); })
+        .catch(() => {});
+      return;
+    }
     prefetchRouteData(path);
   }, 60);
 }
@@ -128,12 +134,30 @@ export function prewarmCoreRoutes(role?: string): () => void {
   const routesToPrewarm: string[] = [];
 
   if (role === 'SHOP_MANAGER') {
-    routesToPrewarm.push(
-      '/merchant/orders',
-      '/merchant/products',
-      '/merchant/customer-messages',
-      '/merchant/kol-hub'
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || connection?.effectiveType?.includes('2g')) return () => {};
+
+    // Chỉ tải mã giao diện, tránh gọi API khi chưa mở trang.
+    const queue = Object.keys(ROUTE_LOADERS).filter(path =>
+      path.startsWith('/merchant/') && path !== window.location.pathname
     );
+    let timer: number;
+    let idle: number | undefined;
+    const next = () => {
+      const path = queue.shift();
+      if (path) preloadRoute(path);
+      if (queue.length) timer = window.setTimeout(schedule, 110);
+    };
+    function schedule() {
+      if (typeof window.requestIdleCallback === 'function') {
+        idle = window.requestIdleCallback(next, { timeout: 450 });
+      } else next();
+    }
+    timer = window.setTimeout(schedule, 180);
+    return () => {
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
   } else if (role === 'COLLABORATOR') {
     routesToPrewarm.push(
       '/collaborator/marketing',

@@ -1720,12 +1720,14 @@ export class SamplesService {
         select: {
           id: true,
           fullName: true,
+          avatarUrl: true,
           email: true,
           phoneNumber: true,
           role: true,
           collaboratorProfile: {
             select: {
               kycStatus: true,
+              avatarUrl: true,
               sampleRequestsBlockedAt: true,
               sampleRequestsBlockReason: true,
               totalFollowers: true,

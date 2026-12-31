@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ShoppingBag,
+  Headphones, ShoppingBag,
   Store,
   Shield,
   ShieldCheck,
@@ -18,6 +18,7 @@ import { HeaderAccountButton } from './HeaderAccountButton';
 import { AccountMenu } from './AccountMenu';
 
 import './shop-header.css';
+import { SupportCenter } from './SupportCenter';
 import { PolicyAlerts } from '../product/PolicyAlerts';
 export interface WorkspaceHeaderProps {
   currentUser: UserProfile | null;
@@ -39,6 +40,7 @@ export function WorkspaceHeader({
     authService.getActiveWorkspace(),
   );
 
+  const [supportOpen,setSupportOpen]=useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -109,8 +111,7 @@ export function WorkspaceHeader({
     BadgeIcon = User;
   } else {
     // COLLABORATOR
-    const tierName = currentUser?.collaboratorProfile?.tier?.name;
-    badgeTitle = tierName ? `KOL Hạng ${tierName}` : 'KOL Đối Tác Tiếp Thị';
+    badgeTitle = 'KOL';
     badgeSub = 'Kênh Sáng Tạo Nội Dung';
     BadgeIcon = Megaphone;
   }
@@ -193,6 +194,12 @@ export function WorkspaceHeader({
 
         {/* RIGHT: SHORTCUT "CỔNG MUA SẮM" + SOCKET + NOTIFICATIONS + ACCOUNT */}
         <div className="workspace-tools flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          {(role==='SYSTEM_MANAGER'||role==='SYSTEM_ADMIN') && currentUser && <>
+            <button type="button" className="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-[#231D15]" aria-label="Hỗ trợ khách hàng" onClick={()=>setSupportOpen(true)}>
+              <Headphones size={17}/><span className="hidden lg:inline">Hỗ trợ</span>
+            </button>
+            {supportOpen && <SupportCenter staff userId={currentUser.id} onClose={()=>setSupportOpen(false)}/>}
+          </>}
           {/* Quick link to Storefront */}
           <Link
             to="/marketplace"

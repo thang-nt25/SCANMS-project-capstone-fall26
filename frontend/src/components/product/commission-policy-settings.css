@@ -427,10 +427,11 @@
 .policy-history-screen{@apply pt-[8px]}
 .policy-history-toolbar{@apply pb-[10px];@apply min-h-[38px]}
 .commission-workspace .policy-history-screen{@apply pt-[8px]}
-.policy-history-detail-tabs{@apply flex;@apply gap-[4px];@apply [background:#F3EFE6];@apply [border:1px_solid_#EAE4D7];@apply rounded-[6px];@apply p-[3px];@apply m-[0_0_10px]}
-.policy-history-screen .policy-history-detail-tabs button{@apply flex-1;@apply gap-[6px];@apply [border:1px_solid_transparent];@apply [background:none];@apply p-[7px_8px];@apply text-[11px];@apply text-[#7D715E];@apply min-w-[0]}
-.policy-history-screen .policy-history-detail-tabs button[aria-selected=true]{@apply [background:#FBF5EB];@apply border-[#EEDFC6];@apply text-[#795A2D];@apply [font-weight:600]}
-.policy-history-detail-tabs button>span{@apply text-[9px];@apply [line-height:16px];@apply min-w-[16px];@apply text-center;@apply rounded-[3px];@apply [background:#EAE4D7];@apply text-[#7D715E]}
+.policy-history-detail-tabs { display:flex; gap:8px; margin-bottom:12px }
+.policy-history-screen .policy-history-detail-tabs button { flex:1; min-width:0; min-height:42px; gap:7px; padding:8px; background:#fff; color:#514737; border:1px solid #EAE4D7; border-radius:5px }
+.policy-history-screen .policy-history-detail-tabs button:hover { border-color:#C59B58 }
+.policy-history-screen .policy-history-detail-tabs button[aria-selected=true]{@apply [background:#FBF5EB];@apply border-[#C59B58];@apply text-[#795A2D];@apply [font-weight:600]}
+.policy-history-detail-tabs button>span{@apply text-[11px];@apply [line-height:19px];@apply min-w-[19px];@apply text-center;@apply rounded-[3px];@apply [background:#FAF8F5];@apply text-[#7D715E]}
 .policy-history-detail-tabs button[aria-selected=true]>span{@apply [background:#EEDFC6];@apply text-[#795A2D]}
 .commission-settings .policy-history-change-filter,.category-entry-settings .policy-history-change-filter{@apply flex;@apply items-center;@apply gap-[7px];@apply text-[10px];@apply text-[#7D715E];@apply m-[0_0_10px];@apply [line-height:1.5]}
 .commission-settings .policy-history-change-filter input,.category-entry-settings .policy-history-change-filter input{@apply w-[13px];@apply h-[13px];@apply min-h-[0];@apply p-[0];@apply m-[0];@apply [accent-color:#B88E4F];@apply shrink-0}
@@ -450,3 +451,37 @@
 .policy-history-table tbody tr:not(.is-selected):hover td{@apply [background:#FAF8F5]}
 .policy-history-table tbody tr:focus-within td{@apply [background:#FBF5EB]}
 @media(prefers-reduced-motion:reduce){.policy-history-table tbody td{@apply [transition:none]}}
+
+/* Policy history: one version opens directly, longer histories keep the selector. */
+.policy-history-layout.single-version { display:block }
+.policy-history-layout .policy-history-list { min-height:0 }
+.policy-history-layout .version-summary,
+.policy-history-layout .version-comparison { min-width:0; overflow-wrap:anywhere }
+.policy-history-layout .version-withdrawal {
+  margin:12px 0; padding:12px 14px; border-left:3px solid #DC2626;
+  background:#fff7f6; font-size:13px; line-height:1.65; white-space:pre-wrap;
+}
+.version-withdrawal strong,.policy-history-detail .policy-history-status.is-revoked {
+  color:#b91c1c; background:#fff7f6; border-color:#fecaca;
+}
+.version-withdrawal small { display:block; color:#7D715E; font-size:12px }
+.policy-history-layout .policy-history-metadata,
+.policy-history-layout .policy-history-detail-reason :is(strong,p),
+.policy-history-layout .version-comparison :is(td,th,button,label),
+.policy-history-layout .policy-history-detail-scope { font-size:13px }
+.policy-history-layout .policy-history-metadata > div { padding:4px 0 }
+.policy-history-layout .policy-history-metadata dd { font-weight:600 }
+.policy-history-layout .policy-history-diff caption { display:none }
+.policy-history-layout .version-comparison td { padding-block:10px }
+@container policy-history (min-width:851px) {
+  .single-version .policy-history-detail {
+    display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr);
+    gap:16px 22px; padding:20px;
+  }
+  .single-version .policy-history-detail > header {
+    grid-column:1/-1; padding-bottom:14px; border-bottom:1px solid #EAE4D7;
+  }
+  .single-version .version-summary { padding-right:22px; border-right:1px solid #EAE4D7 }
+  .single-version .policy-history-detail-scope { margin-top:0 }
+  .policy-history-layout:not(.single-version) { grid-template-columns:minmax(0, 46fr) minmax(0, 54fr) }
+}

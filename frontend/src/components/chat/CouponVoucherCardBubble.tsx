@@ -21,7 +21,7 @@ export interface CouponVoucherCardData {
   storeName?: string;
 }
 
-export function CouponVoucherCardBubble({ card }: { card: CouponVoucherCardData }) {
+export function CouponVoucherCardBubble({ card, compact = false }: { card: CouponVoucherCardData; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const discount = chatVoucherDiscount(card);
 
@@ -36,6 +36,14 @@ export function CouponVoucherCardBubble({ card }: { card: CouponVoucherCardData 
       toast.error('Không thể sao chép mã trên thiết bị này.');
     }
   };
+
+  if (compact) return <div className="flex items-center gap-2 border border-[#EEDFC6] bg-[#FBF5EB] p-2 text-xs">
+    <Ticket size={16} color="#B88E4F"/>
+    <div className="min-w-0 flex-1 break-all"><strong>{card.couponCode}</strong><p>{discount}</p></div>
+    <button type="button" className="flex items-center gap-1 p-1 text-[#765629]" disabled={isRetiredChatVoucher(card)} onClick={copyCode}>
+      <Copy size={14}/>{copied ? 'Đã chép' : 'Sao chép'}
+    </button>
+  </div>;
 
   return (
     <article className="max-w-sm rounded-2xl border border-[#EEDFC6] bg-white p-3.5 text-[#1A1612] shadow-xs">

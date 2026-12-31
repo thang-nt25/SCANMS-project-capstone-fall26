@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import {
   Download,
   FileSpreadsheet,
-  PackagePlus,
+  PackagePlus, UserRound, MapPin, Map as MapIcon, CreditCard, Minus, Trash2,
   Plus,
   Upload,
   X,
@@ -28,13 +28,14 @@ import {
   AlertCircle,
   Clock,
   Printer,
-  MoreHorizontal,
+  ChevronDown, Copy,
   Info,
   Check,
   Package,
   FlaskConical,
 } from "lucide-react";
 import { toast } from "../../utils/toast";
+import { Toaster } from "../../components/ui/Toaster";
 import api from '../../services/api';
 import { Select } from "../../components/ui/Select";
 import { Modal } from "../../components/ui/Modal";
@@ -60,13 +61,15 @@ import {
 import {
   ShippingLabel,
   printShippingLabel,
+  printShippingLabels,
 } from "../../components/orders/ShippingLabel";
 import { shippingService, type GhnTrackingDetail } from "../../services/shipping.service";
 import { GhnTrackingTimeline } from '../../components/shipping/GhnTrackingTimeline';
 import { returnStatusLabel } from '../../utils/return-status.utils';
 import { isGeneratedGhnTestTrackingCode } from '../../utils/ghn-tracking-code';
 import { StatCard } from '../../components/ui/StatCard';
-import ShopSampleManagementTab from './ShopSampleManagementTab';
+import { orderCreatedTime } from './orderCreatedTime';
+import ShopSampleManagementTab, { createSampleInbox } from './ShopSampleManagementTab';
 
 const ManualOrderAddressMap = lazy(() => import('../../components/customer/AddressLocationPicker').then(module => ({ default: module.AddressLocationPicker })));
 
@@ -96,9 +99,9 @@ const messageOf = (error: unknown) =>
     : "Không thể xử lý yêu cầu. Vui lòng thử lại";
 
 const orderMenuPositionFor = (rect: DOMRect) => {
-  const menuWidth = Math.min(264, window.innerWidth - 16);
+  const menuWidth = Math.min(228, window.innerWidth - 16);
   const below = window.innerHeight - rect.bottom;
-  const above = below < 320 && rect.top > below;
+  const above = below < 226 && rect.top > below;
   return {
     width: menuWidth,
     left: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)),
@@ -177,6 +180,26 @@ export default function OrdersManagementPage({
     setActiveOrderView((prev) => (prev === paramView ? prev : paramView));
   }, [searchParams]);
 
+  const [sampleInbox] = useState(createSampleInbox);
+  const [sampleNeedsAction, setSampleNeedsAction] = useState(false);
+  useEffect(() => {
+    if (activeOrderView !== 'COMMERCIAL') return;
+    let active = true;
+    const refresh = async () => {
+      const pending = await sampleInbox.warm();
+      if (active && pending !== undefined) setSampleNeedsAction(pending);
+    };
+    const timer = window.setTimeout(refresh, 350);
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [activeOrderView, sampleInbox]);
+
   const handleSwitchOrderView = (nextView: 'COMMERCIAL' | 'SAMPLES') => {
     setActiveOrderView(nextView);
     const nextParams = new URLSearchParams(searchParams);
@@ -221,6 +244,7 @@ export default function OrdersManagementPage({
   const [wardCode, setWardCode] = useState("");
   const [manualMapLocation, setManualMapLocation] = useState<AddressLocationResult | null>(null);
   const [pendingMapLocation, setPendingMapLocation] = useState<AddressLocationResult | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [manualMapResetKey, setManualMapResetKey] = useState(0);
   const [manualValidationAttempted, setManualValidationAttempted] = useState(false);
   const clearManualMap = () => {
@@ -279,29 +303,37 @@ export default function OrdersManagementPage({
   const dropdownPanelRef = useRef<HTMLDivElement>(null);
   const [orderMenuPosition, setOrderMenuPosition] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number }>({ left: 8, top: 8, maxHeight: 400 });
 
-  const handleSelectAllOrders = (checked: boolean) => {
-    if (checked) {
-      setSelectedOrderIds(displayedOrders.map((o) => o.id));
-    } else {
-      setSelectedOrderIds([]);
-    }
-  };
-
+  const [confirmingBatch, setConfirmingBatch] = useState(false);
+  const eligibleOrders = useMemo(() => orders.filter(order => {
+    if (order.returnRequest?.refund?.status === 'SUCCEEDED' || order.returnRequest?.status === 'REFUNDED') return false;
+    if (order.status === 'PENDING' && !order.shopConfirmedAt) return true;
+    return ['PENDING', 'SHIPPING'].includes(order.status) && Boolean(order.trackingNumber?.trim());
+  }), [orders]);
+  const eligibleIds = useMemo(() => new Set(eligibleOrders.map(order => order.id)), [eligibleOrders]);
+  useEffect(() => {
+    setSelectedOrderIds(ids => ids.every(id => eligibleIds.has(id)) ? ids : ids.filter(id => eligibleIds.has(id)));
+  }, [eligibleIds]);
+  const selected = eligibleOrders.filter(order => selectedOrderIds.includes(order.id));
+  const pendingOrders = selected.filter(order => order.status === 'PENDING' && !order.shopConfirmedAt);
+  const printableOrders = selected.filter(order => order.trackingNumber?.trim());
+  const handleSelectAllOrders = (checked: boolean) => setSelectedOrderIds(checked ? [...eligibleIds] : []);
   const handleToggleSelectOrder = (id: string, checked: boolean) => {
-    if (checked) {
-      setSelectedOrderIds((prev) => [...prev, id]);
-    } else {
-      setSelectedOrderIds((prev) => prev.filter((item) => item !== id));
-    }
+    setSelectedOrderIds(prev => checked ? [...prev, id] : prev.filter(item => item !== id));
   };
 
   const handleBulkPrepareOrders = async () => {
-    const pendingOrders = displayedOrders.filter((o) => selectedOrderIds.includes(o.id) && o.status === 'PENDING');
+    if (confirmingBatch) return;
     if (pendingOrders.length === 0) {
       toast.info('Không có đơn hàng nào ở trạng thái "Chờ xác nhận" trong danh sách đã chọn.');
       return;
     }
-    const results = await Promise.allSettled(pendingOrders.map((order) => orderService.confirmOrder(order.id)));
+    setConfirmingBatch(true);
+    const results = await Promise.allSettled(pendingOrders.map(async order => {
+      const result = await orderService.confirmOrder(order.id);
+      if (!result?.success || !result.shopConfirmedAt) throw new Error('Chưa xác nhận được đơn');
+      return result;
+    }));
+    setConfirmingBatch(false);
     const confirmations = new Map(results.flatMap((result, index) => result.status === 'fulfilled'
       ? [[pendingOrders[index].id, result.value.shopConfirmedAt] as const] : []));
     setOrders(current => current.map(order => confirmations.has(order.id)
@@ -311,17 +343,15 @@ export default function OrdersManagementPage({
     const confirmed = results.filter((result) => result.status === 'fulfilled').length;
     if (confirmed) toast.success(`Đã xác nhận ${confirmed} đơn. Hãy tạo vận đơn cho từng đơn sau khi chuẩn bị hàng.`);
     if (confirmed < results.length) toast.error(`${results.length - confirmed} đơn không thể xác nhận. Vui lòng kiểm tra lại.`);
-    setSelectedOrderIds([]);
+    setSelectedOrderIds(ids => ids.filter(id => !confirmations.has(id)));
     setOrdersRefreshCount((c) => c + 1);
   };
 
   const handleBulkPrintOrders = () => {
-    const shippedOrders = displayedOrders.filter((o) => selectedOrderIds.includes(o.id) && o.trackingNumber);
-    if (shippedOrders.length === 0) {
-      toast.info('Các đơn đã chọn chưa có mã vận đơn GHN để in phiếu giao.');
-      return;
-    }
-    toast.success(`Đang gửi lệnh in phiếu giao GHN cho ${shippedOrders.length} kiện hàng!`);
+    printShippingLabels(printableOrders.map(order => ({
+      order, trackingNumber: order.trackingNumber!.trim(),
+      carrier: order.carrierName || 'GHN', storeName: order.store?.name,
+    })));
   };
 
   useEffect(() => {
@@ -356,12 +386,22 @@ export default function OrdersManagementPage({
     };
   }, []);
 
+  const copyOrderCode = async (code: string, tracking = false) => {
+    setActiveDropdownOrderId(null);
+    try {
+      await navigator.clipboard.writeText(code);
+      if (tracking) {
+        setCopiedTrackingId(code);
+        setTimeout(() => setCopiedTrackingId(current => current === code ? null : current), 2000);
+      }
+      toast.success(tracking ? 'Đã sao chép mã vận đơn' : 'Đã sao chép mã đơn');
+    } catch {
+      toast.error('Không thể sao chép mã. Vui lòng kiểm tra quyền truy cập bộ nhớ tạm.');
+    }
+  };
   const handleCopyTracking = (tracking: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(tracking);
-    setCopiedTrackingId(tracking);
-    toast.success(`Đã sao chép mã vận đơn: ${tracking}`);
-    setTimeout(() => setCopiedTrackingId(null), 2000);
+    void copyOrderCode(tracking, true);
   };
 
   const searchPlaceholder = "Tìm mã đơn, tên, SĐT, vận đơn...";
@@ -1081,6 +1121,7 @@ export default function OrdersManagementPage({
       setManualValidationAttempted(false);
       setShippingQuote(null);
       clearManualMap();
+      setMapOpen(false);
       setDiscountCode("");
       setDiscount(null);
       setNote("");
@@ -1147,14 +1188,14 @@ export default function OrdersManagementPage({
       )}
     </div>
   );
-  const orderAmounts = (horizontal: boolean) => (
-    <dl className={horizontal ? 'grid grid-cols-3 text-xs tabular-nums' : 'space-y-2 text-[13px] tabular-nums'}>
-      <div className={horizontal ? 'min-w-0 space-y-1 px-3' : 'flex justify-between gap-2'}>
+  const orderAmounts = (
+    <dl aria-label="Chi tiết tiền đơn hàng" className="manual-order-amounts text-[13px] tabular-nums">
+      <div className="flex justify-between gap-2">
         <dt className="text-muted">Tiền hàng</dt><dd className="font-semibold">{currency(subtotal)}</dd>
       </div>
-      <div data-manual-shipping-fee tabIndex={-1} className={horizontal ? 'min-w-0 space-y-1 px-3' : 'flex justify-between gap-2'}>
+      <div data-manual-shipping-fee tabIndex={-1} className="flex justify-between gap-2">
         <dt className="text-muted">Phí GHN</dt>
-        <dd className={horizontal ? 'min-w-0' : 'text-right'}>
+        <dd className="text-right">
           <span role="status" className={currentShippingQuote ? 'font-semibold text-ink' : shippingQuoteError ? 'text-danger' : 'text-muted'}>
             {currentShippingQuote ? currency(moneyInCents(shippingFee) ?? 0) : shippingQuoteLoading ? 'Đang lấy báo phí…' : shippingQuoteError ? 'Không lấy được phí GHN' : 'Chưa báo phí'}
           </span>
@@ -1163,7 +1204,7 @@ export default function OrdersManagementPage({
             onClick={() => setShippingQuoteRetry(value => value + 1)}>Thử lại</button>}
         </dd>
       </div>
-      <div className={horizontal ? 'min-w-0 space-y-1 px-3' : 'flex justify-between gap-2'}>
+      <div className="flex justify-between gap-2">
         <dt className="text-muted">Giảm giá</dt><dd className="font-semibold">{appliedDiscount > 0 ? '− ' : ''}{currency(appliedDiscount)}</dd>
       </div>
     </dl>
@@ -1173,7 +1214,11 @@ export default function OrdersManagementPage({
       {!initialAction && (
         <>
           <div className="merchant-orders-toolbar rounded-2xl border border-[#EAE4D7] bg-white p-2 shadow-sm">
-            <h1><ShoppingBag size={22}/>Quản lý đơn hàng</h1>
+            <h1>
+              {activeOrderView === "SAMPLES"
+                ? <><Package size={22}/>Hàng mẫu KOL</>
+                : <><ShoppingBag size={22}/>Đơn bán hàng</>}
+            </h1>
             <div className="merchant-orders-view-tabs" role="group" aria-label="Chuyển chế độ đơn hàng">
               <button
                 type="button"
@@ -1190,6 +1235,8 @@ export default function OrdersManagementPage({
               </button>
               <button
                 type="button"
+                onPointerEnter={sampleInbox.warm}
+                onFocus={sampleInbox.warm}
                 onClick={() => handleSwitchOrderView("SAMPLES")}
                 aria-pressed={activeOrderView === "SAMPLES"}
                 className={`inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition cursor-pointer ${
@@ -1199,7 +1246,9 @@ export default function OrdersManagementPage({
                 }`}
               >
                 <Package className="h-3.5 w-3.5 shrink-0 text-[#B88E4F]" />
-                <span>Hàng mẫu KOL</span>
+                <span className="relative">Hàng mẫu KOL{sampleNeedsAction && (
+                  <span className="sample-attention-dot" title="Có yêu cầu hàng mẫu cần xử lý" role="img" aria-label="Có yêu cầu cần xử lý" />
+                )}</span>
               </button>
             </div>
             {activeOrderView === "SAMPLES" ? <div className="merchant-orders-toolbar-actions sample-tools" ref={setSampleActions}/> : (
@@ -1229,6 +1278,8 @@ export default function OrdersManagementPage({
 
           {activeOrderView === "SAMPLES" ? (
             <ShopSampleManagementTab
+              inbox={sampleInbox}
+              onActionChange={setSampleNeedsAction}
               actionSlot={sampleActions}
             />
           ) : (
@@ -1332,29 +1383,29 @@ export default function OrdersManagementPage({
             ) : (
 <div className="merchant-orders-scroll overflow-x-auto min-h-[340px]" tabIndex={0} role="region" aria-label="Bảng đơn hàng">
                 {/* Thanh Thao tác Hàng loạt (Bulk Actions) */}
-                {selectedOrderIds.length > 0 && (
+                {selected.length > 0 && (
                   <div className="merchant-order-bulk-bar" role="group" aria-label="Thao tác đơn hàng đã chọn">
                     <div className="merchant-order-bulk-selection" role="status">
-                      <span className="merchant-order-bulk-count">{selectedOrderIds.length}</span>
+                      <span className="merchant-order-bulk-count">{selected.length}</span>
                       <span>đơn đã chọn</span>
                     </div>
                     <div className="merchant-order-bulk-actions">
-                      <button
-                        type="button"
+                      {pendingOrders.length > 0 && <button
+                        type="button" disabled={confirmingBatch}
                         onClick={handleBulkPrepareOrders}
                         className="merchant-order-bulk-primary"
                       >
                         <Truck className="w-3.5 h-3.5" />
-                        <span>Chuẩn bị hàng</span>
-                      </button>
-                      <button
+                        <span>{confirmingBatch ? 'Đang xác nhận…' : `Xác nhận đơn (${pendingOrders.length})`}</span>
+                      </button>}
+                      {printableOrders.length > 0 && <button
                         type="button"
                         onClick={handleBulkPrintOrders}
                         className="merchant-order-bulk-print"
                       >
                         <Printer className="w-3.5 h-3.5 text-[#B88E4F]" />
-                        <span>In phiếu giao</span>
-                      </button>
+                        <span>In phiếu giao ({printableOrders.length})</span>
+                      </button>}
                       <button
                         type="button"
                         onClick={() => setSelectedOrderIds([])}
@@ -1379,13 +1430,14 @@ export default function OrdersManagementPage({
                   <thead>
                     <tr className="border-b border-[#EAE4D7] bg-[#FFFCF7] text-xs font-bold uppercase tracking-wide text-[#7D715E] select-none">
                       <th className="px-3 py-3.5 w-10">
-                        <input
+                        {eligibleIds.size > 0 && <input
                           type="checkbox"
                           aria-label="Chọn tất cả đơn hàng"
-                          checked={displayedOrders.length > 0 && selectedOrderIds.length === displayedOrders.length}
+                          ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < eligibleIds.size; }}
+                          checked={selected.length === eligibleIds.size}
                           onChange={(e) => handleSelectAllOrders(e.target.checked)}
-                          className="rounded border-[#EAE4D7] text-[#C59B58] focus:ring-[#C59B58] cursor-pointer"
-                        />
+                          className="block mx-auto size-3.5 accent-[#C59B58] rounded border-[#EAE4D7] text-[#C59B58] focus:ring-[#C59B58] cursor-pointer"
+                        />}
                       </th>
                       <th>Mã đơn</th><th className="px-3 py-3.5 font-bold">Sản phẩm</th>
                       <th className="px-3 py-3.5 font-bold whitespace-nowrap">Tổng tiền</th>
@@ -1413,6 +1465,8 @@ export default function OrdersManagementPage({
                         : request && needsReturnAction ? returnStatusLabel(request.status) : statusLabels[order.status] ?? order.status;
                       const statusTone = refundSucceeded || (needsReturnAction && request?.status === 'REFUNDED')
                         ? 'REFUNDED' : order.status;
+                      const exchange = order.returnRequest?.exchangeShipment;
+                      const exchangeCode = exchange?.providerStatus?.startsWith('booking') ? null : exchange?.trackingNumber;
                       const showReturnDot = needsReturnAction && !refundSucceeded &&
                         !['COMPLETED', 'REFUNDED', 'CLOSED', 'EXPIRED'].includes(order.returnRequest?.status ?? '');
                       const returnActionLabel = refundSucceeded ? 'Xem tiền đã hoàn' : 'Xử lý đổi trả';
@@ -1429,17 +1483,25 @@ export default function OrdersManagementPage({
                         <tr key={order.id} className="group even:bg-[#FFFEFC] hover:bg-[#FBF5EB]/55 transition-colors duration-150">
                           {/* Checkbox */}
                           <td className="py-3 px-3 align-middle w-10">
-                            <input
+                            {eligibleIds.has(order.id) && <input
                               type="checkbox"
                               aria-label={`Chọn đơn ${order.externalOrderSn}`}
                               checked={selectedOrderIds.includes(order.id)}
                               onChange={(e) => handleToggleSelectOrder(order.id, e.target.checked)}
-                              className="rounded border-[#EAE4D7] text-[#C59B58] focus:ring-[#C59B58] cursor-pointer"
-                            />
+                              className="block mx-auto size-3.5 accent-[#C59B58] rounded border-[#EAE4D7] text-[#C59B58] focus:ring-[#C59B58] cursor-pointer"
+                            />}
                           </td>
 
                           {/* Mã đơn */}
-                          <td data-label="Mã đơn"><strong>{order.externalOrderSn || order.id}</strong><span className="block text-xs text-[#7D715E]">{order.customerName}</span><time>{new Date(order.createdAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></td>
+                          <td data-label="Mã đơn">
+                            <strong>{order.externalOrderSn || order.id}</strong>
+                            <div className="order-customer-date">
+                              <span title={order.customerName}>{order.customerName}</span>
+                              <time dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}>
+                                {orderCreatedTime(order.createdAt)}
+                              </time>
+                            </div>
+                          </td>
                           <td data-label="Sản phẩm" className="py-3 px-3 align-middle">
                             <div className="flex min-w-0 max-w-[280px] flex-col gap-1.5">
                               {order.items.slice(0, 1).map((item, idx) => {
@@ -1492,7 +1554,8 @@ export default function OrdersManagementPage({
                           </td>
 
                           {/* Trạng thái & Vận đơn kết hợp */}
-                          <td data-label="Vận chuyển"><div className="merchant-order-state"><MerchantOrderTrackingCodes compact order={order} copiedTrackingId={copiedTrackingId} onCopy={handleCopyTracking} onTrack={() => void handleOpenGhnTracking(order)} /></div></td>
+                          <td data-label="Vận chuyển"><div className="merchant-order-state"><MerchantOrderTrackingCodes compact order={order} copiedTrackingId={copiedTrackingId} onCopy={handleCopyTracking} onTrack={() => void handleOpenGhnTracking(order)} />
+</div></td>
                           <td data-label="Trạng thái" className="py-3 px-3 align-middle">
                             <div className="merchant-order-state">
                               <span
@@ -1577,9 +1640,8 @@ export default function OrdersManagementPage({
                               <button type="button" onClick={() => setSelectedOrderDetails(order)}
                                 className="grid size-9 min-h-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-[#EAE4D7] bg-white text-[#7D715E] transition hover:border-[#C59B58] hover:bg-[#FBF5EB] hover:text-[#B88E4F]"
                                 title="Xem chi tiết đơn hàng" aria-label={`Xem chi tiết đơn ${order.externalOrderSn}`}>
-                                <Eye size={16} /><span>Chi tiết</span>
+                                <Eye size={16} className="detail-icon" /><span>Chi tiết</span>
                               </button>
-                              {/* 3. Menu Thao tác phụ (...) */}
                               <div className="relative inline-block text-left" ref={activeDropdownOrderId === order.id ? dropdownRef : undefined}>
                                 <button
                                   type="button"
@@ -1596,7 +1658,7 @@ export default function OrdersManagementPage({
                                   aria-expanded={activeDropdownOrderId === order.id}
                                   aria-controls={activeDropdownOrderId === order.id ? `order-actions-${order.id}` : undefined}
                                 >
-                                  <MoreHorizontal className="w-3.5 h-3.5" />
+                                  <ChevronDown size={16} className={activeDropdownOrderId === order.id ? "rotate-180" : ""} />
                                   {showReturnDot && (
                                     <span aria-hidden="true" className="order-return-dot" />
                                   )}
@@ -1609,16 +1671,22 @@ export default function OrdersManagementPage({
                                     role="region"
                                     aria-label={`Thông tin đơn ${order.externalOrderSn}`}
                                     style={orderMenuPosition}
-                                    className="order-actions-menu fixed z-[60] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-[#EAE4D7] bg-white py-1 text-left shadow-lg"
+                                    className="order-actions-menu order-quick-actions fixed z-[60] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-xl border border-[#EAE4D7] bg-white py-1 text-left shadow-lg"
                                   >
-                                    <div className="order-menu-summary">
-                                      <div className="order-menu-heading"><span className="order-menu-icon"><ShoppingBag size={15} aria-hidden="true" /></span><div><p>Mã đơn</p><strong>#{order.externalOrderSn}</strong></div></div>
-                                      <div className="order-menu-date"><span>Ngày tạo</span><time dateTime={order.createdAt}><Clock size={12} aria-hidden="true" />{new Date(order.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time></div>
-                                      <div className="order-menu-shipping"><p>Vận đơn</p>
-                                        <MerchantOrderTrackingCodes order={order} copiedTrackingId={copiedTrackingId} onCopy={handleCopyTracking} onTrack={() => { setActiveDropdownOrderId(null); void handleOpenGhnTracking(order); }} />
-                                        {!order.trackingNumber && !order.returnRequest?.exchangeShipment && <p className="text-[11px] italic text-[#7D715E]">Chưa tạo vận đơn</p>}
-                                      </div>
-                                    </div>
+                                    <button type="button" onClick={() => void copyOrderCode(order.externalOrderSn || order.id)}>
+                                      <Copy size={16}/>Sao chép mã đơn
+                                    </button>
+                                    {exchangeCode && <button type="button" onClick={() => void copyOrderCode(exchangeCode, true)}>
+                                      <Package size={16}/>Sao chép mã hàng đổi
+                                    </button>}
+                                    {order.trackingNumber && <>
+                                      <button type="button" onClick={() => void copyOrderCode(order.trackingNumber!, true)}>
+                                        <Package size={16}/>{exchangeCode ? 'Sao chép mã giao ban đầu' : 'Sao chép mã vận đơn'}
+                                      </button>
+                                      <button type="button" onClick={() => { setActiveDropdownOrderId(null); void handleOpenGhnTracking(order); }}>
+                                        <Truck size={16}/>{exchangeCode ? 'Hành trình giao ban đầu' : 'Xem hành trình'}
+                                      </button>
+                                    </>}
                                     {needsReturnAction && (
                                       <button type="button" onClick={openReturn} className="order-menu-return">
                                         <RefreshCw size={14} aria-hidden="true" />
@@ -1902,26 +1970,22 @@ export default function OrdersManagementPage({
 
       {/* ══ PRINT PREVIEW MODAL ══ */}
       {printPreviewOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-[#EAE4D7] flex flex-col gap-4 p-6 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#EAE4D7] pb-3">
-              <div>
-                <h3 className="text-base font-extrabold text-[#1A1612] m-0 flex items-center gap-2">
-                  <Printer className="w-4 h-4 text-[#B88E4F]" /> Xem trước Phiếu Giao Hàng A6
-                </h3>
-                <p className="text-xs text-[#7D715E] mt-0.5 m-0">
-                  Phiếu chuẩn 105×148mm — gồm Barcode Code-128 và QR tra cứu
-                </p>
+        <dialog className="order-label-preview m-auto w-[calc(100%-24px)] max-w-[880px] max-h-[92dvh] flex-col overflow-hidden border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-brand-dark/40 backdrop:backdrop-blur-xs open:flex"
+          aria-labelledby="label-preview-title"
+          ref={node => { if (node && !node.open) node.showModal(); }}
+          onCancel={() => setPrintPreviewOrder(null)}>
+            <header className="flex shrink-0 items-center gap-3 border-b border-line px-5 py-3">
+              <span className="grid size-10 shrink-0 place-items-center border border-brand-border bg-brand-soft text-brand-strong"><Printer size={20}/></span>
+              <div className="flex-1">
+                <h3 id="label-preview-title" className="text-lg font-bold">Xem trước phiếu giao hàng A6</h3>
+                <p className="text-xs text-muted">105 × 148 mm · Mã vạch Code 128 và mã QR tra cứu</p>
               </div>
-              <button
-                onClick={() => setPrintPreviewOrder(null)}
-                className="p-1 rounded-lg text-[#7D715E] hover:bg-[#F3EFE6] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
+              <button type="button" aria-label="Đóng bản xem trước" onClick={() => setPrintPreviewOrder(null)}
+                className="grid size-9 shrink-0 place-items-center text-muted hover:bg-surface-sand">
+                <X size={20}/>
               </button>
-            </div>
-
-            <div className="flex justify-center overflow-x-auto">
+            </header>
+            <div className="order-label-sheet min-h-0 overflow-auto overscroll-contain bg-[#FAF8F5] py-4">
               <ShippingLabel
                 order={printPreviewOrder}
                 trackingNumber={printPreviewOrder.trackingNumber || ""}
@@ -1931,14 +1995,7 @@ export default function OrdersManagementPage({
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#EAE4D7]">
-              <button
-                type="button"
-                onClick={() => setPrintPreviewOrder(null)}
-                className="px-4 py-2 rounded-xl border border-[#EAE4D7] text-xs font-bold text-[#7D715E] hover:bg-[#F3EFE6] cursor-pointer"
-              >
-                Đóng
-              </button>
+            <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
               <button
                 type="button"
                 onClick={() => {
@@ -1950,14 +2007,12 @@ export default function OrdersManagementPage({
                     printPreviewOrder.store?.name,
                   );
                 }}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-[#C59B58] to-[#B88E4F] hover:from-[#B88E4F] hover:to-[#A37B3E] text-white text-xs font-bold shadow-md transition cursor-pointer"
+                className="inline-flex h-10 items-center gap-2 border border-brand-strong bg-brand px-4 text-sm font-semibold text-brand-dark hover:bg-brand-strong"
               >
-                <Printer className="w-4 h-4" />
-                In Phiếu Giao Hàng A6
+                <Printer size={16}/> In phiếu A6
               </button>
-            </div>
-          </div>
-        </div>
+            </footer>
+        </dialog>
       )}
 
       {confirmDeliveredOrder && (
@@ -2196,8 +2251,9 @@ export default function OrdersManagementPage({
               }
             }}
           >
+            {action === 'manual' && <Toaster id="manual-order" />}
             {action === 'manual' && <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-              <h2 id="order-dialog-title" className="text-lg font-bold tracking-tight">Tạo đơn hàng</h2>
+              <h2 id="order-dialog-title" className="text-lg font-bold tracking-tight flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg border border-brand-border bg-brand-soft text-brand-strong"><PackagePlus size={20}/></span>Tạo đơn hàng</h2>
               <button type="button" disabled={locked} aria-label="Đóng" onClick={close}
                 className="grid size-9 place-items-center rounded-lg text-muted hover:bg-brand-soft disabled:opacity-50">
                 <X size={18} aria-hidden="true" />
@@ -2231,11 +2287,11 @@ export default function OrdersManagementPage({
                     <fieldset disabled={locked} className="manual-order-columns grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-0">
                       <div className="manual-order-left min-w-0 space-y-4 lg:pr-6">
                         <section className="manual-order-section space-y-3" aria-labelledby="manual-delivery-heading">
-                          <h3 id="manual-delivery-heading" data-step="01" className="text-sm font-bold">Khách hàng & giao hàng</h3>
+                          <h3 id="manual-delivery-heading" className="text-sm font-bold"><UserRound size={18}/>Thông tin khách hàng</h3>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <label className="min-w-0 text-[13px]">
                               Họ tên *
-                              <input id="manual-name" required maxLength={150} className={inputClass} value={name}
+                              <input id="manual-name" placeholder="Nhập họ và tên" required maxLength={150} className={inputClass} value={name}
                                 onChange={e => setName(e.target.value)} autoComplete="name" {...invalidProps('manual-name')} />
                               {fieldError('manual-name')}
                             </label>
@@ -2248,10 +2304,21 @@ export default function OrdersManagementPage({
                           </div>
                           <div className="grid gap-3">
                             <label className="text-[13px]">Email
-                              <input id="manual-email" type="email" maxLength={255} className={inputClass} value={email}
+                              <input id="manual-email" placeholder="Nhập email khách hàng" type="email" maxLength={255} className={inputClass} value={email}
                                 onChange={e => setEmail(e.target.value)} autoComplete="email" {...invalidProps('manual-email')} />
                               {fieldError('manual-email')}
                             </label>
+                          </div>
+                        </section>
+                        <section className="manual-order-section space-y-3" aria-labelledby="manual-address-heading">
+                          <div className="flex items-center justify-between gap-1">
+                            <h3 id="manual-address-heading"><MapPin size={18}/>Địa chỉ giao hàng</h3>
+                            <button type="button" aria-expanded={mapOpen} onClick={() => {
+                              if (mapOpen) setPendingMapLocation(null);
+                              setMapOpen(!mapOpen);
+                            }} className="inline-flex items-center gap-1 text-[#90682F]">
+                              <MapIcon size={15}/>{mapOpen ? 'Thu gọn' : manualMapLocation ? 'Đã ghim · Mở bản đồ' : 'Mở bản đồ'}
+                            </button>
                           </div>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             {[
@@ -2265,7 +2332,7 @@ export default function OrdersManagementPage({
                               <div key={field.id} className="min-w-0 text-[13px]">
                                 <label htmlFor={field.id}>{field.label} *</label>
                                 <Select id={field.id} portal value={field.value} disabled={field.disabled}
-                                  placeholder={field.id === 'manual-province' && loadingAddresses ? 'Đang tải…' : `Chọn ${field.label.toLowerCase()}`}
+                                  placeholder={field.id === 'manual-province' && loadingAddresses ? 'Đang tải…' : `Chọn ${field.label.split(' /')[0].toLowerCase()}`}
                                   options={field.options.map(entry => ({ value: String(entry.code), label: entry.name }))}
                                   onChange={event => field.onChange(event.target.value)} className={manualSelectClass} {...invalidProps(field.id)} />
                                 {fieldError(field.id)}
@@ -2282,97 +2349,7 @@ export default function OrdersManagementPage({
                           {addressError && <p role="alert" className="text-xs text-danger">{addressError}{' '}
                             <button type="button" onClick={() => setAddressReload(n => n + 1)} className="font-semibold underline">Tải lại địa chỉ</button>
                           </p>}
-                        </section>
-                        <section className="manual-order-section space-y-2.5 border-t border-line pt-4" aria-labelledby="manual-payment-heading">
-                          <h3 id="manual-payment-heading" data-step="02" className="text-sm font-bold">Thanh toán & ghi chú</h3>
-                          <div className="flex items-center justify-between gap-2 text-[13px]">
-                            <span>Thanh toán</span>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-brand-soft px-2 py-1 text-xs text-[#79592C]"><Clock size={13} aria-hidden="true" />Chưa thanh toán</span>
-                          </div>
-                          <div className="text-[13px]">
-                            <label htmlFor="manual-discount">Mã giảm giá</label>
-                            <div className="mt-1 flex items-center gap-2">
-                              <input id="manual-discount" maxLength={20} className={`${inputClass} mt-0!`} value={discountCode}
-                                onChange={e => setDiscountCode(e.target.value)}
-                                aria-describedby={discountNeedsApplying ? 'manual-discount-hint' : undefined}
-                                aria-invalid={manualValidationAttempted && discountNeedsApplying || undefined} />
-                              <button type="button" disabled={!discountCode.trim()} onClick={applyDiscount} className={manualButtonClass}>
-                                {applying ? 'Đang kiểm tra…' : 'Áp dụng'}
-                              </button>
-                            </div>
-                            {discountNeedsApplying &&
-                              <p id="manual-discount-hint" className={`mt-1 text-xs ${manualValidationAttempted ? 'text-danger' : 'text-muted'}`}>Áp dụng lại mã khi thông tin đơn thay đổi.</p>}
-                          </div>
-                          <label className="block text-[13px]">Ghi chú giao hàng
-                            <textarea maxLength={1000} rows={2} placeholder="Lưu ý khi giao hàng…" className={`${inputClass} h-auto! min-h-16 py-2`}
-                              value={note} onChange={e => setNote(e.target.value)} />
-                          </label>
-                        </section>
-                      </div>
-
-                      <div className="manual-order-right min-w-0 space-y-4 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-                        <section className="manual-order-section space-y-2.5" aria-labelledby="manual-products-heading">
-                          <h3 id="manual-products-heading" data-step="03" className="text-sm font-bold">Sản phẩm trong đơn</h3>
-                          {loadingProducts && <p role="status" className="text-xs text-muted">Đang tải sản phẩm…</p>}
-                          {!loadingProducts && !products.length && !productError && <p className="text-xs text-muted">Shop chưa có sản phẩm đang bán.</p>}
-                          <div className="divide-y divide-line">
-                            {items.map((item, index) => {
-                              const product = products.find(p => p.id === item.productId);
-                              const rowId = `manual-item-${item.id}`;
-                              return <div key={item.id} className="manual-order-product-line space-y-2 py-2.5">
-                                <div className="flex items-start gap-2">
-                                  <div className="min-w-0 flex-1">
-                                    <Select id={`${rowId}-productId`} required portal searchable aria-label={`Sản phẩm dòng ${index + 1}`}
-                                      disabled={loadingProducts} value={item.productId} className={`${manualSelectClass} mt-0!`}
-                                      searchPlaceholder="Tìm sản phẩm hoặc SKU…" options={manualProductOptions}
-                                      triggerContent={product ? <span className="flex min-w-0 items-center gap-2">
-                                        <ProductThumbnail key={product.id} src={getItemThumbnail({ productId: product.id })} alt="" />
-                                        <span className="min-w-0">
-                                          <span className="block truncate text-xs font-semibold">{product.title}</span>
-                                          {product.sku && <span className="block truncate text-[11px] text-muted">SKU {product.sku}</span>}
-                                        </span>
-                                      </span> : <span className="flex min-w-0 items-center gap-2 text-muted">
-                                        <Search size={15} className="shrink-0" aria-hidden="true" />
-                                        <span className="truncate">Chọn sản phẩm hoặc nhập SKU…</span>
-                                      </span>}
-                                      onChange={e => {
-                                        const selected = products.find(p => p.id === e.target.value);
-                                        updateItem(item.id, { productId: e.target.value, unitPrice: selected ? String(selected.price) : '', quantity: '1' });
-                                      }} {...invalidProps(`${rowId}-productId`)} />
-                                    {fieldError(`${rowId}-productId`)}
-                                  </div>
-                                  {items.length > 1 && <button type="button" aria-label={`Xóa dòng sản phẩm ${index + 1}`}
-                                    onClick={() => setItems(current => current.filter(row => row.id !== item.id))}
-                                    className="grid size-[42px] shrink-0 place-items-center rounded-lg text-muted hover:bg-brand-soft hover:text-danger">
-                                    <X size={16} aria-hidden="true" />
-                                  </button>}
-                                </div>
-                                <div className="grid grid-cols-[minmax(48px,0.8fr)_minmax(80px,1.25fr)_minmax(75px,1fr)] items-start gap-2">
-                                  <label className="text-xs text-muted">SL *
-                                    <input id={`${rowId}-quantity`} required aria-label={`Số lượng dòng ${index + 1}`} type="number" min={1}
-                                      max={product?.stockQuantity || 1} step={1} className={inputClass} value={item.quantity}
-                                      onChange={e => updateItem(item.id, { quantity: e.target.value })} {...invalidProps(`${rowId}-quantity`)} />
-                                    {fieldError(`${rowId}-quantity`)}
-                                  </label>
-                                  <div className="text-xs text-muted">Đơn giá
-                                    <output id={`${rowId}-unitPrice`} aria-label={`Đơn giá dòng ${index + 1}`}
-                                      className="pointer-events-none mt-1 flex h-10 w-full min-w-0 select-none items-center rounded-[5px] border border-line bg-surface-sand px-[11px] text-xs tabular-nums text-ink">{item.unitPrice ? currency(moneyInCents(item.unitPrice) ?? 0) : '—'}</output>
-                                    {fieldError(`${rowId}-unitPrice`)}
-                                  </div>
-                                  <div className="min-w-0 text-right text-xs text-muted">
-                                    Thành tiền
-                                    <strong className="mt-1 flex min-h-[42px] items-center justify-end break-all text-sm tabular-nums text-ink">
-                                      {currency((moneyInCents(item.unitPrice) ?? 0) * (Number(item.quantity) || 0))}
-                                    </strong>
-                                  </div>
-                                </div>
-                              </div>;
-                            })}
-                          </div>
-                          <button type="button" disabled={items.length >= 500} className={manualButtonClass}
-                            onClick={() => setItems(current => [...current, newItem()])}><Plus size={16} aria-hidden="true" />Thêm sản phẩm</button>
-                        </section>
-                        <section data-manual-order-map className="manual-order-map-section space-y-2 border-t border-line pt-4" aria-label="Vị trí giao hàng">
+                        {mapOpen && <section id="manual-map" data-manual-order-map className="manual-order-map-section space-y-2 border-t border-line pt-4" aria-label="Vị trí giao hàng">
                           <div className="[&_.address-location-map]:h-[210px] [&_.address-location-picker]:rounded-lg [&_.address-location-picker]:bg-white [&_.address-location-header]:p-3 [&_.address-location-toolbar]:flex-row [&_.address-location-toolbar]:items-center [&_.address-location-status]:px-3 [&_.address-location-status]:py-2 [&_.address-location-actions_button]:rounded-lg!">
                             <Suspense fallback={<p role="status" className="py-4 text-xs text-muted">Đang tải bản đồ…</p>}>
                               <ManualOrderAddressMap
@@ -2408,16 +2385,109 @@ export default function OrdersManagementPage({
                             <p className="min-w-0 break-words"><strong className="text-ink">Vị trí đã ghim</strong>{' '}{manualMapLocation.formattedAddress}</p>
                             <button type="button" onClick={clearManualMap} className="shrink-0 font-semibold text-[#79592C] hover:underline">Bỏ ghim</button>
                           </div>}
+                        </section>}
+                          <label className="block text-[13px]">Ghi chú giao hàng
+                            <textarea maxLength={1000} rows={2} placeholder="Lưu ý khi giao hàng…" className={`${inputClass} h-auto! min-h-16 py-2`}
+                              value={note} onChange={e => setNote(e.target.value)} />
+                          </label>
                         </section>
                       </div>
-                      <section aria-label="Chi tiết tiền đơn hàng" className="space-y-2 border-t border-line pt-3 lg:hidden">
-                        <h3 className="text-sm font-bold">Tóm tắt tiền đơn hàng</h3>
-                        {orderAmounts(false)}
-                      </section>
+
+                      <div className="manual-order-right min-w-0 space-y-4 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+                        <section className="manual-order-section space-y-2.5" aria-labelledby="manual-products-heading">
+                          <h3 id="manual-products-heading" className="text-sm font-bold"><Package size={18}/>Sản phẩm trong đơn <span className="rounded-md bg-brand-soft px-2 text-xs">{items.filter(item => item.productId).length}</span></h3>
+                          {loadingProducts && <p role="status" className="text-xs text-muted">Đang tải sản phẩm…</p>}
+                          {!loadingProducts && !products.length && !productError && <p className="text-xs text-muted">Shop chưa có sản phẩm đang bán.</p>}
+                          <div className="divide-y divide-line">
+                            {items.map((item, index) => {
+                              const product = products.find(p => p.id === item.productId);
+                              const rowId = `manual-item-${item.id}`;
+                              return <div key={item.id} className="manual-order-product-line space-y-2 py-2.5">
+                                <div className="flex items-start gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <Select id={`${rowId}-productId`} required portal searchable aria-label={`Sản phẩm dòng ${index + 1}`}
+                                      disabled={loadingProducts} value={item.productId} className={`${manualSelectClass} mt-0!`}
+                                      searchPlaceholder="Tìm sản phẩm hoặc SKU…" options={manualProductOptions}
+                                      triggerContent={product ? <span className="flex min-w-0 items-center gap-2">
+                                        <ProductThumbnail key={product.id} src={getItemThumbnail({ productId: product.id })} alt="" />
+                                        <span className="min-w-0">
+                                          <span className="block truncate text-xs font-semibold">{product.title}</span>
+                                          {product.sku && <span className="block truncate text-[11px] text-muted">SKU {product.sku}</span>}
+                                        </span>
+                                      </span> : <span className="flex min-w-0 items-center gap-2 text-muted">
+                                        <Search size={15} className="shrink-0" aria-hidden="true" />
+                                        <span className="truncate">Chọn sản phẩm hoặc nhập SKU…</span>
+                                      </span>}
+                                      onChange={e => {
+                                        const selected = products.find(p => p.id === e.target.value);
+                                        updateItem(item.id, { productId: e.target.value, unitPrice: selected ? String(selected.price) : '', quantity: '1' });
+                                      }} {...invalidProps(`${rowId}-productId`)} />
+                                    {fieldError(`${rowId}-productId`)}
+                                  </div>
+                                  {items.length > 1 && <button type="button" aria-label={`Xóa dòng sản phẩm ${index + 1}`}
+                                    onClick={() => {
+                                      setItems(rows => rows.filter(row => row.id !== item.id));
+                                      toast.success('Đã xóa dòng sản phẩm khỏi đơn hàng.', { toasterId: 'manual-order' });
+                                    }}
+                                    className="grid size-[42px] shrink-0 place-items-center rounded-lg text-muted hover:bg-brand-soft hover:text-danger">
+                                    <Trash2 size={16} aria-hidden="true" />
+                                  </button>}
+                                </div>
+                                <div className="grid grid-cols-[minmax(48px,0.8fr)_minmax(80px,1.25fr)_minmax(75px,1fr)] items-start gap-2">
+                                  <div className="text-xs text-muted">
+                                    <label htmlFor={`${rowId}-quantity`}>Số lượng *</label>
+                                    <div className="manual-qty">
+                                      <button type="button" aria-label={`Giảm số lượng dòng ${index + 1}`} disabled={locked || !(Number(item.quantity) > 1)} onClick={() => updateItem(item.id, { quantity: String(Number(item.quantity) - 1) })}><Minus size={14}/></button>
+                                    <input id={`${rowId}-quantity`} required aria-label={`Số lượng dòng ${index + 1}`} type="number" min={1}
+                                      max={product?.stockQuantity || 1} step={1} className={inputClass} value={item.quantity}
+                                      onChange={e => updateItem(item.id, { quantity: e.target.value })} {...invalidProps(`${rowId}-quantity`)} />
+                                      <button type="button" aria-label={`Tăng số lượng dòng ${index + 1}`} disabled={locked || !product || !(Number(item.quantity) < product.stockQuantity)} onClick={() => updateItem(item.id, { quantity: String(Number(item.quantity) + 1) })}><Plus size={14}/></button>
+                                    </div>
+                                    {fieldError(`${rowId}-quantity`)}
+                                  </div>
+                                  <div className="text-xs text-muted">Đơn giá
+                                    <output id={`${rowId}-unitPrice`} aria-label={`Đơn giá dòng ${index + 1}`}
+                                      className="pointer-events-none mt-1 flex h-10 w-full min-w-0 select-none items-center rounded-[5px] border border-line bg-surface-sand px-[11px] text-xs tabular-nums text-ink">{item.unitPrice ? currency(moneyInCents(item.unitPrice) ?? 0) : '—'}</output>
+                                    {fieldError(`${rowId}-unitPrice`)}
+                                  </div>
+                                  <div className="min-w-0 text-right text-xs text-muted">
+                                    Thành tiền
+                                    <strong className="mt-1 flex min-h-[42px] items-center justify-end break-all text-sm tabular-nums text-ink">
+                                      {currency((moneyInCents(item.unitPrice) ?? 0) * (Number(item.quantity) || 0))}
+                                    </strong>
+                                  </div>
+                                </div>
+                              </div>;
+                            })}
+                          </div>
+                          <button type="button" disabled={items.length >= 500} className={manualButtonClass}
+                            onClick={() => setItems(current => [...current, newItem()])}><Plus size={16} aria-hidden="true" />Thêm sản phẩm</button>
+                        </section>
+                        <section className="manual-order-section space-y-2.5 border-t border-line pt-4" aria-labelledby="manual-payment-heading">
+                          <div className="flex items-center justify-between gap-2 text-[13px]">
+                            <h3 id="manual-payment-heading"><CreditCard size={18}/>Thanh toán</h3>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-brand-soft px-2 py-1 text-xs text-[#79592C]"><Clock size={13} aria-hidden="true" />Chưa thanh toán</span>
+                          </div>
+                          <div className="text-[13px]">
+                            <label htmlFor="manual-discount">Mã giảm giá</label>
+                            <div className="mt-1 flex items-center gap-2">
+                              <input id="manual-discount" placeholder="Nhập mã giảm giá" maxLength={20} className={`${inputClass} mt-0!`} value={discountCode}
+                                onChange={e => setDiscountCode(e.target.value)}
+                                aria-describedby={discountNeedsApplying ? 'manual-discount-hint' : undefined}
+                                aria-invalid={manualValidationAttempted && discountNeedsApplying || undefined} />
+                              <button type="button" disabled={!discountCode.trim()} onClick={applyDiscount} className={manualButtonClass}>
+                                {applying ? 'Đang kiểm tra…' : 'Áp dụng'}
+                              </button>
+                            </div>
+                            {discountNeedsApplying &&
+                              <p id="manual-discount-hint" className={`mt-1 text-xs ${manualValidationAttempted ? 'text-danger' : 'text-muted'}`}>Áp dụng lại mã khi thông tin đơn thay đổi.</p>}
+                          </div>
+                          {orderAmounts}
+                        </section>
+                      </div>
                     </fieldset>
                   </div>
                   <footer className="manual-order-footer flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-white px-4 py-3 sm:px-6">
-                    <div className="hidden min-w-0 flex-1 lg:block">{orderAmounts(true)}</div>
                     <div className="min-w-0 max-w-full border-l-2 border-brand pl-3 lg:pl-4">
                       <dl>
                         <dt className="text-xs font-medium leading-tight text-muted">{currentShippingQuote ? 'Tổng tiền' : <>Tạm tính<span className="hidden lg:inline"> · Chưa gồm phí GHN</span></>}</dt>
@@ -2429,7 +2499,7 @@ export default function OrdersManagementPage({
                       <button type="button" disabled={locked} className={manualButtonClass} onClick={close}>Hủy</button>
                       <button type="submit" disabled={locked || loadingProducts || !products.length || !storeId || loadingAddresses || !addresses.length || Boolean(productError)}
                         className={`${manualButtonClass} border-brand! bg-brand! text-brand-dark! hover:bg-brand-strong!`}>
-                        {busy ? 'Đang tạo đơn…' : 'Tạo đơn hàng'}
+                        <Check size={16}/>{busy ? 'Đang tạo đơn…' : 'Tạo đơn hàng'}
                       </button>
                     </div>
                   </footer>
@@ -2605,30 +2675,31 @@ export default function OrdersManagementPage({
 
       {/* ══ GHN TRACKING TIMELINE MODAL ══ */}
       {trackingGhnDetail && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#231D15]/40 backdrop-blur-xs p-3 sm:p-5">
-          <div role="dialog" aria-modal="true" aria-labelledby="ghn-tracking-title" className="ghn-tracking-dialog bg-white rounded-[20px] shadow-2xl border border-[#EAE4D7] max-w-[540px] max-h-[92dvh] overflow-hidden w-full flex flex-col animate-in fade-in zoom-in-95 duration-150 text-left">
-            <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-5 py-4">
-              <div>
-                <h3 id="ghn-tracking-title" className="text-base font-bold text-[#1A1612] m-0">
-                  Theo dõi bưu kiện
-                </h3>
-              </div>
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          onCancel={() => setTrackingGhnDetail(null)}
+          aria-labelledby="ghn-tracking-title"
+          className="merchant-tracking ghn-tracking-dialog m-auto max-h-[92dvh] w-[calc(100%-24px)] max-w-[880px] flex-col overflow-hidden rounded-[14px] border border-line bg-white p-0 text-left text-ink shadow-2xl backdrop:bg-brand-dark/40 backdrop:backdrop-blur-xs open:flex">
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
+              <h3 id="ghn-tracking-title" className="flex items-center gap-3 text-lg font-bold">
+                <span className="grid size-9 place-items-center rounded-lg border border-brand-border bg-brand-soft text-brand-strong"><Package size={20}/></span>
+                Theo dõi bưu kiện
+              </h3>
               <button
                 type="button"
                 aria-label="Đóng hành trình"
                 onClick={() => setTrackingGhnDetail(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FAF8F5] text-[#7D715E] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-white text-[#7D715E] hover:bg-[#F3EFE6] focus-visible:outline-2 focus-visible:outline-[#B88E4F]"
               >
                 <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-            <GhnTrackingTimeline key={String(trackingGhnDetail.isSimulation) + trackingGhnDetail.orderCode} orderCode={trackingGhnDetail.orderCode} environment={trackingGhnDetail.environment} />
+            <GhnTrackingTimeline compact key={String(trackingGhnDetail.isSimulation) + trackingGhnDetail.orderCode} orderCode={trackingGhnDetail.orderCode} environment={trackingGhnDetail.environment} />
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#EAE4D7] bg-[#FAF8F5] px-5 py-3">
-              {trackingGhnDetail.environment !== 'TEST' && trackingGhnDetail.trackingUrl ? (
+            {trackingGhnDetail.environment !== 'TEST' && trackingGhnDetail.trackingUrl && (
+              <div className="shrink-0 border-t border-[#EAE4D7] bg-[#FAF8F5] px-5 py-3">
                 <a
                   href={trackingGhnDetail.trackingUrl}
                   target="_blank"
@@ -2638,17 +2709,9 @@ export default function OrdersManagementPage({
                   <span>Tra cứu trực tiếp trên GHN.VN</span>
                   <span className="text-xs">↗</span>
                 </a>
-              ) : <span />}
-              <button
-                type="button"
-                onClick={() => setTrackingGhnDetail(null)}
-                className="px-4 py-2 rounded-xl bg-[#C59B58] text-[#1A1612] font-bold text-xs hover:bg-[#B88E4F]"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
+              </div>
+            )}
+        </dialog>
       )}
     </div>
   );

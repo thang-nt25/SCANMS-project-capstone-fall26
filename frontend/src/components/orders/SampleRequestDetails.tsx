@@ -3,11 +3,16 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Award, Clock, MapPin, PackageCheck, Truck, Users, X } from 'lucide-react';
 import type { SampleRequestItem } from '../../pages/merchant/ShopSampleManagementTab';
+import { sampleFreightLabel, sampleFreightSummary } from '../../utils/sample-freight';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 
 export function SampleRequestDetails({ sample, onClose, children }: { sample: SampleRequestItem; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDivElement>(null);
   const tracking = sample.trackingCode || sample.shippingCharges?.find(charge => charge.environment === 'TEST')?.trackingNumber;
+  const charges = sample.shippingCharges?.filter(charge => charge.trackingNumber === tracking) ?? [];
+  const test = charges.some(charge => charge.environment === 'TEST');
+  const cod = charges.filter(charge => (charge.environment === 'TEST') === test && charge.codAmount != null)
+    .map(charge => Number(charge.codAmount)).filter(value => Number.isFinite(value) && value >= 0);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
@@ -45,6 +50,14 @@ export function SampleRequestDetails({ sample, onClose, children }: { sample: Sa
           <div className="mb-3 flex items-center gap-2.5"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#FBF5EB] text-[#B88E4F]"><Truck size={16} /></span><h3 className="text-[13px] font-semibold">Vận chuyển & thời hạn</h3></div>
           <dl className="divide-y divide-[#EAE4D7] rounded-xl bg-[#FAF8F5] px-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 py-3"><dt className="text-[11px] text-[#7D715E]">Mã vận đơn</dt><dd>{tracking ? <span className="break-all font-mono text-xs font-semibold text-[#795A2D]">{tracking}</span> : <span className="text-[11px] text-[#7D715E]">Chưa phát hành</span>}</dd></div>
+            {tracking && <div className="flex justify-between gap-2 py-3 text-xs">
+              <dt className="text-muted">Cước vận chuyển{test ? ' (thử nghiệm)' : ''}</dt>
+              <dd>{sampleFreightLabel(sampleFreightSummary(charges, test ? 'TEST' : 'LIVE'))}</dd>
+            </div>}
+            {tracking && <div className="flex justify-between gap-2 py-3 text-xs">
+              <dt className="text-muted">Thu hộ COD{test ? ' (thử nghiệm)' : ''}</dt>
+              <dd>{cod.length ? `${Math.max(...cod).toLocaleString('vi-VN')} ₫` : 'Chưa ghi nhận'}</dd>
+            </div>}
             <div className="py-3"><dt className="flex items-center gap-1.5 text-[11px] text-[#7D715E]"><Clock size={13} />Hạn nộp video</dt><dd className={`mt-1.5 leading-relaxed ${sample.deadlineAt ? 'font-medium' : 'text-[11px] text-[#7D715E]'}`}>{sample.deadlineAt ? new Date(sample.deadlineAt).toLocaleString('vi-VN') : 'Bắt đầu khi GHN xác nhận giao hàng.'}</dd></div>
           </dl>
           {children}

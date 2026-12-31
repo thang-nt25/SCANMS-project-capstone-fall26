@@ -1,3 +1,4 @@
+import { v2 as cloudinary } from 'cloudinary';
 import { CustomerService } from '../../customer/customer.service';
 import { ProductsService } from '../products.service';
 import { UserRole } from '@prisma/client';
@@ -53,6 +54,26 @@ describe('fair verified reviews and platform moderation', () => {
     const result = await service.listReviewModerationHistory(1);
     expect(result.items[0]).toMatchObject({ productImageUrl: 'https://example.com/product.jpg', productSku: 'SKU-1', storeName: 'Store', reason: 'Moderation reason', review: { customerName: 'Customer', rating: 2, comment: 'Customer comment' } });
     expect(prisma.productReview.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [reviewId] } } }));
+  });
+  it('saves a verified video and ten photos and rejects oversized or long videos', async () => {
+    const { customer, prisma } = fixture();
+    const video = 'https://res.cloudinary.com/demo/video/upload/v1/scanms/reviews/order/clip.mp4';
+    const images = Array.from({ length: 10 }, (_, i) => 'https://example.com/' + i + '.jpg');
+    const dto = { video, images, productId: 'product', rating: 4, comment: 'Sản phẩm dùng tốt' };
+    const asset = { secure_url: video, duration: 60, width: 1280, bytes: 50 * 1024 * 1024 };
+    const lookup = jest.spyOn(cloudinary.api, 'resource');
+    try {
+      for (const invalid of [{ duration: 61 }, { bytes: asset.bytes + 1 }]) {
+        lookup.mockResolvedValueOnce({ ...asset, ...invalid });
+        await expect(customer.createVerifiedReview('buyer', 'order', dto)).rejects.toThrow();
+      }
+      expect(prisma.productReview.create).not.toHaveBeenCalled();
+      lookup.mockResolvedValueOnce(asset);
+      const result = await customer.createVerifiedReview('buyer', 'order', dto);
+      expect(result.review).toMatchObject({ video, images });
+    } finally {
+      lookup.mockRestore();
+    }
   });
   it.each([1, 2, 3, 4, 5])('publishes a legitimate %s-star review equally and retains every uploaded photo', async rating => {
     const { customer, prisma } = fixture();

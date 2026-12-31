@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
 import { NotificationAvatar } from '../../components/NotificationAvatar';
-import { Ticket, ArrowRight, Bell, Check, CheckCheck, Clock3, Loader2, Package } from 'lucide-react';
+import { Ticket, ArrowRight, Bell, Check, CheckCheck, Clock3, Loader2, Package, Wallet } from 'lucide-react';
 import type { AppNotification, NotificationCategory } from '../../services/notifications.service';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 
@@ -22,8 +22,10 @@ const categoryInfo = {
 };
 
 export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkRead }: CustomerNotificationCardProps) {
-  const { label, icon: Icon } = categoryInfo[category];
-  const action = item.type === 'KOL_NEEDS_INFO' ? 'Bổ sung hồ sơ'
+  const { label, icon } = categoryInfo[category];
+  const Icon = item.data?.withdrawalId ? Wallet : icon;
+  const action = item.type === 'CHAT_MESSAGE' ? 'Xem tin nhắn'
+    : item.type === 'KOL_NEEDS_INFO' ? 'Bổ sung hồ sơ'
     : item.type === 'KOL_REJECTED' ? 'Xem lý do từ chối'
       : item.data?.withdrawalId ? 'Xem yêu cầu rút'
         : item.data?.returnRequestId || item.data?.returnId ? 'Xem hồ sơ đổi trả' : categoryInfo[category].action;
@@ -70,12 +72,25 @@ export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkR
             }`}
             aria-hidden="true"
           >
-            <Icon size={23} strokeWidth={1.65} />
+            <Icon size={28} strokeWidth={1.65} />
           </span>
         )}
         <div className="customer-notification-content min-w-0">
           <div className="customer-notification-meta flex items-center flex-wrap gap-x-3 gap-y-1 min-h-[18px] mb-1 text-[11px] leading-normal">
             <span className="customer-notification-category text-[#7D715E] font-medium">{label}</span>
+            <span aria-hidden="true">·</span>
+            {validDate && (
+              <time
+                className="customer-notification-time inline-flex items-center flex-wrap gap-1.5 min-w-0 text-[#7D715E] text-[11px] leading-normal font-mono tabular-nums"
+                dateTime={item.createdAt}
+                aria-label={`${timeFormat.format(date)}, ngày ${dateFormat.format(date)}`}
+              >
+                <Clock3 size={13} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
+                <span>{timeFormat.format(date)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{dateFormat.format(date)}</span>
+              </time>
+            )}
             {item.isRead ? (
               <span className="customer-notification-read inline-flex items-center gap-1 text-[#7D715E] text-[10px]">
                 <Check size={12} aria-hidden="true" />
@@ -83,7 +98,7 @@ export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkR
               </span>
             ) : (
               <span className="customer-notification-unread inline-flex items-center gap-1.5 text-[#8F682E] text-[10px] font-semibold">
-                <i className="w-1.5 h-1.5 rounded-full bg-[#C59B58] inline-block" aria-hidden="true" />
+                <i className="size-1.5 rounded-full bg-[#D97706] ring-2 ring-[#D97706]/15 inline-block" aria-hidden="true" />
                 <span>Chưa đọc</span>
               </span>
             )}
@@ -117,18 +132,6 @@ export function CustomerNotificationCard({ item, category, busy, onOpen, onMarkR
         </div>
       </div>
       <div className="customer-notification-footer flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 ml-[76px] @max-[620px]:ml-[60px] @max-[400px]:ml-3 mr-3.5 sm:mr-4.5 pt-1 pb-3">
-        {validDate && (
-          <time
-            className="customer-notification-time inline-flex items-center flex-wrap gap-1.5 min-w-0 text-[#7D715E] text-[11px] leading-normal font-mono tabular-nums @max-[400px]:basis-full"
-            dateTime={item.createdAt}
-            aria-label={`${timeFormat.format(date)}, ngày ${dateFormat.format(date)}`}
-          >
-            <Clock3 size={13} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />
-            <span>{timeFormat.format(date)}</span>
-            <span aria-hidden="true">·</span>
-            <span>{dateFormat.format(date)}</span>
-          </time>
-        )}
         <div className="customer-notification-actions flex items-center justify-end gap-2 ml-auto @max-[400px]:w-full">
           {!item.isRead && (
             <button

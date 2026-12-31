@@ -1,0 +1,142 @@
+[role='dialog'].contact-picker {
+  height: min(640px, calc(100dvh - 32px));
+  color: #1a1612;
+}
+[role='dialog'].contact-picker,
+[role='dialog'].contact-picker * {
+  border-radius: 0 !important;
+}
+.contact-picker .contact-search {
+  padding: 16px 24px 0;
+}
+.contact-search label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid #eae4d7;
+  color: #7d715e;
+}
+.contact-search label:focus-within {
+  border-color: #b88e4f;
+}
+.contact-picker .contact-search input {
+  min-width: 0;
+  flex: 1;
+  height: 44px;
+  background: white;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  color: #1a1612;
+}
+.contact-search > div {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #655744;
+}
+.contact-picker .contact-list {
+  padding: 0 16px 12px !important;
+  border-top: 1px solid #eae4d7;
+  scrollbar-width: thin;
+  scrollbar-color: #c59b58 transparent;
+}
+.contact-picker .contact-row {
+  display: flex;
+  width: 100%;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  padding: 12px 8px;
+  border-bottom: 1px solid #eae4d7;
+  cursor: pointer;
+}
+.contact-row:hover,
+.contact-row:focus-visible {
+  background: #fbf5eb;
+  outline-offset: -2px;
+}
+.contact-logo {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  background: #f3efe6;
+  border: 1px solid #eae4d7;
+  color: #805b27;
+  font-weight: 700;
+}
+.contact-logo img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  background: white;
+}
+.contact-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 3px;
+  font-size: 15px;
+}
+.contact-name small {
+  color: #716450;
+  font-size: 13px;
+}
+.contact-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  padding: 9px 14px;
+  background: #fbf5eb;
+  border: 1px solid #eedfc6;
+  font-size: 13px;
+  color: #795a2d;
+  font-weight: 600;
+}
+.contact-row:hover .contact-action,
+.contact-row:focus-visible .contact-action {
+  background: #c59b58;
+  color: #231d15;
+  border-color: #b88e4f;
+}
+.contact-list p,
+.contact-retry {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 14px;
+}
+.contact-list p button {
+  color: #795a2d;
+  text-decoration: underline;
+}
+@media (max-width: 520px) {
+  .contact-picker .contact-search {
+    padding: 12px 12px 0;
+  }
+  .contact-picker .contact-list {
+    padding: 0 6px !important;
+  }
+  .contact-picker .contact-row {
+    gap: 9px;
+    padding: 12px 6px;
+  }
+  .contact-action {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .contact-action svg {
+    display: none;
+  }
+  .contact-name {
+    font-size: 14px;
+  }
+  .contact-name small {
+    font-size: 12px;
+  }
+}

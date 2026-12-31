@@ -1,3 +1,4 @@
+import { v2 as cloudinary } from 'cloudinary';
 import { snapshotOrderCost } from '../orders/order-cost';
 import {
   Injectable,
@@ -796,6 +797,21 @@ export class CustomerService {
       );
     }
 
+    if (dto.video) {
+      const path = new URL(dto.video).pathname;
+      const match = path.match(/^\/[^/]+\/video\/upload\/v\d+\/(scanms\/reviews\/([^/]+)\/[\w-]+)\.(mp4|webm)$/i);
+      if (!match || match[2] !== orderId) {
+        throw new BadRequestException('Video không thuộc đơn hàng này');
+      }
+      // Read trusted metadata for the uploaded asset, never fetch a user URL.
+      const asset = await cloudinary.api.resource(match[1], { resource_type: 'video' })
+        .catch(() => { throw new BadRequestException('Không thể xác thực video đánh giá'); });
+      if (asset.secure_url !== dto.video || !(asset.duration > 0 && asset.duration <= 60)
+          || !(asset.bytes > 0 && asset.bytes <= 50 * 1024 * 1024) || !asset.width) {
+        throw new BadRequestException('Video phải là MP4 hoặc WebM, tối đa 60 giây và 50 MB');
+      }
+    }
+
     const review = await this.prisma.productReview.create({
       data: {
         orderId,
@@ -804,6 +820,7 @@ export class CustomerService {
         rating: dto.rating,
         comment: maskReviewProfanity(dto.comment.trim()),
         images: dto.images || [],
+        video: dto.video ?? null,
         reviewImageUrl: dto.images?.[0] || null,
         status: ReviewStatus.APPROVED,
         isApproved: true,

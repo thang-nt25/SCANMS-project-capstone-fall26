@@ -62,7 +62,11 @@ export class PublicProductsController {
     @Query('page') page = '1',
     @Query('limit') limit = '24',
     @Req() req?: Request,
+    @Query('photoIds') photoIds?: string,
   ) {
+    if (photoIds !== undefined) {
+      return this.productsService.getCartPhotos(photoIds);
+    }
     const role = (req as (Request & { user?: { role?: UserRole } }) | undefined)
       ?.user?.role;
     return this.productsService.findPublicMarketplace(

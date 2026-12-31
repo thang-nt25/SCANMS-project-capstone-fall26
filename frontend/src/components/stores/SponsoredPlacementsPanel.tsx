@@ -14,7 +14,7 @@ import {
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { authService } from "../../services/auth.service";
-import { ArrowLeft, Check, ChevronDown, ClipboardList, Clock3, Megaphone, Search, Settings2, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ClipboardList, Clock3, Megaphone, Search, ShieldCheck, X } from 'lucide-react';
 import { SponsoredBookingForm, sponsorshipMoney } from './SponsoredBookingForm';
 import { SponsoredReviewDetails } from './SponsoredReviewDetails';
 import { handleStoreImageError } from '@/utils/image-fallback.utils';
@@ -33,6 +33,34 @@ const reviewDecisions = [
   { value: 'APPROVE', label: 'Duyệt', icon: Check },
   { value: 'REJECT', label: 'Từ chối', icon: X },
 ] as const;
+const shopDate = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+function BookingSummary({ row }: { row: Sponsorship }) {
+  const image = row.bannerImageUrl || row.product?.imageUrl || row.store.logoUrl;
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-3">
+        {image ? <img src={image} alt="" loading="lazy" onError={handleStoreImageError} className="size-11 shrink-0 border border-[#EAE4D7] object-contain" />
+          : <Megaphone size={20} className="shrink-0 text-[#B88E4F]" aria-hidden="true" />}
+        <span className="min-w-0">
+          <strong className="block truncate text-sm" title={row.headline}>{row.headline}</strong>
+          <span className="block truncate text-[#7D715E]">{row.product?.title || 'Toàn gian hàng'}</span>
+        </span>
+      </span>
+      <span className="grid gap-1 tabular-nums">
+        <span>Bắt đầu · {shopDate.format(new Date(row.startsAt))}</span>
+        <span className="text-[#7D715E]">Kết thúc · {shopDate.format(new Date(row.endsAt))}</span>
+      </span>
+      <strong className="booking-fee tabular-nums">{row.amount == null ? 'Chưa ghi nhận' : sponsorshipMoney(Number(row.amount))}</strong>
+      <span className="booking-state" data-status={row.status}>{labels[row.status]}</span>
+      <ChevronDown className="booking-chevron text-[#7D715E] transition-transform group-open:rotate-180" size={16} aria-hidden="true" />
+    </>
+  );
+}
+
 const when = (date: string) => new Date(date).toLocaleString("vi-VN");
 
 function SponsorshipDecisionForm({ headline, cancel = false, embedded = true, pending, error, panelRef, onClose, onSubmit }: {
@@ -143,7 +171,6 @@ export function SponsoredPlacementsPanel({
   storefront,
   storeId = '',
   paymentReturnId,
-  onConfigure,
 }: {
   actions?: HTMLElement | null;
   admin?: boolean;
@@ -151,7 +178,6 @@ export function SponsoredPlacementsPanel({
   storefront?: { name: string; logoUrl: string };
   storeId?: string;
   paymentReturnId?: string | null;
-  onConfigure?: () => void;
 }) {
   const cache = useQueryClient();
   const user = authService.getCurrentUser();
@@ -370,10 +396,14 @@ export function SponsoredPlacementsPanel({
         ['Đang hiển thị',query.data?.counts?.[2],CirclePlay,'Gói đang chạy'],
         ['Đã kết thúc',query.data?.counts?.[3],CircleCheck,'Hết thời gian hiển thị'],
       ]}/>}
-      {(!separateHistory || !!status || (historyTotal ?? query.data?.total ?? 0) > 0) && (
+      {(!separateHistory || !!status || !!search || !!keyword || (historyTotal ?? query.data?.total ?? 0) > 0) && (
       <div className={`sp-history-toolbar ${admin ? "sp-admin-toolbar" : ""} relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-white px-4 py-2.5`}>
         {admin && <h2>Duyệt quảng bá</h2>}
         {admin ? <label className="sp-admin-search"><Search size={17} aria-hidden="true"/><span className="sr-only">Tìm đăng ký quảng bá</span><input maxLength={200} value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm gian hàng, sản phẩm, nội dung quảng bá…"/></label> : <div className="sp-history-heading flex min-w-0 items-center gap-2 [&>svg]:shrink-0 [&>svg]:text-[#B88E4F] [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
+          {separateHistory && <label className="booking-search">
+            <Search size={16} aria-hidden="true" />
+            <input aria-label="Tìm quảng bá" type="search" placeholder="Tìm tiêu đề, sản phẩm…" maxLength={200} value={search} onChange={e => setSearch(e.target.value)} />
+          </label>}
           {!separateHistory && <><ClipboardList size={18} aria-hidden="true" /><h3>{admin ? 'Đăng ký quảng bá' : 'Lịch sử đăng ký'}</h3></>}
           {query.data && <span className="sp-history-count text-xs tabular-nums text-[#7D715E]">{query.data.total} đăng ký</span>}
         </div>}
@@ -414,7 +444,13 @@ export function SponsoredPlacementsPanel({
       {!query.isError && !query.isLoading && query.data?.items.length === 0 && (
         <div className="sp-history-empty flex items-center justify-center gap-3 bg-white px-4 py-7 text-sm text-[#7D715E]" role="status">
           <span className="sp-history-empty-icon grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#FBF5EB]/50 text-[#B88E4F]"><ClipboardList size={21} aria-hidden="true" /></span>
-          <span>{status ? 'Không có đăng ký ở trạng thái này' : 'Gian hàng chưa có đăng ký quảng bá'}</span>
+          <span>{keyword ? 'Không tìm thấy đăng ký phù hợp' : status ? 'Không có đăng ký ở trạng thái này' : 'Gian hàng chưa có đăng ký quảng bá'}</span>
+        </div>
+      )}
+      {separateHistory && !!query.data?.items.length && (
+        <div className="booking-columns" aria-hidden="true">
+          <span>Nội dung quảng bá</span><span>Lịch hiển thị (giờ Việt Nam)</span>
+          <span className="text-right">Phí đăng ký</span><span className="text-center">Trạng thái</span>
         </div>
       )}
       <div className={admin ? 'grid min-w-0 gap-3' : 'divide-y divide-[#EAE4D7] rounded-b-xl border-x border-[#EAE4D7] bg-white'}>
@@ -424,6 +460,9 @@ export function SponsoredPlacementsPanel({
             className={admin ? 'min-w-0 rounded-xl border border-[#EAE4D7] bg-white text-xs shadow-2xs' : 'border-b border-[#EAE4D7] p-4 text-xs last:rounded-b-xl'}
           >
             <Campaign open={admin ? undefined : !separateHistory || row.id === paymentReturnId || row.status === 'AWAITING_PAYMENT' || undefined} className="group">
+              {separateHistory ? (
+                <summary className="booking-row"><BookingSummary row={row} /></summary>
+              ) : (
               <CampaignHeader className={admin ? 'campaign-header' : 'flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden'}>
                 <span className={admin ? 'flex min-w-0 items-center gap-3' : 'block min-w-0'}>
                   {admin && row.store.logoUrl && <img src={row.store.logoUrl} onError={handleStoreImageError} alt="" className="size-11 shrink-0 rounded-lg border border-[#EEDFC6] bg-white object-contain" />}
@@ -440,8 +479,15 @@ export function SponsoredPlacementsPanel({
                   {!admin && <ChevronDown className="text-[#7D715E] transition-transform group-open:rotate-180" size={14} aria-hidden="true" />}
                 </span>
               </CampaignHeader>
+              )}
               <div className={admin ? 'campaign-body' : 'mt-3 space-y-2 border-t border-[#EAE4D7] pt-3'}>
 
+            {separateHistory && <dl className="booking-details">
+              <div><dt>Nội dung</dt><dd>{row.headline}</dd></div>
+              <div><dt>Phạm vi</dt><dd>{row.product?.title || 'Toàn gian hàng'}</dd></div>
+              <div><dt>Mã đăng ký</dt><dd>{row.id}</dd></div>
+              {row.paidAt && <div><dt>Thanh toán lúc</dt><dd>{shopDate.format(new Date(row.paidAt))}</dd></div>}
+            </dl>}
             {!admin && (row.fundingType === "PLATFORM_GRANT" || row.paymentReference) && (
               <p className="mt-2 text-xs">
                 {row.fundingType === "PLATFORM_GRANT"
@@ -543,10 +589,10 @@ export function SponsoredPlacementsPanel({
         {(!admin || separateHistory) && <div className="sp-heading mb-3 flex min-w-0 items-center justify-between gap-2">
           <h2 className="m-0 flex items-center gap-2 text-sm font-semibold"><Megaphone size={18} className="shrink-0 text-[#B88E4F]" aria-hidden="true" /> Quảng bá gian hàng</h2>
           <div className="sp-heading-actions">
-          {onConfigure && <button type="button" onClick={onConfigure} aria-haspopup="dialog" className="sp-configure-button"><Settings2 size={15} aria-hidden="true"/>Cấu hình tiếp thị</button>}
           {separateHistory && <button ref={historyButton} type="button" onClick={() => {
             setPage(1);
             setStatus('');
+            setSearch(''); setKeyword('');
             setHistoryOpen(true);
           }} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE4D7] px-2.5 text-xs font-semibold text-[#795A2D] hover:bg-[#FBF5EB]">
             <ClipboardList size={15} aria-hidden="true" /> Lịch sử{historyTotal ? ` · ${historyTotal}` : ''}
@@ -561,7 +607,7 @@ export function SponsoredPlacementsPanel({
           onCancelRenewal={() => setRenewal(null)} onSubmit={submitRequest} /></div>}
       </div>
       {separateHistory ? historyOpen && (
-        <section aria-labelledby="sponsorship-history-title" className="rounded-xl border border-[#EAE4D7] bg-white">
+        <section aria-labelledby="sponsorship-history-title" className="shop-booking-history border border-[#EAE4D7] bg-white">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D7] px-4 py-3">
             <h2 id="sponsorship-history-title" ref={historyHeading} tabIndex={-1} className="m-0 flex items-center gap-2 text-sm font-semibold outline-none">
               <ClipboardList size={17} className="shrink-0 text-[#B88E4F]" aria-hidden="true" /> Lịch sử quảng bá

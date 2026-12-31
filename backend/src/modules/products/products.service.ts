@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import { assertLabelSubmission, reviewProductLabel } from './product-label-verification';
 import { assertCategory, checkCategory, previewCategory, type CategoryCheckDto } from './product-category-check';
 import { readStoreCommissionPolicy } from '../commissions/store-commission-policy';
@@ -621,6 +622,28 @@ export class ProductsService {
   /**
    * Marketplace công khai cho khách xem danh sách sản phẩm an toàn với bộ lọc thực tế
    */
+  async getCartPhotos(input: string) {
+    const ids = typeof input === 'string' ? input.split(',') : [];
+    if (!ids.length || ids.length > 40 || ids.some(id => !isUUID(id))) {
+      throw new BadRequestException('Danh sách sản phẩm không hợp lệ.');
+    }
+    const items = await this.prisma.product.findMany({
+      where: {
+        id: { in: ids }, isDeleted: false, isActive: true,
+        moderationStatus: ProductModerationStatus.APPROVED,
+        store: {
+          isDeleted: false, isActive: true, isVerified: true, onboardingStatus: 'VERIFIED',
+          owner: { isActive: true, isDeleted: false },
+        },
+      },
+      select: {
+        id: true, imageUrl: true,
+        variants: { where: { isActive: true }, select: { id: true, imageUrl: true } },
+      },
+    });
+    return { items };
+  }
+
   async findPublicMarketplace(
     queryOrSearch?:
       | string
@@ -2864,7 +2887,7 @@ export class ProductsService {
       );
 
       const reply = replyEvents.find(event => (event.details as any)?.reviewId === r.id);
-      const reviewImages = [...new Set([...(r.images || []), r.reviewImageUrl].filter((url): url is string => Boolean(url) && this.isSafeUrl(url)))].slice(0, 5);
+      const reviewImages = [...new Set([...(r.images || []), r.reviewImageUrl].filter((url): url is string => Boolean(url) && this.isSafeUrl(url)))].slice(0, 10);
       return {
         id: r.id,
         customerName: this.maskCustomerName(r.customerName),
@@ -2874,6 +2897,7 @@ export class ProductsService {
           ? r.reviewImageUrl
           : null,
         images: reviewImages,
+        video: this.isSafeUrl(r.video) ? r.video : null,
         reply: reply ? { comment: maskReviewProfanity(String((reply.details as any).comment || '')), createdAt: reply.createdAt.toISOString() } : null,
         isVerifiedBuyer,
         createdAt: r.createdAt,

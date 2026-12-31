@@ -6,6 +6,14 @@ const values={baseRate:4,shopApprovalMaxRate:7,adminCeilingRate:10,maxVoucherRat
   tierMultipliers:{bronze:1,silver:1.08,gold:1.16,diamond:1.25}};
 describe('category product entry reserves',()=>{
   let prisma:any, service:ProductEntryPolicyService;
+  it('caps legacy published ceilings without allowing new 30% policies', async () => {
+    const after = {...values, adminCeilingRate:30};
+    prisma.auditLog.findFirst.mockResolvedValueOnce({id:'legacy',details:{after}});
+    const {current} = await categoryState(prisma,'COSMETICS');
+    expect(current?.adminCeilingRate).toBe(25);
+    expect(()=>validateEntryPolicy(current!)).not.toThrow();
+    expect(()=>validateEntryPolicy(after)).toThrow();
+  });
   beforeEach(()=>{
     prisma={store:{findFirst:jest.fn(async()=>({id:'store-1',name:'Lumière',categoryName:'Điện tử & Gia dụng thông minh'}))},
       auditLog:{findMany:jest.fn(async()=>[]),findFirst:jest.fn(async()=>null),create:jest.fn(async({data})=>({id:'v2',...data}))},

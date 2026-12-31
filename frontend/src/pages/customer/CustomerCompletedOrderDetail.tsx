@@ -84,7 +84,7 @@ export function CustomerCompletedOrderDetail({ orderId, refreshVersion = 0, rece
     const cancelledBy = ({ CUSTOMER: 'Người mua', SHOP_MANAGER: 'Gian hàng', SYSTEM_MANAGER: 'SCANMS', SYSTEM_ADMIN: 'SCANMS', SYSTEM: 'Hệ thống' } as Record<string, string>)[order.rawPayload?.cancelledBy];
     return <article className="customer-purchase-detail min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612] [&_button]:cursor-pointer [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50 purchase-cancelled-detail">
       <header className="purchase-detail-top flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] p-4 sm:p-5 text-sm [&>a]:inline-flex [&>a]:items-center [&>a]:gap-2 [&>a]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:gap-3">
-        <Link to="/customer/orders" state={{ returnedOrderCode: order.externalOrderSn, clearOrderSearch: true }}><ArrowLeft size={16} /> Trở lại</Link>
+        <Link className="text-base font-semibold leading-6" to="/customer/orders" state={{ returnedOrderCode: order.externalOrderSn, clearOrderSearch: true }}><ArrowLeft size={18} /> Trở lại</Link>
         <span>{dateLabel(cancelledAt) ? <>Hủy lúc: <time dateTime={cancelledAt}>{dateLabel(cancelledAt)}</time></> : <>Mã đơn hàng: {order.externalOrderSn}</>}</span>
       </header>
       <section className="purchase-cancelled-banner space-y-2 border-b border-[#EAE4D7] bg-[#FBF5EB] p-5 [&>h1]:text-xl [&>h1]:font-semibold [&>p]:text-sm [&>p]:text-[#7D715E]" aria-label="Trạng thái hủy đơn">
@@ -116,7 +116,7 @@ export function CustomerCompletedOrderDetail({ orderId, refreshVersion = 0, rece
 
   return <article className="customer-purchase-detail min-w-0 overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white text-[#1A1612] [&_button]:cursor-pointer [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50">
     <header className="purchase-detail-top flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] p-4 sm:p-5 text-sm [&>a]:inline-flex [&>a]:items-center [&>a]:gap-2 [&>a]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:items-center [&>div]:gap-3">
-      <Link to="/customer/orders" state={{ returnedOrderCode: order.externalOrderSn, clearOrderSearch: true }}><ArrowLeft size={16} /> Trở lại</Link>
+      <Link className="text-base font-semibold leading-6" to="/customer/orders" state={{ returnedOrderCode: order.externalOrderSn, clearOrderSearch: true }}><ArrowLeft size={18} /> Trở lại</Link>
       <div><span>Mã đơn hàng: <strong>{order.externalOrderSn}</strong></span><span className="purchase-detail-status rounded-full border border-[#EEDFC6] bg-[#FBF5EB] px-3 py-1.5 text-xs font-semibold text-[#946B30]">{pending && order.rawPayload?.shopConfirmedAt ? 'Shop đã xác nhận · Chuẩn bị hàng' : statusLabels[order.status] || 'Đang xử lý'}</span></div>
     </header>
 
@@ -129,7 +129,7 @@ export function CustomerCompletedOrderDetail({ orderId, refreshVersion = 0, rece
     </ol>
 
     <section className="purchase-detail-actions flex flex-wrap items-center gap-3 border-b border-[#EAE4D7] p-4 sm:p-5 [&>p]:min-w-0 [&>p]:flex-1 [&>p]:text-sm [&>p]:leading-relaxed [&>p]:text-[#7D715E] [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:justify-center [&_button]:gap-2 [&_button]:rounded-xl [&_button]:border [&_button]:border-[#EAE4D7] [&_button]:bg-white [&_button]:px-3 [&_button]:py-2 [&_button]:text-sm" aria-label="Thao tác đơn hàng">
-      <p>{cancelled ? 'Đơn hàng đã hủy. Bạn có thể mua lại hoặc liên hệ người bán.' : completed ? 'Cảm ơn bạn đã mua sắm tại SCANMS!' : order.status === 'SHIPPING' ? 'Đơn hàng đang được vận chuyển. Bạn có thể theo dõi hành trình giao hàng bên dưới.' : pending ? awaitingPayment ? 'Đơn hàng đang chờ bạn thanh toán.' : 'Đơn hàng đang chờ Shop xác nhận và chuẩn bị hàng.' : 'Theo dõi thông tin và trạng thái đơn hàng của bạn.'}</p>
+      <p>{cancelled ? 'Đơn hàng đã hủy. Bạn có thể mua lại hoặc liên hệ người bán.' : completed ? 'Cảm ơn bạn đã mua sắm tại SCANMS!' : order.status === 'SHIPPING' ? 'Đơn hàng đang được vận chuyển. Bạn có thể theo dõi hành trình giao hàng bên dưới.' : pending ? awaitingPayment ? 'Đơn hàng đang chờ bạn thanh toán.' : 'Đơn hàng đang chờ Shop xác nhận và chuẩn bị hàng.' : 'Thông tin đơn hàng'}</p>
       <div>
         {awaitingPayment && <Link className="purchase-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#EEDFC6]! bg-[#FBF5EB]! px-4 py-2 text-sm font-semibold text-[#946B30]" to={`/payment/payos-return?order=${encodeURIComponent(order.externalOrderSn)}`}>Thanh toán bằng QR</Link>}
         {actions.reorder && <button type="button" className="purchase-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#EEDFC6]! bg-[#FBF5EB]! px-4 py-2 text-sm font-semibold text-[#946B30]" onClick={() => onReorder(order)}><RotateCcw size={15} /> Mua lại</button>}
@@ -138,7 +138,7 @@ export function CustomerCompletedOrderDetail({ orderId, refreshVersion = 0, rece
         {actions.cancel && <button type="button" className="purchase-cancel-action" onClick={() => onCancel(order)}>Hủy đơn</button>}
         {actions.review ? <button type="button" onClick={() => onReview(order)}><Star size={15} /> Đánh giá sản phẩm</button> : savedReviews && <button type="button" onClick={() => onViewReviews(order)}><Star size={15} /> Xem đánh giá</button>}
       {actions.requestReturn && <button type="button" className="purchase-return-action inline-flex min-h-11 items-center justify-center rounded-xl border border-[#EAE4D7] px-3 py-2 text-sm" onClick={() => onReturn(order)}>Trả hàng / Hoàn tiền</button>}
-      {(order.returnRequests?.length ? order.returnRequests : order.returnRequest ? [order.returnRequest] : []).map((request, index) => <Link key={request.id} className="purchase-return-action inline-flex min-h-11 items-center justify-center rounded-xl border border-[#EAE4D7] px-3 py-2 text-sm" to={`/customer/returns/${request.id}`}>Hồ sơ đổi trả {index + 1}</Link>)}
+      {(order.returnRequests?.length ? order.returnRequests : order.returnRequest ? [order.returnRequest] : []).map((request, index) => <Link key={request.id} className="purchase-return-action inline-flex min-h-11 items-center justify-center rounded-xl border border-[#EAE4D7] px-3 py-2 text-sm" to={`/customer/returns/${request.id}`}>Hồ sơ đổi trả{(order.returnRequests?.length ?? 0) > 1 ? ' ' + (index + 1) : ''}</Link>)}
       </div>
     </section>
 
@@ -147,13 +147,15 @@ export function CustomerCompletedOrderDetail({ orderId, refreshVersion = 0, rece
       <p><strong>Lý do hủy:</strong> {order.overrideReason || 'Chưa có lý do hủy được ghi nhận.'}</p>
     </section>}
 
-    <div className="purchase-detail-body">
+    <div className="purchase-detail-body purchase-overview">
     <section className="purchase-detail-delivery border-b border-[#EAE4D7] p-4 sm:p-5" aria-label="Địa chỉ và vận chuyển">
-      <div className="purchase-delivery-heading mb-4 flex flex-wrap items-center justify-between gap-2 [&>h2]:text-base [&>h2]:font-semibold [&>span]:text-xs [&>span]:text-[#7D715E]"><h2>Địa chỉ nhận hàng</h2>{trackingCode && <span>Giao Hàng Nhanh · <strong>{trackingCode}</strong></span>}</div>
-      <div className="purchase-delivery-columns grid min-w-0 gap-5 lg:grid-cols-2 [&>address]:flex [&>address]:flex-col [&>address]:gap-2 [&>address]:not-italic [&>address]:text-sm [&_address>p]:leading-relaxed [&_address>p]:text-[#7D715E] [&>div]:min-w-0 lg:[&>div]:border-l lg:[&>div]:border-[#EAE4D7] lg:[&>div]:pl-5">
-        <address>{order.customerName || order.customerPhone || order.shippingAddress ? <><strong>{order.customerName || 'Chưa lưu tên người nhận'}</strong><span>{order.customerPhone || 'Chưa lưu số điện thoại'}</span><p>{order.shippingAddress || 'Chưa lưu địa chỉ nhận hàng'}</p></> : <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-4"><strong className="text-sm">Chưa lưu thông tin người nhận</strong><p className="mt-1 text-xs leading-relaxed text-[#7D715E]">{order.rawPayload?.demoHistoryReconstruction ? 'Đơn demo cũ chưa có địa chỉ giao hàng.' : 'Đơn hàng này chưa có thông tin giao hàng được lưu.'}</p></div>}</address>
-        <div>{!cancelled && realTracking ? <GhnTrackingTimeline compact orderCode={trackingCode} onTimelineChange={setTrackingEvents} environment={['TEST', 'LIVE'].includes(order.rawPayload?.ghnEnvironment) ? order.rawPayload.ghnEnvironment : undefined} /> : <p className="purchase-no-tracking rounded-xl bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#7D715E]">{cancelled ? 'Đơn hàng đã hủy, không tiếp tục giao hàng.' : pending ? 'Shop chưa bàn giao đơn cho đơn vị vận chuyển.' : trackingCode ? 'Mã vận đơn thử nội bộ, chưa có hành trình giao hàng thực tế.' : 'Chưa có thông tin vận chuyển.'}</p>}</div>
-      </div>
+        <h2 className="mb-2 text-base font-semibold">Địa chỉ nhận hàng</h2>
+
+        <address className="flex flex-col gap-1 text-sm not-italic leading-relaxed break-words">{order.customerName || order.customerPhone || order.shippingAddress ? <><strong>{order.customerName || 'Chưa lưu tên người nhận'}</strong><span>{order.customerPhone || 'Chưa lưu số điện thoại'}</span><p>{order.shippingAddress || 'Chưa lưu địa chỉ nhận hàng'}</p></> : <div className="rounded-xl border border-[#EAE4D7] bg-[#FAF8F5] p-4"><strong className="text-sm">Chưa lưu thông tin người nhận</strong><p className="mt-1 text-xs leading-relaxed text-[#7D715E]">{order.rawPayload?.demoHistoryReconstruction ? 'Đơn demo cũ chưa có địa chỉ giao hàng.' : 'Đơn hàng này chưa có thông tin giao hàng được lưu.'}</p></div>}</address>
+      </section>
+      <section className="purchase-shipment min-w-0" aria-label="Vận chuyển">
+        {!cancelled && realTracking ? <GhnTrackingTimeline compact orderCode={trackingCode} onTimelineChange={setTrackingEvents} environment={['TEST', 'LIVE'].includes(order.rawPayload?.ghnEnvironment) ? order.rawPayload.ghnEnvironment : undefined} /> : <p className="purchase-no-tracking rounded-xl bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#7D715E]">{cancelled ? 'Đơn hàng đã hủy, không tiếp tục giao hàng.' : pending ? 'Shop chưa bàn giao đơn cho đơn vị vận chuyển.' : trackingCode ? 'Mã vận đơn thử nội bộ, chưa có hành trình giao hàng thực tế.' : 'Chưa có thông tin vận chuyển.'}</p>}
+
     </section>
 
     <section className="purchase-detail-products border-b border-[#EAE4D7] [&>header]:flex [&>header]:flex-wrap [&>header]:items-center [&>header]:gap-3 [&>header]:border-b [&>header]:border-[#EAE4D7] [&>header]:p-4 sm:[&>header]:px-5 [&>header>strong]:inline-flex [&>header>strong]:items-center [&>header>strong]:gap-2 [&>header>button]:inline-flex [&>header>button]:items-center [&>header>button]:gap-1 [&>header>button]:text-sm [&>header>a]:text-sm [&>header>a]:text-[#946B30]" aria-label="Sản phẩm trong đơn">

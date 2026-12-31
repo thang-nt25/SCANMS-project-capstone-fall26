@@ -35,7 +35,9 @@ export function MarketplaceHeader({
         sticky={false}
         layout="marketplace"
         onOpenTracking={onOpenTracking}
-        navigation={showShortcuts ? <MarketplaceShortcuts compact={compact} /> : undefined}
+        navigation={showShortcuts ? (
+          <MarketplaceShortcuts compact={compact} />
+        ) : undefined}
       />
     </div>
   );

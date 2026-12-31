@@ -16,7 +16,8 @@ function fixture() {
     description: 'provider-description', qrCode: 'provider-qr', checkoutUrl: 'https://pay.payos.vn/web/link-1' };
   const table = {
     findFirst: jest.fn().mockResolvedValue(row), findUnique: jest.fn().mockResolvedValue(row), findUniqueOrThrow: jest.fn().mockImplementation(async () => row),
-    create: jest.fn().mockImplementation(async ({ data }) => { Object.assign(row, data); return row; }),
+    create: jest.fn().mockImplementation(async ({ data }) => { Object.assign(row, data, { status: 'CREATING' }); return row; }),
+    updateManyAndReturn: jest.fn(async ({ where, data }) => where.status === row.status ? [Object.assign(row, data)] : []),
     update: jest.fn().mockImplementation(async ({ data }) => { Object.assign(row, data); return row; }),
     updateMany: jest.fn().mockImplementation(async ({ where, data }) => { if (where.status === undefined || where.status === row.status || where.status.in?.includes(row.status)) Object.assign(row, data); return { count: 1 }; }),
   };
@@ -46,6 +47,18 @@ describe('Wallet payOS top-ups', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: 100000, returnUrl: `http://localhost:5173/customer/wallet?topup=${id}`, description: 'NAP VI' }));
     expect(result).toEqual(expect.objectContaining({ qrCode: 'real-provider-qr', accountNumber: 'real-provider-account', status: 'PENDING' }));
     expect(result).not.toHaveProperty('userId');
+    expect(table.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves a payment confirmed before the QR response', async () => {
+    const { service, table, row } = fixture();
+    table.findFirst.mockResolvedValue(null);
+    create.mockImplementation(async input => {
+      row.status = 'PAID';
+      return { ...input, currency: 'VND', paymentLinkId: 'link-1', qrCode: 'qr',
+        accountNumber: 'account', accountName: 'Name', checkoutUrl: 'https://pay.payos.vn/web/link-1' };
+    });
+    expect((await service.create('buyer', 100000)).status).toBe('PAID');
   });
 
   it('does not let another user check a payment', async () => {

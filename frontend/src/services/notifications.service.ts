@@ -27,7 +27,26 @@ export interface NotificationResponse {
   };
 }
 
+export interface ShopSidebarCounts {
+  orders: number;
+  returns: number;
+  stock: number;
+  samples: number;
+  deals: number;
+  customers: number;
+  partners: number;
+  alerts: Record<'orders' | 'returns' | 'products' | 'partners' | 'promotions' | 'settings', number>;
+}
+
 export const notificationsService = {
+  async getShopSidebar(storeId?: string): Promise<ShopSidebarCounts | null> {
+    const res: any = await api.get('/notifications/shop-sidebar', {
+      params: { storeId }, headers: { 'x-skip-cache': 'true' },
+    });
+    const counts = res?.data?.data ?? res?.data ?? res;
+    return counts?.alerts ? counts : null;
+  },
+
   async getNotifications(
     category: NotificationCategory = 'ALL',
     page = 1,
@@ -74,6 +93,7 @@ export const notificationsService = {
   async markAsRead(notificationId: string): Promise<boolean> {
     try {
       await api.patch(`/notifications/${notificationId}/read`);
+      window.dispatchEvent(new Event('scanms_notifications_read'));
       return true;
     } catch {
       return false;
@@ -83,6 +103,7 @@ export const notificationsService = {
   async markAllAsRead(): Promise<boolean> {
     try {
       await api.patch('/notifications/read-all');
+      window.dispatchEvent(new Event('scanms_notifications_read'));
       return true;
     } catch {
       return false;

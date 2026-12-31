@@ -8,7 +8,9 @@ export function chatNotificationPreview(
     const card: unknown = JSON.parse(preview);
     if (card && typeof card === 'object' && 'type' in card) {
       const value = card as Record<string, unknown>;
-      if (value.type === 'PRODUCT_INQUIRY') {
+      if (value.type === 'ORDER_SHARE') {
+        preview = 'Đã chia sẻ thông tin đơn hàng';
+      } else if (value.type === 'PRODUCT_INQUIRY') {
         preview =
           typeof value.message === 'string'
             ? value.message

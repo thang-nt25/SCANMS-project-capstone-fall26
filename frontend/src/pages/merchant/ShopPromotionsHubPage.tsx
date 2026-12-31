@@ -86,7 +86,7 @@ export default function ShopPromotionsHubPage() {
               className="inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-[6px] bg-[#C59B58]! px-3 text-sm font-semibold hover:bg-[#B88E4F]! sm:min-w-[158px]"
             >
               <Plus size={16} />
-              {isPrice ? 'Tạo đề xuất' : 'Phát hành mã'}
+              {isPrice ? 'Tạo đề xuất' : 'Cấp mã độc quyền'}
             </button>
           </header>
         )}

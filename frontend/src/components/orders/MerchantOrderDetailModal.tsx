@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, Copy, MapPin, Package, ShoppingBag, Users, Wallet, X } from 'lucide-react';
+import { Clock, Copy, MapPin, Package, ShoppingBag, Truck, Users, Wallet, X } from 'lucide-react';
 import type { StoreOrderItem, StoreOrderRecord } from '../../services/order.service';
 import { getSafeProductImageUrl } from '../../utils/marketplace.utils';
 
@@ -16,8 +16,10 @@ const paymentLabels: Record<string, string> = {
   BANK_TRANSFER: 'Chuyển khoản', PAYOS: 'Chuyển khoản PayOS',
 };
 
-export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, children, footerAction, onRequestPayment }: {
+export function MerchantOrderDetailModal({ order, chatView, statusLabel, onClose, getItemThumbnail, children, footerAction, onRequestPayment }: {
   order: StoreOrderRecord;
+  chatView?: boolean;
+  statusLabel?: string;
   onClose: () => void;
   getItemThumbnail: (item: StoreOrderItem) => string | null;
   children?: ReactNode;
@@ -40,6 +42,7 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
   const quantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
 
   return createPortal(<dialog
+    data-chat-detail={chatView || undefined}
     ref={dialog}
     aria-labelledby="order-detail-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -57,7 +60,7 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
           <h2 id="order-detail-title" className="text-lg font-bold leading-tight tracking-tight sm:text-xl">Chi tiết đơn hàng</h2>
           <div className="order-detail-meta"><span className="order-detail-code">#{order.externalOrderSn}<button type="button" aria-label="Sao chép mã đơn" onClick={() => { void navigator.clipboard.writeText(order.externalOrderSn).catch(() => {}); }}><Copy size={13} /></button></span><span><Clock size={12} aria-hidden="true" /><time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}</time></span></div>
         </div>
-        <span className="order-detail-state" data-status={order.status}>{statusLabels[order.status] || order.status}</span>
+        <span className="order-detail-state" data-status={statusLabel === 'Đã hoàn tiền' ? 'REFUNDED' : order.status}>{statusLabel || statusLabels[order.status] || order.status}</span>
         <button type="button" aria-label="Đóng chi tiết đơn hàng" onClick={onClose} className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-[#7D715E] transition-colors hover:bg-[#F3EFE6] hover:text-[#1A1612] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58]"><X size={18} /></button>
       </div>
     </header>
@@ -79,6 +82,10 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
         </div>
       </section>
 
+      {chatView && order.trackingNumber && <div className="chat-order-tracking">
+        <Truck size={16} /> {order.carrierName || 'Mã vận đơn'} <strong>{order.trackingNumber}</strong>
+        <button type="button" aria-label="Sao chép vận đơn" onClick={() => void navigator.clipboard.writeText(order.trackingNumber!)}><Copy size={14}/></button>
+      </div>}
       {children}
         </div>
         <aside className="order-detail-secondary">
@@ -103,12 +110,13 @@ export function MerchantOrderDetailModal({ order, onClose, getItemThumbnail, chi
 
       <section aria-labelledby="order-finance-title" className="order-detail-finance overflow-hidden rounded-xl border border-[#EEDFC6] bg-[#FBF5EB]/70">
         <div className="p-3.5 sm:p-4">
-          <div className="order-detail-finance-heading mb-4 flex flex-wrap items-center justify-between gap-2"><h3 id="order-finance-title" className="flex items-center gap-2 text-sm font-semibold"><Wallet size={16} className="text-[#B88E4F]" />Thanh toán</h3><div className="order-detail-payment-meta">{order.paymentMethod && <span>{paymentLabels[order.paymentMethod] || order.paymentMethod}</span>}<span className="order-detail-payment-state">{order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}</span></div></div>
+          <div className="order-detail-finance-heading mb-4 flex flex-wrap items-center justify-between gap-2"><h3 id="order-finance-title" className="flex items-center gap-2 text-sm font-semibold"><Wallet size={16} className="text-[#B88E4F]" />Thanh toán</h3><div className="order-detail-payment-meta">{order.paymentMethod && <span>{paymentLabels[order.paymentMethod] || order.paymentMethod}</span>}<span className="order-detail-payment-state">{statusLabel === 'Đã hoàn tiền' ? 'Đã hoàn tiền' : order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}</span></div></div>
           <dl className="space-y-2.5 text-xs">
             <div className="flex items-baseline justify-between gap-3"><dt className="text-[#7D715E]">Tiền hàng</dt><dd className="shrink-0 font-medium tabular-nums">{amount(order.subtotalAmount)}</dd></div>
             <div className="flex items-baseline justify-between gap-3"><dt className="text-[#7D715E]">Phí vận chuyển</dt><dd className="shrink-0 font-medium tabular-nums">{amount(order.shippingFee)}</dd></div>
             {order.discountAmount > 0 && <div className="flex items-baseline justify-between gap-3"><dt className="text-[#7D715E]">Giảm giá{order.couponCode ? ` (${order.couponCode})` : ''}</dt><dd className="shrink-0 font-medium tabular-nums text-[#8C6B32]">−{amount(order.discountAmount)}</dd></div>}
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-[#EEDFC6] pt-3"><dt className="text-sm font-semibold">Tổng thanh toán</dt><dd className="text-xl font-bold tracking-tight tabular-nums sm:text-2xl" data-order-detail-total>{amount(order.finalAmount)}</dd></div>
+            {chatView && order.returnRequest?.refund?.status === 'SUCCEEDED' && <div className="flex justify-between font-semibold text-[#6435ab]"><dt>Đã hoàn tiền</dt><dd>{amount(Number(order.returnRequest.refund.amount))}</dd></div>}
           </dl>
           {order.isManualOrder && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && onRequestPayment && <button type="button" onClick={onRequestPayment} className="mt-3 rounded-lg border border-[#EEDFC6] bg-white px-3 py-2 text-xs font-medium hover:bg-[#F3EFE6]">Mở QR / link thanh toán PayOS</button>}
         </div>

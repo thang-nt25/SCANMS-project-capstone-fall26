@@ -1,5 +1,6 @@
 import {
   Controller,
+  Headers,
   Get,
   Post,
   Patch,
@@ -101,8 +102,9 @@ export class CollaboratorReferralLinksController {
   async getMyLinks(
     @CurrentUser('id') collaboratorId: string,
     @Query() query: QueryReferralLinksDto,
+    @Headers('x-skip-cache') fresh?: string,
   ) {
-    return this.service.getCollaboratorLinks(collaboratorId, query);
+    return this.service.getCollaboratorLinks(collaboratorId, query, fresh === '1');
   }
 
   @Get(':id')
@@ -126,11 +128,14 @@ export class CollaboratorReferralLinksController {
     @Param('id') id: string,
     @CurrentUser('id') collaboratorId: string,
     @CurrentUser('role') role: string,
+    @Query('days') range?: string,
   ) {
-    const data = await this.service.getLinkAnalytics(id, collaboratorId, role);
+    const days = range === undefined ? undefined : Number(range);
+    const data = await this.service.getLinkAnalytics(id, collaboratorId, role, undefined, days);
     return {
       success: true,
       analytics: {
+        days: days ?? null,
         ...data,
         rawClicks: data.clicks.rawClicks,
         validClicks: data.clicks.validClicks,

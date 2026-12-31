@@ -1,11 +1,10 @@
-import { Download, UserPlus, ArrowLeft, ListFilter, BadgeCheck, Percent } from 'lucide-react';
-import { Modal } from '../../components/ui/Modal';
+import { UserPlus, ArrowLeft, ListFilter, BadgeCheck, Percent } from 'lucide-react';
 import { HelpCircle } from 'lucide-react';
 import { publicWebsiteUrl } from '@/utils/public-url';
 import { handleAvatarImageError, handleProductImageError } from '@/utils/image-fallback.utils';
 import { registerPrivateCacheReset } from '@/utils/private-cache-session';
 import { useQueryClient } from '@tanstack/react-query';
-import { CreateExclusiveDealModal, dealProductQuery } from '../../components/chat/CreateExclusiveDealModal';
+import { DealDialogFrame, CreateExclusiveDealModal, dealProductQuery } from '../../components/chat/CreateExclusiveDealModal';
 import { normalizePartnerTier, tierRemuneration } from '../../utils/partner-tier';
 import { isNewCreator, newestCreatorsFirst } from '../../utils/creator-directory';
 import { CreatorDirectoryProfileDialog, type DirectoryCreator } from '../../components/affiliate/CreatorDirectoryProfileDialog';
@@ -57,6 +56,7 @@ import {
   MoreHorizontal,
   Eye,
 } from 'lucide-react';
+import { FinancePeriod, periodRange, type Period } from '../../components/wallet/FinancePeriod';
 import api from '../../services/api';
 import { analyticsService, type ReferralOrderItem } from '../../services/analytics.service';
 import ChatBoxPage from '../chat/ChatBoxPage';
@@ -489,6 +489,60 @@ let lastShopKolHubSnapshot: {
 } | null = null;
 registerPrivateCacheReset(() => { lastShopKolHubSnapshot = null; });
 
+function partnerSearchKey(value: string) {
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/@/g, '').trim();
+}
+
+function DealPartnerPicker({ partners, hidden, onClose, onSelect }: {
+  hidden: boolean;
+  partners: PartnerKol[];
+  onClose: () => void;
+  onSelect: (id: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  if (hidden) return null;
+  const search = partnerSearchKey(query);
+  const approved = partners.filter(k => k.cooperationStatus === 'APPROVED');
+  const matches = approved.filter(k => !search ||
+    [k.fullName, k.email, k.handle, ...k.socialChannels?.map(c => c.handle) ?? []]
+      .some(value => value && partnerSearchKey(value).includes(search)));
+
+  return (
+    <DealDialogFrame onClose={onClose} title="Chọn đối tác để đề xuất Deal"
+      subtitle="Chọn một KOL đang hợp tác với cửa hàng">
+      <div className="flex shrink-0 items-center gap-3 border-b border-[#EAE4D7] bg-white p-4">
+        <label className="flex h-[42px] min-w-0 flex-1 items-center gap-2 border border-[#EAE4D7] px-3 focus-within:border-[#B88E4F]">
+          <Search size={18} className="shrink-0 text-[#7D715E]" />
+          <input type="search" autoFocus aria-label="Tìm đối tác" placeholder="Tìm theo tên, email hoặc tên kênh"
+            value={query} onChange={e => setQuery(e.target.value)}
+            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none !h-full" />
+        </label>
+        <span aria-live="polite" className="shrink-0 text-sm tabular-nums text-[#7D715E]">{matches.length} KOL</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[#EAE4D7] px-4 pb-2">
+        {matches.map(k => {
+          const channel = k.handle?.replace(/^@+/, '').trim();
+          const label = channel && /^[a-z0-9._-]+$/i.test(channel) ? '@' + channel : channel;
+          return (
+            <button key={k.id} type="button" onClick={() => onSelect(k.id)}
+              className="group flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-[#FBF5EB] focus-visible:bg-[#FBF5EB]">
+              <KolAvatar src={k.avatarUrl} name={k.fullName} id={k.id} className="size-11 shrink-0 rounded-lg" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold text-[#1A1612]">{k.fullName}</span>
+                <span className="block truncate text-sm text-[#7D715E]">{[label, k.email].filter(Boolean).join(' · ')}</span>
+              </span>
+              <ChevronRight size={19} className="shrink-0 text-[#B88E4F]" />
+            </button>
+          );
+        })}
+        {!matches.length && <p className="py-8 text-center text-sm text-[#7D715E]">
+          {approved.length ? 'Không tìm thấy đối tác phù hợp.' : 'Chưa có KOL đang hợp tác.'}
+        </p>}
+      </div>
+    </DealDialogFrame>
+  );
+}
+
 export default function ShopKolHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const kolParam = searchParams.get('kol');
@@ -514,9 +568,9 @@ export default function ShopKolHubPage() {
   const [leaderSearch, setLeaderSearch] = useState('');
   const [leaderTier, setLeaderTier] = useState('ALL');
   const [aiHeader, setAiHeader] = useState<HTMLDivElement | null>(null);
-  const [dealHeader, setDealHeader] = useState<HTMLDivElement | null>(null);
   const [choosingPartner, setChoosingPartner] = useState(false);
   const [dealPartnerId, setDealPartnerId] = useState('');
+  const [dealReviewCount, setDealReviewCount] = useState(0);
   const [dealRevision, setDealRevision] = useState(0);
   const [leaderSort, setLeaderSort] = useState('REVENUE');
   const [leaderPage, setLeaderPage] = useState(1);
@@ -1440,10 +1494,37 @@ export default function ShopKolHubPage() {
     [kols],
   );
 
+  const [leaderPeriod, setLeaderPeriod] = useState<Period>('all');
+  const { from, to } = periodRange(leaderPeriod);
+  const storeKey = ownedStore?.id;
+  const periodStats = useQuery({
+    queryKey: ['kol-ranking', storeKey, from, to],
+    enabled: !!storeKey && !!from && viewMode === 'LEADERBOARD' && !isAiMatchingMode,
+    queryFn: async ({ signal }) => {
+      const response: any = await api.get('/store-collaborators/shop', {
+        params: { storeId: storeKey, from, to }, signal, headers: { 'x-skip-cache': 'true' },
+      });
+      const { members, period } = response?.data ?? response;
+      if (period?.from !== from || period?.to !== to) throw new Error('Khoảng thời gian chưa được áp dụng');
+      if (!Array.isArray(members)) throw new Error('Không tải được số liệu KOL');
+      return new Map<string, Pick<PartnerKol['stats'], 'totalRevenue' | 'totalOrders' | 'completedVideosCount'>>(
+        members.map(m => [m.collaboratorId, m.stats])
+      );
+    },
+    retry: 1,
+  });
+  const filteredStats = from ? periodStats.data : undefined;
   const sortedLeaderboardKols = useMemo(() => {
     const source = allPlatformKols.length > 0 ? allPlatformKols : kols;
-    return source.filter(kol => (leaderTier === 'ALL' || normalizePartnerTier(kol.tier) === leaderTier) && `${kol.fullName} ${kol.email} ${kol.handle || ''}`.toLocaleLowerCase('vi').includes(leaderSearch.trim().toLocaleLowerCase('vi'))).sort((a,b) => Number(!!b.statsAvailable)-Number(!!a.statsAvailable) || (leaderSort === 'ORDERS' ? b.stats.totalOrders-a.stats.totalOrders : b.stats.totalRevenue-a.stats.totalRevenue));
-  }, [allPlatformKols, kols, leaderSearch, leaderTier, leaderSort]);
+    if (from && !filteredStats) return [];
+    const leaders = !filteredStats ? source : source.map(kol => {
+      const stats = filteredStats.get(kol.id);
+      return { ...kol, statsAvailable: !!stats, stats: { ...kol.stats,
+        totalRevenue: stats?.totalRevenue ?? 0, totalOrders: stats?.totalOrders ?? 0,
+        completedVideosCount: stats?.completedVideosCount ?? 0 } };
+    });
+    return leaders.filter(kol => (leaderTier === 'ALL' || normalizePartnerTier(kol.tier) === leaderTier) && `${kol.fullName} ${kol.email} ${kol.handle || ''}`.toLocaleLowerCase('vi').includes(leaderSearch.trim().toLocaleLowerCase('vi'))).sort((a,b) => Number(!!b.statsAvailable)-Number(!!a.statsAvailable) || (leaderSort === 'ORDERS' ? b.stats.totalOrders-a.stats.totalOrders : b.stats.totalRevenue-a.stats.totalRevenue));
+  }, [allPlatformKols, kols, leaderSearch, leaderTier, leaderSort, from, filteredStats]);
 
   const [leaderAscending, setLeaderAscending] = useState(false);
   const leaderPages = Math.ceil(sortedLeaderboardKols.length / 10);
@@ -2044,24 +2125,6 @@ export default function ShopKolHubPage() {
     : viewMode === 'ALL_DEALS' ? [Handshake, 'Thỏa thuận độc quyền'] as const
     : [MessageSquare, 'Tin nhắn & Hợp tác'] as const;
 
-  async function exportRanking() {
-    try {
-      const { Workbook } = await import('exceljs');
-      const book = new Workbook();
-      const sheet = book.addWorksheet('Xếp hạng KOL');
-      sheet.addRow(['Hạng', 'Nhà sáng tạo', 'Kênh', 'Doanh số tại Shop (₫)', 'Đơn hàng tại Shop', 'Video']);
-      sheet.getRow(1).font = { bold: true };
-      rankedRows.forEach(({ kol: k, rank }) => sheet.addRow([k.statsAvailable ? rank : null, k.fullName, k.handle || '',
-        k.statsAvailable ? k.stats.totalRevenue : null, k.statsAvailable ? k.stats.totalOrders : null, k.stats.completedVideosCount]));
-      sheet.columns.forEach((column, i) => { column.width = [9, 32, 28, 26, 22, 12][i]; });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-      link.download = 'Xep-hang-KOL.xlsx';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    } catch { toast.error('Không thể xuất bảng xếp hạng. Vui lòng thử lại.'); }
-  }
-
   if (kols.length === 0 && !isAiMatchingMode && loadingBackendData) {
     return <div className="min-h-[420px] grid place-items-center text-sm text-[#7D715E]">Đang tải hồ sơ KOL…</div>;
   }
@@ -2094,13 +2157,14 @@ export default function ShopKolHubPage() {
       <section className="shrink-0 overflow-hidden rounded-[8px]! border border-[#EAE4D7] bg-white">
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <h1 className="flex items-center gap-[9px] text-[19px] leading-[26px] font-bold text-[#1A1612]"><HeadingIcon size={22} color="#B88E4F"/>{heading}</h1>
-          <div className="hub-tools">
-            {isAiMatchingMode ? <div ref={setAiHeader} className="contents"/> : (viewMode === 'CRM' || viewMode === 'LEADERBOARD') ? <>
-              <button type="button" onClick={handleCopyInviteLink}><Share2 size={16}/>{copiedLink ? 'Đã chép liên kết' : 'Chia sẻ gian hàng'}</button>
+          <div className="hub-tools" data-single="true">
+            {isAiMatchingMode ? <div ref={setAiHeader} className="contents"/> : viewMode === 'LEADERBOARD' ? <>
+              <FinancePeriod value={leaderPeriod} hint="Theo ngày tạo đơn và ngày nộp video đã nghiệm thu (giờ Việt Nam)"
+                onChange={period => { setLeaderPage(1); setLeaderPeriod(period); }} />
+            </> : viewMode === 'CRM' ? <>
               <button type="button" data-primary onClick={()=>setShowDiscoveryModal(true)}><UserPlus size={16}/>Mời hợp tác</button>
             </> : <>
               <button type="button" data-primary onClick={()=>setChoosingPartner(true)}><Plus size={16}/>Đề xuất Deal</button>
-              <div ref={setDealHeader} className="contents"/>
             </>}
           </div>
         </header>
@@ -2142,6 +2206,12 @@ export default function ShopKolHubPage() {
           >
             <Handshake size={16} aria-hidden="true" />
             <span>Thỏa thuận độc quyền</span>
+            {dealReviewCount > 0 && (
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#DC2626] px-1 text-xs font-bold text-white"
+                aria-label={`${dealReviewCount} Deal cần cửa hàng xét duyệt`}>
+                {dealReviewCount > 99 ? '99+' : dealReviewCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -2193,7 +2263,6 @@ export default function ShopKolHubPage() {
             <label><Search size={15}/><input aria-label="Tìm KOL trong bảng xếp hạng" placeholder="Tìm tên, email, kênh…" value={leaderSearch} onChange={event=>{setLeaderPage(1);setLeaderSearch(event.target.value);}}/></label>
             <select aria-label="Lọc bậc KOL" value={leaderTier} onChange={event=>{setLeaderPage(1);setLeaderTier(event.target.value);}}><option value="ALL">Tất cả bậc</option><option value="BRONZE">Đồng</option><option value="SILVER">Bạc</option><option value="GOLD">Vàng</option><option value="DIAMOND">Kim Cương</option></select>
               <select aria-label="Sắp xếp KOL" value={leaderSort} onChange={event=>{sortLeaders(event.target.value);}}><option value="REVENUE">Doanh số tại Shop</option><option value="ORDERS">Đơn hàng tại Shop</option></select>
-              <button type="button" className="inline-flex h-[42px] items-center justify-center gap-2 rounded-[5px]! border border-[#EEDFC6] px-3 text-xs font-semibold text-[#79592C] hover:bg-[#FBF5EB] disabled:opacity-50" disabled={!sortedLeaderboardKols.length} onClick={exportRanking}><Download size={16}/>Xuất báo cáo</button>
           </div>
           <div className="kol-leader-table overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -2216,7 +2285,7 @@ export default function ShopKolHubPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EAE4D7]">
-                {!sortedLeaderboardKols.length && <tr><td colSpan={7} className="p-8 text-center text-[#7D715E]">Không có KOL phù hợp bộ lọc.</td></tr>}
+                {!sortedLeaderboardKols.length && <tr><td colSpan={7} className="p-8 text-center text-[#7D715E]">{from && periodStats.isError ? <button type="button" onClick={() => void periodStats.refetch()}>Không tải được số liệu. Thử lại</button> : from && !filteredStats ? 'Đang tải xếp hạng…' : 'Không có KOL phù hợp bộ lọc.'}</td></tr>}
                 {rankedRows.slice((leaderPage - 1) * 10, leaderPage * 10).map(({ kol: rawKol, rank }) => {
                   const share = maxRevenue > 0 ? Math.max(0, rawKol.stats.totalRevenue / maxRevenue * 100) : 0;
                   const effectiveTier = normalizePartnerTier(rawKol.tier);
@@ -2325,7 +2394,7 @@ export default function ShopKolHubPage() {
         </div>
       {/* Mode 3: THỎA THUẬN ĐỘC QUYỀN TOÀN SHOP */}
       <div className={`kol-deals-workspace flex-none w-full rounded-none! ${viewMode === 'ALL_DEALS' && !isAiMatchingMode ? 'block' : 'hidden'}`}>
-          <ShopActiveDealsTab key={dealRevision} actions={viewMode === 'ALL_DEALS' && !isAiMatchingMode ? dealHeader : null}
+          <ShopActiveDealsTab key={dealRevision} onReviewCountChange={setDealReviewCount}
             onSelectKolForChat={(kolId) => {
               handleSelectKol(kolId);
               setViewMode('CRM');
@@ -2449,9 +2518,9 @@ export default function ShopKolHubPage() {
             ) : (
               /* EXPANDED VIEW: Full list, search, filter tags, cleaner formatting */
               <>
-                <div className="flex shrink-0 items-center justify-between mx-3 my-2 gap-1 rounded-[6px]! border border-[#EAE4D7] bg-white py-1 pl-2 pr-1">
-                  <h2 className="flex min-w-0 items-center gap-1 text-[14px] font-bold text-[#1A1612]">
-                    <Users size={18} className="shrink-0 text-[#B88E4F]" />
+                <div className="flex shrink-0 items-center justify-between h-[52px] mx-1 mt-1 mb-1.5 gap-1 rounded-[6px]! border border-[#EAE4D7] bg-white py-1 pl-2 pr-1">
+                  <h2 className="flex min-w-0 items-center gap-1 text-[16px] font-bold text-[#1A1612]">
+                    <Users size={20} className="shrink-0 text-[#B88E4F]" />
                     <span className="truncate">Nhà sáng tạo</span>
                     <span className="rounded-[4px]! bg-[#FBF5EB] px-1 text-xs font-semibold tabular-nums text-[#90682F]">{filteredKols.length}</span>
                   </h2>
@@ -2460,40 +2529,40 @@ export default function ShopKolHubPage() {
                       type="button"
                       id="btn-ai-discover-creators"
                       onClick={() => setAiMatchingMode(true)}
-                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
+                      className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
                       title="Tìm KOL bằng AI"
                       aria-label="Tìm KOL bằng AI"
                     >
-                      <Radar size={18} aria-hidden="true" />
+                      <Radar size={20} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       id="btn-discover-creators"
                       onClick={() => setShowDiscoveryModal(true)}
-                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
+                      className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
                       title="Khám phá và kết nối nhà sáng tạo mới trên hệ thống"
                       aria-label="Tìm nhà sáng tạo KOL"
                       aria-haspopup="dialog"
                       aria-expanded={showDiscoveryModal}
                     >
-                      <Plus className="size-[18px]" />
+                      <Plus className="size-[20px]" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsSidebarCollapsed(true)}
-                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
+                      className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-none! text-[#90682F] hover:bg-[#FBF5EB] focus-visible:outline-[#B88E4F]"
                       title="Thu gọn danh sách"
                       aria-label="Thu gọn danh sách"
                     >
-                      <ChevronLeft className="size-[18px]" />
+                      <ChevronLeft className="size-[20px]" />
                     </button>
                   </div>
                 </div>
 
                 {/* Search Bar */}
-                <div className="flex shrink-0 items-center gap-1.5 border-b border-[#EAE4D7] bg-white px-3 pb-2">
+                <div className="flex shrink-0 items-center gap-1.5 border-b border-[#EAE4D7] bg-white px-1 pb-1">
                   <div className="relative min-w-0 flex-1">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7D715E]" />
+                    <Search className="size-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7D715E]" />
                     <input
                       id="input-search-kol-list"
                       aria-label="Tìm nhà sáng tạo theo tên hoặc kênh"
@@ -2523,10 +2592,10 @@ export default function ShopKolHubPage() {
                     )}
                     <Select aria-label="Lọc nhà sáng tạo" matchTriggerWidth portal align="right" searchable={false}
                       value={filterTag}
-                      className={`h-[36px]! min-h-[36px]! w-[82px]! gap-0.5! rounded-[6px]! px-1.5! py-0 text-xs! shadow-none [&>svg]:hidden ${filterTag !== 'ALL' ? 'border-[#C59B58] bg-[#FBF5EB]' : ''}`}
+                      className={`h-[44px]! min-h-[44px]! w-[96px]! gap-0.5! rounded-[6px]! px-1.5! py-0 text-[13px]! shadow-none [&>svg]:hidden ${filterTag !== 'ALL' ? 'border-[#C59B58] bg-[#FBF5EB]' : ''}`}
                       menuClassName="min-w-[112px] rounded-[6px]! border-[#EAE4D7] py-1 [&_button]:min-h-9! [&_button]:px-2! [&_button]:gap-1! [&_button]:text-xs! [&_button[aria-selected=false]]:pr-7!"
                       triggerContent={<span className="inline-flex w-full justify-center items-center gap-1 whitespace-nowrap">
-                        {filterTag === 'ALL' && <ListFilter size={14} className="text-[#90682F]" />}{creatorFilterLabel}
+                        {filterTag === 'ALL' && <ListFilter size={16} className="text-[#90682F]" />}{creatorFilterLabel}
                       </span>}
                       onChange={({target})=>{
                         const next = target.value as typeof filterTag;
@@ -2840,11 +2909,11 @@ export default function ShopKolHubPage() {
                       </div>
                     </div>
                   </div>
-                  <nav aria-label="Nội dung đối tác">
+                  <nav aria-label="Nội dung đối tác" data-chat-open={activeTab === 'messages'}>
                     {([
                       ['messages','Tin nhắn',MessageSquare],
                       ['samples','Hàng mẫu',Package],
-                    ] as const).map(([tab,label,Icon])=>(
+                    ] as const).filter(([tab]) => tab !== 'messages' || activeTab !== 'messages').map(([tab,label,Icon])=>(
                       <button key={tab} id={`tab-btn-${tab}`} type="button" aria-pressed={activeTab===tab}
                         onClick={()=>{
                           setViewMode('CRM');
@@ -3337,25 +3406,31 @@ export default function ShopKolHubPage() {
       {/* MODAL 4: Danh Bạ & Khám Phá Nhà Sáng Tạo (KOL) SCANMS */}
       {discoveryModal}
 
-      <Modal isOpen={choosingPartner} onClose={()=>setChoosingPartner(false)} title="Chọn đối tác để đề xuất Deal">
-        <div className="max-h-[55vh] overflow-y-auto divide-y divide-[#EAE4D7]">
-          {kols.filter(k=>k.cooperationStatus==='APPROVED').map(k=><button key={k.id} type="button"
-            className="flex w-full items-center gap-3 p-3 text-left hover:bg-[#FBF5EB]"
-            onClick={()=>{setDealPartnerId(k.id);setChoosingPartner(false);setShowExclusiveDealModal(true);}}>
-            <KolAvatar src={k.avatarUrl} name={k.fullName} id={k.id} className="size-10 rounded-full"/>
-            <span>{k.fullName}<small className="block text-[#7D715E]">{k.handle || k.email}</small></span>
-          </button>)}
-          {!kols.some(k=>k.cooperationStatus==='APPROVED') && <p>Chưa có KOL đang hợp tác.</p>}
-        </div>
-      </Modal>
+      {choosingPartner && (
+        <DealPartnerPicker partners={kols} hidden={showExclusiveDealModal} onClose={() => setChoosingPartner(false)}
+          onSelect={id => {
+            setDealPartnerId(id);
+            setShowExclusiveDealModal(true);
+          }}
+        />
+      )}
       {showExclusiveDealModal && dealPartner && (
         <CreateExclusiveDealModal
           key={JSON.stringify([ownedStore?.id, dealPartner.id])}
           collaboratorId={dealPartner.id}
           collaboratorName={dealPartner.fullName}
           storeId={ownedStore?.id}
-          onClose={() => {setShowExclusiveDealModal(false);setDealPartnerId('');}}
+          onBack={choosingPartner ? () => {
+            setShowExclusiveDealModal(false);
+            setDealPartnerId('');
+          } : undefined}
+          onClose={() => {
+            setChoosingPartner(false);
+            setShowExclusiveDealModal(false);
+            setDealPartnerId('');
+          }}
           onSuccess={() => {
+            setChoosingPartner(false);
             setDealPartnerId('');
             setDealRevision(v=>v+1);
             setShowExclusiveDealModal(false);

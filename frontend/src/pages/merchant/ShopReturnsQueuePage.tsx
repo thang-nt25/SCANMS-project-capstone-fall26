@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Download, PackageOpen, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
+import { Download, PackageOpen, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import { FinancePeriod, periodRange, presets, type Period } from '../../components/wallet/FinancePeriod';
-import { Modal } from '../../components/ui/Modal';
 import './shop-returns-queue.css';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -35,7 +34,6 @@ const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u03
 export default function ShopReturnsQueuePage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const [showPolicy, setShowPolicy] = useState(false);
   const preset = params.get('period');
   const from = params.get('from');
   const to = params.get('to');
@@ -176,9 +174,6 @@ export default function ShopReturnsQueuePage() {
       <header className="merchant-report-head flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#EAE4D7] bg-white px-4 py-3">
         <h1 className="flex items-center gap-2 text-xl font-bold"><PackageOpen className="text-[#B88E4F]" size={22}/>Hồ sơ đổi trả</h1>
         <div className="flex flex-wrap gap-2 text-sm font-semibold">
-          <button type="button" className="flex h-10 items-center justify-center gap-2 rounded-none border border-[#EEDFC6] px-3 hover:bg-[#FBF5EB]" onClick={()=>setShowPolicy(true)}>
-            <BookOpen size={16}/>Quy định đổi trả
-          </button>
           <button type="button" disabled={exporting || !total || search.trim() !== query || queue.isError}
             className="flex items-center justify-center font-semibold disabled:opacity-50" onClick={exportCases}>
             <Download size={16}/>{exporting ? 'Đang xuất…' : 'Xuất hồ sơ'}
@@ -186,35 +181,6 @@ export default function ShopReturnsQueuePage() {
         </div>
       </header>
       {exportError && <p role="alert" className="text-sm text-[#DC2626]">{exportError}</p>}
-      <Modal isOpen={showPolicy} onClose={()=>setShowPolicy(false)} title="Quy định đổi trả"
-        icon={<BookOpen size={20}/>} maxWidth="2xl" stickyHeader className="shop-return-policy"
-        bodyClassName="sm:px-5 sm:py-4">
-        <dl className="grid gap-3 sm:grid-cols-2">
-          {[
-            {icon: Clock3, label:'Khách gửi yêu cầu', time:'14 ngày', since:'Từ khi giao hàng thành công'},
-            {icon: PackageSearch, label:'Shop kiểm tra hàng trả', time:'48 giờ', since:'Từ khi shop nhận lại hàng'},
-          ].map(({icon: Icon,label,time,since})=>(
-            <div key={label} className="rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-4 py-3">
-              <dt className="flex items-center gap-2 text-sm font-semibold"><Icon size={17} color="#B88E4F"/>{label}</dt>
-              <dd className="mt-1 text-2xl font-bold text-[#79592C]">{time}</dd>
-              <dd className="text-[13px] text-[#655A49]">{since}</dd>
-            </div>
-          ))}
-        </dl>
-        <h4 className="mb-2 mt-4 text-base font-bold">Các bước xử lý</h4>
-        <ol className="divide-y divide-[#EAE4D7] rounded-lg border border-[#EAE4D7] px-4">
-          {[
-            ['Kiểm tra hồ sơ','Đối chiếu sản phẩm, số lượng, lý do và bằng chứng khách gửi với đơn hàng.'],
-            ['Phản hồi khách hàng','Xem yêu cầu đổi sản phẩm hoặc trả hàng để hoàn tiền. Nếu từ chối, ghi rõ lý do.'],
-            ['Kiểm tra hàng nhận lại','Ghi nhận tình trạng hàng và cập nhật kết quả trong hồ sơ. Nếu quá 48 giờ mà shop chưa kiểm tra xong, khách có thể khiếu nại.'],
-          ].map(([title,description],i)=>(
-            <li key={title} className="flex items-start gap-3 py-3">
-              <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-[#FBF5EB] text-sm font-bold text-[#79592C]">{i+1}</span>
-              <div className="text-sm leading-5"><strong>{title}</strong><p className="mt-1 text-[#655A49]">{description}</p></div>
-            </li>
-          ))}
-        </ol>
-      </Modal>
       <section className="shop-returns-statistics" aria-label="Thống kê hồ sơ đổi trả">
         {statistics.map(({ label, value, icon: Icon }, index) => <article className="relative" key={label}>
           {index < 2 && <button type="button" aria-label={label} aria-pressed={status === (index === 1 ? 'REQUESTED' : undefined) && !query && period === 'all'}
@@ -222,7 +188,7 @@ export default function ShopReturnsQueuePage() {
               setSearch('');
               setParams(index === 1 ? {status:'REQUESTED'} : {}, {replace:true});
             }}/>}
-          <div><h2>{label}</h2><span><Icon size={18} aria-hidden="true" /></span></div>
+          <div><h2>{label}</h2><span data-attention={index === 1 && count("REQUESTED") > 0 || undefined}><Icon size={18} aria-hidden="true" /></span></div>
           <strong>{value == null ? '—' : value.toLocaleString('vi-VN')}</strong>
         </article>)}
       </section>
@@ -276,7 +242,7 @@ export default function ShopReturnsQueuePage() {
             </div>
             <div className="shop-returns-action-cell"><Link to={`/merchant/returns/${item.id}`} state={detailState}
               title={flagged ? `Cần chú ý · ${returnStatusLabel(item.status)}` : awaiting ? 'Xử lý yêu cầu' : 'Xem hồ sơ'}
-              data-attention={flagged || undefined}
+              data-attention={awaiting || flagged || undefined}
               aria-label={`${awaiting ? 'Xử lý yêu cầu' : 'Xem hồ sơ'} · ${item.order.externalOrderSn}${flagged ? ' · Cần chú ý' : ''}`}
               data-case-status={item.status} className={`shop-returns-open${awaiting ? ' shop-returns-open-primary' : ''}`}>{awaiting ? 'Xử lý' : <><Eye size={16} aria-hidden="true"/>Chi tiết</>}</Link></div>
           </article>;

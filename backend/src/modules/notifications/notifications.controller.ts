@@ -39,6 +39,11 @@ export class NotificationsController {
     });
   }
 
+  @Get('shop-sidebar')
+  getShopSidebar(@CurrentUser('id') userId: string, @Query('storeId') storeId?: string) {
+    return this.notificationsService.getShopSidebar(userId, storeId);
+  }
+
   @Get('unread-count')
   @ApiOperation({
     summary: 'Đếm nhanh số thông báo chưa đọc hiển thị trên chuông badge',

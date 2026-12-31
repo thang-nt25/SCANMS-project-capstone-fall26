@@ -109,7 +109,7 @@ export function MarketplaceHero({ products }: { products: Product[] }) {
   const arrowClass = 'absolute top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-[#EAE4D7] bg-white/95 text-[#231D15] transition-colors hover:border-[#B88E4F] hover:bg-[#FBF5EB] focus-visible:outline-2 focus-visible:outline-[#B88E4F] sm:size-10';
 
   return (
-    <section className="border-b border-[#EAE4D7] bg-[#F3EFE6] py-4 text-left sm:py-6">
+    <section className="border-b border-[#EAE4D7] bg-[#F3EFE6] pt-2 pb-4 text-left sm:pb-6 lg:pt-3">
       <div className="mx-auto grid w-full max-w-[1248px] gap-3 px-3 sm:gap-4 sm:px-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:px-6">
         <div
           role="region"

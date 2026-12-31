@@ -484,7 +484,22 @@ export class CouponsService {
 
   async getShareableStoreCoupons(storeId: string, userId: string, role: UserRole) {
     await this.verifyStoreAccess(storeId, userId, role);
-    return this.getPublicStoreCoupons(storeId);
+    const coupons = await this.getPublicStoreCoupons(storeId);
+    if (!coupons.length) return [];
+    const owners = await this.prisma.coupon.findMany({
+      where: {
+        storeId, id: { in: coupons.map((coupon: { id: string }) => coupon.id) },
+        collaborator: { role: UserRole.COLLABORATOR, isActive: true, isDeleted: false },
+      },
+      select: { id: true, collaborator: { select: {
+        fullName: true, avatarUrl: true, collaboratorProfile: { select: { avatarUrl: true } },
+      } } },
+    });
+    const byId = new Map(owners.map(row => [row.id, row.collaborator]));
+    return coupons.flatMap((coupon: { id: string }) => {
+      const kol = byId.get(coupon.id);
+      return kol ? [{ ...coupon, kolName: kol.fullName, kolAvatar: kol.collaboratorProfile?.avatarUrl || kol.avatarUrl }] : [];
+    });
   }
 
   async getPublicStoreCoupons(storeId: string, productId?: string) {

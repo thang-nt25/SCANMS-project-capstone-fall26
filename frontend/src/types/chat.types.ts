@@ -115,6 +115,7 @@ export interface ChatExclusiveDeal {
 }
 
 export interface ChatChatMessageItem {
+  isRead?: boolean;
   id: string;
   sender: 'user' | 'shop';
   content: string;

@@ -288,7 +288,7 @@ export const KolCouponsPage: React.FC = () => {
   return (
     <div className="kol-coupon-page text-[#1A1612]">
       <KolCouponWorkspace coupons={coupons} summary={summary} loading={loading} error={loadError} copiedCode={copiedCode}
-        onCopy={handleCopy} onPropose={() => window.dispatchEvent(new Event('scanms_open_propose_coupon'))} onRetry={() => void fetchCoupons()}
+        onCopy={handleCopy} onRetry={() => void fetchCoupons()}
         onDelete={coupon => { setDeleteReason(''); setDeleteTarget(coupon); }} />
 
       <CouponProposalDialog open={isModalOpen} onClose={() => setIsModalOpen(false)} stores={approvedStores}

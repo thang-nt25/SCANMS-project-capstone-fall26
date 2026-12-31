@@ -356,6 +356,29 @@ describe('ChatService (FR-25)', () => {
   });
 
   describe('saveMessage', () => {
+    it('scopes shared orders to the conversation and ignores client prices and private fields', async () => {
+      const id = '80bf8798-7291-4971-925d-243c4bcecd97';
+      const customerId = mockIntruderId;
+      jest.spyOn(service, 'getConversationById').mockResolvedValue({
+        ...mockConversation, collaboratorId: null, collaborator: null, customerId,
+      } as any);
+      prisma.order = { findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{
+        id, externalOrderSn: 'DH-1', status: 'RETURNED', finalAmount: 399001,
+        rawPayload: { paymentStatus: 'REFUNDED', trackingNumber: 'LY63VX', phone: 'private' },
+        store: { name: 'Shop' }, _count: { orderItems: 1 },
+        orderItems: [{ quantity: 1, product: { title: 'Serum' } }],
+      }]) };
+      const input = JSON.stringify({type:'ORDER_SHARE', message:'', orderIds:[id], orders:[{total:1}]});
+      await expect(service.saveMessage(mockConversationId, customerId, input)).rejects.toThrow(ForbiddenException);
+      await expect(service.saveMessage(mockConversationId, mockOwnerId, input)).rejects.toThrow(ForbiddenException);
+      expect(prisma.order.findMany.mock.calls[0][0].where).toEqual({storeId:mockStoreId, customerId, id:{in:[id]}});
+      prisma.$transaction.mockResolvedValue([{id:mockMessageId}]);
+      await service.saveMessage(mockConversationId, mockOwnerId, input);
+      const text = prisma.chatMessage.create.mock.calls[0][0].data.messageText;
+      expect(JSON.parse(text).orders[0]).toMatchObject({total:399001,status:'REFUNDED',tracking:'LY63VX',title:'Serum'});
+      expect(text).not.toContain('private');
+    });
+
     it('should create message and update conversation lastMessageAt in transaction', async () => {
       const mockSavedMessage = {
         id: mockMessageId,

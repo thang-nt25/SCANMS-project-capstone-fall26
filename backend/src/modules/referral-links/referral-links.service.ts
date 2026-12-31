@@ -1,3 +1,4 @@
+import { kolPeriod } from '../../common/kol-period';
 import { readStoreCommissionPolicy, storeStandardRate } from '../commissions/store-commission-policy';
 import { resolvePublicAppUrl } from '../../common/public-app-url';
 import { activeDealMap } from '../affiliate-deals/deal-scope.policy';
@@ -65,6 +66,25 @@ export interface ClientTrackingInfo {
  * Xác định trạng thái thực tế theo đúng thứ tự ưu tiên:
  * DELETED → BLOCKED → EXPIRED → PAUSED → ACTIVE
  */
+const availabilityFields = { isDeleted: true, deletedAt: true, isActive: true } as const;
+type Availability = { isDeleted: boolean; deletedAt: Date | null; isActive: boolean };
+function destinationWarning(link: { product: Availability | null; store: Availability | null }) {
+  const unavailable = (item: Availability | null) => !item || item.isDeleted || item.deletedAt || !item.isActive;
+  if (unavailable(link.product)) return 'Sản phẩm không còn được bán. Hãy chọn sản phẩm khác để tạo liên kết.';
+  if (unavailable(link.store)) return 'Cửa hàng đã ngừng hoạt động. Hãy chọn cửa hàng khác.';
+  return null;
+}
+
+function destinationInfo(item: { product: Availability; store: Availability }) {
+  return {
+    destinationWarning: destinationWarning(item),
+    destinationLabel: item.product.isDeleted || item.product.deletedAt ? 'Đã xóa sản phẩm'
+      : !item.product.isActive ? 'Ngừng bán'
+      : item.store.isDeleted || item.store.deletedAt ? 'Đã xóa cửa hàng'
+      : !item.store.isActive ? 'Cửa hàng tạm đóng' : null,
+  };
+}
+
 export function computeEffectiveStatus(link: {
   deletedAt?: Date | null;
   status: ReferralLinkStatus;
@@ -725,12 +745,15 @@ export class ReferralLinksService {
   async getCollaboratorLinks(
     collaboratorId: string,
     query: QueryReferralLinksDto,
+    fresh = false,
   ) {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
     const skip = (page - 1) * limit;
-    const cacheKey = `ref:kol:${collaboratorId}:${page}:${limit}:${query.status || 'ALL'}:${query.remuneration || 'ALL'}:${query.channel || 'ALL'}:${query.storeId || 'ALL'}:${query.search?.trim() || ''}`;
-    const cached = await this.cacheService?.get<any>(cacheKey);
+    const period = kolPeriod(query.days);
+    const version = fresh ? null : await this.cacheService?.get<string>(`ref:click-version:${collaboratorId}`);
+    const cacheKey = `ref:kol:${collaboratorId}:availability-v1:${version ?? 'initial'}:${period?.gte.toISOString() ?? 'all'}:${page}:${limit}:${query.status || 'ALL'}:${query.remuneration || 'ALL'}:${query.channel || 'ALL'}:${query.storeId || 'ALL'}:${query.sortBy || 'createdAt'}:${query.sortOrder || 'desc'}:${query.search?.trim() || ''}`;
+    const cached = fresh ? null : await this.cacheService?.get<any>(cacheKey);
     if (cached) return cached;
 
     const where: Prisma.ReferralLinkWhereInput = {
@@ -744,6 +767,11 @@ export class ReferralLinksService {
       where.AND = [{ OR: [{ status: 'EXPIRED' }, { expiresAt: { lt: new Date() } }] }];
     } else if (query.status) {
       where.status = query.status;
+      if (query.status === 'ACTIVE') {
+        const available = { isActive: true, isDeleted: false, deletedAt: null };
+        where.product = { is: available };
+        where.store = { is: available };
+      }
       if (query.status !== 'BLOCKED') where.AND = [notExpired];
     }
     if (query.remuneration === 'DEAL') where.exclusiveDealId = { not: null };
@@ -790,7 +818,67 @@ export class ReferralLinksService {
       referralLink: { is: where },
     };
     let orderedIds: string[] | undefined;
-    if (sortField === 'totalOrders') {
+    // Keep older links visible and count only activity in the selected period.
+    const activity = new Map<string, {totalClicks:number; uniqueClicks:number; validClicks:number; totalOrders:number}>();
+    const totals = {totalClicks:0, uniqueClicks:0, validClicks:0, totalOrders:0};
+    if (period) {
+      const [links, clicks, orders] = await Promise.all([
+        this.prisma.referralLink.findMany({where, select:{id:true}, orderBy:[{createdAt:sortField === 'createdAt' ? orderBy.createdAt : 'desc'}, {id:'asc'}]}),
+        this.prisma.clickTrafficLog.groupBy({
+          by:['referralLinkId','isValid','isUnique'],
+          where:{referralLink:{is:where},createdAt:period}, _count:{_all:true},
+        }),
+        this.prisma.order.groupBy({
+          by:['referralLinkId'], where:{...attributedOrderWhere,createdAt:period}, _count:{_all:true},
+        }),
+      ]);
+      for (const link of links) activity.set(link.id,{...totals});
+      for (const row of clicks) {
+        const item = activity.get(row.referralLinkId);
+        if (!item) continue;
+        item.totalClicks += row._count._all;
+        if (row.isValid) item.validClicks += row._count._all;
+        if (row.isUnique) item.uniqueClicks += row._count._all;
+      }
+      for (const row of orders) {
+        const item = row.referralLinkId && activity.get(row.referralLinkId);
+        if (item) item.totalOrders = row._count._all;
+      }
+      for (const item of activity.values()) {
+        totals.totalClicks += item.totalClicks;
+        totals.validClicks += item.validClicks;
+        totals.uniqueClicks += item.uniqueClicks;
+        totals.totalOrders += item.totalOrders;
+      }
+      const ids = [...activity.keys()];
+      if (sortField !== 'createdAt') {
+        const key = sortField as keyof typeof totals;
+        ids.sort((a,b)=>(activity.get(a)![key]-activity.get(b)![key])*(query.sortOrder==='asc'?1:-1));
+      }
+      // Period rankings need display fields only, without lifetime stats or deal calculations.
+      const pageIds = ids.slice(skip, skip + limit);
+      const rows = await this.prisma.referralLink.findMany({
+        where: { ...where, id: { in: pageIds } },
+        select: {
+          id: true, shortCode: true, label: true, channel: true,
+          status: true, expiresAt: true, deletedAt: true,
+          product: { select: { ...availabilityFields, title: true, imageUrl: true, store: { select: { name: true } } } },
+          store: { select: { name: true, ...availabilityFields } },
+        },
+      });
+      const byId = new Map(rows.map(row => [row.id, row]));
+      const baseUrl = this.getPublicAppUrl();
+      const payload = {
+        data: pageIds.flatMap(id => {
+          const row = byId.get(id);
+          return row ? [{ ...row, status: computeEffectiveStatus(row), ...destinationInfo(row), ...activity.get(id), shortUrl: `${baseUrl}/r/${row.shortCode}` }] : [];
+        }),
+        summary: totals,
+        meta: { page, limit, total: ids.length, totalPages: Math.ceil(ids.length / limit) },
+      };
+      if (!fresh) await this.cacheService?.set(cacheKey, payload, 45);
+      return payload;
+    } else if (sortField === 'totalOrders') {
       const [candidates, counts] = await Promise.all([
         this.prisma.referralLink.findMany({ where, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
         this.prisma.order.groupBy({ by: ['referralLinkId'], where: attributedOrderWhere, _count: { _all: true } }),
@@ -803,7 +891,10 @@ export class ReferralLinksService {
       this.prisma.referralLink.findMany({
         where: orderedIds ? { ...where, id: { in: orderedIds } } : where,
         include: {
-          _count: { select: { orders: { where: { status: { not: OrderStatus.CANCELLED } } } } },
+          _count: { select: {
+            orders: { where: { status: { not: OrderStatus.CANCELLED } } },
+            clickTrafficLogs: { where: { isValid: true } },
+          } },
           product: {
             select: {
               id: true,
@@ -811,6 +902,7 @@ export class ReferralLinksService {
               imageUrl: true,
               price: true,
               customCommissionRate: true,
+              ...availabilityFields,
               store: {
                 select: {
                   id: true,
@@ -826,10 +918,11 @@ export class ReferralLinksService {
               id: true,
               name: true,
               slug: true,
+              ...availabilityFields,
             },
           },
         },
-        orderBy: orderedIds ? { createdAt: 'desc' } : orderBy,
+        orderBy: orderedIds ? { createdAt: 'desc' } : [orderBy, { id: 'asc' }],
         skip: orderedIds ? 0 : skip,
         take: limit,
       }),
@@ -871,7 +964,9 @@ export class ReferralLinksService {
       return {
         ...item,
         totalOrders: item._count.orders,
+        validClicks: item._count.clickTrafficLogs,
         status: effectiveStatus,
+        ...destinationInfo(item),
         shortUrl: `${publicAppUrl}/r/${item.shortCode}`,
         commissionRate,
       };
@@ -887,7 +982,7 @@ export class ReferralLinksService {
         totalPages: Math.ceil(total / limit),
       },
     };
-    await this.cacheService?.set(cacheKey, payload, 45);
+    if (!fresh) await this.cacheService?.set(cacheKey, payload, 45);
     return payload;
   }
 
@@ -1012,7 +1107,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
 
     const publicAppUrl = this.getPublicAppUrl();
@@ -1032,6 +1130,7 @@ export class ReferralLinksService {
   ) {
     const link = await this.prisma.referralLink.findFirst({
       where: { id, collaboratorId, deletedAt: null },
+      include: { product: { select: availabilityFields }, store: { select: availabilityFields } },
     });
 
     if (!link) {
@@ -1048,6 +1147,11 @@ export class ReferralLinksService {
       link.status === ReferralLinkStatus.ACTIVE
         ? ReferralLinkStatus.PAUSED
         : ReferralLinkStatus.ACTIVE;
+    if (newStatus === ReferralLinkStatus.ACTIVE) {
+      if (computeEffectiveStatus(link) === 'EXPIRED') throw new BadRequestException('Liên kết đã hết hạn.');
+      const warning = destinationWarning(link);
+      if (warning) throw new BadRequestException(warning);
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.referralLink.update({
@@ -1077,7 +1181,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
 
     const publicAppUrl = this.getPublicAppUrl();
@@ -1119,7 +1226,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
 
     return {
@@ -1314,7 +1424,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
     return result;
   }
@@ -1371,7 +1484,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
     return result;
   }
@@ -1569,7 +1685,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
     return result;
   }
@@ -1615,7 +1734,10 @@ export class ReferralLinksService {
     });
 
     if (link.shortCode) {
-      await this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`);
+      await Promise.all([
+        this.cacheService.del(`ref_link:${link.shortCode.toLowerCase()}`),
+        this.cacheService.set(`ref:click-version:${link.collaboratorId}`, String(Date.now()), 120),
+      ]);
     }
     return result;
   }
@@ -1969,7 +2091,10 @@ export class ReferralLinksService {
     collaboratorId: string,
     userRole?: string,
     storeId?: string,
+    days?: number,
   ) {
+    const period = kolPeriod(days);
+    const scope = { referralLinkId: linkId, ...(period && { createdAt: period }) };
     const link = await this.prisma.referralLink.findUnique({
       where: { id: linkId },
       include: {
@@ -2029,37 +2154,37 @@ export class ReferralLinksService {
       linkClicks,
       attributedOrders,
     ] = await Promise.all([
-      this.prisma.clickTrafficLog.count({ where: { referralLinkId: linkId } }),
+      this.prisma.clickTrafficLog.count({ where: { ...scope } }),
       this.prisma.clickTrafficLog.count({
-        where: { referralLinkId: linkId, isValid: true },
+        where: { ...scope, isValid: true },
       }),
       this.prisma.clickTrafficLog.count({
-        where: { referralLinkId: linkId, isUnique: true },
+        where: { ...scope, isUnique: true },
       }),
       this.prisma.clickTrafficLog.count({
-        where: { referralLinkId: linkId, isValid: false },
+        where: { ...scope, isValid: false },
       }),
       this.prisma.clickTrafficLog.count({
         where: {
-          referralLinkId: linkId,
+          ...scope,
           riskReason: { contains: 'CLICK_RATE_LIMITED' },
         },
       }),
       this.prisma.clickTrafficLog.count({
         where: {
-          referralLinkId: linkId,
+          ...scope,
           riskReason: { contains: 'BOT_CRAWLER' },
         },
       }),
       this.prisma.clickTrafficLog.count({
-        where: { referralLinkId: linkId, accessMethod: 'QR' },
+        where: { ...scope, accessMethod: 'QR' },
       }),
       this.prisma.clickTrafficLog.count({
-        where: { referralLinkId: linkId, accessMethod: 'LINK' },
+        where: { ...scope, accessMethod: 'LINK' },
       }),
       this.prisma.order.findMany({
         where: {
-          referralLinkId: linkId,
+          ...scope,
           status: { not: OrderStatus.CANCELLED },
         },
         select: {
@@ -2876,12 +3001,14 @@ export class ReferralLinksService {
             id: true,
             title: true,
             storeId: true,
+            ...availabilityFields,
           },
         },
         store: {
           select: {
             id: true,
             ownerId: true,
+            ...availabilityFields,
             name: true,
           },
         },
@@ -2922,6 +3049,12 @@ export class ReferralLinksService {
       throw new ForbiddenException(
         'Vai trò người dùng không có quyền truy cập mã QR.',
       );
+    }
+
+    const warning = destinationWarning(link);
+    if (warning) throw new BadRequestException(warning);
+    if (computeEffectiveStatus(link) !== 'ACTIVE') {
+      throw new BadRequestException('Chỉ có thể tạo mã QR cho liên kết đang hoạt động.');
     }
 
     // Rate limiting riêng cho API QR: Preview tối đa 60 req/phút, Render/Download tối đa 20 req/phút

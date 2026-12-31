@@ -7,11 +7,13 @@ interface Props {
   copiedTrackingId: string | null;
   onCopy: (tracking: string, event: MouseEvent<HTMLButtonElement>) => void;
   onTrack?: () => void;
+  carrierText?: string;
+  freightText?: string;
   compact?: boolean;
   inline?: boolean;
 }
 
-export function MerchantOrderTrackingCodes({ order, copiedTrackingId, onCopy, onTrack, compact = false, inline = false }: Props) {
+export function MerchantOrderTrackingCodes({ order, copiedTrackingId, onCopy, onTrack, carrierText, freightText, compact = false, inline = false }: Props) {
   const candidate = order.returnRequest?.exchangeShipment;
   const exchange = candidate?.providerStatus?.startsWith('booking') ? null : candidate;
   const codes = [
@@ -25,7 +27,7 @@ export function MerchantOrderTrackingCodes({ order, copiedTrackingId, onCopy, on
       {(exchange || inline) && <span className="merchant-waybill-label">{inline && !exchange ? 'Vận đơn' : label}{compact && carrier ? ` · ${/GHN|Giao Hàng Nhanh/i.test(carrier) ? 'GHN' : carrier}` : ''}</span>}
       <div className="merchant-waybill-line">
       {!(compact && replacement) && <><Truck size={15} className="merchant-waybill-icon" aria-hidden="true" />
-      <span className="merchant-waybill-carrier" title={carrier || undefined}>{carrier && /GHN|Giao Hàng Nhanh/i.test(carrier) ? 'GHN' : carrier || 'Vận chuyển'}</span></>}
+      <span className="merchant-waybill-carrier" title={carrier || undefined}>{carrierText ?? (carrier && /GHN|Giao Hàng Nhanh/i.test(carrier) ? 'GHN' : carrier || 'Vận chuyển')}{freightText && <> · <b>{freightText}</b></>}</span></>}
       <strong className="merchant-waybill-code" title={tracking}>{tracking}</strong>
       <button type="button" onClick={event => onCopy(tracking, event)}
       title={`Sao chép mã ${label.toLowerCase()}: ${tracking}${carrier ? ` · ${carrier}` : ''}`}

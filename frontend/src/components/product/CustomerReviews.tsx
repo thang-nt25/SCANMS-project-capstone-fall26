@@ -4,7 +4,7 @@ import { CheckCircle2, Star, X } from 'lucide-react';
 
 export interface CustomerReview {
   id: string; customerName: string; rating: number; comment: string; createdAt: string;
-  isVerifiedBuyer: boolean; reviewImageUrl?: string | null; images?: string[];
+  isVerifiedBuyer: boolean; reviewImageUrl?: string | null; images?: string[]; video?: string | null;
   reply?: { comment: string; createdAt: string } | null;
 }
 export function CustomerReviews({ reviews }: {
@@ -22,7 +22,7 @@ export function CustomerReviews({ reviews }: {
   const [sort, setSort] = useState('newest');
   const [photo, setPhoto] = useState<string | null>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const imagesOf = (review: CustomerReview) => [...new Set([...(review.images || []), review.reviewImageUrl].filter((url): url is string => Boolean(url)))].slice(0, 5);
+  const imagesOf = (review: CustomerReview) => [...new Set([...(review.images || []), review.reviewImageUrl].filter((url): url is string => Boolean(url)))].slice(0, 10);
   useEffect(() => {
     if (!photo) return;
     const previous = document.activeElement as HTMLElement;
@@ -71,6 +71,8 @@ export function CustomerReviews({ reviews }: {
         <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#1A1612]">{review.customerName}</strong><time className="text-[11px] text-[#7D715E]">{new Date(review.createdAt).toLocaleDateString('vi-VN')}</time></div>
           <div className="mt-1 flex flex-wrap items-center gap-2">{stars(review.rating)}{review.isVerifiedBuyer && <span className="inline-flex items-center gap-1 text-[10px] text-[#7D715E]"><CheckCircle2 size={12} className="text-[#B88E4F]" />Đã mua hàng</span>}</div>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#1A1612]">{review.comment}</p>
+          {review.video && <video controls preload="metadata" playsInline src={review.video}
+            className="mt-3 max-h-72 w-full max-w-sm bg-black" aria-label="Video đánh giá" />}
           {imagesOf(review).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{imagesOf(review).map((url, index) => <button type="button" key={url} aria-label={`Xem ảnh đánh giá ${index + 1} của ${review.customerName}`} onClick={() => setPhoto(url)} className="overflow-hidden rounded-xl border border-[#EAE4D7] focus-visible:outline-2 focus-visible:outline-[#C59B58]"><img loading="lazy" src={url} alt={`Ảnh trải nghiệm ${index + 1}`} className="h-20 w-20 object-cover sm:h-24 sm:w-24" /></button>)}</div>}
           {review.reply && <div className="mt-3 rounded-xl bg-[#FAF8F5] p-3"><strong className="text-xs text-[#8C6B32]">Phản hồi của Shop</strong><p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#1A1612]">{review.reply.comment}</p></div>}
         </div></div>

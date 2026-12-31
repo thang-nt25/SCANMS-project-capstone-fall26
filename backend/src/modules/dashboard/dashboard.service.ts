@@ -1,3 +1,4 @@
+import { kolPeriod } from '../../common/kol-period';
 import { readCommissionSettings } from '../commissions/commission-settings';
 import { tierBonusByName } from '../commissions/commission-policy';
 import { activeDealMap } from '../affiliate-deals/deal-scope.policy';
@@ -1217,7 +1218,7 @@ export class DashboardService {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         select: {
           id: true,
           externalOrderSn: true,
@@ -1266,10 +1267,14 @@ export class DashboardService {
             },
           },
           commissions: {
+            where: { collaboratorId },
             select: {
               id: true,
               status: true,
               commissionAmount: true,
+              baseCommissionAmount: true,
+              dealBonusStatus: true,
+              dealBonusAmount: true,
               availableAt: true,
               eligibleAt: true,
               approvedAt: true,
@@ -1299,6 +1304,8 @@ export class DashboardService {
         (sum, item) => sum + Number(item.calculatedCommissionAmount || 0),
         0,
       );
+      const commission = order.commissions?.[0];
+      const standard = Number(commission?.baseCommissionAmount ?? commission?.commissionAmount ?? 0);
       const avgCommissionRate =
         order.orderItems.length > 0
           ? order.orderItems[0].appliedCommissionRate
@@ -1318,6 +1325,9 @@ export class DashboardService {
         storeLogo: order.store?.logoUrl,
         finalAmount: Number(order.finalAmount),
         commissionAmount: totalCommission,
+        settlementAmount: !commission ? null : commission.status === 'REVERSED' ? 0 :
+          standard + (commission.baseCommissionAmount != null && commission.status !== 'PENDING' &&
+            commission.dealBonusStatus === 'QUALIFIED' ? Number(commission.dealBonusAmount ?? 0) : 0),
         commissionRate: avgCommissionRate,
         commissionStatus:
           order.commissions?.[0]?.status ||
@@ -1361,7 +1371,12 @@ export class DashboardService {
   }
 
   // ─── 9. TỔNG HỢP HOA HỒNG THEO TỪNG SẢN PHẨM CỦA KOL (PRODUCT BREAKDOWN) ───
-  async getCollaboratorTopProducts(collaboratorId: string, limit = 10) {
+  async getCollaboratorTopProducts(
+    collaboratorId: string, limit = 10, page = 1,
+    sort: 'unitsSold' | 'ordersCount' | 'commissionEarned' = 'commissionEarned',
+    days?: number,
+  ) {
+    const period = kolPeriod(days);
     const profile = await this.prisma.collaboratorProfile.findUnique({
       where: { userId: collaboratorId },
       include: { tier: true },
@@ -1374,6 +1389,7 @@ export class DashboardService {
       where: {
         order: {
           attributedCollaboratorId: collaboratorId,
+          ...(period && { createdAt: period }),
           status: { in: [OrderStatus.PENDING, OrderStatus.SHIPPING, OrderStatus.DELIVERED, OrderStatus.COMPLETED] },
         },
       },
@@ -1467,12 +1483,18 @@ export class DashboardService {
       };
     });
 
-    items.sort((a, b) => b.commissionEarned - a.commissionEarned);
+    items.sort((a, b) => b[sort] - a[sort] || b.commissionEarned - a.commissionEarned || a.productId.localeCompare(b.productId));
 
     return {
       success: true,
       totalProducts: items.length,
-      items: items.slice(0, limit),
+      summary: {
+        unitsSold: items.reduce((sum, item) => sum + item.unitsSold, 0),
+        ordersCount: new Set(orderItems.map(item => item.orderId)).size,
+        commissionEarned: items.reduce((sum, item) => sum + item.commissionEarned, 0),
+      },
+      maxCommission: items.reduce((max, item) => Math.max(max, item.commissionEarned), 0),
+      items: items.slice((page - 1) * limit, page * limit),
     };
   }
 }

@@ -38,6 +38,8 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
   const rejected = status === 'REJECTED';
   const detail = resolvedDeal ? { ...card, ...resolvedDeal } : card;
   const rate = detail.approvedCommissionRate ?? detail.proposedCommissionRate;
+  const delta = rate != null && detail.publicCommissionRate != null
+    ? Number((Number(rate) - Number(detail.publicCommissionRate)).toFixed(2)) : null;
   const shopOffer = resolvedInitiatorRole
     ? resolvedInitiatorRole === 'SHOP_MANAGER'
     : card.initiatorRole === 'SHOP_MANAGER' || card.offeredBy === 'SHOP';
@@ -260,8 +262,7 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
         ) : (
           <h3 className="m-0 text-xs leading-relaxed font-semibold break-words text-[#1A1612]">{card.productTitle || 'Sản phẩm'}</h3>
         )}
-        {card.storeName && <p className="m-0 mt-1 text-[#7D715E] text-[10px] leading-relaxed break-words">Cửa hàng <strong className="ml-1 text-[#1A1612] font-normal">{card.storeName}</strong></p>}
-        {(card.publicCommissionRate != null || rate != null) && (
+        {(detail.publicCommissionRate != null || rate != null) && (
           <div className="chat-deal-rates grid grid-cols-2 mt-2.5 p-2 px-2.5 rounded-lg bg-[#FBF5EB]">
             <div>
               <span className="text-[#7D715E] text-[10px]">Thù lao gốc</span>
@@ -271,10 +272,14 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
               <span className="text-[#8C6226] text-[10px]">{approved ? 'Deal áp dụng' : 'Deal đề xuất'}</span>
               <strong className="block mt-0.5 text-xl leading-tight font-semibold tabular-nums text-[#B88E4F]">{rate ?? '—'}<small className="text-[13px] ml-0.5 font-normal">%</small></strong>
             </div>
+            <div title="Chênh lệch so với thù lao gốc (điểm phần trăm)">
+              <span>Chênh lệch</span>
+              <strong>{delta == null ? '—' : (delta > 0 ? '+' : '') + delta.toLocaleString('vi-VN') + ' đpt'}</strong>
+            </div>
           </div>
         )}
         {card.isRevision && card.currentCommissionRate != null && <p className="mt-2 text-[#7D715E] text-[10px] leading-relaxed">Mức đang áp dụng <strong className="ml-1 text-[#1A1612] font-medium">{card.currentCommissionRate}%</strong></p>}
-        {card.scopeType && <p className="mt-2 text-xs text-[#7D715E]">{card.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng, gồm sản phẩm mới' : card.scopeType === 'SELECTED_PRODUCTS' ? 'Nhóm sản phẩm' : 'Một sản phẩm'}</p>}
+
         {(status === 'PENDING' || status === 'PENDING_ADMIN_APPROVAL') && detail.commitmentDays != null && <DealDatePreview review days={detail.commitmentDays}/>}
         <dl className="chat-deal-targets"><div><dt>{detail.targetRevenue != null ? 'Mục tiêu doanh số' : 'Mục tiêu đơn'}</dt><dd>{detail.targetRevenue != null ? `${Number(detail.targetRevenue).toLocaleString('vi-VN')} đ` : detail.targetOrders != null ? `${detail.targetOrders} đơn` : 'Chưa thiết lập'}</dd></div><div><dt>Thời hạn</dt><dd>{detail.commitmentDays != null ? `${detail.commitmentDays} ngày` : 'Chưa thiết lập'}</dd></div></dl>
         {error && <p className="mt-2 text-[11px] leading-relaxed text-[#DC2626]" role="alert">{error}</p>}
@@ -283,6 +288,22 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
       {(
         <footer className="px-3 py-2 border-t border-[#EAE4D7] bg-white">
           <button type="button" className="chat-deal-details-button" onClick={() => setShowDetails(true)}>Xem chi tiết</button>
+          {approved && linkUrl && (
+            <button type="button" className="deal-copy-link" onClick={() => void copyIssued('link')}>
+              {copied === 'link' ? <Check size={15}/> : <Copy size={15}/>}
+              {copied === 'link' ? 'Đã sao chép' : 'Sao chép link'}
+            </button>
+          )}
+          {canReview && (
+            <div className="chat-deal-review grid grid-cols-2 gap-2">
+              <button type="button" disabled={loading} onClick={() => void decide(false)} className="min-h-[32px] px-2 py-1.5 border border-[#EAE4D7] rounded-lg bg-white text-[#7D715E] text-[11px] font-medium hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-50">Từ chối</button>
+              <button type="button" disabled={loading} onClick={() => void decide(true)} className="min-h-[32px] px-2 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#C59B58] text-[#1A1612] text-[11px] font-semibold hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50">{loading ? 'Đang xử lý…' : shopOffer ? 'Chấp thuận thỏa thuận' : card.isRevision ? 'Duyệt đổi deal' : 'Duyệt & tạo link'}</button>
+            </div>
+          )}
+          {waitingForPartner && <p className="flex items-center gap-1.5 m-0 text-[10px] text-[#7D715E]"><Clock3 size={13} className="text-[#B88E4F] shrink-0" />Đã gửi · Chờ {shopOffer ? 'KOL' : 'Shop'} phản hồi</p>}
+        </footer>
+      )}
+      {showDetails && createPortal(<Modal isOpen onClose={() => setShowDetails(false)} title="Chi tiết Deal" subtitle={loadedProducts[0]?.title || detail.productTitle} maxWidth="2xl" stickyHeader className="chat-deal-detail-modal">
           {approved && (
             <div className="space-y-3">
               {linkUrl && <div>
@@ -303,17 +324,8 @@ export function ExclusiveDealCardBubble({ card, isShop, compact = false, onState
               {linkUrl && <a href={linkUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[10px] text-[#B88E4F] hover:underline"><ExternalLink size={12} />Mở link tiếp thị</a>}
             </div>
           )}
-          {canReview && (
-            <div className="chat-deal-review grid grid-cols-2 gap-2">
-              <button type="button" disabled={loading} onClick={() => void decide(false)} className="min-h-[32px] px-2 py-1.5 border border-[#EAE4D7] rounded-lg bg-white text-[#7D715E] text-[11px] font-medium hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-50">Từ chối</button>
-              <button type="button" disabled={loading} onClick={() => void decide(true)} className="min-h-[32px] px-2 py-1.5 border border-[#EEDFC6] rounded-lg bg-[#C59B58] text-[#1A1612] text-[11px] font-semibold hover:bg-[#B88E4F] cursor-pointer disabled:opacity-50">{loading ? 'Đang xử lý…' : shopOffer ? 'Chấp thuận thỏa thuận' : card.isRevision ? 'Duyệt đổi deal' : 'Duyệt & tạo link'}</button>
-            </div>
-          )}
-          {waitingForPartner && <p className="flex items-center gap-1.5 m-0 text-[10px] text-[#7D715E]"><Clock3 size={13} className="text-[#B88E4F] shrink-0" />Đã gửi · Chờ {shopOffer ? 'KOL' : 'Shop'} phản hồi</p>}
-        </footer>
-      )}
-      {showDetails && createPortal(<Modal isOpen onClose={() => setShowDetails(false)} title="Chi tiết Deal" subtitle={loadedProducts[0]?.title || detail.productTitle} maxWidth="2xl" stickyHeader className="chat-deal-detail-modal">
         <dl className="chat-deal-detail-fields">
+          {card.storeName && <div><dt>Cửa hàng</dt><dd>{card.storeName}</dd></div>}
           <div><dt>Trạng thái</dt><dd>{approved ? 'Đã duyệt' : rejected ? 'Đã từ chối' : status === 'PENDING_ADMIN_APPROVAL' ? 'Chờ Admin phê duyệt' : status === 'CLOSED' ? 'Đã kết thúc' : status === 'PENDING' ? `Chờ ${shopOffer ? 'KOL' : 'Shop'} chấp thuận` : 'Đang đối soát'}</dd></div>
           <div><dt>Thù lao Deal</dt><dd>{rate != null ? `${rate}%` : 'Chưa có dữ liệu'}</dd></div>
           <div><dt>Phạm vi</dt><dd>{detail.scopeType === 'STORE_WIDE' ? 'Toàn cửa hàng' : loadedProducts.map(product => product.title).join(', ') || 'Chưa có dữ liệu'}</dd></div>

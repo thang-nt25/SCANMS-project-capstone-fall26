@@ -66,7 +66,8 @@ test('customer orders stay newest first across status tabs and refreshes', {
     const codes = () => page.$$eval('article[data-order-code]', rows => rows.map(row => row.dataset.orderCode));
     await page.waitForSelector('article[data-order-code]');
     assert.deepEqual(await codes(), ['NEW-Z', 'NEW-A', 'MIDDLE', 'OLD']);
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Ch\u1edd Shop x\u00e1c nh\u1eadn').click());
+    assert.equal(await page.evaluate(() => document.querySelector(".customer-orders__search").getBoundingClientRect().top - document.querySelector(".customer-orders__filters .customer-orders__tabs").getBoundingClientRect().bottom), 0);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Ch\u1edd x\u00e1c nh\u1eadn').click());
     await page.waitForFunction(() => document.querySelectorAll('article[data-order-code]').length === 3);
     assert.deepEqual(await codes(), ['NEW-Z', 'NEW-A', 'OLD']);
     await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'T\u1ea5t c\u1ea3').click());

@@ -1,14 +1,15 @@
 import { OrderDeskPager } from './OrderDeskPager';
 import { createPortal } from 'react-dom';
-import { Download, MoreHorizontal, Users } from 'lucide-react';
+import { Download, ChevronDown } from 'lucide-react';
 import { FinancePeriod, periodRange, type Period } from '@/components/wallet/FinancePeriod';
-import { StatCard } from '../../components/ui/StatCard';
+
 import { downloadReport } from '../../utils/report-export';
 import { handleProductImageError } from '@/utils/image-fallback.utils';
 import { SampleRequestDetails } from '../../components/orders/SampleRequestDetails';
 import { useId, type ReactNode, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Package,
+  PackagePlus,
   Clock,
   Video,
   AlertTriangle,
@@ -17,11 +18,13 @@ import {
   CheckCircle2,
   Check,
   X,
-  Copy,
   BellRing,
   MessageSquare,
   Eye,
 } from 'lucide-react';
+import { MerchantOrderTrackingCodes } from '../../components/orders/MerchantOrderTrackingCodes';
+import { StatCard } from '../../components/ui/StatCard';
+import { orderCreatedTime } from './orderCreatedTime';
 import api from '../../services/api';
 import SampleDeadlineExtension from '../../components/affiliate/SampleDeadlineExtension';
 import SampleViolationAction from '../../components/affiliate/SampleViolationAction';
@@ -49,9 +52,10 @@ const sampleStatuses = [
   { value: 'REJECTED', label: 'Đã từ chối' },
   { value: 'CANCELLED', label: 'Đã hủy' },
 ] as const;
-type SampleStatusFilter = 'ALL' | typeof sampleStatuses[number]['value'];
-
+type SampleStatusFilter = 'ALL' | 'ACTION' | typeof sampleStatuses[number]['value'];
+const needsAction = (stage: string) => ['PENDING','APPROVED','VIDEO_SUBMITTED','DELIVERY_ISSUE','APPEALED'].includes(stage);
 function matchesSampleStatus(sample: SampleRequestItem, status: SampleStatusFilter, now: number, stage: string) {
+  if (status === 'ACTION') return needsAction(stage);
   if (status === 'ALL') return true;
   if (status === 'OVERDUE' && stage === 'RECEIVED' && sample.deadlineAt) return Date.parse(sample.deadlineAt) <= now;
   return stage === status;
@@ -101,14 +105,16 @@ export interface SampleRequestItem {
     fullName: string;
     email: string;
     avatarUrl?: string;
+    profileAvatar?: string;
     tier?: string;
   };
   productVariantName?: string;
 }
 
-function SampleActions({ sample, onDetails, children }: {
+function SampleActions({ sample, onDetails, onShip, children }: {
   sample: SampleRequestItem;
   onDetails: () => void;
+  onShip?: () => void;
   children: ReactNode;
 }) {
   const product = sample.product.title;
@@ -134,11 +140,11 @@ function SampleActions({ sample, onDetails, children }: {
   return (
     <div className="sample-action-picker">
       <button type="button" className="sample-details-button" onClick={onDetails} title="Chi tiết hàng mẫu">
-        <Eye size={15} aria-hidden="true" /> Chi tiết
+        Chi tiết
       </button>
       <button type="button" className="sample-more-button" title={alert ?? 'Thao tác khác'}
         aria-description={alert} ref={trigger} popoverTarget={id} aria-label={`Thao tác với ${product}`}>
-        <MoreHorizontal size={16} aria-hidden="true" />
+        <ChevronDown className={open ? "rotate-180" : ""} size={16} aria-hidden="true" />
         {alert && <span className="order-return-dot" aria-hidden="true" />}
       </button>
       <div id={id} ref={panel} popover="auto" className="sample-action-panel"
@@ -157,6 +163,7 @@ function SampleActions({ sample, onDetails, children }: {
         onClick={event => {
           if ((event.target as Element).closest('button')) event.currentTarget.hidePopover();
         }}>
+        {onShip && <button type="button" title="Tạo vận đơn GHN" onClick={onShip}><Truck size={15}/>{sample.status === "DELIVERY_ISSUE" ? "Tạo lại vận đơn" : "Tạo vận đơn"}</button>}
         {children}
       </div>
     </div>
@@ -165,30 +172,66 @@ function SampleActions({ sample, onDetails, children }: {
 
 function KolAvatar({
   src,
+  profile,
   name,
   className = 'w-9 h-9',
 }: {
   src?: string;
+  profile?: string;
   name: string;
   id?: string;
   className?: string;
 }) {
-  const [failed,setFailed] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
+  const avatar = [src, profile].map(url => url?.trim()).find(url =>
+    url && !failed.includes(url) && !/(?:^|\/)(?:null|undefined|(?:avatar[-_])?(?:placeholder|default)(?:[-_]avatar)?(?:[.][^/?#]+)?)(?:[?#]|$)/i.test(url)
+  );
   return <span className={`${className} inline-flex items-center justify-center overflow-hidden rounded-xl bg-[#F3EFE6] text-[#79592C] font-semibold border border-[#EAE4D7] shrink-0`}>
-    {src && !failed ? <img src={src} alt={name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailed(true)} /> : name.trim().charAt(0).toUpperCase()}
+    {avatar ? <img key={avatar} referrerPolicy="no-referrer" src={avatar} alt={name} className="w-full h-full object-cover" loading="lazy" onError={() => setFailed(prev => [...prev, avatar])} /> : name.trim().charAt(0).toUpperCase()}
   </span>;
 }
 
-export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, onLoadingChange }: {
+// Scope warm requests to one mounted order desk. Never reuse a response after a mutation.
+export function createSampleInbox() {
+  const fetchList = () => api.get('/sample-requests/shop', { headers: { 'x-skip-cache': 'true' } });
+  let pending: ReturnType<typeof fetchList> | undefined;
+  let started = 0;
+  function read(force = false) {
+    if (!force && pending && Date.now() - started < 5000) return pending;
+    started = Date.now();
+    const request = pending = fetchList();
+    request.catch(() => { if (pending === request) pending = undefined; });
+    return request;
+  }
+  return {
+    read,
+    async warm() {
+      if (document.hidden) return;
+      const request = read();
+      const response = await request.catch(() => null);
+      const rows = response?.data ?? response;
+      if (request === pending && Array.isArray(rows)) {
+        return rows.some(row => needsAction(sampleDisplayStatus(row)));
+      }
+    },
+    invalidate() { pending = undefined; },
+  };
+}
+
+export default function ShopSampleManagementTab({ inbox: suppliedInbox, onActionChange, actionSlot, refreshKey = 0, onLoadingChange }: {
+  inbox?: ReturnType<typeof createSampleInbox>;
+  onActionChange?: (pending: boolean) => void;
   actionSlot?: HTMLDivElement|null;
   refreshKey?: number;
   onLoadingChange?: (loading: boolean) => void;
 } = {}) {
+  const inbox = useMemo(() => suppliedInbox ?? createSampleInbox(), [suppliedInbox]);
   const navigate = useNavigate();
   const [detailSampleId, setDetailSampleId] = useState<string | null>(null);
   const closeSampleDetails = useCallback(() => setDetailSampleId(null), []);
   const [loading, setLoading] = useState(true);
   useEffect(() => { onLoadingChange?.(loading); }, [loading, onLoadingChange]);
+  const [memberPhotos, setMemberPhotos] = useState<Map<string, { avatar?: string; profile?: string }>>();
   const [samples, setSamples] = useState<SampleRequestItem[]>([]);
   const [sampleLoadError,setSampleLoadError] = useState('');
   const [sampleRefreshError, setSampleRefreshError] = useState('');
@@ -217,6 +260,10 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
     if (state.receivedAt || state.deliveryStatus === 'DELIVERED') return 'RECEIVED';
     return state.deliveryStatus === 'IN_TRANSIT' ? 'SHIPPED' : 'WAITING_PICKUP';
   }, [sandboxStates]);
+  useEffect(() => {
+    if (!loading && !sampleLoadError) onActionChange?.(samples.some(sample => needsAction(stageOf(sample))));
+  }, [loading, sampleLoadError, samples, stageOf, onActionChange]);
+
   const datedSamples=useMemo(()=>samples.filter(s=>{
     if(!from&&!to) return true;
     const day=new Date(Date.parse(s.createdAt)+7*3600000).toISOString().slice(0,10);
@@ -248,7 +295,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
   const [isSubmittingTracking, setIsSubmittingTracking] = useState(false);
 
   // Load data from Backend
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (initial = false) => {
     const sequence = ++sampleLoadSequence.current;
     sampleFetchPending.current = true;
     sampleLastFetch.current = Date.now();
@@ -256,7 +303,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
     setSampleLoadError('');
     setSampleRefreshError('');
     try {
-      const res: any = await api.get('/sample-requests/shop', { headers: { 'x-skip-cache': 'true' } });
+      const res: any = await (initial ? inbox.read() : inbox.read(true));
       const data = res?.data || res;
       if (sequence !== sampleLoadSequence.current) return;
       if (!Array.isArray(data)) throw new Error('Không đọc được danh sách hàng mẫu.');
@@ -314,7 +361,8 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
               id: kolId,
               fullName: item.collaborator?.fullName || item.recipientName || 'Nhà Sáng Tạo SCANMS',
               email: item.collaborator?.email || '',
-              avatarUrl: item.collaborator?.avatarUrl || item.collaborator?.collaboratorProfile?.avatarUrl,
+              avatarUrl: item.collaborator?.avatarUrl,
+              profileAvatar: item.collaborator?.collaboratorProfile?.avatarUrl,
               tier: item.collaborator?.collaboratorProfile?.tier?.name || 'Mới',
             },
             productVariantName: item.productVariant?.name,
@@ -336,10 +384,10 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
         setLoading(false);
       }
     }
-  }, []);
+  }, [inbox]);
 
   useEffect(() => {
-    loadData();
+    void loadData(true);
     const refresh = () => {
       if (!document.hidden && !sampleFetchPending.current && Date.now() - sampleLastFetch.current >= 5000) void loadData();
     };
@@ -362,6 +410,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
     const totals: Record<string, number> = {};
     for (const sample of datedSamples) {
       const stage = stageOf(sample);
+      if (needsAction(stage)) totals.ACTION = (totals.ACTION ?? 0) + 1;
       totals[stage] = (totals[stage] ?? 0) + 1;
       if (stage === 'RECEIVED' && matchesSampleStatus(sample, 'OVERDUE', deadlineNow, stage)) {
         totals.OVERDUE = (totals.OVERDUE ?? 0) + 1;
@@ -371,6 +420,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
   }, [datedSamples, stageOf, deadlineNow]);
   const statusOptions = [
     { value: 'ALL', label: 'Tất cả trạng thái' },
+    { value: 'ACTION', label: `Cần xử lý (${counts.ACTION ?? 0})` },
     ...sampleStatuses.map(option => ({ value: option.value, label: `${option.label} (${counts[option.value] ?? 0})` })),
   ];
 
@@ -389,7 +439,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
       }
 
       return true;
-    });
+    }).sort((a, b) => Number(needsAction(stageOf(b))) - Number(needsAction(stageOf(a))));
   }, [datedSamples, statusFilter, searchQuery, deadlineNow, stageOf]);
 
   function exportSamples(){
@@ -402,9 +452,34 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
   const samplePageCount = Math.max(1, Math.ceil(filteredSamples.length / 20));
   const currentSamplePage = Math.min(samplePage, samplePageCount);
   const pageSamples = filteredSamples.slice((currentSamplePage - 1) * 20, currentSamplePage * 20);
+  // Older sample endpoints omit both avatar fields. Resolve once per tab without blocking the list.
+  const needsPhotos = !memberPhotos && samples.some(({ collaboratorInfo: info }) =>
+    info && info.avatarUrl === undefined && info.profileAvatar === undefined);
+  useEffect(() => {
+    if (!needsPhotos) return;
+    let active = true;
+    void api.get('/store-collaborators/shop').then(response => {
+      if (!active) return;
+      const body = response?.data ?? response;
+      const photos = new Map<string, { avatar?: string; profile?: string }>();
+      for (const group of [body?.members, body?.pendingRequests, body?.closedRelations]) {
+        if (!Array.isArray(group)) continue;
+        for (const member of group) {
+          const user = member.collaborator;
+          const id = user?.id || member.collaboratorId;
+          if (id && !photos.has(id)) photos.set(id, {
+            avatar: user?.avatarUrl, profile: user?.collaboratorProfile?.avatarUrl,
+          });
+        }
+      }
+      setMemberPhotos(photos);
+    }).catch(() => { if (active) setMemberPhotos(new Map()); });
+    return () => { active = false; };
+  }, [needsPhotos]);
+
   const withTestFee = (charge: NonNullable<SampleRequestItem['shippingCharges']>[number]) =>
     charge.environment === 'TEST' && charge.trackingNumber?.startsWith('SIM-')
-      ? { ...charge, amount: sandboxStates[charge.trackingNumber]?.state?.simulatedFee ?? null }
+      ? { ...charge, amount: sandboxStates[charge.trackingNumber]?.state?.simulatedFee ?? charge.amount }
       : charge;
   const freightCharges = samples.flatMap(sample => (sample.shippingCharges || []).map(withTestFee));
   const testFreight = sampleFreightSummary(freightCharges,'TEST');
@@ -431,6 +506,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
         })
       );
       toast.success(`Đã duyệt thành công ${successCount}/${selectedSampleIds.length} yêu cầu mẫu 0đ!`);
+      inbox.invalidate();
       setSamples((prev) => prev.map((s) => (selectedSampleIds.includes(s.id) ? { ...s, status: 'APPROVED' } : s)));
       setSelectedSampleIds([]);
     } catch (err: any) {
@@ -446,6 +522,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
       toast.success('Đã duyệt đơn gửi hàng mẫu cho KOL!');
       closeSampleDetails();
       setSelectedSampleIds(ids=>ids.filter(id=>id!==sampleId));
+      inbox.invalidate();
       setSamples((prev) => prev.map((s) => (s.id === sampleId ? { ...s, status: 'APPROVED' } : s)));
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Không thể duyệt yêu cầu mẫu.');
@@ -460,6 +537,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
       toast.info('Đã từ chối yêu cầu gửi hàng mẫu');
       closeSampleDetails();
       setSelectedSampleIds(ids=>ids.filter(id=>id!==sampleId));
+      inbox.invalidate();
       setSamples((prev) => prev.map((s) => (s.id === sampleId ? { ...s, status: 'REJECTED' } : s)));
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Không thể từ chối yêu cầu mẫu.');
@@ -546,34 +624,31 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
       {/* STORE TABS CONTAINER */}
       <div className="sample-data-container sample-workspace-layout">
         {actionSlot && createPortal(
-          <>
-            <button type="button" onClick={() => navigate('/merchant/kol-hub')}><Users size={16}/>Quản lý KOL</button>
-            <button className="desk-primary" type="button" disabled={loading||!!sampleLoadError||!filteredSamples.length} onClick={exportSamples}><Download size={16}/>Xuất danh sách</button>
-          </>,
+          <button className="desk-primary" type="button" title="Xuất yêu cầu hàng mẫu theo bộ lọc hiện tại (CSV)"
+            disabled={loading || !!sampleLoadError || !filteredSamples.length} onClick={exportSamples}>
+            <Download size={16}/>Xuất hàng mẫu
+          </button>,
           actionSlot,
         )}
           <>
           <div className="merchant-orders-metrics sample-metrics grid grid-cols-2 sm:grid-cols-4 gap-3">
             {([
               ['ALL', 'Tổng yêu cầu', Package],
-              ['APPROVED', 'Chờ tạo vận đơn', Clock],
+              ['ACTION', 'Cần xử lý', PackagePlus],
               ['SHIPPED', 'Đang giao', Truck],
               ['COMPLETED', 'Đã nghiệm thu', CheckCircle2],
             ] as const).map(([key, title, Icon]) => (
-              <button key={key} type="button" aria-pressed={statusFilter === key}
-                onClick={() => {
-                  setStatusFilter(key);
-                  setSearchQuery('');
-                  setSamplePage(1);
-                }}>
-                <StatCard title={title} value={key === 'ALL' ? datedSamples.length : (counts[key] ?? 0)}
-                  icon={<Icon size={18} />} />
+              <button type="button" key={key} className="relative" aria-pressed={statusFilter === key}
+                onClick={() => { setStatusFilter(key); setSearchQuery(''); setSamplePage(1); }}>
+                <StatCard title={title} icon={<Icon className="w-4 h-4" />}
+                  value={loading || sampleLoadError ? '—' : key === 'ALL' ? datedSamples.length : counts[key] ?? 0} />
+                {key === 'ACTION' && counts.ACTION > 0 && <span aria-hidden="true" className="sample-attention-dot" />}
               </button>
             ))}
           </div>
           <div className="sample-queue-content">
             <div data-sample-toolbar className="sample-queue-toolbar" role="group" aria-label="Công cụ hàng mẫu">
-              <h2>Yêu cầu hàng mẫu</h2>
+              <h2>Danh sách hàng mẫu</h2>
               <label className="sample-queue-search">
                 <Search aria-hidden="true" size={17} />
                 <input type="search" placeholder="Tìm KOL, sản phẩm, mã yêu cầu…" aria-label="Tìm hàng mẫu theo KOL, sản phẩm hoặc mã vận đơn"
@@ -626,12 +701,12 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
             )}
             <div className="sample-queue-list overflow-x-auto rounded-[4px] border border-[#EAE4D7] bg-white">
               <table className="sample-queue-table w-full table-fixed border-collapse text-left text-xs">
-                <colgroup><col style={{width:36}}/><col style={{width:"11%"}}/><col style={{width:"16%"}}/><col/><col style={{width:"19%"}}/><col style={{width:"16%"}}/><col style={{width:"17%"}}/></colgroup>
+                <colgroup><col style={{width:counts.PENDING ? 32 : 0}}/><col style={{width:"15%"}}/><col/><col style={{width:"16%"}}/><col style={{width:"18%"}}/><col style={{width:"15%"}}/><col/></colgroup>
                 <thead>
                   <tr className="border-b border-[#EAE4D7] bg-[#FBF5EB]/40 font-bold text-[#7D715E]">
                     <th className="w-10" aria-label="Chọn yêu cầu" />
-                    <th className="py-3 px-3 font-medium">Mã yêu cầu</th><th>KOL</th>
-                    <th className="py-3 px-3 font-medium">Sản phẩm mẫu</th>
+                    <th>Mã yêu cầu</th><th>Sản phẩm mẫu</th><th>KOL</th>
+
                     <th className="py-3 px-3 font-medium">Vận chuyển</th>
                     <th className="py-3 px-3 font-medium">Trạng thái</th>
                     <th className="py-3 px-3 text-right font-medium">Thao tác</th>
@@ -662,7 +737,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
                       const isTestTracking = Boolean(tracking && s.shippingCharges?.some(charge => charge.trackingNumber === tracking && charge.environment === 'TEST'));
                       const liveCharges = s.shippingCharges?.filter(charge => charge.trackingNumber === tracking) || [];
                       const freight = sampleFreightSummary(liveCharges.map(withTestFee),isTestTracking ? 'TEST' : 'LIVE');
-                      const cod = liveCharges.filter(charge => (charge.environment === 'TEST') === isTestTracking).map(charge=>charge.codAmount == null ? NaN : Number(charge.codAmount)).filter(value=>Number.isFinite(value) && value>=0);
+
                       return (
                         <tr key={s.id} data-sample-row={s.id} className="bg-white align-middle transition-colors hover:bg-[#FBF5EB]/30 [&>td]:px-3 [&>td]:py-3.5">
                           {/* Column 0: Checkbox */}
@@ -677,11 +752,29 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
                               />
                             ) : null}
                           </td>
-                          <td><strong title={s.id}>{s.id.slice(0,8).toUpperCase()}</strong><time>{dateLabel(s.createdAt)}</time></td>
+                          <td title={s.id}>
+                            <strong>{s.id.slice(0,8).toUpperCase()}</strong>
+                            <time dateTime={s.createdAt}>{orderCreatedTime(s.createdAt)}</time>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <Link to={`/products/${encodeURIComponent(s.product.id)}`} aria-label={`Xem sản phẩm ${s.product.title}`} className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58]">
+                              <img
+                                src={getSafeProductImageUrl(s.product.thumbnail, s.product.title)} onError={handleProductImageError}
+                                alt={s.product.title}
+                                className="w-12 h-12 rounded-lg object-cover border border-[#EAE4D7] shrink-0 bg-[#FAF8F5]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p title={s.product.title} className="line-clamp-2 text-[13px] font-medium leading-[18px] text-[#1A1612] hover:text-[#B88E4F]">{s.product.title}</p>
+                                {s.productVariantName && <p className="mt-0.5 text-[11px] text-[#7D715E]">{s.productVariantName}</p>}
+
+                              </div>
+                            </Link>
+                            </td>
                           <td className="py-3.5 px-4">
                             <Link to={`/merchant/kol-hub?kol=${encodeURIComponent(s.collaboratorId)}&tab=profile`} aria-label={`Xem hồ sơ ${s.collaboratorInfo?.fullName || 'KOL'}`} className="flex items-center gap-2.5 rounded-lg hover:text-[#B88E4F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58]">
                               <KolAvatar
-                                src={s.collaboratorInfo?.avatarUrl}
+                                src={s.collaboratorInfo?.avatarUrl || memberPhotos?.get(s.collaboratorId)?.avatar}
+                                profile={s.collaboratorInfo?.profileAvatar || memberPhotos?.get(s.collaboratorId)?.profile}
                                 name={s.collaboratorInfo?.fullName || 'KOL'}
                                 id={s.collaboratorId}
                                 className="w-9 h-9 rounded-xl border border-[#EAE4D7] shrink-0"
@@ -698,42 +791,19 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
                             </Link>
                           </td>
 
-                          {/* Sản phẩm và vận chuyển */}
-                          <td className="py-3.5 px-4">
-                            <Link to={`/products/${encodeURIComponent(s.product.id)}`} aria-label={`Xem sản phẩm ${s.product.title}`} className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C59B58]">
-                              <img
-                                src={getSafeProductImageUrl(s.product.thumbnail, s.product.title)} onError={handleProductImageError}
-                                alt={s.product.title}
-                                className="w-10 h-10 rounded-lg object-cover border border-[#EAE4D7] shrink-0 bg-[#FAF8F5]"
-                              />
-                              <div className="min-w-0 max-w-[220px]">
-                                <p title={s.product.title} className="line-clamp-2 text-xs font-semibold leading-relaxed text-[#1A1612] hover:text-[#B88E4F]">{s.product.title}</p>
-                                {s.productVariantName && <p className="mt-0.5 text-[11px] text-[#7D715E]">{s.productVariantName}</p>}
-
-                              </div>
-                            </Link>
-                            </td>
                           <td>
-                            {tracking ? <div className="sample-shipping-cell">
-                              <div className="flex min-h-7 w-full min-w-0 flex-nowrap items-center gap-1.5" data-sample-tracking>
-                                <span className="shrink-0 whitespace-nowrap text-xs text-[#7D715E]">
-                                  {tracking.startsWith('SIM-') ? 'Mô phỏng' : isTestTracking ? 'GHN thử nghiệm' : s.carrier || 'GHN'}
-                                </span>
+                            {tracking ? (
+                              <div className="sample-shipping-cell" data-sample-tracking>
+                                <MerchantOrderTrackingCodes compact
+                                  order={{ trackingNumber: tracking, carrierName: s.carrier || 'GHN' }}
+                                  carrierText={tracking.startsWith('SIM-') ? 'Mô phỏng' : isTestTracking ? 'GHN thử nghiệm' : undefined}
+                                  freightText={freight.total == null ? undefined : sampleFreightLabel(freight)}
+                                  copiedTrackingId={copiedTracking}
+                                  onCopy={handleCopyTracking}
+                                />
 
-                                <code title={tracking} className="min-w-0 truncate whitespace-nowrap text-xs font-semibold text-[#231D15]">{tracking.startsWith('SIM-') ? tracking.slice(0, 12) : tracking}</code>
-                                <button type="button" onClick={() => void handleCopyTracking(tracking)}
-                                  className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-[#7D715E] hover:bg-[#F3EFE6]"
-                                  title="Sao chép mã" aria-label={`Sao chép mã vận đơn ${tracking}`}>
-                                  {copiedTracking === tracking ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                                </button>
                               </div>
-                              <dl className="sample-shipping-facts">
-                                <div><dt>{isTestTracking ? 'Cước thử' : 'Cước Shop'}</dt><dd>{freight.total == null ? <span title="Chưa ghi nhận cước vận chuyển" aria-label="Chưa ghi nhận cước vận chuyển">—</span> : sampleFreightLabel(freight)}</dd></div>
-                                <div><dt>COD</dt><dd>{cod.length ? `${Math.max(...cod).toLocaleString('vi-VN')} ₫` : <span title="Chưa ghi nhận tiền thu hộ" aria-label="Chưa ghi nhận tiền thu hộ">—</span>}</dd></div>
-                              </dl>
-                            </div> : <span className="text-[11px] text-[#7D715E]">Chưa có vận đơn</span>}
-
-
+                            ) : <span className="text-xs text-[#7D715E]">Chưa có vận đơn</span>}
                           </td>
 
                           <td className="py-3.5 px-4 align-middle">
@@ -803,21 +873,9 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
 
                           {/* Column 5: Thao tác */}
                           <td className="py-3.5 px-4 text-right">
-                            <SampleActions sample={s} onDetails={() => setDetailSampleId(s.id)}>
-
-                              {/* Chờ gửi -> Tạo vận đơn GHN */}
-                              {['APPROVED', 'DELIVERY_ISSUE'].includes(s.status) && !isSandboxShipment(s) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openTrackingModal(s)}
-                                  title={s.status === 'DELIVERY_ISSUE' ? 'Tạo lại vận đơn GHN' : 'Tạo vận đơn GHN'}
-                                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#EEDFC6] bg-[#FBF5EB] px-2.5 py-1.5 text-[11px] font-semibold text-[#8C6B32] transition hover:border-[#C59B58] hover:bg-[#F3EFE6]"
-                                >
-                                  <Truck className="w-3 h-3 text-[#C59B58]" />
-                                  <span>{s.status === 'DELIVERY_ISSUE' ? 'Tạo lại vận đơn GHN' : 'Tạo vận đơn GHN'}</span>
-                                </button>
-                              )}
-
+                            <SampleActions sample={s} onDetails={() => setDetailSampleId(s.id)}
+                              onShip={['APPROVED','DELIVERY_ISSUE'].includes(s.status) && !isSandboxShipment(s)
+                                ? () => openTrackingModal(s) : undefined}>
                               {/* Chỉ nhắc nộp video sau khi đã nhận hàng */}
                               {s.status === 'RECEIVED' && s.deadlineAt && (
                                 <button
@@ -840,7 +898,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
                               {/* Nút Chat 1-1 */}
                               <button
                                 type="button"
-                                onClick={() => navigate(`/merchant/kol-hub?kol=${s.collaboratorId}`)}
+                                onClick={() => navigate(`/merchant/kol-hub?kol=${encodeURIComponent(s.collaboratorId)}&tab=messages`)}
                                 aria-label="Nhắn tin với KOL"
                                 title="Nhắn tin với KOL"
                               >
@@ -880,7 +938,7 @@ export default function ShopSampleManagementTab({ actionSlot, refreshKey = 0, on
 
       {detailSampleId && (() => {
         const selected = samples.find(sample => sample.id === detailSampleId);
-        return selected ? <SampleRequestDetails sample={selected} onClose={closeSampleDetails}>
+        return selected ? <SampleRequestDetails sample={{...selected, shippingCharges: selected.shippingCharges?.map(withTestFee)}} onClose={closeSampleDetails}>
           <div className="sample-decisions">{/* Chờ duyệt */}
             {selected.status === 'PENDING' && (
             <>

@@ -60,8 +60,10 @@ export class StoreCollaboratorsController {
   getShopTeam(
     @Req() req: AuthenticatedRequest,
     @Query('storeId') storeId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    return this.service.getShopTeam(req.user!.id, storeId);
+    return this.service.getShopTeam(req.user!.id, storeId, from, to);
   }
 
   @Post('invite')
@@ -75,7 +77,8 @@ export class StoreCollaboratorsController {
 
   @Get('my-invitations')
   @Roles(UserRole.COLLABORATOR)
-  getMyInvitations(@Req() req: AuthenticatedRequest) {
+  getMyInvitations(@Req() req: AuthenticatedRequest, @Query('view') view?: string) {
+    if (view === 'approved-stores') return this.service.getApprovedReportStores(req.user!.id);
     return this.service.getMyInvitations(req.user!.id);
   }
 

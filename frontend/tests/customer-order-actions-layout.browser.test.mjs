@@ -58,7 +58,7 @@ test('order actions form one equal-width row and preserve return and review elig
       assert.equal(groups[0].children[0].top,groups[0].children[1].top);
       assert.equal(groups[0].children[2].top,groups[0].children[3].top);
       assert.equal(groups[0].children[2].top,groups[0].children[0].top);
-      assert.ok(groups[0].children.every(r=>r.height===42));
+      assert.ok(groups[0].children.every(r=>r.height===(width > 680 ? 36 : 42)));
       assert.ok(Math.max(...groups[0].children.map(r=>r.width))-Math.min(...groups[0].children.map(r=>r.width))<1);
       assert.equal(groups[1].children.length,3);
       assert.ok(Math.abs(groups[1].children[2].width-groups[1].children[0].width)<1);

@@ -1,0 +1,176 @@
+/* Mirror the header's cart, column gap and search button inset on both sides. */
+@media (min-width: 64rem) {
+  .discover-page {
+    --nav-gap: clamp(12px, 1.9vw, 34px);
+    --catalog-inset: calc(44px + var(--nav-gap) + 5px);
+  }
+  .discover-page .public-commerce-header .commerce-main-grid {column-gap:var(--nav-gap)}
+  .discover-page .catalog-results {
+    width: min(1600px, 100% - 80px);
+    padding-inline: var(--catalog-inset);
+    padding-top: 28px;
+  }
+}
+.catalog-heading,.discover-layout .search-filter-panel,.discover-empty-panel,.discover-chips {background:white;border:1px solid #EAE4D7;border-radius:8px}
+.catalog-heading,.catalog-heading h1,.catalog-heading label,.discover-category,.discover-more,.discover-filters summary,.discover-chips,.discover-chips>*,
+.catalog-empty>div,.catalog-empty button {display:flex;align-items:center;gap:12px}
+.catalog-heading {padding:9px 16px;margin-bottom:18px;flex-wrap:wrap;gap:16px;color:#7D715E;font-size:13px}
+.catalog-heading h1 {color:#1A1612;font-size:19px;letter-spacing:-.025em;font-weight:700}
+.catalog-heading h1 svg,.discover-category svg,.catalog-empty button svg {color:#B88E4F;flex-shrink:0}
+.catalog-heading>span {border-left:1px solid #EAE4D7;padding-left:18px}
+.catalog-heading label {margin-left:auto;position:relative}
+.catalog-heading select {appearance:none;background:white;border:1px solid #EAE4D7;border-radius:6px;height:38px;padding:0 36px 0 14px;min-width:155px;font-weight:500;color:#1A1612;cursor:pointer}
+.catalog-heading label svg {position:absolute;right:12px;pointer-events:none}
+.discover-layout,.discover-grid {display:grid;gap:8px;min-width:0}
+.discover-layout {grid-template-columns:minmax(0,1fr)}
+.discover-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.discover-grid article {border-radius:8px}
+.discover-grid article .lucide-store {color:#B88E4F}
+.discover-grid article>div:nth-child(2)>.grid button:last-child {transition:background-color .18s,border-color .18s}
+@media (hover:hover) {
+  .discover-grid article:hover {
+    border-color:#C59B58;
+    box-shadow:0 5px 14px rgb(80 50 20 / 12%);
+  }
+  .discover-grid article:hover>div:nth-child(2)>.grid button:last-child:enabled {
+    background:#C59B58;
+    border-color:#C59B58;
+    color:#1A1612;
+  }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .discover-grid article:hover {translate:0 -2px}
+}
+.discover-grid article>div:first-child {border-radius:8px}
+.discover-grid article>div:first-child img {padding:6px;border-radius:12px}
+.discover-grid article>div:nth-child(2) {padding:2px 9px 10px}
+.discover-grid article h3 {font-size:13px;line-height:18px;min-height:36px;font-weight:600;overflow-wrap:anywhere}
+.discover-grid article>div:nth-child(2)>a {font-size:11px;margin-bottom:2px;color:#231D15}
+.catalog-card-meta>div:empty {display:none}
+.catalog-card-price {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 5px;
+  margin-top:auto;
+  padding-top:6px;
+  font-variant-numeric:tabular-nums;
+}
+.catalog-card-price strong {font-size:16px;line-height:1.4;white-space:nowrap}
+.catalog-card-price del {order:-1;flex-basis:100%}
+.catalog-card-price span {font-size:11px;color:#7D715E;margin-left:auto;white-space:nowrap}
+.discover-grid article>div:first-child>button span {width:28px;height:28px}
+.discover-grid article>div:first-child>button {top:-2px;right:-2px}
+.discover-grid article>div:nth-child(2)>.grid {grid-template-columns:36px 1fr;margin-top:6px;gap:7px}
+.discover-grid article>div:nth-child(2)>.grid button {border-radius:5px;height:36px;padding:0;font-size:12px}
+.discover-layout .search-filter-panel {align-self:start;top:121px;max-height:calc(100dvh - 133px);padding:4px 14px 8px}
+.discover-layout .search-filter-panel>div:first-child {height:50px;margin:0}
+.discover-filters>div {padding:10px 0;border-bottom:1px solid #EAE4D7}
+.discover-filters h3,.discover-filters summary,.discover-layout aside strong {font-size:15px;font-weight:700}
+.discover-filters h3 {margin-bottom:6px}
+.discover-filters .search-status-choice {padding:4px 5px;color:#1A1612;font-size:14px;background:white;font-weight:500}
+.discover-filters input[type=checkbox] {appearance:none;width:20px;height:20px;border-radius:4px;border:1px solid #cdbfa7;display:grid;place-items:center;cursor:pointer}
+.discover-filters input:checked {background:#C59B58;border-color:#C59B58}
+.discover-filters input:checked::after {content:'';width:6px;height:11px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.discover-category,.discover-more {font-size:13px;line-height:1.4;text-align:left;padding:6px 10px;min-height:34px;border-radius:5px;width:100%}
+.discover-category[aria-pressed=true],.discover-category:hover,.discover-filters .search-status-choice:hover {background:#FBF5EB;color:#895b1d}
+.discover-category svg:nth-child(2) {margin-left:auto}
+.discover-more,.discover-filters summary svg {color:#7D715E}
+.discover-filters summary {cursor:pointer;justify-content:space-between;min-height:45px;list-style:none}
+.discover-filters details+details {border-top:1px solid #EAE4D7}
+.discover-filters details:not([open]) summary svg {transform:rotate(-90deg)}
+.discover-more[aria-expanded=true] svg {transform:rotate(180deg)}
+.discover-chips {flex-wrap:wrap;padding:10px 16px;font-size:13px;gap:10px}
+.discover-chips span {color:#7D715E;gap:7px}
+.discover-chips button {background:#FBF5EB;border:1px solid #EEDFC6;padding:5px 10px;border-radius:6px;overflow-wrap:anywhere;max-width:100%}
+.discover-chips svg {color:#85633a;flex-shrink:0}
+.discover-chips button:last-child {margin-left:auto;background:white;color:#945f1a;border:none;padding-inline:0}
+.discover-empty-panel {min-width:0;display:flex;flex-direction:column;padding:0 16px}
+.discover-empty-panel .discover-chips {border:0;border-bottom:1px solid #EAE4D7;padding-inline:0;border-radius:0}
+.catalog-empty {flex:1;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:35px 0}
+.catalog-empty img {width:144px;margin-bottom:10px}
+.catalog-empty h2 {font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.02em}
+.catalog-empty p {color:#7D715E;font-size:14px;line-height:1.5;margin-top:6px}
+.catalog-empty>div {margin-top:18px;justify-content:center;flex-wrap:wrap;gap:10px}
+.catalog-empty button {padding:7px 14px;min-height:36px;border:1px solid #EEDFC6;border-radius:6px;font-size:13px;font-weight:600;justify-content:center;gap:8px}
+.catalog-empty button:first-child {background:#C59B58;border-color:#C59B58;color:#231D15}
+.catalog-empty button svg {color:inherit;width:16px;height:16px}
+.catalog-empty button:hover,.discover-chips button:hover {filter:brightness(.96)}
+@media(min-width:640px){.discover-grid {grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:860px){.discover-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1024px) {
+  .discover-layout {grid-template-columns:clamp(210px,19.2%,276px) minmax(0,1fr)}
+  .discover-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* Let the utility row scroll away, leaving the search bar above the filters. */
+  body:has(.discover-layout) .public-commerce-header:has(.commerce-tools) {top:-48px}
+  .discover-layout .search-filter-panel {
+    padding-inline:12px;
+    top:73px;
+    max-height:calc(100dvh - 85px);
+  }
+  .discover-layout .search-filter-panel>div:first-child {flex-shrink:0}
+  .discover-layout .search-filter-options {scrollbar-width:none}
+  .discover-layout .search-filter-options::-webkit-scrollbar {display:none}
+  .discover-layout .search-filter-options:has(details[open]) {overscroll-behavior-y:contain}
+  .discover-category {gap:9px;padding-inline:8px;min-height:38px;font-size:14px}
+  .discover-filters summary {min-height:50px}
+  .discover-filters h3,.discover-filters summary,.discover-layout aside strong {font-size:16px}
+  .catalog-heading {font-size:14px}
+  .catalog-heading h1 {font-size:20px}
+  .catalog-heading select {min-width:178px}
+  .discover-grid article>div:nth-child(2)>a {font-size:12px}
+  .discover-grid article h3 {font-size:14px;line-height:19px;min-height:38px}
+  .catalog-card-price span {font-size:12px;color:#715126}
+  .discover-grid article>div:nth-child(2)>.grid button {font-size:13px}
+}
+@media(min-width:1140px){.discover-grid {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1360px){.discover-grid {grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:639px){
+  .discover-grid article>div:nth-child(2) {padding-inline:6px}
+  .catalog-card-price strong {font-size:14px}
+  .catalog-card-price span {font-size:10px}
+  .catalog-heading {gap:10px;padding:12px;font-size:12px}
+  .catalog-heading h1 {font-size:16px;gap:6px}
+  .catalog-heading>span {margin-left:auto;padding:0;border:0}
+  .catalog-heading label span {display:none}
+  .catalog-heading label select {min-width:0}
+  .catalog-heading>button {margin-right:10%}
+  .discover-grid {gap:8px}
+  .discover-chips {gap:6px;font-size:12px}
+  .catalog-empty {padding:24px 0}
+  .catalog-empty img {width:112px}
+  .catalog-empty h2 {font-size:16px}
+  .catalog-empty p {font-size:13px}
+  .catalog-empty>div {width:min(100%,260px)}
+  .catalog-empty button {width:100%;min-height:42px}
+}
+
+/* Keep the sticky header and the last row in place at the viewport edges. */
+html:has(.catalog-results),body:has(.catalog-results) {overscroll-behavior-y:none}
+
+.catalog-heading select,.discover-filters select {display:flex;align-items:center}
+.catalog-heading select::picker-icon,.discover-filters select::picker-icon {display:none}
+.catalog-heading>button {border-radius:6px}
+
+.discover-stores,.discover-price {display:grid;gap:3px;padding-bottom:10px}
+.discover-stores .discover-category {gap:10px;min-height:36px}
+.discover-stores .discover-category>span {overflow-wrap:anywhere}
+.discover-stores .discover-category>span:not(.discover-store-mark) svg {display:inline-block;vertical-align:middle;margin-left:5px}
+.discover-stores .discover-category {background:white;color:#1A1612}
+.discover-stores .discover-category:hover {background:#FBF5EB}
+.discover-store-mark {display:grid;place-items:center;flex:0 0 18px;height:18px;border:1px solid #cdbfa7;border-radius:4px}
+[aria-pressed=true] .discover-store-mark {background:#C59B58;border-color:#C59B58}
+.discover-store-mark svg {color:white}
+.discover-price {gap:10px;font-size:13px}
+.discover-preset {position:relative}
+.discover-preset svg {position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:#7D715E}
+.discover-range {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.discover-range label {display:grid;gap:5px;color:#7D715E;font-size:12px;font-weight:500}
+.discover-price :is(select,input,button) {width:100%;min-width:0;height:36px;border:1px solid #EAE4D7;border-radius:6px!important;padding:0 10px;background:#FFF;color:#1A1612;font-size:13px}
+.discover-price select {appearance:none;padding-right:30px;cursor:pointer}
+.discover-price :is(input,select):focus {outline:2px solid #FBF5EB;border-color:#B88E4F}
+.discover-price input[aria-invalid=true] {border-color:#DC2626}
+.discover-price p {font-size:12px;color:#DC2626}
+.discover-price button {background:#C59B58;border-color:#C59B58;font-weight:600}
+.discover-price button:enabled:hover {background:#B88E4F}
+.discover-price button:disabled {background:#FAF8F5;border-color:#EAE4D7;color:#7D715E;cursor:not-allowed}

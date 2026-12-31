@@ -12,9 +12,9 @@
 #admin-finance-payouts-page .reward-admin-actions button:disabled {@apply [cursor:not-allowed];@apply opacity-[.55]}
 .reward-log.reward-log,.reward-calendar.reward-calendar {
   @apply w-[min(var(--dialog-width),calc(100vw_-_28px))]!; @apply max-w-none!;
-  @apply h-auto!; @apply max-h-[calc(100dvh_-_32px)]; @apply rounded-[16px]; @apply text-[#1a1612];
+  @apply max-h-[calc(100dvh_-_32px)]; @apply rounded-[16px]; @apply text-[#1a1612];
 }
-.reward-log {--dialog-width:680px}
+.reward-calendar.reward-calendar {height:auto !important}
 .reward-calendar {--dialog-width:520px}
 .reward-event {@apply relative;@apply ml-[7px];@apply p-[0_0_18px_21px]}
 .reward-event:last-child {@apply pb-[0]}

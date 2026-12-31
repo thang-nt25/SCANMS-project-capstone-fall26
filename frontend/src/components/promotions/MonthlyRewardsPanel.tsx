@@ -4,13 +4,15 @@ import { authService } from '../../services/auth.service';
 import type { MonthlyBaseline } from '../../services/monthly-rewards.service';
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, XCircle, CheckCircle2, Clock3, X, Trophy, Files, Layers, Users, Wallet, Activity } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, XCircle, CheckCircle2, Clock3, X, ChevronDown, Info, TriangleAlert, Pencil, Send, Target, Gift, Trophy, Files, Layers, Users, Wallet, Activity } from "lucide-react";
 import { PayoutToolbar } from '../wallet/PayoutToolbar';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
   monthlyRewards,
   currentRewardMonth,
   type RewardOverview,
+  type RewardPolicy,
+  type RewardPolicyHistory,
   type RewardMember,
 } from "../../services/monthly-rewards.service";
 import { Modal } from "../ui/Modal";
@@ -41,6 +43,16 @@ type Action = {
   decision: "APPROVED" | "REJECTED";
   title: string;
 };
+const shopPreviewSize = 6;
+const needsRequest = (member: RewardMember) =>
+  member.eligible && !member.grant && !member.error && member.validRevenue !== null;
+
+function shopPreview(members: RewardMember[], expanded: boolean, approved: boolean) {
+  const rows = sortRewardMembers(members);
+  if (approved) rows.sort((a, b) => Number(needsRequest(b)) - Number(needsRequest(a)));
+  return expanded ? rows : rows.slice(0, shopPreviewSize);
+}
+
 export function MonthlyRewardsPanel({
   pending, periodPicker,
   initialStore, onStoreChange,
@@ -67,6 +79,7 @@ export function MonthlyRewardsPanel({
   const requestedMonth = mode === 'operator' ? null : searchParams.get('yearMonth');
   const [month, setMonth] = useState(initialMonth || (requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : currentRewardMonth()));
   useEffect(() => { if (requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) setMonth(requestedMonth); }, [requestedMonth]);
+  const [preview, setPreview] = useState<{storeId:string; policy:RewardPolicyHistory['items'][number]} | null>(null);
   const [data, setData] = useState<RewardOverview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -80,9 +93,8 @@ export function MonthlyRewardsPanel({
   const [reward, setReward] = useState("");
   const rewardTooHigh = Number(reward) > Number(target);
   const [baseline,setBaseline]=useState<MonthlyBaseline|null>(null);
-  const [baselineError,setBaselineError]=useState('');
-  useEffect(()=>{if(!creating||!storeId||mode!=='shop')return;let live=true;setBaseline(null);setBaselineError('');monthlyRewards.recommendedBaseline(storeId).then(value=>{if(live)setBaseline(value);}).catch(()=>{if(live)setBaselineError('Chưa tải được gợi ý. Bạn có thể nhập mục tiêu; máy chủ sẽ kiểm tra ngân sách khi gửi.');});return()=>{live=false;};},[creating,storeId,mode]);
-  const overIndustryBudget=baseline?.maxMonthlyBonusRate!=null&&Number(reward)>Number(target)*baseline.maxMonthlyBonusRate/100;
+  useEffect(()=>{if(!creating||!storeId||mode!=='shop')return;let live=true;setBaseline(null);monthlyRewards.recommendedBaseline(storeId).then(value=>{if(live)setBaseline(value);}).catch(()=>{if(live)setBaseline(null);});return()=>{live=false;};},[creating,storeId,mode]);
+  const overIndustryBudget=Number(target)>0&&baseline?.maxMonthlyBonusRate!=null&&Number(reward)>Number(target)*baseline.maxMonthlyBonusRate/100;
   const isAdmin=authService.getCurrentUser()?.role==='SYSTEM_ADMIN';
 
   const [action, setAction] = useState<Action | null>(null);
@@ -91,6 +103,7 @@ export function MonthlyRewardsPanel({
   const [selectedStore, setSelectedStore] = useState(initialStore ?? '');
   const [memberSearch, setMemberSearch] = useState('');
   const [memberFilter, setMemberFilter] = useState('ALL');
+  const [expandedPolicy, setExpandedPolicy] = useState<string | null>(null);
   const [memberPage, setMemberPage] = useState(1);
   const storeChoices = Array.from(new Map([
     ...(data?.policies ?? []).map(policy => [policy.storeId, { id: policy.storeId, name: policy.storeName, status: policy.status, pending: policy.members.filter(member => member.grant?.status === 'PENDING').length }] as const),
@@ -127,7 +140,7 @@ export function MonthlyRewardsPanel({
         member.validOrdersCount, member.amount == null ? null : Number(member.amount), member.error || member.status]));
     return { name: 'Thưởng tháng', columns: ['Cửa hàng', 'Chính sách', 'Trạng thái chính sách', 'KOL', 'Doanh thu hợp lệ', 'Số đơn', 'Tiền thưởng', 'Trạng thái'], rows: [...rows, ...history] };
   });
-  useEffect(() => { setMemberPage(1); setMemberSearch(''); setMemberFilter('ALL'); }, [activeStore, month]);
+  useEffect(() => { setExpandedPolicy(null); setMemberPage(1); setMemberSearch(''); setMemberFilter('ALL'); }, [activeStore, month]);
   useEffect(() => { setMemberPage(1); }, [memberSearch, memberFilter]);
   useEffect(() => {
     if (!submissionNotice) return;
@@ -210,6 +223,18 @@ export function MonthlyRewardsPanel({
     setNote('');
     setAction({ kind: 'grant', id: member.grant.id, decision, title: decision === 'APPROVED' ? `Duyệt & cộng ${money(member.grant.amount)} cho ${member.name}` : 'Từ chối đề nghị thưởng' });
   };
+  // Keep the table mounted while switching periods. Only the summary is known
+  // from history, so never reuse member balances or actions from another month.
+  const waiting = mode === 'shop' && loading && !data && preview && preview.storeId === storeId && preview.policy.yearMonth === month
+    ? preview : null;
+  const displayedPolicies: RewardPolicy[] = waiting
+    ? [{ ...waiting.policy, storeId: waiting.storeId, storeName: '', isDemo: false, members: [], reviewNote: undefined }]
+    : data?.policies ?? [];
+  const shopPicker = mode === 'shop' && showMonthPicker && (
+    <div className="reward-period-picker">
+      <VietnamMonthPicker compact value={month} max="9999-12" onChange={setMonth} disabled={busy}/>
+    </div>
+  );
   if (mode === 'kol') return <section className="monthly-rewards grid gap-4" aria-label="Thưởng doanh số tháng">
     <div className="monthly-rewards-toolbar"><VietnamMonthPicker value={month} max="9999-12" onChange={setMonth} /></div>
     {loading && <p role="status" className="p-4 text-sm text-[#7D715E]">Đang tải thưởng tháng…</p>}
@@ -217,9 +242,10 @@ export function MonthlyRewardsPanel({
     {!loading && !error && data && <KolMonthlyRewards data={data} />}
   </section>;
   return (
-    <section aria-label="Thưởng doanh số tháng" className={`monthly-rewards grid gap-4 text-[#1A1612] ${mode === 'shop' ? 'monthly-rewards-shop [&_.monthly-rewards-toolbar]:min-h-[60px] [&_.monthly-rewards-toolbar]:rounded-xl [&_.monthly-rewards-toolbar]:border [&_.monthly-rewards-toolbar]:border-[#EAE4D7] [&_.monthly-rewards-toolbar]:bg-white [&_.monthly-rewards-toolbar]:p-3 [&_.monthly-reward-summary]:grid-cols-1! sm:[&_.monthly-reward-summary]:grid-cols-[1.4fr_1fr_1fr]! [&_.monthly-reward-summary]:gap-4! [&_.monthly-reward-summary]:bg-white! [&_.monthly-reward-summary]:py-4! [&_.monthly-reward-team-table_td]:h-[72px] [&_.monthly-reward-team-table_td]:py-3! [&_.monthly-reward-progress]:mt-0! [&_.monthly-reward-progress]:flex-col [&_.monthly-reward-progress]:items-start! [&_.monthly-reward-progress]:gap-1! [&_.monthly-reward-progress-track]:h-[3px]! [&_.monthly-reward-progress-track]:w-full! [&_.monthly-reward-progress-track]:max-w-none! [&_.monthly-reward-initials]:size-7! [&_.monthly-reward-initials]:flex-[0_0_28px]!' : 'reward-admin'}`}>
+    <section aria-label="Thưởng doanh số tháng" className={`monthly-rewards grid gap-4 text-[#1A1612] ${mode === 'shop' ? 'monthly-rewards-shop' : 'reward-admin'}`}>
       {(showMonthPicker || mode === 'shop') && <div className="monthly-rewards-toolbar">
-          {showMonthPicker && <VietnamMonthPicker
+          {mode === 'shop' && <h2><Trophy size={21}/>Thưởng doanh số tháng</h2>}
+          {mode === 'operator' && showMonthPicker && <VietnamMonthPicker
             value={month}
             max="9999-12"
             onChange={setMonth}
@@ -228,7 +254,7 @@ export function MonthlyRewardsPanel({
           {mode === "shop" && (
             <div className="flex flex-wrap items-center gap-2">
             <button
-              className={button}
+              className={button + " reward-create"}
               onClick={() => {
                 setCreateMonth(currentRewardMonth(1));
                 setResubmitting(false);
@@ -241,14 +267,25 @@ export function MonthlyRewardsPanel({
             </div>
           )}
       </div>}
-      {mode === 'shop' && storeId && <ShopRewardPolicyHistory key={storeId} storeId={storeId} revision={revision} month={month} onReviewed={() => { monthlyRewards.invalidate(); setRevision(value => value + 1); }} onSelect={next => { setMonth(next); }} />}
+      {mode === 'shop' && storeId && <ShopRewardPolicyHistory key={storeId} storeId={storeId} revision={revision} month={month} onReviewed={() => { monthlyRewards.invalidate(); setRevision(value => value + 1); }} onSelect={policy => {
+        const next = policy.yearMonth;
+        if (next !== month) {
+          const ready = monthlyRewards.cached(next, storeId);
+          setPreview(ready ? null : {storeId, policy});
+          setData(ready);
+          setLoading(!ready);
+          setError('');
+          setSubmissionNotice(null);
+          setMonth(next);
+        }
+      }} />}
+      <div ref={detailRef} className="reward-detail grid min-w-0 scroll-mt-4 gap-4">
       {mode === 'shop' && submissionNotice && <div role="status" className="flex flex-wrap items-center gap-x-5 gap-y-3 !rounded border border-[#EEDFC6] border-l-[3px] border-l-[#C59B58] bg-white px-3 py-3 text-sm">
         <div className="flex min-w-0 flex-1 items-center gap-2.5"><span className="flex size-8 shrink-0 items-center justify-center rounded border border-[#EEDFC6] bg-[#FBF5EB] text-[#B88E4F]"><CheckCircle2 size={17} /></span><div><strong className="block text-[13px] font-semibold text-[#1A1612]">{submissionNotice.title}</strong><span className="text-xs text-[#7D715E]">Tháng {submissionNotice.month}</span></div></div>
         <dl className="m-0 flex items-center gap-4 text-xs sm:gap-6"><div><dt className="text-[#7D715E]">Mốc doanh số</dt><dd className="m-0 mt-1 font-semibold tabular-nums text-[#1A1612]">{money(submissionNotice.target)}</dd></div><div className="border-l border-[#EAE4D7] pl-4 sm:pl-6"><dt className="text-[#7D715E]">Tiền thưởng</dt><dd className="m-0 mt-1 font-semibold tabular-nums text-[#8F682E]">{money(submissionNotice.reward)}</dd></div></dl>
         <span className="inline-flex items-center gap-1.5 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 py-1 text-xs text-[#8F682E]"><Clock3 size={13} />Chờ kiểm duyệt</span>
         <button type="button" aria-label="Đóng thông báo tạo mốc thưởng" onClick={() => setSubmissionNotice(null)} className="inline-flex size-8 shrink-0 items-center justify-center rounded text-[#7D715E] hover:bg-[#FAF8F5] focus-visible:outline-2 focus-visible:outline-[#C59B58]"><X size={15} /></button>
       </div>}
-      <div ref={detailRef} className="grid min-w-0 scroll-mt-4 gap-4">
       <div className="min-w-0">
       {mode === 'operator' && <>
         <div className="kol-metrics customer-metrics" aria-label="Tổng quan thưởng tháng">
@@ -283,7 +320,8 @@ export function MonthlyRewardsPanel({
         </section>
       </>}
       <div className="grid min-w-0 gap-4">
-      {loading && (
+      {!displayedPolicies.length && shopPicker}
+      {loading && !waiting && (
         <p role="status" className="p-4 text-sm text-[#7D715E]">
           Đang đối soát dữ liệu thưởng…
         </p>
@@ -330,24 +368,31 @@ export function MonthlyRewardsPanel({
         </table></div> : !history.warning && <p className="m-0 px-5 py-4 text-sm text-[#7D715E]">Chưa có KOL trong kỳ này.</p>}
         {mode === 'operator' && history.members.length > 5 && <nav aria-label="Phân trang lịch sử thưởng" className="flex items-center justify-between border-t border-[#EAE4D7] p-3 text-xs text-[#7D715E]"><span>{history.members.length} KOL · Trang {memberPage}/{Math.ceil(history.members.length / 5)}</span><div className="flex gap-2"><button type="button" disabled={memberPage <= 1} onClick={() => setMemberPage(value => value - 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Trước</button><button type="button" disabled={memberPage * 5 >= history.members.length} onClick={() => setMemberPage(value => value + 1)} className="min-h-8 rounded border border-[#EAE4D7] px-3 disabled:opacity-40">Sau</button></div></nav>}
       </article>)}
-      {data?.policies.filter(policy => mode !== 'operator' || policy.storeId === activeStore).map((policy) => (
+      {displayedPolicies.filter(policy => mode !== 'operator' || policy.storeId === activeStore).map((policy) => (
         <div key={policy.id} className="grid min-w-0 gap-4">
         <article
           className="overflow-hidden rounded-2xl border border-[#EAE4D7] bg-white"
         >
-          {mode === 'shop' && <header className="monthly-reward-summary">
-            <div className="monthly-reward-identity">
-              <h3 className="flex flex-wrap items-center gap-2">{policy.name}{mode === 'shop' && <><span className="monthly-reward-status">{statuses[policy.status] || policy.status}</span><RewardReviewNoteButton policy={policy}/></>}<RewardReviewHistoryButton policy={policy}/></h3>
-              <p>{mode === 'shop' ? 'Tháng ' : `${policy.storeName} · `}{policy.yearMonth.split("-").reverse().join("/")}
-              </p>
+          {mode === 'shop' && <header className="shop-reward-overview">
+            <div className="reward-month-title">
+              {shopPicker || <h3>Tháng {policy.yearMonth.split('-').reverse().join('/')}</h3>}
+              <span className="reward-state" data-state={policy.status}>{statuses[policy.status] || policy.status}</span>
+              <RewardReviewNoteButton policy={policy}/>
+              <RewardReviewHistoryButton policy={policy}/>
             </div>
-            <div className="monthly-reward-metric"><span>Mốc doanh số</span><strong>{money(policy.targetRevenue)}</strong></div>
-            <div className="monthly-reward-metric monthly-reward-amount"><span>Tiền thưởng</span><strong>{money(policy.rewardAmount)}</strong></div>
+            {policy.name !== 'Thưởng doanh số tháng' && <p>{policy.name}</p>}
+            <div className="reward-values">
+              <div><Target aria-hidden="true"/><span>Mốc doanh số</span><strong>{money(policy.targetRevenue)}</strong></div>
+              <div><Gift aria-hidden="true"/><span>Thưởng mỗi KOL</span><strong>{money(policy.rewardAmount)}</strong></div>
+              <div><Users aria-hidden="true"/><span>KOL đạt mốc</span><strong>{waiting ? '…' : `${policy.members.filter(m => m.eligible && !m.error && m.validRevenue !== null).length} / ${policy.members.length}`}</strong></div>
+            </div>
           </header>}
-          {mode === 'shop' && policy.status === 'REJECTED' && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4D7] bg-[#FBF5EB] px-4 py-3"><div className="min-w-0 flex-1 border-l-2 border-[#C59B58] pl-3"><span className="block text-[11px] font-medium text-[#7D715E]">Lý do từ chối</span><p className="mb-0 mt-1 whitespace-pre-wrap break-words text-sm text-[#1A1612]">{policy.reviewNote?.trim() || 'Xem nhận xét xét duyệt để cập nhật chính sách.'}</p></div>{policy.yearMonth >= currentRewardMonth() && <button type="button" className="inline-flex min-h-9 shrink-0 items-center justify-center rounded border border-[#EEDFC6] bg-white px-4 text-xs font-semibold text-[#795A2D] transition-colors hover:border-[#C59B58] disabled:opacity-40" disabled={busy} onClick={() => { setCreateMonth(policy.yearMonth); setName(policy.name); setTarget(String(Number(policy.targetRevenue))); setReward(String(Number(policy.rewardAmount))); setResubmitting(true); setCreating(true); }}>Chỉnh sửa & gửi lại</button>}</div>}
-          {mode !== 'operator' && policy.status === 'APPROVED' && <div className="reward-roster-summary">
+          {mode === 'shop' && <div className="reward-roster-summary">
             <span>Kết quả thưởng</span>
-            <div><span><strong>{policy.members.filter(member => member.grant?.status === 'PAID').length}</strong> Đã cộng ví</span><span><strong>{policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length}</strong> Đạt chỉ tiêu · Chưa cộng ví</span></div>
+            {waiting ? <span role="status">Đang đối soát…</span> : policy.status === 'APPROVED' && <div>
+              <span><Wallet size={15} aria-hidden="true"/>Đã cộng ví <strong>{policy.members.filter(member => member.grant?.status === 'PAID').length}</strong></span>
+              <span><Clock3 size={15} aria-hidden="true"/>Chưa cộng ví <strong>{policy.members.filter(member => member.eligible && !member.error && member.validRevenue !== null && member.grant?.status !== 'PAID').length}</strong></span>
+            </div>}
           </div>}
           {mode === 'operator' && <PayoutToolbar title="Theo dõi KOL" search={memberSearch} onSearch={setMemberSearch} placeholder="Tìm tên KOL"
             status={{ label:'Lọc kết quả thưởng KOL', value:memberFilter, onChange:setMemberFilter, options:[
@@ -355,7 +400,7 @@ export function MonthlyRewardsPanel({
               {value:'ELIGIBLE',label:'Đạt chỉ tiêu'}, {value:'PAID',label:'Đã cộng ví'}
             ]}}/>}
           <div className="overflow-x-auto">
-            <table className="monthly-reward-table monthly-reward-team-table w-full text-left text-sm">
+            <table aria-busy={!!waiting} className="monthly-reward-table monthly-reward-team-table w-full text-left text-sm">
               <colgroup><col style={{width:'25%'}}/><col style={{width:'22%'}}/><col style={{width:'16%'}}/><col style={{width:'17%'}}/><col style={{width:'20%'}}/></colgroup>
               <thead className="bg-[#FDFCF9] text-xs text-[#7D715E]">
                 <tr>
@@ -369,14 +414,22 @@ export function MonthlyRewardsPanel({
                 </tr>
               </thead>
               <tbody>
-                {(mode === 'operator' ? results.slice((page - 1) * membersPerPage, page * membersPerPage) : sortRewardMembers(policy.members)).map((member) => (
+                {waiting && Array.from({length:shopPreviewSize}, (_, i) => (
+                  <tr key={i} aria-hidden="true" className="reward-loading-row">
+                    <td/><td/><td/><td/><td/>
+                  </tr>
+                ))}
+                {(mode === 'operator' ? results.slice((page - 1) * membersPerPage, page * membersPerPage) : shopPreview(policy.members, expandedPolicy === policy.id, policy.status === 'APPROVED')).map((member) => {
+                  const canRequest = mode === 'shop' && policy.status === 'APPROVED' && needsRequest(member);
+                  const showEstimate = !member.grant && member.validRevenue !== null && !member.error && (mode === 'operator' || member.eligible);
+                  return (
                   <tr
                     key={member.collaboratorId}
                     className="border-t border-[#EAE4D7]"
                     data-reward-state={member.grant?.status ?? (member.eligible ? 'ELIGIBLE' : 'TRACKING')}
                   >
                     <td className="p-4">
-                      <div className="monthly-reward-person"><span aria-hidden="true" className="monthly-reward-initials">{mode === "operator" && member.avatarUrl && <img alt="" src={member.avatarUrl} onError={e => { e.currentTarget.hidden = true; }}/>}{member.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><div><strong>{member.name}</strong><span className="monthly-reward-order-count">{member.validOrdersCount} đơn{member.grant?.status === 'PAID' ? ' · Đã nhận thưởng' : member.eligible && !member.error && member.validRevenue !== null ? ' · Đạt chỉ tiêu' : ''}</span></div></div>
+                      <div className="monthly-reward-person"><span aria-hidden="true" className="monthly-reward-initials">{member.avatarUrl && <img alt="" src={member.avatarUrl} onError={e => { e.currentTarget.hidden = true; }}/>}{member.name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('')}</span><div><strong>{member.name}</strong><span className="monthly-reward-order-count">{member.validOrdersCount} đơn{member.grant?.status === 'PAID' ? ' · Đã nhận thưởng' : member.eligible && !member.error && member.validRevenue !== null ? ' · Đạt chỉ tiêu' : ''}</span></div></div>
                     </td>
                     <td className="p-4">
                       <strong className="monthly-reward-revenue tabular-nums">
@@ -393,11 +446,11 @@ export function MonthlyRewardsPanel({
                       </div>}
                     </td>
                     <td className={`monthly-reward-bonus p-4 text-right font-semibold tabular-nums ${Number(member.grant?.amount ?? member.estimatedReward) > 0 ? 'is-positive' : ''}`}>
-                      {(member.validRevenue === null || member.error) && !member.grant ? '—' : money(member.grant?.amount ?? member.estimatedReward)}
-                      {!member.grant && member.validRevenue !== null && !member.error && <span className="mt-1 block text-[11px] font-normal text-[#7D715E]">Dự tính</span>}
+                      {!showEstimate && !member.grant ? '—' : money(member.grant?.amount ?? member.estimatedReward)}
+                      {mode === 'operator' && showEstimate && <span className="mt-1 block text-[11px] font-normal text-[#7D715E]">Dự tính</span>}
                     </td>
                     <td className="p-4 text-center">
-                      <span className={`monthly-reward-row-status ${member.grant || member.eligible ? 'is-active' : ''}`} data-status={member.grant?.status}>
+                      {!canRequest && <span className={`monthly-reward-row-status ${member.grant || member.eligible ? 'is-active' : ''}`} data-status={member.grant?.status}>
                         {mode === 'operator' && !member.grant && !member.eligible && !member.error && member.validRevenue !== null && <Activity size={15} aria-hidden="true"/>}
                         {member.grant
                           ? statuses[member.grant.status]
@@ -406,7 +459,7 @@ export function MonthlyRewardsPanel({
                           : member.eligible
                             ? "Đạt chỉ tiêu · Chưa gửi duyệt"
                             : "Đang theo dõi"}
-                      </span>
+                      </span>}
                       {mode === 'operator' && member.grant?.status === 'PENDING' && <div className="mt-2 flex flex-wrap justify-center gap-1.5"><button type="button" disabled={busy || policy.status !== 'APPROVED' || !!member.error || !member.eligible} onClick={() => selectGrant(member, 'APPROVED')} className="min-h-8 rounded border border-[#EEDFC6] bg-[#FBF5EB] px-2 text-xs font-medium text-[#795A2D] disabled:opacity-40">Duyệt & cộng ví</button><button type="button" disabled={busy} onClick={() => selectGrant(member, 'REJECTED')} className="min-h-8 rounded border border-[#EAE4D7] px-2 text-xs text-[#DC2626] disabled:opacity-40">Từ chối</button></div>}
                       {member.grant?.paidAt && <time dateTime={member.grant.paidAt} className="mt-1 block text-[11px] text-[#7D715E]">{new Date(member.grant.paidAt).toLocaleDateString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'})}</time>}
                       {member.grant?.reviewNote && !(member.grant.status === 'PAID' && member.grant.reviewNote.trim().toLocaleLowerCase('vi-VN') === 'đủ điều kiện') && (
@@ -414,12 +467,9 @@ export function MonthlyRewardsPanel({
                           {member.grant.reviewNote}
                         </p>
                       )}
-                      {mode === "shop" &&
-                        policy.status === "APPROVED" &&
-                        member.eligible &&
-                        !member.grant && (
+                      {canRequest && (
                           <button
-                            className={`${button} mx-auto mt-2`}
+                            className={`${button} relative mx-auto reward-request`}
                             disabled={busy}
                             onClick={() =>
                               void run(() =>
@@ -430,20 +480,29 @@ export function MonthlyRewardsPanel({
                               )
                             }
                           >
-                            Gửi duyệt
+                            <i className="reward-alert-dot" aria-hidden="true"/>Gửi duyệt
                           </button>
                         )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
-            {!(mode === 'operator' ? results.length : policy.members.length) && (
+            {!waiting && !(mode === 'operator' ? results.length : policy.members.length) && (
               <p className="p-4 text-sm text-[#7D715E]">
                 Không có KOL phù hợp trong danh sách.
               </p>
             )}
           </div>
+          {waiting && <div className="reward-expand" aria-hidden="true">&nbsp;</div>}
+          {mode === 'shop' && policy.members.length > shopPreviewSize && (
+            <button type="button" className="reward-expand" aria-expanded={expandedPolicy === policy.id}
+              onClick={() => setExpandedPolicy(expandedPolicy === policy.id ? null : policy.id)}>
+              {expandedPolicy === policy.id ? 'Thu gọn' : `Xem thêm ${policy.members.length - shopPreviewSize} KOL`}
+              <ChevronDown size={16}/>
+            </button>
+          )}
           {mode === 'operator' && pageCount > 1 && <nav aria-label="Phân trang KOL thưởng tháng" className="reward-admin-pages">
             <button type="button" aria-label="Trang trước" disabled={page === 1} onClick={() => setMemberPage(page - 1)}><ChevronLeft size={15}/></button>
             {Array.from({length: Math.min(3, pageCount)}, (_, index) => firstPage + index).map(n =>
@@ -456,6 +515,29 @@ export function MonthlyRewardsPanel({
       </div>
       </div>
       </div>
+      {mode === 'shop' && data?.policies.filter(policy =>
+        policy.storeId === storeId && policy.yearMonth === month && policy.status === 'REJECTED'
+      ).map(policy => (
+        <aside key={policy.id} className="reward-rejection" role="status">
+          <TriangleAlert size={21} aria-hidden="true"/>
+          <div>
+            <strong>Lý do từ chối</strong>
+            <p>{policy.reviewNote?.trim() || 'Xem nhận xét xét duyệt để cập nhật chính sách.'}</p>
+          </div>
+          {policy.yearMonth >= currentRewardMonth() && (
+            <button type="button" disabled={busy} onClick={() => {
+              setCreateMonth(policy.yearMonth);
+              setName(policy.name);
+              setTarget(String(Number(policy.targetRevenue)));
+              setReward(String(Number(policy.rewardAmount)));
+              setResubmitting(true);
+              setCreating(true);
+            }}>
+              <Pencil size={15} aria-hidden="true"/>Chỉnh sửa & gửi lại
+            </button>
+          )}
+        </aside>
+      ))}
       {creating && (
         <Modal
           isOpen
@@ -463,10 +545,11 @@ export function MonthlyRewardsPanel({
           onClose={() => {
             if (!busy) setCreating(false);
           }}
-          maxWidth="xl"
+          maxWidth="3xl" stickyHeader icon={<Trophy size={20}/>}
+          className="reward-window reward-create-dialog" bodyClassName="p-0!"
         >
           <form
-            className="grid gap-4"
+            className="reward-policy-form"
             onSubmit={(event) => {
               event.preventDefault();
               if (!storeId) return;
@@ -483,8 +566,6 @@ export function MonthlyRewardsPanel({
               });
             }}
           >
-            {baseline&&<div className="rounded border border-[#EEDFC6] bg-[#FBF5EB] p-3 text-xs text-[#7D715E]"><p className="m-0">{baseline.note}</p><div className="mt-2 flex flex-wrap gap-2">{baseline.suggestions.map(item=><button key={item.name} type="button" className={button} onClick={()=>{setTarget(String(item.targetRevenue));if(item.maxReward!=null)setReward(String(Math.floor(item.maxReward)));}}>{item.name}: {money(item.targetRevenue)}</button>)}</div>{baseline.maxMonthlyBonusRate!=null&&<p className="mb-0 mt-2">Ngân sách ngành: tối đa {baseline.maxMonthlyBonusRate}% mục tiêu = {money(Number(target)*baseline.maxMonthlyBonusRate/100)}. Vượt mức này cần Admin duyệt.</p>}</div>}
-            {baselineError&&<p role="status" className="m-0 text-xs text-[#7D715E]">{baselineError}</p>}
             <div className="grid gap-2 text-sm">
               <span>Kỳ áp dụng</span>
               <VietnamMonthPicker
@@ -507,37 +588,42 @@ export function MonthlyRewardsPanel({
                 className={input}
               />
             </label>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="reward-policy-amounts">
               <label className="grid gap-2 text-sm">
-                KPI doanh số sạch (đ)
-                <VndAmountInput
-                  required
-                  pattern="[1-9][0-9]{0,11}"
-                  value={target}
-                  onAmountChange={setTarget}
-                  className={input}
-                />
+                Mốc doanh số đối soát
+                <span className="reward-money-field">
+                  <VndAmountInput
+                    placeholder="Ví dụ: 10.000.000"
+                    required
+                    pattern="[1-9][0-9]{0,11}"
+                    value={target}
+                    onAmountChange={setTarget}
+                    className={input}
+                  />
+                  <span aria-hidden="true">₫</span>
+                </span>
               </label>
               <label className="grid gap-2 text-sm">
-                Tiền thưởng (đ)
-                <VndAmountInput
-                  required
-                  pattern="[1-9][0-9]{0,11}"
-                  value={reward}
-                  aria-invalid={rewardTooHigh}
-                  aria-describedby={rewardTooHigh ? 'monthly-reward-error' : undefined}
-                  onAmountChange={setReward}
-                  className={input}
-                />
+                Tiền thưởng mỗi KOL
+                <span className="reward-money-field">
+                  <VndAmountInput
+                    placeholder="Ví dụ: 500.000"
+                    required
+                    pattern="[1-9][0-9]{0,11}"
+                    value={reward}
+                    aria-invalid={rewardTooHigh}
+                    aria-describedby={rewardTooHigh ? 'monthly-reward-error' : undefined}
+                    onAmountChange={setReward}
+                    className={input}
+                  />
+                  <span aria-hidden="true">₫</span>
+                </span>
               </label>
             </div>
-            {overIndustryBudget&&!rewardTooHigh&&<p role="status" className="m-0 text-sm text-[#93672D]">Tiền thưởng vượt ngân sách ngành; đề nghị sẽ chuyển Admin duyệt ngoại lệ.</p>}
+            {overIndustryBudget&&!rewardTooHigh&&<p role="status" className="m-0 text-sm text-[#93672D]">Vượt ngân sách ngành. Đề nghị sẽ chuyển Admin duyệt ngoại lệ.</p>}
             {rewardTooHigh && <p id="monthly-reward-error" role="alert" className="m-0 text-sm text-[#DC2626]">Tiền thưởng không được vượt KPI doanh số sạch ({money(target)}).</p>}
-            <p className="m-0 text-xs text-[#7D715E]">
-              Gửi System Manager/Admin kiểm duyệt. Thưởng tháng không tự động
-              thay đổi cấp bậc KOL.
-            </p>
-            <div className="flex justify-end gap-2">
+            <div className="reward-policy-actions">
+              <p><Info size={18} aria-hidden="true"/>Thưởng cần được duyệt trước khi áp dụng và không làm thay đổi cấp bậc KOL.</p>
               <button
                 type="button"
                 disabled={busy}
@@ -547,7 +633,7 @@ export function MonthlyRewardsPanel({
                 Hủy
               </button>
               <button type="submit" disabled={busy || rewardTooHigh} className={button}>
-                {busy ? 'Đang gửi…' : resubmitting ? 'Gửi lại kiểm duyệt' : 'Gửi kiểm duyệt'}
+                <Send size={15}/>{busy ? 'Đang gửi…' : resubmitting ? 'Gửi lại kiểm duyệt' : 'Gửi kiểm duyệt'}
               </button>
             </div>
           </form>

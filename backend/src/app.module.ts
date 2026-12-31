@@ -1,3 +1,4 @@
+import { SupportController } from './modules/support.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -105,7 +106,7 @@ import { scheduleOptions } from './core/config/schedule.options';
     ReturnModule,
     PricingModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, SupportController],
   providers: [AppService, JwtStrategy],
 })
 export class AppModule {}

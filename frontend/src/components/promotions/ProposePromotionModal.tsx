@@ -8,7 +8,7 @@ import {
   Search,
   Loader2,
   HelpCircle,
-  Percent,
+  CheckCheck, SquareMinus, Percent, Calculator, Package, Send, TriangleAlert,
 } from 'lucide-react';
 import {
   pricingApi,
@@ -89,8 +89,8 @@ export function ProposePromotionModal({
 
   // Catalog list normalization
   const availableCatalog = useMemo(() => {
-    if (catalog.length > 0) return catalog;
     if (initialProduct) return [initialProduct];
+    if (catalog.length > 0) return catalog;
     if (initialSelected.length > 0) return initialSelected;
     return [];
   }, [catalog, initialProduct, initialSelected]);
@@ -171,7 +171,7 @@ export function ProposePromotionModal({
   const rates=entry?.pricing;
   const reserve:[number,number]|null=rates?[rates.voucherPercent/100,(rates.commissionPercent+rates.monthlyBonusPercent)/100]:null;
   const minSafePrice = floorPrice != null && reserve ? calculateMinSafePrice(floorPrice,...reserve) : null;
-  const singleBelowFloor = minSafePrice != null && computedProposedPrice < minSafePrice;
+  const singleBelowFloor = floorPrice != null && computedProposedPrice < (minSafePrice ?? floorPrice);
   const singleMaxLoss =
     floorPrice != null && reserve && singleBelowFloor
       ? estimateMaxLossPerUnit(computedProposedPrice, floorPrice,...reserve)
@@ -185,12 +185,7 @@ export function ProposePromotionModal({
   const singleEffectivePercent = listPrice > 0 ? Math.round((singleSavings / listPrice) * 100) : 0;
 
   // Batch Mode Calculations
-  const filteredBatchCatalog = availableCatalog.filter((p) =>
-    `${p.title || ''} ${p.sku || ''}`.toLowerCase().includes(batchSearchQuery.toLowerCase().trim()),
-  );
-
-  const batchItemsWithCalculations = availableCatalog
-    .filter((p) => batchSelectedIds.includes(p.id))
+  const catalogPrices = availableCatalog
     .map((p) => {
       const pList = Number(p.listPrice ?? p.price ?? 0);
       const pFloor = p.floorPrice != null ? Number(p.floorPrice) : null;
@@ -220,6 +215,12 @@ export function ProposePromotionModal({
       };
     });
 
+  const filteredCatalog = catalogPrices.filter(({ product: p }) =>
+    `${p.title || ''} ${p.sku || ''}`.toLowerCase().includes(batchSearchQuery.toLowerCase().trim()),
+  );
+
+  const selectedIds = new Set(batchSelectedIds);
+  const batchItemsWithCalculations = catalogPrices.filter(({ product }) => selectedIds.has(product.id));
   const anyBatchViolating = batchItemsWithCalculations.some((item) => !item.isValid);
   const totalBatchSelected = batchItemsWithCalculations.length;
 
@@ -232,10 +233,12 @@ export function ProposePromotionModal({
 
   const handleSelectAllBatch = () => {
     setBatchSelectedIds(availableCatalog.map((p) => p.id));
+    toast.success(`Đã chọn tất cả ${availableCatalog.length} sản phẩm`, { id: 'promotion-selection' });
   };
 
   const handleClearAllBatch = () => {
     setBatchSelectedIds([]);
+    toast.success(`Đã bỏ chọn ${totalBatchSelected} sản phẩm`, { id: 'promotion-selection' });
   };
 
   const handleToggleBatchProduct = (id: string) => {
@@ -340,7 +343,7 @@ export function ProposePromotionModal({
   const previewTargets = selectedVariant ? [selectedVariant] : variants.length ? variants : [activeProduct];
   const previewPrices: number[] = previewTargets.filter(Boolean).map((item: any) => Number(item.listPrice ?? item.price ?? listPrice));
   const previewFloors: number[] = previewTargets.filter(Boolean).map((item: any) => item.floorPrice ?? activeProduct?.floorPrice).filter((value: any) => value != null).map(Number);
-  const belowActualFloor = floorPrice != null && computedProposedPrice < floorPrice;
+  const durationDays = (parseVietnamDateTime(endsAt) - parseVietnamDateTime(startsAt)) / 86400000;
   const belowFloorVariants = computedProposedPrice > 0 ? (selectedVariant ? [selectedVariant] : variants)
     .filter((variant: any) => {
       const floor = variant.floorPrice ?? activeProduct?.floorPrice;
@@ -349,83 +352,138 @@ export function ProposePromotionModal({
     .map((variant: any) => variant.name || variant.sku)
     .filter(Boolean) : [];
   const inputClass = 'w-full min-w-0 border border-[#EAE4D7] bg-white px-3 text-sm text-[#1A1612] outline-none focus:border-[#C59B58]';
-  const productContent = (item: any) => <span className="flex min-w-0 items-center gap-2"><img src={getSafeProductImageUrl(item.imageUrl, item.title, '')} onError={handleProductImageError} alt="" className="size-8! shrink-0 rounded-md border border-[#EAE4D7] bg-white object-contain"/><span className="min-w-0 text-left"><strong className="line-clamp-2 text-xs font-semibold">{item.title}</strong><span className="block text-[11px] text-[#7D715E] tabular-nums">{money(item.listPrice ?? item.price)}{item.sku ? ` · SKU ${item.sku}` : ''}</span></span></span>;
+  const productContent = (item: any) => <span className="flex min-w-0 items-center gap-2"><img src={getSafeProductImageUrl(item.imageUrl, item.title, '')} onError={handleProductImageError} alt="" className="shrink-0 rounded-[6px]! border border-[#EAE4D7] bg-white object-contain"/><span className="min-w-0 text-left"><strong title={item.title} className="block truncate text-[17px] font-bold">{item.title}</strong><span className="block text-[11px] text-[#7D715E] tabular-nums">{money(item.listPrice ?? item.price)}</span></span></span>;
   const variantContent = (item: any, variant?: any) => <span className="promotion-variant-option"><img src={getSafeProductImageUrl(variant?.imageUrl || item?.imageUrl, item?.title, '')} onError={handleProductImageError} alt=""/><span><strong>{item?.title}</strong><small>{variant ? `Phân loại: ${variant.name || 'Mặc định'}${variant.sku ? ` · SKU: ${variant.sku}` : ''}` : item?.variants?.length > 1 ? `Tất cả phân loại · ${item.variants.length} SKU` : `SKU: ${item?.sku || 'Chưa ghi nhận'}`}</small></span>{(variant || !item?.variants?.length) && <b>{money(variant?.listPrice ?? variant?.price ?? item?.listPrice ?? item?.price)}</b>}</span>;
-  const singleProductOptions = (initialProduct ? [initialProduct] : availableCatalog).flatMap(item => {
+  const singleProductOptions = (activeProduct ? [activeProduct] : []).flatMap(item => {
     const itemVariants = item.variants || [];
     const all = { value: `${item.id}:ALL`, label: `${item.title} ${item.sku || ''} Tất cả phân loại`, content: variantContent(item) };
     return itemVariants.length ? [...(itemVariants.length > 1 ? [all] : []), ...itemVariants.map((variant: any) => ({ value: `${item.id}:${variant.id}`, label: `${item.title} ${variant.name || ''} ${variant.sku || ''}`, content: variantContent(item, variant) }))] : [all];
   });
   return <div ref={schedulePopoverRoot} role="dialog" aria-modal="true" aria-labelledby="promo-modal-title" className="promotion-proposal-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#231D15]/40 p-3 backdrop-blur-xs">
-    <div className="promotion-light-dialog">
+    <div className="promotion-light-dialog proposal-unified">
       <header className="promotion-light-header">
-        <div className="flex items-center gap-2"><span className="promotion-title-icon"><Percent size={19} aria-hidden="true"/></span><h2 id="promo-modal-title">Đề xuất giảm giá</h2><div className="relative"><button type="button" aria-label="Cơ chế duyệt" aria-expanded={showMakerCheckerInfo} onClick={() => setShowMakerCheckerInfo(value => !value)} className="grid size-7 place-items-center text-[#7D715E]"><HelpCircle size={16}/></button>
-          {showMakerCheckerInfo && <p className="absolute left-0 top-full z-50 mt-1 w-60 rounded-lg border border-[#EAE4D7] bg-white p-3 text-xs leading-relaxed shadow-lg">Đề xuất chờ Vận hành duyệt. Trường hợp dưới ngưỡng bảo toàn thu cần Admin duyệt ngoại lệ.</p>}
+        <div className="flex items-center gap-3"><span className="promotion-title-icon"><Percent size={19} aria-hidden="true"/></span><h2 id="promo-modal-title">Đề xuất giảm giá</h2><div className="relative"><button type="button" aria-label="Cơ chế duyệt" aria-expanded={showMakerCheckerInfo} onClick={() => setShowMakerCheckerInfo(value => !value)} className="grid size-7 place-items-center text-[#7D715E]"><HelpCircle size={16}/></button>
+          {showMakerCheckerInfo && <p className="absolute left-0 top-full z-50 mt-1 w-60 rounded-none! border border-[#EAE4D7] bg-white p-3 text-xs leading-relaxed shadow-lg">Đề xuất chờ Vận hành duyệt. Trường hợp dưới ngưỡng bảo toàn thu cần Admin duyệt ngoại lệ.</p>}
         </div></div>
         <div className="flex items-center gap-3">{!initialProduct && availableCatalog.length > 1 && <div className="promotion-mode-switch" role="group" aria-label="Phạm vi giảm giá">{(['single', 'batch'] as const).map(value => <button type="button" key={value} disabled={submitting} aria-pressed={mode === value} onClick={() => { setMode(value); setErrorMessage(null); }} className="border border-transparent px-3 text-xs font-semibold aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#79592C]">{value === 'single' ? 'Một sản phẩm' : 'Nhiều sản phẩm'}</button>)}</div>}
           <button type="button" aria-label="Đóng cửa sổ" disabled={submitting} onClick={onClose} className="grid size-8 place-items-center rounded-lg text-[#7D715E] hover:bg-[#FBF5EB]"><X size={18}/></button>
         </div>
       </header>
-      <form id="promotion-proposal-form" onSubmit={handleSubmit} className="promotion-light-body" data-mode={mode}>
+      <form id="promotion-proposal-form" onSubmit={handleSubmit} className="promotion-light-body" data-scope={mode}>
         <fieldset disabled={submitting} className="contents">
-          <section className="promotion-light-products space-y-3">
-            <h3 className="text-sm font-semibold">Sản phẩm</h3>
-            {mode === 'single' ? <>
-              <Select aria-label="Sản phẩm và phân loại giảm giá" portal value={activeProduct ? `${activeProduct.id}:${selectedVariant?.id || 'ALL'}` : ''} searchable={singleProductOptions.length > 8}
-                triggerContent={activeProduct ? variantContent(activeProduct, selectedVariant) : undefined} options={singleProductOptions}
-                onChange={event => { const [productId, variantId] = event.target.value.split(':'); setSelectedProductId(productId); setSelectedVariantId(variantId === 'ALL' ? '' : variantId); setIsManualPriceOverride(false); setErrorMessage(null); }} className="promotion-product-select promotion-variant-select w-full" />
-            </> : <>
-              <div className="promotion-batch-toolbar"><span className="text-[#7D715E]">Đã chọn {totalBatchSelected}/{availableCatalog.length}</span><div className="promotion-batch-selection"><button type="button" onClick={handleSelectAllBatch}>Chọn tất cả</button><button type="button" onClick={handleClearAllBatch} className="promotion-batch-clear">Bỏ chọn tất cả</button></div></div>
-              <label className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]"/><input aria-label="Tìm sản phẩm giảm giá" value={batchSearchQuery} onChange={event => setBatchSearchQuery(event.target.value)} placeholder="Tìm tên, SKU…" className={`${inputClass} pl-9`}/></label>
-              <div className="promotion-batch-list" tabIndex={0} role="region" aria-label="Chọn sản phẩm giảm giá">{filteredBatchCatalog.map(item => {
-                const calculated = batchItemsWithCalculations.find(value => value.product.id === item.id);
-                return <label key={item.id} className="flex min-h-16 cursor-pointer items-center gap-2 py-2"><input type="checkbox" checked={batchSelectedIds.includes(item.id)} onChange={() => handleToggleBatchProduct(item.id)} aria-label={`Chọn ${item.title}`}/><span className="min-w-0 flex-1">{productContent(item)}</span>{calculated && <span className={`shrink-0 text-right text-[11px] tabular-nums ${calculated.isValid ? 'text-[#90682F]' : 'text-[#DC2626]'}`}>{money(calculated.proposedPrice)}{!calculated.isValid && <small className="mt-1 block">Cần điều chỉnh</small>}</span>}</label>;
-              })}{!filteredBatchCatalog.length && <p className="py-6 text-center text-xs text-[#7D715E]">Không có sản phẩm phù hợp.</p>}</div>
-            </>}
-          </section>
-          <section className="promotion-light-settings space-y-3">
-            <h3 className="text-sm font-semibold">Mức giảm</h3>
-            <div className="promotion-discount-tabs grid grid-cols-2 gap-2" role="group" aria-label="Cách giảm giá">{(['PERCENTAGE','FIXED_AMOUNT'] as const).map(value => <button type="button" key={value} aria-pressed={discountType === value} onClick={() => { setDiscountType(value); setIsManualPriceOverride(false); }} className="h-10 border border-transparent bg-white text-xs font-semibold text-[#655A49] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#79592C]">{value === 'PERCENTAGE' ? 'Theo %' : 'Theo số tiền'}</button>)}</div>
-            <div className="grid items-center gap-2 sm:grid-cols-[minmax(100px,1fr)_minmax(0,2fr)]"><label htmlFor="promotion-discount" className="sr-only">Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(₫)'}</label>
-              <input id="promotion-discount" type="number" min={discountType === 'PERCENTAGE' ? 1 : 1000} max={discountType === 'PERCENTAGE' ? 90 : undefined} step={discountType === 'PERCENTAGE' ? 1 : 1000} required
-                value={discountType === 'PERCENTAGE' ? discountPercent : fixedDiscountAmount} onChange={event => { const value = event.target.value === '' ? '' : Number(event.target.value); if (discountType === 'PERCENTAGE') setDiscountPercent(value); else setFixedDiscountAmount(value); setIsManualPriceOverride(false); }} className={`${inputClass} font-semibold tabular-nums`}/>
-              <div className="grid grid-cols-4 gap-2">{(discountType === 'PERCENTAGE' ? [10,15,20,25] : [30000,50000,100000,150000]).map(value => <button type="button" key={value} aria-pressed={Number(discountType === 'PERCENTAGE' ? discountPercent : fixedDiscountAmount) === value} onClick={() => { if (discountType === 'PERCENTAGE') handlePresetPercent(value); else { setFixedDiscountAmount(value); setIsManualPriceOverride(false); } }} className="h-8 border border-[#EAE4D7] text-xs tabular-nums aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]">{discountType === 'PERCENTAGE' ? `${value}%` : `${value/1000}K`}</button>)}</div>
+          <section className="promotion-light-products">
+            <div className="flex items-center justify-between">
+              <h3>Chọn sản phẩm</h3>
+              <span className="text-xs">Đã chọn {mode === 'single' ? Number(Boolean(activeProduct)) : totalBatchSelected}/{availableCatalog.length}</span>
             </div>
-          </section>
-          {mode === 'single' && (
-              <section className="promotion-light-preview" aria-label="Xem trước giá"><h3 className="mb-2 text-sm font-semibold">Xem trước giá</h3>
+              <label className="relative block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7D715E]"/><input aria-label="Tìm sản phẩm giảm giá" value={batchSearchQuery} onChange={event => setBatchSearchQuery(event.target.value)} placeholder="Tìm tên sản phẩm, SKU..." className={`${inputClass} pl-9`}/></label>
+            <div className="proposal-list-head">
+              <span>Sản phẩm</span>
+              {mode === 'batch' && <div className="proposal-selection-actions">
+                <button type="button" disabled={totalBatchSelected === availableCatalog.length} onClick={handleSelectAllBatch}><CheckCheck size={15} aria-hidden="true"/>Chọn tất cả</button>
+                <button type="button" disabled={!totalBatchSelected} onClick={handleClearAllBatch}><SquareMinus size={14} aria-hidden="true"/>Bỏ chọn tất cả</button>
+              </div>}
+              <span>Giá sau giảm</span>
+            </div>
+            <div className="proposal-rows" role="region" aria-label="Chọn sản phẩm giảm giá">
+              {filteredCatalog.map(({ product: item, proposedPrice, isValid }) => {
+                const single = mode === 'single';
+                const checked = single ? activeProduct?.id === item.id : selectedIds.has(item.id);
+                const invalid = !single && checked && !isValid;
+                return <label key={item.id}>
+                  <input type={single ? 'radio' : 'checkbox'} name="promotion-products" checked={checked}
+                    aria-label={`Chọn ${item.title}`} onChange={() => {
+                      if (single) {
+                        setSelectedProductId(item.id);
+                        setSelectedVariantId('');
+                        setIsManualPriceOverride(false);
+                      } else handleToggleBatchProduct(item.id);
+                      setErrorMessage(null);
+                    }}/>
+                  {productContent(single && checked ? {...item, listPrice} : item)}
+                  <span className={invalid ? 'text-[#DC2626]' : 'text-[#805B27]'}>
+                    {money(single && checked ? computedProposedPrice : proposedPrice)}
+                    {invalid && <small className="block">Cần điều chỉnh</small>}
+                  </span>
+                </label>;
+              })}
+              {!filteredCatalog.length && <p className="py-6 text-center text-xs text-[#7D715E]">Không có sản phẩm phù hợp.</p>}
+            </div>
+            {mode === 'single' && <>
+              <details className="proposal-price-detail" key={activeProduct?.id}>
+                <summary className="cursor-pointer" title="Xem trước giá và chọn phân loại">
+                  {variants.length > 1 ? selectedVariant?.name || 'Phân loại' : 'Chi tiết giá'} ▾
+                </summary>
+                <section className="promotion-light-preview" aria-label="Xem trước giá">
+                  <h3 className="flex items-center gap-2"><Calculator size={16}/>Xem trước giá</h3>
+            {mode === 'single' && variants.length > 1 && <Select aria-label="Sản phẩm và phân loại giảm giá" portal
+              value={`${activeProduct.id}:${selectedVariant?.id || 'ALL'}`} options={singleProductOptions}
+              triggerContent={<span className="text-xs">{selectedVariant?.name || `Tất cả phân loại · ${variants.length} SKU`}</span>}
+              onChange={event => {
+                const variantId = event.target.value.split(':')[1];
+                setSelectedVariantId(variantId === 'ALL' ? '' : variantId);
+                setIsManualPriceOverride(false);
+                setErrorMessage(null);
+              }} className="promotion-variant-select w-full"/>}
                 <dl className="space-y-3 text-xs">
                   <div className="promotion-proposed-price">
                     <dt className="font-semibold">Giá sau giảm</dt>
-                    <dd className={`text-2xl font-bold tabular-nums ${belowActualFloor ? 'text-[#DC2626]' : 'text-[#231D15]'}`}>{computedProposedPrice > 0 ? money(computedProposedPrice) : '—'}</dd>
+                    <dd className="text-2xl font-bold tabular-nums text-[#1A1612]">{computedProposedPrice > 0 ? money(computedProposedPrice) : '—'}</dd>
                     {!selectedVariantId && variants.length > 1 && <dd className="text-[11px] text-[#7D715E]">Áp dụng chung {variants.length} biến thể</dd>}
                   </div>
                   <div className="flex items-start justify-between gap-3"><dt className="text-[#7D715E]">Giá niêm yết</dt><dd className="text-right font-medium tabular-nums">{range(previewPrices)}</dd></div>
                   <div className="flex items-start justify-between gap-3"><dt className="inline-flex items-center gap-1 text-[#7D715E]">Giá sàn <span title={minSafePrice==null?'Chưa có dự toán theo ngành':`Giá gợi ý theo ngành: ${money(minSafePrice)}. Đã tính voucher, hoa hồng và thưởng tháng.`} className="cursor-help"><HelpCircle size={13}/></span></dt><dd className="text-right font-medium tabular-nums">{range(previewFloors)}</dd></div>
                   <div className="flex items-start justify-between gap-3"><dt className="text-[#7D715E]">Khách tiết kiệm</dt><dd className="text-right tabular-nums">{range(previewPrices.map(value => Math.max(0, value - computedProposedPrice)))}{previewPrices.every(value => value === listPrice) ? ` (${singleEffectivePercent}%)` : ''}</dd></div>
                 </dl>
-                {belowFloorVariants.length > 0 && <p className="promotion-floor-variants">Dưới giá sàn · {belowFloorVariants.join(', ')}</p>}
-                {(floorPrice == null || !singlePriceValid || singleBelowFloor) && <p className={`promotion-review-notice ${!singlePriceValid || floorPrice == null ? 'text-[#DC2626]' : 'text-[#90682F]'}`}>
-                  {floorPrice == null ? 'Thiếu giá sàn; cần bổ sung trước khi gửi.' : singleAboveOrEqualList ? 'Giá sau giảm phải thấp hơn giá hiện tại của các biến thể.' : singleBelowFloor ? 'Cần Admin duyệt ngoại lệ.' : 'Nhập mức giảm hợp lệ.'}
-                  {singleBelowFloor && singleMaxLoss > 0 && <span className="mt-1 block text-[11px]" title="Ước tính theo kịch bản voucher 10% và thù lao 25%">Thiếu hụt dự kiến tối đa {money(singleMaxLoss)}/sản phẩm.</span>}
-                </p>}
-              </section>
-          )}
-          <section className="promotion-light-schedule space-y-3">
-            <div className="space-y-2"><h4 className="text-xs font-medium">Thời gian áp dụng <span className="ml-1 text-[11px] font-normal text-[#7D715E]">· Giờ Việt Nam</span></h4><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <DateTimePicker label="Bắt đầu" popoverTitle="Chọn thời điểm bắt đầu" compact smallCalendar required
+                </section>
+              </details>
+            </>}
+          </section>
+          <div className="proposal-controls">
+          <section className="promotion-light-settings">
+            <h3 className="text-sm font-semibold">Mức giảm</h3>
+            <div className="promotion-discount-tabs grid grid-cols-2 gap-2" role="group" aria-label="Cách giảm giá">{(['PERCENTAGE','FIXED_AMOUNT'] as const).map(value => <button type="button" key={value} aria-pressed={discountType === value} onClick={() => { setDiscountType(value); setIsManualPriceOverride(false); }} className="h-10 border border-transparent bg-white text-xs font-semibold text-[#655A49] aria-pressed:border-[#EEDFC6] aria-pressed:bg-[#FBF5EB] aria-pressed:text-[#79592C]">{value === 'PERCENTAGE' ? 'Theo %' : 'Số tiền'}</button>)}</div>
+            <div className="grid items-center gap-2 sm:grid-cols-[minmax(100px,1fr)_minmax(0,2fr)]"><label htmlFor="promotion-discount" className="sr-only">Mức giảm {discountType === 'PERCENTAGE' ? '(%)' : '(₫)'}</label>
+              <div className="relative"><input id="promotion-discount" type="number" min={discountType === 'PERCENTAGE' ? 1 : 1000} max={discountType === 'PERCENTAGE' ? 90 : undefined} step={discountType === 'PERCENTAGE' ? 1 : 1000} required
+                value={discountType === 'PERCENTAGE' ? discountPercent : fixedDiscountAmount} onChange={event => { const value = event.target.value === '' ? '' : Number(event.target.value); if (discountType === 'PERCENTAGE') setDiscountPercent(value); else setFixedDiscountAmount(value); setIsManualPriceOverride(false); }} className={`${inputClass} w-full pr-7! font-semibold tabular-nums`}/>
+                <span aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-[#7D715E]">{discountType === 'PERCENTAGE' ? '%' : '₫'}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">{(discountType === 'PERCENTAGE' ? [10,15,20,25] : [30000,50000,100000,150000]).map(value => <button type="button" key={value} aria-pressed={Number(discountType === 'PERCENTAGE' ? discountPercent : fixedDiscountAmount) === value} onClick={() => { if (discountType === 'PERCENTAGE') handlePresetPercent(value); else { setFixedDiscountAmount(value); setIsManualPriceOverride(false); } }} className="h-8 border border-[#EAE4D7] text-xs tabular-nums aria-pressed:border-[#C59B58] aria-pressed:bg-[#FBF5EB]">{discountType === 'PERCENTAGE' ? `${value}%` : `${value/1000}K`}</button>)}</div>
+            </div>
+          </section>
+          <section className="promotion-light-schedule">
+            <div className="space-y-2"><h4 className="flex items-center justify-between font-bold">Thời gian áp dụng <span className="ml-1 text-[11px] font-normal text-[#7D715E]">Giờ Việt Nam</span></h4><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <DateTimePicker label="Bắt đầu" popoverTitle="Chọn thời điểm bắt đầu" compact smallCalendar popoverWidth={304} required
                 value={startsAt} onChange={setStartsAt} disabled={submitting}
                 getCurrentDate={vietnamPickerNow} popoverPortalRef={schedulePopoverRoot} />
-              <DateTimePicker label="Kết thúc" popoverTitle="Chọn thời điểm kết thúc" compact smallCalendar required
+              <DateTimePicker label="Kết thúc" popoverTitle="Chọn thời điểm kết thúc" compact smallCalendar popoverWidth={304} required
                 value={endsAt} onChange={setEndsAt} disabled={submitting} minDateTime={startsAt}
                 getCurrentDate={vietnamPickerNow} popoverPortalRef={schedulePopoverRoot} />
-            </div><div className="grid grid-cols-4 gap-2">{[3,7,14,30].map(days => <button type="button" key={days} onClick={() => handleApplyDuration(days)} className="h-8 border border-[#EAE4D7] text-[11px] hover:bg-[#FBF5EB]">{days} ngày</button>)}</div></div>
-            <div><label htmlFor="promotion-reason" className="mb-1 block text-xs font-medium">Lý do đề xuất <span className="text-[#DC2626]">*</span></label><textarea id="promotion-reason" value={reason} onChange={event => setReason(event.target.value)} required minLength={10} maxLength={1000} placeholder="Nhập lý do…" className={`${inputClass} h-[72px]! resize-none py-2`}/><p className="mt-1 text-right text-[10px] text-[#7D715E]">{reason.length}/1.000 · Tối thiểu 10 ký tự</p></div>
+            </div><div className="grid grid-cols-4 gap-2">{[3,7,14,30].map(days => <button type="button" key={days} aria-pressed={durationDays === days} onClick={() => handleApplyDuration(days)} className="h-8 border border-[#EAE4D7] text-[11px] hover:bg-[#FBF5EB]">{days} ngày</button>)}</div></div>
+            <div className="proposal-reason"><label htmlFor="promotion-reason" className="mb-1 block text-xs font-medium">Lý do đề xuất <span className="text-[#DC2626]">*</span></label><textarea id="promotion-reason" value={reason} onChange={event => setReason(event.target.value)} required minLength={10} maxLength={1000} placeholder="Nhập lý do đề xuất..." title="Tối thiểu 10 ký tự" className={`${inputClass} resize-none py-2`}/><p className="mt-1 text-right text-[10px] text-[#7D715E]">{reason.length}/1.000</p></div>
             {errorMessage && <p role="alert" className="flex items-start gap-2 text-xs leading-relaxed text-[#DC2626]"><AlertCircle size={15} className="shrink-0"/>{errorMessage}</p>}
           </section>
+          </div>
         </fieldset>
       </form>
-      <footer className="promotion-light-footer"><span className="text-xs text-[#7D715E]">{mode === 'single' ? `1 sản phẩm${selectedVariantId ? ' · 1 biến thể' : variants.length ? ` · ${variants.length} biến thể` : ''}` : `${totalBatchSelected} sản phẩm`}</span><div className="flex gap-2"><button type="button" disabled={submitting} onClick={onClose} className="border border-[#EAE4D7] bg-white px-4 text-xs">Hủy</button><button type="submit" form="promotion-proposal-form" disabled={submitting || (mode === 'single' ? !singlePriceValid || floorPrice == null : totalBatchSelected === 0 || anyBatchViolating)} className="inline-flex items-center gap-2 border border-[#B88E4F] bg-[#C59B58] px-4 text-xs font-semibold text-[#231D15] hover:bg-[#B88E4F] disabled:opacity-50">{submitting && <Loader2 size={15} className="animate-spin"/>}{submitting ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
+      <footer className="promotion-light-footer">
+        {mode === 'single' && (floorPrice == null || !singlePriceValid || singleBelowFloor) ? (
+          <div role="status" className="proposal-price-notice">
+            <TriangleAlert size={18} className="shrink-0" aria-hidden="true"/>
+            <div className="min-w-0">
+              <strong className="block truncate" title={belowFloorVariants.join(', ')}>
+                {floorPrice == null ? 'Thiếu giá sàn, cần bổ sung trước khi gửi.' :
+                  singleAboveOrEqualList ? 'Giá sau giảm phải thấp hơn giá hiện tại của các biến thể.' :
+                  !singlePriceValid ? 'Nhập mức giảm hợp lệ.' :
+                  `${belowFloorVariants.length ? belowFloorVariants.join(', ') + ' dưới giá sàn · ' : ''}Cần Admin duyệt ngoại lệ`}
+              </strong>
+              {singleBelowFloor && singleMaxLoss > 0 && <span title="Ước tính theo kịch bản voucher 10% và thù lao 25%">Thiếu hụt dự kiến tối đa {money(singleMaxLoss)}/sản phẩm.</span>}
+            </div>
+          </div>
+        ) : (
+          <span className="inline-flex items-center gap-2 text-xs text-[#7D715E]"><Package size={17} color="#B88E4F" aria-hidden="true"/>{mode === 'single' ? Number(Boolean(activeProduct)) : totalBatchSelected} sản phẩm · Giảm {discountType === 'PERCENTAGE' ? `${discountPercent || 0}%` : money(Number(fixedDiscountAmount))}{durationDays > 0 && Number.isInteger(durationDays) && ` · ${durationDays} ngày`}</span>
+        )}
+        <div className="flex gap-2"><button type="button" disabled={submitting} onClick={onClose} className="border border-[#EAE4D7] bg-white px-4 text-xs">Hủy</button><button type="submit" form="promotion-proposal-form" disabled={submitting || (mode === 'single' ? !singlePriceValid || floorPrice == null : totalBatchSelected === 0 || anyBatchViolating)} className="inline-flex items-center gap-2 border border-[#B88E4F] !bg-[rgb(197,155,88)] px-4 text-xs font-semibold text-[#231D15] hover:!bg-[rgb(184,142,79)] disabled:opacity-50">{submitting ? <Loader2 size={15} className="animate-spin"/> : <Send size={15} aria-hidden="true"/>}{submitting ? 'Đang gửi…' : 'Gửi đề xuất'}</button></div></footer>
     </div>
   </div>;
 }

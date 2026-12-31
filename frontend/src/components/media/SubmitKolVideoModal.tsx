@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
-  Video,
+  Video, Link2, Store, Image as ImageIcon, Info,
   AlertCircle,
   CheckCircle2,
   Package,
@@ -12,6 +12,7 @@ import {
   Search,
   Check,
 } from 'lucide-react';
+import './link-dialogs.css';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { mediaService } from '../../services/media.service';
@@ -58,6 +59,8 @@ export interface SubmitKolVideoModalProps {
   onClose: () => void;
   initialProductId?: string;
   initialProductTitle?: string;
+  initialImage?: string;
+  initialStore?: string;
   sampleRequestId?: string;
   sandboxOrderCode?: string;
   onSuccess?: (newAsset: any) => void;
@@ -67,7 +70,7 @@ export function SubmitKolVideoModal({
   isOpen,
   onClose,
   initialProductId,
-  initialProductTitle,
+  initialProductTitle, initialImage, initialStore,
   sampleRequestId,
   sandboxOrderCode,
   onSuccess,
@@ -93,8 +96,6 @@ export function SubmitKolVideoModal({
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [videoUploadError, setVideoUploadError] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
-  const [isCampaignVideo, setIsCampaignVideo] = useState(false);
-  const [campaignId, setCampaignId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -370,10 +371,7 @@ export function SubmitKolVideoModal({
         if (posterUrl.trim()) {
           payload.posterUrl = posterUrl.trim();
         }
-        if (isCampaignVideo && campaignId.trim()) {
-          payload.campaignId = campaignId.trim();
-          payload.requiresCampaignParticipation = true;
-        }
+
       }
       if (caption.trim()) {
         payload.caption = caption.trim();
@@ -412,8 +410,6 @@ export function SubmitKolVideoModal({
         if (fileInputRef.current) fileInputRef.current.value = '';
         if (videoFileInputRef.current) videoFileInputRef.current.value = '';
         setCaption('');
-        setIsCampaignVideo(false);
-        setCampaignId('');
         setSuccessMsg(null);
       }, 1800);
     } catch (err: any) {
@@ -429,14 +425,14 @@ export function SubmitKolVideoModal({
   return (
     <Modal isOpen={isOpen} onClose={onClose} stickyHeader
       title={sandboxOrderCode ? 'Nộp video kiểm thử' : 'Nộp video review'} icon={<Video size={20} />}
-      maxWidth="2xl" className="kol-review-dialog" bodyClassName="kol-review-body"
+      maxWidth="3xl" className="sc-popup kol-review-dialog" bodyClassName="kol-review-body"
       footer={<div className="kol-review-footer">
             <span className="text-[11px] text-[#7D715E]">
-              {sandboxOrderCode ? 'Video kiểm thử, không công khai.' : 'Công khai sau khi cửa hàng duyệt.'}
+              <Info size={16}/> {sandboxOrderCode ? 'Video kiểm thử, không công khai.' : 'Công khai sau khi cửa hàng duyệt.'}
             </span>
             <div className="flex items-center gap-2.5">
               <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={submitting || isUploadingPoster || isUploadingVideo}>
-                Hủy bỏ
+                Hủy
               </Button>
               <Button
                 type="submit"
@@ -474,26 +470,20 @@ export function SubmitKolVideoModal({
 
 
           <div ref={productDropdownRef}>
-            <label className="text-xs font-bold text-[#1A1612] block mb-1">
-              Sản phẩm review <span className="text-rose-500">*</span>
-            </label>
             {initialProductTitle && initialProductId ? (
-              <div className="p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
-                  <ProductThumbnail key={selectedProduct?.id || initialProductId} product={selectedProduct} />
-                  <span className="font-semibold text-[#1A1612] truncate">
-                    {initialProductTitle}
-                  </span>
+              <div className="sc-product">
+                <img src={getSafeProductImageUrl(initialImage || selectedProduct?.imageUrl)} alt="" />
+                <div><strong>{initialProductTitle}</strong>
+                  <span><Store size={15}/>{initialStore || selectedProduct?.store?.name || 'Sản phẩm mẫu'}</span>
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#FBF5EB] text-[#B88E4F] border border-[#EAE4D7] shrink-0">
-                  Đã chọn
-                </span>
               </div>
             ) : (
               <div className="relative">
-                {/* Trigger button */}
+
                 <button
                   type="button"
+                  aria-label="Chọn sản phẩm review"
+                  aria-expanded={isProductDropdownOpen}
                   disabled={loadingProducts || products.length === 0}
                   onClick={() => setIsProductDropdownOpen((prev) => !prev)}
                   className={`w-full p-2.5 sm:p-3 bg-[#FAF8F5] border rounded-xl text-xs text-[#1A1612] outline-none transition flex items-center justify-between gap-2 cursor-pointer text-left shadow-2xs ${
@@ -507,18 +497,9 @@ export function SubmitKolVideoModal({
                     ) : products.length === 0 ? (
                       <span className="text-[#7D715E]">Bạn chưa có sản phẩm nào được duyệt hợp tác</span>
                     ) : selectedProduct ? (
-                      <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#1A1612] truncate" title={selectedProduct.title}>
-                          {selectedProduct.title}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F3EFE6] text-[#7D715E] font-medium">
-                            {selectedProduct.sku}
-                          </span>
-                          <span className="text-xs font-black text-[#B88E4F]">
-                            {Number(selectedProduct.price).toLocaleString('vi-VN')} ₫
-                          </span>
-                        </div>
+                      <div className="min-w-0 flex-1 text-left">
+                        <strong className="block truncate">{selectedProduct.title}</strong>
+                        <span className="flex items-center gap-2 text-[#7D715E]"><Store size={15}/>{selectedProduct.store?.name}</span>
                       </div>
                     ) : (
                       <span className="text-[#7D715E]">Chọn sản phẩm muốn làm video review...</span>
@@ -641,14 +622,14 @@ export function SubmitKolVideoModal({
 
 
           <div>
-            <label className="text-xs font-bold text-[#1A1612] block mb-1">
+            <label htmlFor="review-title" className="review-label">
               Tiêu đề video <span className="text-rose-500">*</span>
             </label>
             <input
-              type="text"
-              value={title}
+              id="review-title" type="text"
+              aria-label="Tiêu đề video" value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ví dụ: Trải nghiệm serum sau 14 ngày"
+              placeholder="Nhập tiêu đề video đánh giá sản phẩm"
               className="w-full p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs text-[#1A1612] outline-none focus:border-[#C59B58] transition"
               required
             />
@@ -657,10 +638,8 @@ export function SubmitKolVideoModal({
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-[#1A1612]">
-                Video <span className="text-rose-500">*</span>
-              </label>
-              {videoPreview && (
+              <span className="review-label">Cách nộp video <span className="text-rose-500">*</span></span>
+              {videoInputMode === 'file' && videoPreview && (
                 <button
                   type="button"
                   onClick={handleRemoveVideo}
@@ -683,7 +662,7 @@ export function SubmitKolVideoModal({
                     : 'text-[#7D715E] hover:text-[#1A1612]'
                 }`}
               >
-                Dán liên kết
+                <Link2 size={18}/> Dán liên kết
               </button>
               <button
                 type="button"
@@ -695,14 +674,15 @@ export function SubmitKolVideoModal({
                     : 'text-[#7D715E] hover:text-[#1A1612]'
                 }`}
               >
-                Tải video
+                <Upload size={18}/> Tải video
               </button>
             </div>
 
             {videoInputMode === 'link' ? (
-              <div className="space-y-1.5">
+              <div className="sc-video-url">
+                <Link2 size={17}/>
                 <input
-                  type="url"
+                  type="url" aria-label="Liên kết video"
                   value={videoUrl.startsWith('blob:') ? '' : videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
                   placeholder="Dán liên kết TikTok, YouTube hoặc Reels"
@@ -749,7 +729,7 @@ export function SubmitKolVideoModal({
                     }`}
                   >
                     <Upload size={17} aria-hidden="true" />
-                    <span>Chọn video</span>
+                    <span>Chọn video hoặc kéo thả vào đây</span>
                     <span className="kol-review-upload-hint">MP4, WEBM, MOV · ≤ 100 MB</span>
                   </button>
                 ) : (
@@ -809,10 +789,11 @@ export function SubmitKolVideoModal({
           </div>
 
 
+          <div className="sc-review-extra">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="kol-video-cover-input" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#1A1612]">
-                Ảnh bìa video <span className="text-[11px] font-normal text-[#7D715E]">· Không bắt buộc</span>
+                Ảnh bìa <span className="text-[11px] font-normal text-[#7D715E]">(tùy chọn)</span>
               </label>
               {posterPreview && (
                 <button
@@ -848,7 +829,7 @@ export function SubmitKolVideoModal({
                     : 'border-[#EAE4D7] bg-[#FAF8F5] hover:border-[#B88E4F] hover:bg-[#FBF5EB]'
                 }`}
               >
-                <Upload className="w-4 h-4 shrink-0 text-[#B88E4F]" aria-hidden="true" />
+                <ImageIcon size={25} className="text-[#B88E4F]" aria-hidden="true" />
                 <span className="px-2.5 py-1 text-[11px] font-bold text-[#B88E4F] bg-white border border-[#EEDFC6] rounded-lg shrink-0 hover:bg-[#FAF8F5]">
                   Chọn ảnh bìa
                 </span>
@@ -910,54 +891,20 @@ export function SubmitKolVideoModal({
 
 
           <div>
-            <label className="text-xs font-bold text-[#1A1612] block mb-1">
+            <label htmlFor="review-caption" className="review-label">
               Mô tả ngắn
             </label>
             <textarea
-              value={caption}
+              id="review-caption" aria-label="Mô tả ngắn" value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Cảm nhận hoặc nội dung chính của video…"
+              placeholder="Chia sẻ cảm nhận về sản phẩm…"
               rows={3}
               className="w-full p-3 bg-[#FAF8F5] border border-[#EAE4D7] rounded-xl text-xs text-[#1A1612] outline-none focus:border-[#B88E4F] transition resize-none"
             />
           </div>
 
 
-          {!sampleRequestId && <div className="p-3 bg-[#FAF8F5] rounded-xl border border-[#EAE4D7]">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isCampaignVideo}
-                onChange={(e) => setIsCampaignVideo(e.target.checked)}
-                className="w-4 h-4 rounded text-[#B88E4F] focus:ring-[#DEC07A] accent-[#EBD08C]"
-              />
-              <span className="text-xs font-bold text-[#1A1612]">
-                Video nộp cho Chiến dịch cụ thể
-              </span>
-            </label>
-
-            {isCampaignVideo && (
-              <div className="mt-2.5 pt-2.5 border-t border-[#EAE4D7]">
-                <label className="text-[11px] font-bold text-[#1A1612] block mb-1">
-                  Mã ID Chiến dịch (Campaign UUID)
-                </label>
-                <input
-                  type="text"
-                  value={campaignId}
-                  onChange={(e) => setCampaignId(e.target.value)}
-                  placeholder="Nhập mã UUID chiến dịch bạn đã được duyệt tham gia..."
-                  className="w-full p-2.5 bg-white border border-[#EAE4D7] rounded-lg text-xs text-[#1A1612] outline-none focus:border-[#B88E4F]"
-                />
-                <p className="text-[10px] text-[#7D715E] mt-1 m-0">
-                  Nếu là video review thông thường cho Shop, không cần tích chọn mục này.
-                </p>
-              </div>
-            )}
-          </div>}
-
-
-
-
+          </div>
         </form>
     </Modal>
   );

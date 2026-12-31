@@ -19,6 +19,7 @@ export interface RecommendedProduct {
 }
 
 export interface TierStatus {
+  commissionPolicy?: { baseRate: number };
   currentTier: TierPolicy;
   currentRevenue: number;
   totalOrders: number;
